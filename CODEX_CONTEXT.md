@@ -117,6 +117,8 @@ Manter o app leve: evitar WebViews novos, bibliotecas de interface adicionais ou
 
 ## Verificação e entrega em outro ambiente
 
+- Para cada correção, gerar um APK assinado pelo GitHub Actions na branch de trabalho, conferir o artefato da revisão e entregar o link de download.
+
 - Ferramentas esperadas: JDK 21, Gradle 8.7, Android SDK 34. O fluxo de CI está em `.github/workflows/build-apk.yml`.
 - Executar `python3 scripts/verify_translations.py`, os testes em `scripts/tests`, `:app:testDebugUnitTest`, `:app:lintDebug` e verificações de shader quando pertinentes.
 - Examinar as capturas novas em TV, celular paisagem e retrato, incluindo temas claros e foco de controle. Back e X têm semânticas diferentes.
@@ -597,4 +599,4 @@ Esta seção registra a revisão anterior, entregue no código 96. A composiçã
 - O giroscópio usa as preferências da sessão ativa ao retomar a partida. Alterar modo ou fonte interrompe o registro antigo e a mira volta a receber amostras quando a janela recupera o foco. A confirmação em controle e aparelho físicos permanece pendente.
 - Ao sair de uma transmissão interrompida, o próximo Cloud Gaming tenta obter uma autorização da mesma conta antes de abrir uma nova alocação. Uma recusa explícita de sessão no pedido de abertura pode provocar uma única renovação e nova tentativa. A recarga de transporte conserva a alocação original. A confirmação após desconexão no serviço real permanece pendente.
 - Segurar X limpa a busca no catálogo e no diálogo durante a pressão, inclusive quando o controle só envia os eventos de pressionar e soltar. Um toque curto no catálogo abre a busca.
-- Ordenar menu altera a ordem persistente dos itens do menu da partida e de Mais opções. Os quatro atalhos fixos continuam configuráveis separadamente.
+- Ordenar menu permite arrastar uma linha pela alça, com rolagem automática perto das bordas. A ordem do menu da partida e de Mais opções é gravada ao soltar. No controle, A pega e solta a linha, o direcional move e Voltar cancela a movimentação. Os quatro atalhos fixos mantêm a configuração própria. A confirmação do gesto em aparelho físico permanece pendente.

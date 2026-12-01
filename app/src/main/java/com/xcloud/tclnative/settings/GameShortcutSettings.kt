@@ -43,12 +43,8 @@ internal class GameShortcutSettings(context: Context) {
     fun menuOrder(available: List<GameShortcutId>): List<GameShortcutId> =
         (savedMenuOrder() + available).distinct().filter { it in available }
 
-    fun moveMenuItem(available: List<GameShortcutId>, id: GameShortcutId, offset: Int) {
-        val order = menuOrder(available).toMutableList()
-        val from = order.indexOf(id)
-        if (from < 0 || from + offset !in order.indices) return
-        order.removeAt(from)
-        order.add(from + offset, id)
+    fun saveMenuOrder(available: List<GameShortcutId>, order: List<GameShortcutId>) {
+        require(order.size == available.size && order.toSet() == available.toSet())
         val reordered = order.iterator()
         val saved = (savedMenuOrder() + available).distinct().map {
             if (it in available) reordered.next() else it

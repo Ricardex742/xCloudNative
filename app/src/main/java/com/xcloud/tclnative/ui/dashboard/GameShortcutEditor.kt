@@ -28,33 +28,17 @@ internal class GameShortcutEditor(
         open(panel)
     }
 
-    fun showMenuOrder(focus: GameShortcutId? = null, backToSlots: Boolean = false) {
+    fun showMenuOrder(backToSlots: Boolean = false) {
         val panel = ConsoleDialog(context, UiText.text("Ordenar menu"), ConsolePanelPurpose.GAME_SESSION)
         val goBack: () -> Unit = if (backToSlots) ({ show() }) else back
-        val order = settings.menuOrder(menuItems)
-        order.forEachIndexed { index, id ->
-            val row = panel.addMenuItem(id.label) { choosePosition(id, index, order.lastIndex, backToSlots) }
-            if (id == focus) panel.focusFirst(row)
-        }
-        panel.addMenuItem(UiText.text("Restaurar padrão")) {
+        val list = GameMenuOrderList(panel, settings, menuItems)
+        panel.setSettingsNavigation(panel.text(UiText.text("Arraste pela alça ou use A e o direcional."), 18, color = DashboardTheme.muted))
+        panel.replaceScrollableBody(list)
+        panel.focusFirst(list)
+        panel.shortcut = list::handleKey
+        panel.addAction(UiText.text("Restaurar padrão")) {
             settings.restoreMenuOrder()
-            showMenuOrder(backToSlots = backToSlots)
-        }
-        panel.addAction(UiText.text("Voltar"), goBack)
-        panel.setOnCancelListener { goBack() }
-        open(panel)
-    }
-
-    private fun choosePosition(id: GameShortcutId, position: Int, lastPosition: Int, backToSlots: Boolean) {
-        val panel = ConsoleDialog(context, id.label, ConsolePanelPurpose.GAME_SESSION)
-        val goBack = { showMenuOrder(id, backToSlots) }
-        if (position > 0) panel.addMenuItem(UiText.text("Mover para cima")) {
-            settings.moveMenuItem(menuItems, id, -1)
-            goBack()
-        }
-        if (position < lastPosition) panel.addMenuItem(UiText.text("Mover para baixo")) {
-            settings.moveMenuItem(menuItems, id, 1)
-            goBack()
+            showMenuOrder(backToSlots)
         }
         panel.addAction(UiText.text("Voltar"), goBack)
         panel.setOnCancelListener { goBack() }

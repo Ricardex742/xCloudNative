@@ -350,6 +350,13 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         panel.addView(navigation,panel.indexOfChild(scroll),LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=px(8) })
     }
 
+    internal fun replaceScrollableBody(view: View) {
+        val index = panel.indexOfChild(scroll)
+        val params = scroll.layoutParams
+        panel.removeViewAt(index)
+        panel.addView(view, index, params)
+    }
+
     internal fun clearSettingsRows() {
         body.removeAllViews()
         body.touchDelegate=null

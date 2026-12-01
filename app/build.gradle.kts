@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 155
-        versionName = "0.41.42-session-controls"
+        versionCode = 156
+        versionName = "0.41.43-menu-drag"
     }
 
     signingConfigs {

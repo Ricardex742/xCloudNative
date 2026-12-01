@@ -17,6 +17,7 @@ import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import com.xcloud.tclnative.i18n.AppLanguage
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.GameShortcutId
@@ -81,7 +82,7 @@ class GameShortcutBarTest {
         }
     }
 
-    @Test fun menuOrganizerPersistsOrderWithoutChangingPinnedSlots() {
+    @Test fun menuOrganizerMovesItemsWithTheControllerAndKeepsPinnedSlots() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         UiText.apply(activity, AppLanguage.PORTUGUESE)
@@ -90,26 +91,81 @@ class GameShortcutBarTest {
         settings.restoreSlots()
         settings.restoreMenuOrder()
         val editor = GameShortcutEditor(activity, settings, {}, items)
-        fun click(label: String) {
-            val panel = ShadowDialog.getLatestDialog() as ConsoleDialog
-            assertTrue(all(panel.body).filterIsInstance<TextView>()
-                .single { it.isClickable && it.text.toString() == label }.performClick())
-            idle()
-        }
         try {
             editor.showMenuOrder()
-            click(GameShortcutId.GYRO.label)
-            click("Mover para cima")
+            val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
+            val list = layoutMenuOrder(dialog)
+            val gyro = all(list).filterIsInstance<TextView>().single { it.text == GameShortcutId.GYRO.label }
+            assertTrue(gyro.requestFocus())
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+            layoutMenuOrder(dialog)
+            assertEquals(GameShortcutId.GYRO.label, (dialog.currentFocus as? TextView)?.text)
+            assertEquals(items, settings.menuOrder(items))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A))
+
             val persisted = GameShortcutSettings(activity)
-            assertEquals(listOf(GameShortcutId.IMAGE, GameShortcutId.GYRO, GameShortcutId.AUDIO), persisted.menuOrder(items))
+            assertEquals(listOf(GameShortcutId.GYRO, GameShortcutId.IMAGE, GameShortcutId.AUDIO), persisted.menuOrder(items))
             assertEquals(listOf(GameShortcutId.GYRO, GameShortcutId.AUDIO), persisted.menuOrder(items.drop(1)))
             assertEquals(GameShortcutSettings.DEFAULT_SLOTS, persisted.slots())
-            click("Restaurar padrão")
+            all(dialog.panel).filterIsInstance<TextView>().single { it.text == "RESTAURAR PADRÃO" }.performClick()
             assertEquals(items, persisted.menuOrder(items))
         } finally {
             editor.close()
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test fun menuOrganizerDragsDirectlyToTheDestinationAndCancelsWithoutSaving() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val items = listOf(GameShortcutId.IMAGE, GameShortcutId.AUDIO, GameShortcutId.GYRO)
+        val settings = GameShortcutSettings(activity)
+        settings.restoreMenuOrder()
+        val editor = GameShortcutEditor(activity, settings, {}, items)
+        try {
+            editor.showMenuOrder()
+            val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
+            val list = layoutMenuOrder(dialog)
+            fun drag(from: Int, to: Int, finish: Int) {
+                val start = list.findViewHolderForAdapterPosition(from)!!.itemView
+                val target = list.findViewHolderForAdapterPosition(to)!!.itemView
+                val x = (start.right - list.resources.displayMetrics.density * 24)
+                val y = start.top + start.height / 2f
+                val destination = if (from > to) target.top + 2f else target.bottom - 2f
+                val now = SystemClock.uptimeMillis()
+                fun send(action: Int, at: Float) {
+                    val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, at, 0)
+                    list.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, y)
+                send(MotionEvent.ACTION_MOVE, y + (destination - y) / 2)
+                layoutMenuOrder(dialog, processFrames = false)
+                send(MotionEvent.ACTION_MOVE, destination)
+                assertEquals(items[from].ordinal.toLong(), list.adapter!!.getItemId(to))
+                assertEquals(items, settings.menuOrder(items))
+                send(finish, destination)
+                layoutMenuOrder(dialog)
+            }
+            drag(2, 0, MotionEvent.ACTION_CANCEL)
+            assertEquals(items, settings.menuOrder(items))
+            drag(2, 0, MotionEvent.ACTION_UP)
+            assertEquals(listOf(GameShortcutId.GYRO, GameShortcutId.IMAGE, GameShortcutId.AUDIO), settings.menuOrder(items))
+        } finally {
+            editor.close()
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun layoutMenuOrder(dialog: ConsoleDialog, processFrames: Boolean = true): RecyclerView {
+        val panel = dialog.window!!.decorView
+        panel.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
+        if (processFrames) idle()
+        return all(panel).filterIsInstance<RecyclerView>().single()
     }
 
     private fun layout(view: View, insets: WindowInsets) {
