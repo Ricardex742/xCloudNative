@@ -293,7 +293,7 @@ class GameDashboardView(
         DashboardTheme.button(context,LibraryTab.PURCHASED.label) { selectTab(LibraryTab.PURCHASED);focusFirstCover() },
         DashboardTheme.button(context,UiText.text("Configurações")) { if(designScene==ConsoleScene.PS5) onThemeSettings(SettingsPage.VIDEO) else onOptions() }
     ).onEach { it.id=generateViewId();shortcuts.addView(it) }
-    private var searchKeyDownAt: Long? = null
+    private val searchKey = SearchKeyHold({ clearSearch() }, onSearch)
     private val searchButton = SearchButton(context,onSearch).apply {
         setOnLongClickListener { clearSearch() }
     }
@@ -505,6 +505,7 @@ class GameDashboardView(
     }
     fun gameById(id: String): GameTitle? = games.firstOrNull { it.titleId == id }
     fun pauseArtwork() {
+        searchKey.cancel()
         if (artworkPaused) return
         consoleBackdrop.setPresentationEnabled(false)
         consoleBackdrop.setArtwork(null)
@@ -1261,17 +1262,7 @@ class GameDashboardView(
             if (event.action == KeyEvent.ACTION_DOWN) focusFirstCover()
             return true
         }
-        if (key == KeyEvent.KEYCODE_BUTTON_X) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) searchKeyDownAt = event.eventTime
-            if (event.action == KeyEvent.ACTION_UP) {
-                val started = searchKeyDownAt.also { searchKeyDownAt = null }
-                if (started != null && !event.isCanceled) {
-                    if (event.eventTime - started >= android.view.ViewConfiguration.getLongPressTimeout()) clearSearch()
-                    else onSearch()
-                }
-            }
-            return true
-        }
+        if (searchKey.handle(event)) return true
         val handled = key in setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B) ||
@@ -2692,9 +2683,13 @@ class GameDashboardView(
         }
     }
     override fun onAttachedToWindow() { super.onAttachedToWindow();appearancePrefs.registerOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=true;refreshSeriesPreferences() }
-    override fun onDetachedFromWindow() { closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false };super.onDetachedFromWindow() }
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) searchKey.cancel()
+    }
+    override fun onDetachedFromWindow() { searchKey.cancel();closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false };super.onDetachedFromWindow() }
     fun close() { if (!closed) {
-        closed = true;gameDetails?.dismiss();closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false }
+        closed = true;searchKey.cancel();gameDetails?.dismiss();closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false }
         consoleBackdrop.close();shortcutSkins.forEach { it.clear() };scope.cancel(); posters.close(); grid.adapter = null
     } }
     companion object { const val COLUMNS = 6 }

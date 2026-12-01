@@ -104,6 +104,7 @@ class XCloudSignalingClient(
     private val allocationLock = Mutex()
     private val authorizationLock = Mutex()
     @Volatile private var authorization = session
+    private val refreshBeforeCloudPlay = java.util.concurrent.atomic.AtomicBoolean(false)
     private val active = AtomicReference<Allocation?>(null)
     private val waitTimeClient = requestClient.newBuilder().callTimeout(3, TimeUnit.SECONDS).build()
     private val keepAliveClient = requestClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
@@ -530,9 +531,27 @@ class XCloudSignalingClient(
                         .put("osName", profile.resolution.osName))
                 onStage(PlaybackStage.PLAY_REQUEST)
                 suspend fun allocate(): Allocation {
-                    val response = JSONObject(request("$sessionRoot/play", "PLAY", "POST", play,
+                    suspend fun playRequest(bearer: String) = request("$sessionRoot/play", "PLAY", "POST", play,
                         client = if (remotePlay) remoteStartClient else attempt.client(requestClient),
-                        base = profile.baseUri, resolution = profile.resolution))
+                        base = profile.baseUri, resolution = profile.resolution, bearer = bearer)
+                    var current = authorization
+                    val refreshed = !remotePlay && refreshBeforeCloudPlay.getAndSet(false)
+                    if (refreshed) {
+                        try {
+                            current = renewAuthorization(current, profile.baseUri) ?: current
+                        } catch (error: Exception) {
+                            refreshBeforeCloudPlay.set(true)
+                            throw error
+                        }
+                    }
+                    val body = try {
+                        playRequest(current.gssvToken)
+                    } catch (error: CloudHttpException) {
+                        if (remotePlay || refreshed || !cloudSessionRejected(error)) throw error
+                        val renewed = renewAuthorization(current, profile.baseUri) ?: throw error
+                        playRequest(renewed.gssvToken)
+                    }
+                    val response = JSONObject(body)
                     val path = CloudProtocol.sessionUrl(profile.baseUri, response.getString("sessionPath")).encodedPath.trimEnd('/')
                     val allocatedPath = if (remotePlay && path.startsWith("/sessions/home/")) "/v5$path" else path
                     if (remotePlay) require(allocatedPath.startsWith("$sessionRoot/") &&
@@ -561,6 +580,7 @@ class XCloudSignalingClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if (error is CloudHttpException && cloudSessionRejected(error)) refreshAfterCloudDisconnect()
             Result.failure(error)
         } finally {
             if (!connected) owned?.let { allocation ->
@@ -676,25 +696,38 @@ class XCloudSignalingClient(
             }
             if (rejected.status != 401 || !canRenew) throw rejected
             onAuthorizationRejected(rejected)
-            val replacement = authorizationLock.withLock {
-                requireActive(allocation)
-                val latest = authorization
-                if (latest !== current) return@withLock latest
-                val renewed = withTimeoutOrNull(20_000) {
-                    when (current) {
-                        is XCloudSession -> renewCloudAuthorization?.invoke(current)
-                        is RemotePlaySession -> renewRemotePlayAuthorization?.invoke(current)
-                    }
-                } ?: throw rejected
-                requireActive(allocation)
-                val base = allocation.attempt.profile.baseUri.trimEnd('/')
-                if (renewed.gssvToken.isBlank() || !sameAuthorizationScope(current, renewed, base)) throw rejected
-                authorization = renewed
-                renewed
-            }
+            val replacement = renewAuthorization(current, allocation.attempt.profile.baseUri, allocation) ?: throw rejected
             sessionRequest(allocation, path, stage, "POST", client = keepAliveClient, bearer = replacement.gssvToken)
         }
     }
+
+    internal fun refreshAfterCloudDisconnect() {
+        if (renewCloudAuthorization != null && !remotePlay) refreshBeforeCloudPlay.set(true)
+    }
+
+    private fun cloudSessionRejected(error: CloudHttpException): Boolean =
+        error.status == 401 || error.status == 410 || (error.status in 400..499 &&
+            error.serviceCode?.lowercase(java.util.Locale.ROOT) in setOf(
+                "invalidsession", "sessionexpired", "sessionnotactive", "sessionnotfound", "sessionnotconnectable"
+            ))
+
+    private suspend fun renewAuthorization(current: StreamingAuthorization, base: String, allocation: Allocation? = null) =
+        authorizationLock.withLock {
+            allocation?.let(::requireActive)
+            val latest = authorization
+            if (latest !== current) return@withLock latest
+            val renewed = withTimeoutOrNull(20_000) {
+                when (current) {
+                    is XCloudSession -> renewCloudAuthorization?.invoke(current)
+                    is RemotePlaySession -> renewRemotePlayAuthorization?.invoke(current)
+                }
+            } ?: return@withLock null
+            allocation?.let(::requireActive)
+            if (renewed.gssvToken.isBlank() || !sameAuthorizationScope(current, renewed, base.trimEnd('/')))
+                return@withLock null
+            authorization = renewed
+            renewed
+        }
 
     private fun sameAuthorizationScope(current: StreamingAuthorization, renewed: StreamingAuthorization, base: String): Boolean =
         when (current) {

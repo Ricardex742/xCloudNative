@@ -81,6 +81,37 @@ class GameShortcutBarTest {
         }
     }
 
+    @Test fun menuOrganizerPersistsOrderWithoutChangingPinnedSlots() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        UiText.apply(activity, AppLanguage.PORTUGUESE)
+        val items = listOf(GameShortcutId.IMAGE, GameShortcutId.AUDIO, GameShortcutId.GYRO)
+        val settings = GameShortcutSettings(activity)
+        settings.restoreSlots()
+        settings.restoreMenuOrder()
+        val editor = GameShortcutEditor(activity, settings, {}, items)
+        fun click(label: String) {
+            val panel = ShadowDialog.getLatestDialog() as ConsoleDialog
+            assertTrue(all(panel.body).filterIsInstance<TextView>()
+                .single { it.isClickable && it.text.toString() == label }.performClick())
+            idle()
+        }
+        try {
+            editor.showMenuOrder()
+            click(GameShortcutId.GYRO.label)
+            click("Mover para cima")
+            val persisted = GameShortcutSettings(activity)
+            assertEquals(listOf(GameShortcutId.IMAGE, GameShortcutId.GYRO, GameShortcutId.AUDIO), persisted.menuOrder(items))
+            assertEquals(listOf(GameShortcutId.GYRO, GameShortcutId.AUDIO), persisted.menuOrder(items.drop(1)))
+            assertEquals(GameShortcutSettings.DEFAULT_SLOTS, persisted.slots())
+            click("Restaurar padrão")
+            assertEquals(items, persisted.menuOrder(items))
+        } finally {
+            editor.close()
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun layout(view: View, insets: WindowInsets) {
         view.dispatchApplyWindowInsets(insets)
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),

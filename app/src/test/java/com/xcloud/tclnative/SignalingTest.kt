@@ -600,6 +600,38 @@ class SignalingTest {
             client.stop()
         }
     }
+    @Test fun nextGameRenewsCloudAuthorizationAfterAnInterruptedSessionOrPlayRejection() = runBlocking {
+        val initialDispatcher = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/v5/sessions/cloud/play" &&
+                    request.getHeader("Authorization") == "Bearer old") {
+                    requests.add(request)
+                    return response("""{"code":"SessionNotActive"}""", 400)
+                }
+                return initialDispatcher.dispatch(request)
+            }
+        }
+        var renewals = 0
+        val session = XCloudSession("old", server.url("/").toString(), "hash", transferToken = "console-token")
+        val client = XCloudSignalingClient(session, OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build(),
+            { now += it }, { now }, renewCloudAuthorization = {
+                it.copy(gssvToken = "renewed-" + ++renewals)
+            })
+        try {
+            client.startAndConnectWebRtcSession("real-id", peer) {}.getOrThrow()
+            client.refreshAfterCloudDisconnect()
+            client.stop()
+            client.startAndConnectWebRtcSession("real-id", peer) {}.getOrThrow()
+            assertEquals(listOf("Bearer old", "Bearer renewed-1", "Bearer renewed-2"),
+                requests.filter { it.path == "/v5/sessions/cloud/play" }.map { it.getHeader("Authorization") })
+            val firstDelete = requests.indexOfFirst { it.method == "DELETE" }
+            val nextPlay = requests.indexOfLast { it.path == "/v5/sessions/cloud/play" }
+            assertTrue(firstDelete in 0 until nextPlay)
+        } finally {
+            client.stop()
+        }
+    }
     @Test fun aRenewedBearerFromAnotherAccountIsNeverSentToTheAllocation() = runBlocking {
         val original = server.dispatcher
         server.dispatcher = object : Dispatcher() {

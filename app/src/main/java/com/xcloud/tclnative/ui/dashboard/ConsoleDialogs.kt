@@ -14,7 +14,6 @@ import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
@@ -184,6 +183,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     private var tileRow: LinearLayout?=null
     var shortcut: ((KeyEvent) -> Boolean)?=null
     private val cleanups=mutableListOf<() -> Unit>()
+    var windowFocusLost: (() -> Unit)? = null
     fun addCleanup(action: () -> Unit) { cleanups+=action }
     override fun onStop() {
         visiblePanels.removeAll { it.get()==null || it.get()===this }
@@ -602,7 +602,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if(hasFocus) window?.let { ImmersiveWindow.apply(it, edgeToEdge) }
+        if(hasFocus) window?.let { ImmersiveWindow.apply(it, edgeToEdge) } else windowFocusLost?.invoke()
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.xcloud.tclnative.webrtc.AndroidControllerMonitor.key(event)
@@ -617,13 +617,16 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
 }
 
 object ConsoleDialogs {
-    fun search(context: Context, query: String, filter: ConsoleAction?=null, onSearch: (String) -> Unit): ConsoleDialog = searchField(context,query,
-        UiText.text("Pesquisar jogos"),UiText.text("Nome do jogo"),UiText.text("Encontre um jogo pelo nome."),onSearch,filter)
+    fun search(context: Context, query: String, filter: ConsoleAction? = null,
+               onClearApplied: (() -> Unit)? = null, onSearch: (String) -> Unit): ConsoleDialog = searchField(context,query,
+        UiText.text("Pesquisar jogos"),UiText.text("Nome do jogo"),UiText.text("Encontre um jogo pelo nome."),onSearch,filter,
+        onClearApplied = onClearApplied)
     fun searchWallpapers(context: Context,query: String,onSearch: (String) -> Unit): ConsoleDialog = searchField(context,query,
         UiText.text("Pesquisar fundos"),UiText.text("Nome do fundo"),UiText.text("Encontre um fundo pelo nome."),onSearch,
         openKeyboard = true)
     private fun searchField(context: Context,query: String,title: String,placeholder: String,help: String,onSearch: (String) -> Unit,
-                            filter: ConsoleAction?=null, openKeyboard: Boolean = false): ConsoleDialog {
+                            filter: ConsoleAction? = null, openKeyboard: Boolean = false,
+                            onClearApplied: (() -> Unit)? = null): ConsoleDialog {
         val dialog = ConsoleDialog(context,title,ConsolePanelPurpose.SEARCH)
         val localKeyboard=AppControllerWindows.usbActive(context as? Activity)
         val ime = context.getSystemService(InputMethodManager::class.java)
@@ -660,19 +663,14 @@ object ConsoleDialogs {
         val clear = dialog.addAction(UiText.text("Limpar busca")) { onSearch("") }
         dialog.addAction(UiText.text("Voltar")) {}
         dialog.addAction(UiText.text("Buscar")) { onSearch(field.text.toString()) }
-        var searchKeyDownAt: Long? = null
+        val searchKey = SearchKeyHold({
+            field.text.clear()
+            onClearApplied?.invoke()
+        })
+        dialog.windowFocusLost = searchKey::cancel
+        dialog.addCleanup(searchKey::cancel)
         dialog.shortcut = shortcut@{ event ->
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (event.repeatCount == 0) searchKeyDownAt = event.eventTime
-                    else { field.text.clear(); searchKeyDownAt = null }
-                } else if (event.action == KeyEvent.ACTION_UP) {
-                    val started = searchKeyDownAt.also { searchKeyDownAt = null }
-                    if (started != null && !event.isCanceled &&
-                        event.eventTime - started >= ViewConfiguration.getLongPressTimeout()) field.text.clear()
-                }
-                return@shortcut true
-            }
+            if (searchKey.handle(event)) return@shortcut true
             val back = event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B
             if (back && event.action == KeyEvent.ACTION_DOWN &&
                 ViewCompat.getRootWindowInsets(field)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {

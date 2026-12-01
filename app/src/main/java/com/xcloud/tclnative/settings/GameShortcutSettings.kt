@@ -36,6 +36,28 @@ internal class GameShortcutSettings(context: Context) {
 
     fun restoreSlots() { prefs.edit().remove("slots").apply() }
 
+    private fun savedMenuOrder() = prefs.getString("menu_order", "").orEmpty().split(',')
+        .mapNotNull { name -> GameShortcutId.entries.firstOrNull { it.name == name } }
+        .filterNot { it == GameShortcutId.NANO_TEST }.distinct()
+
+    fun menuOrder(available: List<GameShortcutId>): List<GameShortcutId> =
+        (savedMenuOrder() + available).distinct().filter { it in available }
+
+    fun moveMenuItem(available: List<GameShortcutId>, id: GameShortcutId, offset: Int) {
+        val order = menuOrder(available).toMutableList()
+        val from = order.indexOf(id)
+        if (from < 0 || from + offset !in order.indices) return
+        order.removeAt(from)
+        order.add(from + offset, id)
+        val reordered = order.iterator()
+        val saved = (savedMenuOrder() + available).distinct().map {
+            if (it in available) reordered.next() else it
+        }
+        prefs.edit().putString("menu_order", saved.joinToString(",") { it.name }).apply()
+    }
+
+    fun restoreMenuOrder() { prefs.edit().remove("menu_order").apply() }
+
     var networkWarnings: Boolean
         get() = prefs.getBoolean("network_warnings", false)
         set(enabled) { prefs.edit().putBoolean("network_warnings", enabled).apply() }

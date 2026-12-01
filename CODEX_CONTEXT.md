@@ -591,3 +591,10 @@ Esta seção registra a revisão anterior, entregue no código 96. A composiçã
 
 - Configurações › Controles › Teste do Xbox Nano orienta o vínculo oficial e prepara a próxima partida nativa de Cloud Gaming. Usa o primeiro quadro apresentado, observa controles físicos locais e oferece um atalho de resultado durante a partida. Também é possível voltar à seção no catálogo para registrar ou copiar o resultado.
 - O relatório distingue vídeo apresentado, controle local detectado e resposta observada pelo jogador. Uma entrada local torna o resultado inconclusivo. O teste fica em memória e é limpo ao voltar ao login. O vínculo com Wi‑Fi e conta é feito nos aplicativos oficiais. A associação de um Nano à sessão nativa depende de validação com o controle e uma conta com acesso à prévia. [Guia oficial do Xbox](https://support.xbox.com/en-US/help/hardware-network/controller/cloud-connect)
+
+## Retomada do giroscópio, nova partida e organização do menu
+
+- O giroscópio usa as preferências da sessão ativa ao retomar a partida. Alterar modo ou fonte interrompe o registro antigo e a mira volta a receber amostras quando a janela recupera o foco. A confirmação em controle e aparelho físicos permanece pendente.
+- Ao sair de uma transmissão interrompida, o próximo Cloud Gaming tenta obter uma autorização da mesma conta antes de abrir uma nova alocação. Uma recusa explícita de sessão no pedido de abertura pode provocar uma única renovação e nova tentativa. A recarga de transporte conserva a alocação original. A confirmação após desconexão no serviço real permanece pendente.
+- Segurar X limpa a busca no catálogo e no diálogo durante a pressão, inclusive quando o controle só envia os eventos de pressionar e soltar. Um toque curto no catálogo abre a busca.
+- Ordenar menu altera a ordem persistente dos itens do menu da partida e de Mais opções. Os quatro atalhos fixos continuam configuráveis separadamente.

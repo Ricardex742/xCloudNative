@@ -143,8 +143,9 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     }
     override fun onAccuracyChanged(sensor: Sensor?,accuracy: Int) { }
     fun stop() {
-        registration?.manager?.let { runCatching { it.unregisterListener(this) } }
-        registration=null
+        val previous = registration
+        registration = null
+        previous?.let { runCatching { it.manager.unregisterListener(this, it.sensor) } }
         handler.removeCallbacks(expire)
         mode=GyroMode.OFF
         axes=0f to 0f

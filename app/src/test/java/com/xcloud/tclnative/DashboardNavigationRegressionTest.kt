@@ -189,8 +189,10 @@ class DashboardNavigationRegressionTest {
             assertTrue(view.handleKey(KeyEvent(0, 50, KeyEvent.ACTION_UP, x, 0)))
             assertEquals(1, searches)
             view.handleKey(KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN, x, 0))
-            view.handleKey(KeyEvent(1000, 2000, KeyEvent.ACTION_UP, x, 0))
+            shadowOf(Looper.getMainLooper()).idleFor(ViewConfiguration.getLongPressTimeout().toLong(),
+                java.util.concurrent.TimeUnit.MILLISECONDS)
             assertEquals("", view.searchQuery)
+            view.handleKey(KeyEvent(1000, 2000, KeyEvent.ACTION_UP, x, 0))
             assertEquals(1, searches)
         } finally { view.close(); controller.pause().stop().destroy() }
     }

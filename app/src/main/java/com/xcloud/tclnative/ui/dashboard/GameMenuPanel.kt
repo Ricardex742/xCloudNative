@@ -60,7 +60,8 @@ object GameMenuPanel {
         )
 
     internal fun show(context: Context, shortcuts: List<GameMenuShortcut>, disconnect: () -> Unit,
-                      remotePlay: Boolean = false, remainingSeconds: (() -> Long?)? = null): ConsoleDialog {
+                      remotePlay: Boolean = false, remainingSeconds: (() -> Long?)? = null,
+                      editMenu: (() -> Unit)? = null): ConsoleDialog {
         val device=InputDeviceProfile.read(context)
         val window=(context as? Activity)?.window?.decorView
         val width=window?.width?.takeIf { it>0 } ?: context.resources.displayMetrics.widthPixels
@@ -91,6 +92,7 @@ object GameMenuPanel {
                     action.longAction?.let { longAction -> row.setOnLongClickListener { dismiss();longAction();true } }
                 }
             } else addShortcuts(shortcuts.map { it.icon to it.action })
+            editMenu?.let { addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Ordenar menu"), it) }
             addAction(UiText.text("Retomar partida")) {}
             addAction(exitLabel(remotePlay)) {
                 confirmExit(context,disconnect,remotePlay=remotePlay)

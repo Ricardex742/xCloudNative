@@ -238,15 +238,23 @@ class QuickSettingsNavigationTest {
         val catalogAudio=PlaybackSettingsPanel(activity,store,{},{},{},{}).showAudio()
         assertTrue(labels(catalogAudio).any { it.startsWith("Perfil de áudio:") })
     }
-    @Test fun controllerLongXClearsOnlyTheSearchFieldWithoutSubmittingOrLeaving() {
+    @Test fun controllerLongXClearsTheSearchWithoutSubmittingTheDraftOrLeaving() {
         var searches=0
-        val search=ConsoleDialogs.search(activity,"Genshin") { searches++ }
+        var cleared = 0
+        val search=ConsoleDialogs.search(activity,"Genshin", onClearApplied = { cleared++ }) { searches++ }
         val field=all(search.body).filterIsInstance<EditText>().single()
         search.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_X))
         assertEquals("Genshin",field.text.toString())
-        search.dispatchKeyEvent(KeyEvent(0,600,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_X,1))
-        assertEquals("",field.text.toString());assertEquals(0,searches);assertTrue(search.isShowing)
-        close(search);assertEquals(0,searches)
+        shadowOf(Looper.getMainLooper()).idleFor(android.view.ViewConfiguration.getLongPressTimeout().toLong(),
+            java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("", field.text.toString())
+        assertEquals(1, cleared)
+        assertEquals(0, searches)
+        assertTrue(search.isShowing)
+        search.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(1, cleared)
+        close(search)
+        assertEquals(0, searches)
     }
     @Test fun menuIsAnAccessibleNativeButtonAndRemainsAvailableWithNativeTouchOrHiddenHud() {
         var menus=0;var pointers=0

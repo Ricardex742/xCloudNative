@@ -978,9 +978,9 @@ open class MainActivity : Activity() {
 
     private fun showCatalogSearch() {
         val view = dashboard ?: return
-        ConsoleDialogs.search(this, view.searchQuery,ConsoleAction(UiText.text("Jogos: {0}",UiText.nested(view.ownershipFilter.label))) {
+        ConsoleDialogs.search(this, view.searchQuery, ConsoleAction(UiText.text("Jogos: {0}", UiText.nested(view.ownershipFilter.label))) {
             showOwnershipFilter()
-        }) { query -> view.setSearch(query) }
+        }, onClearApplied = { if (view.searchQuery.isNotBlank()) view.setSearch("") }) { query -> view.setSearch(query) }
     }
     private fun refreshCloudPlaytime(view: GameDashboardView,force: Boolean=false,duringPlayback: Boolean=false) {
         if(dashboard!==view || activeGame!=null && !duringPlayback || duringPlayback && !transmissionReady || !activityVisible || playtimeJob?.isActive==true) return
@@ -1309,9 +1309,6 @@ open class MainActivity : Activity() {
         }
     }
     private fun applyPlaybackSettings(settings: PlaybackSettings) {
-        val gyroChanged = playbackSettings.gyroMode!=settings.gyroMode ||
-            playbackSettings.gyroSensitivity!=settings.gyroSensitivity || playbackSettings.gyroNativeTouch!=settings.gyroNativeTouch ||
-            playbackSettings.gyroSource!=settings.gyroSource || playbackSettings.gyroInvertY!=settings.gyroInvertY
         val displayChanged = playbackSettings.matchDisplayMode != settings.matchDisplayMode
         val gainChanged = playbackSettings.audioGain != settings.audioGain
         playbackSettings=settings
@@ -1320,15 +1317,23 @@ open class MainActivity : Activity() {
         if (gainChanged && webrtcClient?.setOutputGain(settings.audioGain) == false) {
             Toast.makeText(this, UiText.text("Ganho acima de 100% será aplicado na próxima partida."), Toast.LENGTH_LONG).show()
         }
-        if (gyroChanged && sessionSettings!=null) {
-            sessionSettings=sessionSettings?.copy(gyroMode=settings.gyroMode,gyroSensitivity=settings.gyroSensitivity,
-                gyroNativeTouch=settings.gyroNativeTouch,gyroSource=settings.gyroSource,gyroInvertY=settings.gyroInvertY)
+        val previous = sessionSettings ?: return
+        val updated = previous.withGyroSettings(settings)
+        if (previous != updated) {
+            sessionSettings = updated
+            gyro.stop()
             if (gameplayInputEnabled()) {
                 resumeAuxiliaryInput()
                 publishGamepad(0)
             }
         }
     }
+
+    private fun PlaybackSettings.withGyroSettings(configured: PlaybackSettings) = copy(
+        gyroMode = configured.gyroMode, gyroSensitivity = configured.gyroSensitivity,
+        gyroNativeTouch = configured.gyroNativeTouch, gyroSource = configured.gyroSource,
+        gyroInvertY = configured.gyroInvertY
+    )
 
     private fun applyLiveVideo(settings: PlaybackSettings) {
         if(surfaceRenderer.aspect!=settings.aspect) {
@@ -1457,11 +1462,17 @@ open class MainActivity : Activity() {
         val remaining = activeSessionTime?.takeUnless { remote }?.let { time ->
             { time.remainingSeconds(android.os.SystemClock.elapsedRealtime()) }
         }
-        val dialog = if(position==null) GameMenuPanel.show(this,shortcuts,::cancelPlayback,remote,remaining) else {
-            GameShortcutBar(this,shortcuts,position,displayCutout,::cancelPlayback,back,shortcutSettings.slots(),remote,remaining) {
-                GameShortcutEditor(this,shortcutSettings,back).also { shortcutEditor=it }.show()
-            }.also {
-                toolbar=it
+        val available = shortcuts.associateBy { it.id }
+        val menuItems = shortcuts.map { it.id }.filterNot { it == GameShortcutId.NANO_TEST }
+        val orderedShortcuts = listOfNotNull(available[GameShortcutId.NANO_TEST]) +
+            shortcutSettings.menuOrder(menuItems).map(available::getValue)
+        fun editor() = GameShortcutEditor(this, shortcutSettings, back, menuItems).also { shortcutEditor = it }
+        val dialog = if (position == null) {
+            GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining) { editor().showMenuOrder() }
+        } else {
+            GameShortcutBar(this, orderedShortcuts, position, displayCutout, ::cancelPlayback, back,
+                shortcutSettings.slots(), remote, remaining) { editor().show() }.also {
+                toolbar = it
                 it.show()
             }
         }
@@ -1784,6 +1795,7 @@ open class MainActivity : Activity() {
         clearSavedSession()
         videoVisibilityEpoch++
         playbackSettings = configured
+        sessionSettings = settings.withGyroSettings(configured)
         applyLiveVideo(video)
         surfaceRenderer.nativeUpscaling = video.nativeUpscaling
         configureVideoOutput(settings.copy(nativeUpscaling = video.nativeUpscaling, fsr = video.fsr,
@@ -2411,7 +2423,10 @@ open class MainActivity : Activity() {
                         if(recoveryState.phase!=TransmissionRecoveryState.Phase.ACTIVE || !recoveryState.current(token)) continue
                         if(failure!=null) {
                             if(recoveryState.interrupted(token,failure)) {
-                                if (sessionSaved && recoveryState.phase==TransmissionRecoveryState.Phase.SESSION_ENDED) throw failure
+                                if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) {
+                                    signaling.refreshAfterCloudDisconnect()
+                                    if (sessionSaved) throw failure
+                                }
                                 tracker.recordInterruption(failure,interruptionDetails(),token)
                                 transmissionReady=false;renderStatistics();resetController()
                                 pendingRecoveryTouch=currentTouchMode;currentTouchMode=TouchMode.OFF
@@ -2518,6 +2533,9 @@ open class MainActivity : Activity() {
                     }
                     val expiredWhileSaved = generation == playbackGeneration && sessionSaved
                     if (expiredWhileSaved) clearSavedSession()
+                    if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) {
+                        signaling.refreshAfterCloudDisconnect()
+                    }
                     recoveryState.close()
                     transmissionReloadJob?.cancelAndJoin();transmissionReloadJob=null
                     if(generation==playbackGeneration) {
@@ -2684,6 +2702,10 @@ open class MainActivity : Activity() {
             if (localControllerPresent()) test.noteLocalController()
             test.finish()
         }
+        if (transmissionRecovery?.phase in setOf(TransmissionRecoveryState.Phase.WAITING_RETRY,
+                TransmissionRecoveryState.Phase.SESSION_ENDED)) {
+            playbackSignaling?.refreshAfterCloudDisconnect()
+        }
         val (generation, closing) = playback.cancel()
         activeGame = null
         officialTouch = null
@@ -2812,7 +2834,9 @@ open class MainActivity : Activity() {
         val controllerId=when(primary) {
             is ControllerSource.Android -> primary.deviceId
             is ControllerSource.Usb -> usbDirect.androidAliases().singleOrNull() ?: -1
-            null -> preferredControllerId
+            null -> preferredControllerId?.takeIf { id ->
+                InputDevice.getDevice(id)?.let { !it.isVirtual && AndroidGamepadPolicy.supportsGamepad(it.sources) } == true
+            }
         }
         gyro.start(settings.gyroMode,settings.gyroSensitivity,currentTouchMode==TouchMode.NATIVE,
             settings.gyroNativeTouch || primary!=null,settings.gyroSource,controllerId,invertY=settings.gyroInvertY)

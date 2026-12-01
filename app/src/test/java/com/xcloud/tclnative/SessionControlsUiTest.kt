@@ -103,7 +103,15 @@ class SessionControlsUiTest {
         assertTrue(gyro.apply(GamepadState()).rightX>0)
         shadowOf(Looper.getMainLooper()).idleFor(101,TimeUnit.MILLISECONDS)
         assertEquals(GamepadState(),gyro.apply(GamepadState()));assertEquals(2,changes)
-        gyro.stop();assertFalse(shadowOf(manager).hasListener(gyro))
+        gyro.start(GyroMode.OFF, 100, false)
+        assertFalse(shadowOf(manager).hasListener(gyro))
+        gyro.onSensorChanged(event)
+        assertEquals(GamepadState(), gyro.apply(GamepadState()))
+        gyro.start(GyroMode.ALWAYS, 100, false)
+        assertTrue(shadowOf(manager).hasListener(gyro))
+        gyro.onSensorChanged(event)
+        assertTrue(gyro.apply(GamepadState()).rightX > 0)
+        gyro.stop()
         controller.pause().stop().destroy()
     }
     @Test @Config(sdk=[34]) fun controllerMotionNodeIsMatchedToItsOwnGamepad() {

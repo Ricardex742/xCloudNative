@@ -1442,4 +1442,7 @@
     <string name="ui_c3733d999ed2133d" formatted="false">"El juego respondió"</string>
     <string name="ui_b0c70881562d3c05" formatted="false">"El juego no respondió"</string>
     <string name="ui_1d9916fe5f791c36" formatted="false">"Prueba del Xbox Nano: usa el mando y registra el resultado en los accesos directos de la partida."</string>
+    <string name="ui_2f7f0a4ebd973f35">"Reordenar menú"</string>
+    <string name="ui_971b6d4927a96a8f">"Mover arriba"</string>
+    <string name="ui_b063a2b49f639a40">"Mover abajo"</string>
 </resources>

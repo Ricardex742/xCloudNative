@@ -1442,4 +1442,7 @@
     <string name="ui_c3733d999ed2133d" formatted="false">"游戏有响应"</string>
     <string name="ui_b0c70881562d3c05" formatted="false">"游戏无响应"</string>
     <string name="ui_1d9916fe5f791c36" formatted="false">"Xbox Nano 测试：请使用手柄，并在游戏内的快捷菜单中记录结果。"</string>
+    <string name="ui_2f7f0a4ebd973f35">"重新排列菜单"</string>
+    <string name="ui_971b6d4927a96a8f">"上移"</string>
+    <string name="ui_b063a2b49f639a40">"下移"</string>
 </resources>
