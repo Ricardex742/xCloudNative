@@ -7,6 +7,7 @@ import android.util.Log
 import com.xcloud.tclnative.settings.VideoCodecMode
 import com.xcloud.tclnative.settings.IpPreference
 import com.xcloud.tclnative.settings.AudioPlaybackMode
+import com.xcloud.tclnative.settings.StreamNetworkMode
 import com.xcloud.tclnative.touch.OfficialTouchNotice
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -41,8 +42,15 @@ class XCloudWebRtcClient(
     private val onTouchLayoutChanged: (OfficialTouchNotice) -> Unit = {},
     private val avcTrial: AvcDecoderTrial? = null,
     tryIdleGamepadCadence: Boolean = false,
-    trySkipAudioSamples: Boolean = false
+    trySkipAudioSamples: Boolean = false,
+    networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT
 ) : StreamingPeer {
+    private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
+    private val lowPlayout = when (network) {
+        StreamNetworkMode.DEFAULT -> lowLatencyVideo
+        StreamNetworkMode.LATENCY -> true
+        else -> false
+    }
     private val appContext=context.applicationContext
     private val factory: PeerConnectionFactory
     private var peerConnection: PeerConnection? = null
@@ -223,7 +231,7 @@ class XCloudWebRtcClient(
         },MediaConstraints())
         val raw=withTimeout(10000) { offer.await() }
         val local=SessionDescription(raw.type,StreamProfile.receiveSdp(raw.description,streamResolution,
-            compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps))
+            compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps,network))
         withTimeout(10000) { setDescription("CHAT_LOCAL") { pc.setLocalDescription(it,local) } }
         return local.description
     }
@@ -253,13 +261,13 @@ class XCloudWebRtcClient(
         "\nINPUT_CADENCE/${if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +
         (if (nativeTouch) "\nTOUCH_SLOT_INIT/${inputPump?.metrics?.initialStateReportsSent ?: 0}\n" +
             (inputPump?.officialTouchDiagnostics() ?: "TOUCH_HUD_CHANNEL/NONE") else "")
-    fun latencyDiagnostics(): String = (if (lowLatencyVideo) "Playout solicitado: 0–40 ms" else "Playout: adaptativo") +
+    fun latencyDiagnostics(): String = (if (lowPlayout) "Playout solicitado: 0–40 ms" else "Playout: adaptativo") +
         " | " + (if (lowLatencyVideo) decoderLatency.get() else UiText.text("codec padrão")) +
         if(nativeTouch) UiText.text(" | Toque: {0}, {1}, {2} eventos enviados",UiText.nested(if(touchEnabled) UiText.text("ativo") else UiText.text("desativado")),UiText.nested(inputDimensions?.let { "${it.width}×${it.height}" } ?: UiText.text("aguardando metadata")),UiText.nested(inputPump?.metrics?.pointerEventsSent ?: 0)) else ""
 
     init {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
-            .setFieldTrials(VideoLatencyPolicy.fieldTrials(lowLatencyVideo))
+            .setFieldTrials(VideoLatencyPolicy.fieldTrials(lowPlayout))
             .setEnableInternalTracer(false).createInitializationOptions())
         decoderFactory=ExperimentalVideoDecoderFactory(eglBase.eglBaseContext,lowLatencyVideo,decoderRecovery,
             { decoderLatency.set(it) },effectiveCodec.name,streamResolution.width,streamResolution.height,avcTrial)
@@ -463,7 +471,7 @@ class XCloudWebRtcClient(
             override fun onCreateFailure(error: String?) { offer.completeExceptionally(IOException("SDP: createOffer falhou")) }
         }, MediaConstraints())
         val original = offer.await()
-        val description = SessionDescription(original.type, StreamProfile.receiveSdp(original.description, streamResolution,compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps))
+        val description = SessionDescription(original.type, StreamProfile.receiveSdp(original.description, streamResolution,compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps,network))
         codecTrace.localOffer(description.description)
         setDescription("SDP_LOCAL") { observer -> pc.setLocalDescription(observer, description) }
         val candidates=gathering.awaitCandidates()

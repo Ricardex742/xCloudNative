@@ -328,10 +328,26 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         }
     }
     fun touchSize()=(48*context.resources.displayMetrics.density).roundToInt()
-    fun addSection(label: String) {
+    fun addSection(label: String) = addSection(label, body)
+    internal fun addSection(label: String, container: LinearLayout, glyph: ConsoleGlyph? = settingsGlyph) {
         val section = text(label,20,true,DashboardTheme.accent)
-        settingsGlyph?.let { setIcon(section, it, 19) }
-        body.addView(section,LinearLayout.LayoutParams(-1,-2).apply { topMargin=px(14);bottomMargin=px(9) })
+        glyph?.let { setIcon(section, it, 19) }
+        container.addView(section,LinearLayout.LayoutParams(-1,-2).apply { topMargin=px(14);bottomMargin=px(9) })
+    }
+    internal fun settingsColumns(): Pair<LinearLayout, LinearLayout> {
+        fun column() = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+        val start = column()
+        val end = column()
+        if (screenWidth > screenHeight && screenWidth >= 720 * context.resources.displayMetrics.density) {
+            val row = LinearLayout(context).apply { isBaselineAligned=false }
+            row.addView(start, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=px(14) })
+            row.addView(end, LinearLayout.LayoutParams(0,-2,1.65f))
+            body.addView(row)
+        } else {
+            body.addView(start)
+            body.addView(end)
+        }
+        return start to end
     }
     internal fun useSettingsIcon(glyph: ConsoleGlyph) {
         settingsGlyph = glyph
@@ -488,7 +504,10 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     }
     fun addMenuItem(label: String, action: () -> Unit): TextView = addMenuItem(settingsGlyph, label, action)
 
-    internal fun addMenuItem(glyph: ConsoleGlyph?, label: String, action: () -> Unit): TextView {
+    internal fun addMenuItem(glyph: ConsoleGlyph?, label: String, action: () -> Unit): TextView =
+        addMenuItem(body, glyph, label, action)
+
+    internal fun addMenuItem(container: LinearLayout, glyph: ConsoleGlyph?, label: String, action: () -> Unit): TextView {
         val tile=skin.enabled && purpose==ConsolePanelPurpose.SETTINGS_HOME && skin.columns>1
         val stableLabel=label.substringBefore(":")
         val item = DashboardTheme.button(context, label, scale) {
@@ -518,7 +537,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
                 body.addView(tileRow,LinearLayout.LayoutParams(-1,px(88)).apply { bottomMargin=px(7) })
             }
             tileRow!!.addView(item,LinearLayout.LayoutParams(0,-1,1f).apply { if(menuItems%skin.columns!=0) marginStart=px(10) })
-        } else body.addView(item, LinearLayout.LayoutParams(-1, if(settingsList || phone || sessionSidebar) ViewGroup.LayoutParams.WRAP_CONTENT else maxOf(px(62),touchSize())).apply { bottomMargin = px(if(settingsList) 4 else if(skin.scene.playStation) 0 else 7) })
+        } else container.addView(item, LinearLayout.LayoutParams(-1, if(settingsList || phone || sessionSidebar) ViewGroup.LayoutParams.WRAP_CONTENT else maxOf(px(62),touchSize())).apply { bottomMargin = px(if(settingsList) 4 else if(skin.scene.playStation) 0 else 7) })
         if(settingsList) {
             item.isFocusableInTouchMode=false
             item.minimumHeight=touchSize();item.maxLines=3
@@ -533,7 +552,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         glyph?.let { setIcon(item, it) }
         if(stableLabel==focusKey) returningFocus=item
         menuItems++
-        if(phone) ConsoleHitTargets.install(body,(0 until body.childCount).map { body.getChildAt(it) }.filter { it.isClickable })
+        if(phone) ConsoleHitTargets.install(container,(0 until container.childCount).map { container.getChildAt(it) }.filter { it.isClickable })
         if (initialFocus == null) initialFocus = item
         return item
     }

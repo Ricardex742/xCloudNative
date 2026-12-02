@@ -14,6 +14,38 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class SessionOptionsTest {
+    @Test fun selectingPresetsPreservesCustomNetworkAndGameOverrides() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SessionOptionsStore(context, "transmission-profiles")
+        store.set(null, SessionOptionField.RESOLUTION, StreamResolution.HD_1080_HQ)
+        store.set(null, SessionOptionField.NETWORK_MODE, StreamNetworkMode.LATENCY)
+        store.set(null, SessionOptionField.BITRATE, 12_000)
+        store.set("game", SessionOptionField.LOCALE, "zh-CN")
+        store.set("game", SessionOptionField.BITRATE, 8_000)
+        store.set(null, SessionOptionField.PRESET, TransmissionPreset.ECONOMY)
+
+        val default = store.read()
+        assertEquals(TransmissionPreset.ECONOMY, default.preset)
+        assertEquals(StreamResolution.HD_720, default.resolution)
+        assertEquals(5000, default.maxBitrateKbps)
+        assertEquals(30, default.playback(PlaybackSettings()).displayCadence)
+        assertEquals(8000, store.read("game").maxBitrateKbps)
+        assertNull(store.read("game").preset)
+
+        store.set(null, SessionOptionField.PRESET, null)
+        val reopened = SessionOptionsStore(context, "transmission-profiles")
+        assertEquals(StreamResolution.HD_1080_HQ, reopened.read().resolution)
+        assertEquals(12000, reopened.read().maxBitrateKbps)
+        assertEquals(StreamNetworkMode.LATENCY, reopened.read().networkMode)
+        reopened.set("game", SessionOptionField.PRESET, TransmissionPreset.QUALITY)
+        assertEquals(PresentationPacing.SMOOTH, reopened.read("game").playback(PlaybackSettings()).presentationPacing)
+        assertEquals(30, reopened.read("game").playback(PlaybackSettings(videoMode = VideoMode.COMPATIBILITY)).displayCadence)
+        reopened.resetTransmission("game")
+        assertFalse(reopened.hasTransmissionOverride("game"))
+        assertEquals("zh-CN", reopened.read("game").locale)
+        assertEquals(12000, reopened.read("game").maxBitrateKbps)
+    }
+
     @Test fun verifiedAccountRetainsLegacySettingsAndExistingOverridesAcrossLogins() {
         val context = RuntimeEnvironment.getApplication()
         val legacy = SessionOptionsStore(context, "account-hash")

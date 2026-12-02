@@ -1446,4 +1446,34 @@
     <string name="ui_971b6d4927a96a8f">"Déplacer vers le haut"</string>
     <string name="ui_b063a2b49f639a40">"Déplacer vers le bas"</string>
     <string name="ui_8347ad5a3c9ea51b">"Faites glisser la poignée ou utilisez A et la croix directionnelle."</string>
+    <string name="ui_fbe6252166ae01d0" formatted="false">"Profil de streaming"</string>
+    <string name="ui_2af890956218794d" formatted="false">"Profils"</string>
+    <string name="ui_55924aa0e246cf62" formatted="false">"IPS d’affichage"</string>
+    <string name="ui_3c67c67033a132e2" formatted="false">"Couleur à l’écran"</string>
+    <string name="ui_882bf4d22ada735a" formatted="false">"Réglage par défaut de l’application"</string>
+    <string name="ui_a7a06e1efe021dc9" formatted="false">"Limite locale. Xbox détermine la fréquence d’images reçue."</string>
+    <string name="ui_f516f4d488d6d383" formatted="false">"Format d’image"</string>
+    <string name="ui_e893b3a8e0845b49" formatted="false">"Paramètres réseau"</string>
+    <string name="ui_39185889c788b9b0" formatted="false">"Adaptation à la connexion"</string>
+    <string name="ui_1a1f83c7d208d21e" formatted="false">"Le mode latence réduit le délai. Le mode qualité atténue les variations."</string>
+    <string name="ui_d4079b08bf2e7605" formatted="false">"Jusqu’à {0} Go/h de vidéo à la limite choisie."</string>
+    <string name="ui_85c1915933ad2826" formatted="false">"Équilibré"</string>
+    <string name="ui_7da7e2c519c8aa3a" formatted="false">"Économie de données"</string>
+    <string name="ui_465ee628c85fa5c5" formatted="false">"Priorité à la latence"</string>
+    <string name="ui_9abd19f36004904f" formatted="false">"Priorité à la qualité"</string>
+    <string name="ui_8d59b8179203fcbc" formatted="false">"Sans réglages supplémentaires"</string>
+    <string name="ui_ed5f71332b4413b5" formatted="false">"Plus de saturation"</string>
+    <string name="ui_52aa81b17feaf2be" formatted="false">"Plus de contraste"</string>
+    <string name="ui_ea6b9a0c3470fa57" formatted="false">"Test réseau"</string>
+    <string name="ui_e5f454cc6361b73d" formatted="false">"Tester la connexion"</string>
+    <string name="ui_dea6465538fef967" formatted="false">"Analyse du réseau"</string>
+    <string name="ui_d6eafe8235910042" formatted="false">"Téléchargement"</string>
+    <string name="ui_8ddbce9965d68e8c" formatted="false">"Mesure de la réponse HTTPS du serveur"</string>
+    <string name="ui_27380083d4a28ad9" formatted="false">"Mesure sur un échantillon de téléchargement"</string>
+    <string name="ui_9df3b1aa407ae27e" formatted="false">"En attente d’un échantillon de la session"</string>
+    <string name="ui_889bdc7288fa8b3f" formatted="false">"Téléchargement de référence (Cloudflare)"</string>
+    <string name="ui_c89b1973d12a938b" formatted="false">"Réponse du serveur (HTTPS)"</string>
+    <string name="ui_5a35eca600996d1d" formatted="false">"La perte de paquets est mesurée pendant la diffusion."</string>
+    <string name="ui_7073c5309724ecca" formatted="false">"Relancer le test"</string>
+    <string name="ui_60cf6b61c55f4a3f" formatted="false">"Indisponible"</string>
 </resources>

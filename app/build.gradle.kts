@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 156
-        versionName = "0.41.43-menu-drag"
+        versionCode = 157
+        versionName = "0.41.44-stream-profiles"
     }
 
     signingConfigs {

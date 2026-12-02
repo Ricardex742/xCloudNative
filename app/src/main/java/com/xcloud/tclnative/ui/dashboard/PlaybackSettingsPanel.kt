@@ -153,7 +153,8 @@ class PlaybackSettingsPanel(
 
     private fun appendVideo(dialog: ConsoleDialog) = with(dialog) {
         val value=store.read()
-        addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
+        if (sessionPanel != null) sessionPanel.appendTransmission(this, { showVideo() })
+        else addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
             UiText.text("Qualidade do vídeo recebido. Vale na próxima partida."),ConsoleGlyph.DISPLAY) { chooseResolution() }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
         addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
@@ -183,6 +184,8 @@ class PlaybackSettingsPanel(
         enter(SettingsPage.VIDEO_ADVANCED)
         val value=store.read()
         return settingsDialog(UiText.text("Ajustes avançados")).apply {
+            if (sessionPanel != null) addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Resolução: {0}",
+                UiText.nested(value.forSession().resolution.label))) { chooseResolution() }
             addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(value.videoCodec.label))) { chooseCodec() }
             addMenuItem(ConsoleGlyph.SPEED,UiText.text("Fluidez: {0}",UiText.nested(value.presentationPacing.label))) { choosePacing() }
             addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Ajuste automático da tela: {0}", UiText.nested(

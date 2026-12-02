@@ -9,7 +9,7 @@ import com.xcloud.tclnative.webrtc.NetworkQuality
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import java.text.NumberFormat
 
-internal class GameNetworkPanel(context: Context, back: () -> Unit) {
+internal class GameNetworkPanel(context: Context, back: () -> Unit, test: (() -> Unit)? = null) {
     val dialog = ConsoleDialog(context, UiText.text("Estatísticas da rede"), ConsolePanelPurpose.NETWORK_STATS)
     private val formatter = NumberFormat.getNumberInstance(UiText.locale).apply {
         maximumFractionDigits = 2
@@ -32,6 +32,12 @@ internal class GameNetworkPanel(context: Context, back: () -> Unit) {
         jitter = addMetric(StatisticField.JITTER.label)
         loss = addMetric(StatisticField.LOSS.label)
         bitrate = addMetric(UiText.text("Bitrate recebido"))
+        test?.let { runTest ->
+            dialog.body.addView(dialog.keyButton(UiText.text("Testar conexão")) {
+                dialog.dismiss()
+                runTest()
+            }.apply { minimumHeight = dialog.touchSize(); textSize = 14f })
+        }
         dialog.setOnCancelListener { back() }
     }
 

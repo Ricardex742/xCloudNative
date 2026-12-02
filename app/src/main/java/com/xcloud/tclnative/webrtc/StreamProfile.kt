@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.settings.StreamNetworkMode
 
 /** Device profile plus the official control-channel resolution alias; the service chooses the received stream. */
 enum class StreamResolution(private val sourceLabel: String, val width: Int, val height: Int, val osName: String,
@@ -21,10 +22,28 @@ object StreamProfile {
     // xCloud's TV profile is the 1080p HQ selector used by Better xCloud.
     const val OS_NAME = "tizen"
 
-    fun receiveSdp(raw: String, profile: StreamResolution = StreamResolution.HD_1080_HQ, compatibility: Boolean = false, maxBitrateKbps: Int = 0): String {
-        val maxKbps=if(maxBitrateKbps==0) (if(compatibility) 6000 else profile.maxKbps) else maxBitrateKbps.coerceIn(1000,50000)
-        val minKbps=(if(compatibility) 1000 else profile.minKbps).coerceAtMost(maxKbps)
-        val startKbps=(if(compatibility) 2500 else profile.minKbps).coerceAtMost(maxKbps)
+    internal data class Budget(val minKbps: Int, val startKbps: Int, val maxKbps: Int) {
+        val maximumVideoGbPerHour get() = maxKbps * 0.00045
+    }
+
+    internal fun budget(profile: StreamResolution, compatibility: Boolean, maxBitrateKbps: Int,
+                        network: StreamNetworkMode = StreamNetworkMode.DEFAULT): Budget {
+        val max = if (maxBitrateKbps == 0) {
+            if (compatibility) 6000 else profile.maxKbps
+        } else maxBitrateKbps.coerceIn(1000, 50000)
+        val min = if (compatibility || network == StreamNetworkMode.LATENCY || network == StreamNetworkMode.QUALITY) 1000
+            else profile.minKbps
+        val start = when {
+            compatibility -> 2500
+            network == StreamNetworkMode.LATENCY -> 6000
+            else -> profile.minKbps
+        }
+        return Budget(min.coerceAtMost(max), start.coerceAtMost(max), max)
+    }
+
+    fun receiveSdp(raw: String, profile: StreamResolution = StreamResolution.HD_1080_HQ, compatibility: Boolean = false,
+                   maxBitrateKbps: Int = 0, network: StreamNetworkMode = StreamNetworkMode.DEFAULT): String {
+        val (minKbps, startKbps, maxKbps) = budget(profile, compatibility, maxBitrateKbps, network)
         val sections = mutableListOf<MutableList<String>>()
         raw.replace("\r\n", "\n").lineSequence().filter { it.isNotBlank() }.forEach { line ->
             if (sections.isEmpty() || line.startsWith("m=")) sections.add(mutableListOf())

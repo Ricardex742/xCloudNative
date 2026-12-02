@@ -79,8 +79,11 @@ data class PlaybackSettings(
     val tryMotionFence: Boolean = false,
     val tryIdleGamepadCadence: Boolean = false,
     val trySkipAudioSamples: Boolean = false,
-    val gyroInvertY: Boolean = false
+    val gyroInvertY: Boolean = false,
+    val presentationRate: PresentationRate = PresentationRate.AUTO
 ) {
+    val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
+
     fun effectiveImageComparison(): ImageComparison = when {
         imageComparison!=ImageComparison.PROCESSED -> imageComparison
         imageLab.enabled -> imageLab.comparison
@@ -90,7 +93,7 @@ data class PlaybackSettings(
         val selected=if(videoCodec==VideoCodecMode.H264_BASELINE || videoMode==VideoMode.COMPATIBILITY)
             copy(resolution=StreamResolution.HD_720) else this
         return when(videoMode) {
-            VideoMode.COMPATIBILITY -> selected.copy(imageTreatment=ImageTreatmentSettings(),
+            VideoMode.COMPATIBILITY -> selected.copy(presentationRate=PresentationRate.FPS_30,imageTreatment=ImageTreatmentSettings(),
                 presentationPacing=PresentationPacing.OFF,fsr=FsrMode.OFF,imageLab=ImageLabSettings(),imageComparison=ImageComparison.PROCESSED,
                 tryAlternateDecoder=false,tryMotionFence=false,tryIdleGamepadCadence=false,trySkipAudioSamples=false)
             VideoMode.LOW_LATENCY -> selected.copy(presentationPacing=PresentationPacing.OFF)

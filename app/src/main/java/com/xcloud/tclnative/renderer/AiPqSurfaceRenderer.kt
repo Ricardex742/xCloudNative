@@ -115,6 +115,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     @Volatile private var released = false
     var minimalPostProcessingRequested = false
     private var matchFrameRate = true
+    internal var presentationFps = 0
 
     internal fun setFrameRateMatching(enabled: Boolean) {
         if (matchFrameRate == enabled) return
@@ -125,7 +126,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun applyFrameRateHint(holder: android.view.SurfaceHolder) {
         frameRateHintRequested = false
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
-        val rate = if (!matchFrameRate) 0f else if (compatibility) 30f else 60f
+        val rate = if (!matchFrameRate) 0f else if (compatibility || presentationFps == 30) 30f else 60f
         val type = if (matchFrameRate) android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
         val applied = runCatching { holder.surface.setFrameRate(rate, type) }.isSuccess
@@ -339,7 +340,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
             view.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             view.setEnableHardwareScaler(nativeUpscaling && !fsrEnabled)
-            if(compatibility) view.setFpsReduction(30f) else view.disableFpsReduction()
+            val fpsCap = if (compatibility) 30 else presentationFps
+            if (fpsCap > 0) view.setFpsReduction(fpsCap.toFloat()) else view.disableFpsReduction()
             view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                     firstSubmission.surfaceChanged()
@@ -489,7 +491,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         val lab=imageLab.forDevice(constrainOptionalEffects)
         val requestedGeneration=lab.enabled && lab.frameGeneration==com.xcloud.tclnative.settings.ExperimentalFrameGeneration.AUTO_30_TO_60 &&
-            lab.comparison==ImageComparison.PROCESSED && imageComparison==ImageComparison.PROCESSED && !compatibility
+            lab.comparison==ImageComparison.PROCESSED && imageComparison==ImageComparison.PROCESSED &&
+            !compatibility && presentationFps != 30
         val glVersion=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         val power=context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         val motion=if(requestedGeneration) {
