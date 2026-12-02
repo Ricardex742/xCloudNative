@@ -607,3 +607,5 @@ Esta seção registra a revisão anterior, entregue no código 96. A composiçã
 - A preparação da sessão de nuvem usa a configuração escolhida para o renderer, sinalização e WebRTC. Compatibilidade mantém 720p e 30 FPS de apresentação. H.264 Baseline mantém 720p. O Xbox controla o fluxo recebido.
 - Testar conexão no catálogo mede resposta HTTPS da região selecionada e uma amostra de até 2 MiB de um servidor de referência Cloudflare. A perda de pacotes aparece indisponível nesse caso. Em partida, lê bitrate, RTT e perda da sessão WebRTC, sem baixar a amostra externa. O painel acompanha a etapa em andamento, pode ser cancelado e usa os componentes nativos de cada tema.
 - A confirmação do comportamento da transmissão em celulares e TVs físicos continua pendente.
+
+- O painel de perfis usa composição em duas colunas onde cabe, com cartões de seleção e campos de imagem/rede lado a lado. Em telas estreitas, os mesmos controles empilham. Cores de seleção, bordas e geometria vêm do tema nativo, inclusive na cadeia da análise de rede.

@@ -1478,4 +1478,8 @@
     <string name="ui_5a35eca600996d1d" formatted="false" tools:ignore="UnusedResources">"A perda de pacotes é medida durante a transmissão."</string>
     <string name="ui_7073c5309724ecca" formatted="false" tools:ignore="UnusedResources">"Testar novamente"</string>
     <string name="ui_60cf6b61c55f4a3f" formatted="false" tools:ignore="UnusedResources">"Indisponível"</string>
+    <string name="ui_2ec005a9b58d1bd5" formatted="false" tools:ignore="UnusedResources">"Ajuste a imagem e a rede"</string>
+    <string name="ui_a94ea69dd74c35f5" formatted="false" tools:ignore="UnusedResources">"Equilíbrio entre imagem e conexão"</string>
+    <string name="ui_20be886b3ff5f051" formatted="false" tools:ignore="UnusedResources">"Buffer de vídeo mais curto"</string>
+    <string name="ui_af80457b30095403" formatted="false" tools:ignore="UnusedResources">"Buffer de vídeo mais flexível"</string>
 </resources>

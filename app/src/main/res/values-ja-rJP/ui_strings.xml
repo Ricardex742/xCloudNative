@@ -1476,4 +1476,8 @@
     <string name="ui_5a35eca600996d1d" formatted="false">"パケット損失はストリーミング中に測定します。"</string>
     <string name="ui_7073c5309724ecca" formatted="false">"再テスト"</string>
     <string name="ui_60cf6b61c55f4a3f" formatted="false">"取得できません"</string>
+    <string name="ui_2ec005a9b58d1bd5" formatted="false">"映像とネットワークを調整"</string>
+    <string name="ui_a94ea69dd74c35f5" formatted="false">"映像と接続のバランス"</string>
+    <string name="ui_20be886b3ff5f051" formatted="false">"映像バッファを短く"</string>
+    <string name="ui_af80457b30095403" formatted="false">"映像バッファを柔軟に調整"</string>
 </resources>

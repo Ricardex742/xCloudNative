@@ -1476,4 +1476,8 @@
     <string name="ui_5a35eca600996d1d" formatted="false">"Paketverlust wird während des Streamings gemessen."</string>
     <string name="ui_7073c5309724ecca" formatted="false">"Erneut testen"</string>
     <string name="ui_60cf6b61c55f4a3f" formatted="false">"Nicht verfügbar"</string>
+    <string name="ui_2ec005a9b58d1bd5" formatted="false">"Bild und Netzwerk einstellen"</string>
+    <string name="ui_a94ea69dd74c35f5" formatted="false">"Ausgewogenes Bild und Verbindung"</string>
+    <string name="ui_20be886b3ff5f051" formatted="false">"Kürzerer Videopuffer"</string>
+    <string name="ui_af80457b30095403" formatted="false">"Flexiblerer Videopuffer"</string>
 </resources>

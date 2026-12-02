@@ -82,11 +82,11 @@ class TransmissionProfilesUiTest {
     @Test fun customSettingsKeepImageAndNetworkIndependentAndUseTheSelectedScope() = withActivity { activity ->
         val store = SessionOptionsStore(activity, "transmission-ui-actions")
         val profile = TransmissionProfilePanel(activity, store, "game", "Demo", null) {}
-        click(profile.show(), "Resolução:")
+        click(profile.show(), "Resolução da transmissão")
         click(latest(), "1080p HQ")
-        click(latest(), "Adaptação à conexão:")
+        click(latest(), "Adaptação à conexão")
         click(latest(), "Priorizar qualidade")
-        click(latest(), "Bitrate máximo:")
+        click(latest(), "Bitrate máximo")
         val slider = latest().body.findViewWithTag<SeekBar>("transmission-bitrate")
         slider.progress = 11
         click(latest(), "Salvar")

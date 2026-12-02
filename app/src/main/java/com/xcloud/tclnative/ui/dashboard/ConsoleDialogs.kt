@@ -349,6 +349,8 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         }
         return start to end
     }
+    internal val wideSettingsGrid get() = screenWidth > screenHeight &&
+        screenWidth >= 880 * context.resources.displayMetrics.density
     internal fun useSettingsIcon(glyph: ConsoleGlyph) {
         settingsGlyph = glyph
         settingsHeading?.let { setIcon(it, glyph, 28) }

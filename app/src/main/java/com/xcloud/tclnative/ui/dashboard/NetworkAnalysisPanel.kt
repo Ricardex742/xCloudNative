@@ -26,11 +26,18 @@ internal class NetworkAnalysisPanel(
 ) {
     fun show(): ConsoleDialog = settingsPanel(context, UiText.text("Teste de rede"), ConsoleGlyph.NETWORK,
         ConsolePanelPurpose.SETTINGS_LIST).apply {
-        val accent = ConsolePanelSkin().accent
+        val skin = ConsolePanelSkin()
+        val accent = skin.accent
+        val loading = LinearLayout(this.context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = skin.settingsCard(scale, group = true)
+            setPadding(px(18), px(15), px(18), px(15))
+        }
+        body.addView(loading)
         val testing = text(UiText.text("Analisando a rede"), 24, true, DashboardTheme.accent).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        body.addView(testing)
+        loading.addView(testing)
         val steps = buildList {
             add(ConsoleGlyph.DISPLAY to UiText.text("Aparelho"))
             add(ConsoleGlyph.NETWORK to network.substringBefore(" • enlace"))
@@ -47,17 +54,17 @@ internal class NetworkAnalysisPanel(
                 chain.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        body.addView(chain, LinearLayout.LayoutParams(-1, -2).apply { topMargin=px(9);bottomMargin=px(9) })
+        loading.addView(chain, LinearLayout.LayoutParams(-1, -2).apply { topMargin=px(13);bottomMargin=px(9) })
         val progress = ProgressBar(this.context, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(accent)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        body.addView(progress, LinearLayout.LayoutParams(-1, px(12)))
+        loading.addView(progress, LinearLayout.LayoutParams(-1, px(12)))
         val status = text("", 18, color = DashboardTheme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        body.addView(status)
+        loading.addView(status)
         val backButton = addAction(UiText.text("Voltar"), back)
         setOnCancelListener { back() }
         show()
@@ -65,7 +72,12 @@ internal class NetworkAnalysisPanel(
         val job = scope.launch {
             val result = runTest { stage ->
                 val active = if (stage == NetworkAnalysisStage.DOWNLOAD) 3 else 2
-                nodes.forEachIndexed { index, node -> node.alpha = if (index <= active) 1f else .58f }
+                nodes.forEachIndexed { index, node ->
+                    node.alpha = if (index <= active) 1f else .58f
+                    val color = if (index == active) accent else skin.textColor(android.graphics.Color.WHITE)
+                    node.setTextColor(color)
+                    setIcon(node, steps[index].first, 29, above = true)
+                }
                 status.text = when (stage) {
                     NetworkAnalysisStage.SERVER -> UiText.text("Medindo a resposta HTTPS do servidor")
                     NetworkAnalysisStage.DOWNLOAD -> UiText.text("Medindo uma amostra de download")

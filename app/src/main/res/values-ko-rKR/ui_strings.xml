@@ -1476,4 +1476,8 @@
     <string name="ui_5a35eca600996d1d" formatted="false">"패킷 손실은 스트리밍 중에 측정합니다."</string>
     <string name="ui_7073c5309724ecca" formatted="false">"다시 테스트"</string>
     <string name="ui_60cf6b61c55f4a3f" formatted="false">"사용할 수 없음"</string>
+    <string name="ui_2ec005a9b58d1bd5" formatted="false">"화질과 네트워크 조정"</string>
+    <string name="ui_a94ea69dd74c35f5" formatted="false">"화질과 연결의 균형"</string>
+    <string name="ui_20be886b3ff5f051" formatted="false">"더 짧은 영상 버퍼"</string>
+    <string name="ui_af80457b30095403" formatted="false">"더 유연한 영상 버퍼"</string>
 </resources>

@@ -5,12 +5,15 @@ import android.content.res.ColorStateList
 import android.graphics.*
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.xcloud.tclnative.settings.ConsoleScene
+import kotlin.math.roundToInt
 
 internal class ConsolePanelSkin(val scene: ConsoleScene=DashboardTheme.palette.theme.scene) {
     val enabled=scene!=ConsoleScene.NONE
@@ -37,6 +40,37 @@ internal class ConsolePanelSkin(val scene: ConsoleScene=DashboardTheme.palette.t
         setColor(if(scene.playStation) DashboardTheme.color(UiColor.EDIT_FILL) else if(light) 0xfff3f5e9.toInt() else if(scene==ConsoleScene.XBOX_ORIGINAL) 0xff0b1f03.toInt() else 0xff10171a.toInt())
         cornerRadius=if(scene==ConsoleScene.XBOX_ONE || scene==ConsoleScene.XBOX_360_METRO) 0f else 6*scale
         setStroke((2*scale).toInt().coerceAtLeast(1),accent)
+    }
+
+    fun settingsCard(scale: Float, group: Boolean = false, selected: Boolean = false): Drawable {
+        val surface = when (scene) {
+            ConsoleScene.XBOX_360 -> 0xffeff3df.toInt()
+            ConsoleScene.XBOX_360_NXE -> 0xff24382a.toInt()
+            ConsoleScene.XBOX_360_METRO -> 0xffedf1ea.toInt()
+            ConsoleScene.XBOX_ONE -> 0xff242424.toInt()
+            ConsoleScene.XBOX_ORIGINAL -> 0xff182c0d.toInt()
+            ConsoleScene.XBOX_SERIES -> DashboardTheme.seriesColor(0xff1d2d35.toInt(), UiColor.SURFACE)
+            ConsoleScene.PS4, ConsoleScene.PS5 -> DashboardTheme.color(UiColor.EDIT_FILL)
+            ConsoleScene.NONE -> DashboardTheme.color(UiColor.SURFACE)
+        }
+        val radius = when (scene) {
+            ConsoleScene.XBOX_ORIGINAL, ConsoleScene.XBOX_360 -> 13f
+            ConsoleScene.XBOX_ONE, ConsoleScene.XBOX_360_METRO -> 0f
+            ConsoleScene.PS4, ConsoleScene.XBOX_360_NXE -> 4f
+            else -> 9f
+        }
+        fun plate(focused: Boolean) = GradientDrawable().apply {
+            val base = if (group) ColorUtils.blendARGB(surface, if (light) Color.WHITE else Color.BLACK, .17f) else surface
+            setColor(ColorUtils.blendARGB(base, accent, if (selected) .18f else if (focused) .11f else 0f))
+            cornerRadius = (radius + if (group && radius > 0f) 4f else 0f) * scale
+            val stroke = ((if (focused) 3 else 1) * scale).roundToInt().coerceAtLeast(1)
+            setStroke(stroke, ColorUtils.setAlphaComponent(accent, if (focused || selected) 255 else if (group) 104 else 76))
+        }
+        return if (group) plate(false) else StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), plate(true))
+            addState(intArrayOf(android.R.attr.state_pressed), plate(true))
+            addState(intArrayOf(), plate(false))
+        }
     }
 }
 
