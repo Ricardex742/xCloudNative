@@ -1598,7 +1598,9 @@ open class MainActivity : Activity() {
             return
         }
         networkAnalysisDialog?.dismiss()
-        RegionComparisonPanel(this, mainScope, networkAnalysis, session.regions, apply = { region, preset ->
+        RegionComparisonPanel(this, mainScope, networkAnalysis, session.regions, history = {
+            withContext(Dispatchers.IO) { reportStore.history() }
+        }, apply = { region, preset ->
             if (currentSession === session) sessionOptionsStore(session).applyRegionSuggestion(title, region.name, preset)
             back()
         }, opened = { dialog ->
@@ -2378,7 +2380,7 @@ open class MainActivity : Activity() {
                     if (generation == playbackGeneration && recoveryState.current(0) && !firstFrame.isCompleted) {
                         timeline.mark(0, PlaybackStage.FIRST_EGL_SUBMISSION, submittedAt)
                         sessionStartedAtMs = android.os.SystemClock.elapsedRealtime()
-                        tracker.begin(sessionStartedAtMs,NetworkSnapshot.read(this@MainActivity))
+                        tracker.begin(sessionStartedAtMs, NetworkSnapshot.read(this@MainActivity), signaling.activeCloudRegion())
                         runCatching { startupReportStore.clear() }
                         finishLoading(forPlayback = true)
                         updateJoystickDispatch()

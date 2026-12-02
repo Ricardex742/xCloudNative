@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import com.xcloud.tclnative.diagnostics.HealthEventKind
 import com.xcloud.tclnative.diagnostics.HealthPoint
+import com.xcloud.tclnative.diagnostics.ReportMetric
 import com.xcloud.tclnative.diagnostics.SessionReport
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.StatisticField
@@ -29,20 +30,34 @@ internal class SessionHealthPanel(private val context: Context, private val back
             show()
         }
 
-    fun details(report: SessionReport, returnTo: () -> Unit): ConsoleDialog =
+    fun details(report: SessionReport, returnTo: () -> Unit): ConsoleDialog = details(report, null, returnTo)
+
+    private fun details(report: SessionReport, selected: Trend?, returnTo: () -> Unit): ConsoleDialog =
         settingsPanel(context, UiText.text("Linha do tempo da sessão"), ConsoleGlyph.DIAGNOSTICS,
             ConsolePanelPurpose.SETTINGS_LIST).apply {
             body.addView(text(report.game, 25, true))
-            val points = report.health.points
-            if (points.any { it.rtt != null }) {
-                addSection(StatisticField.RTT.label)
+            val points = report.health.points.sortedBy(HealthPoint::ms)
+            val available = Trend.entries.filter { trend -> points.any { trend.read(it) != null } }
+            val trend = selected?.takeIf { it in available } ?: available.firstOrNull()
+            val reopen = { details(report, trend, returnTo); Unit }
+            if (trend != null) {
+                val selector = addSetting(UiText.text("Estatística do gráfico"), trend.label, ConsoleGlyph.DIAGNOSTICS) {
+                    chooseTrend(available, trend, { details(report, it, returnTo) }, reopen)
+                }
+                focusFirst(selector)
+                val values = points.mapNotNull(trend::read)
+                val peak = values.max()
                 val skin = ConsolePanelSkin()
-                val chart = TimelineChart(this.context, points, skin.accent, skin.textColor(DashboardTheme.muted))
-                val peak = SessionReport.number(points.mapNotNull(HealthPoint::rtt).maxOrNull())
+                val chart = TimelineChart(this.context, points, trend, peak, skin.accent, skin.textColor(DashboardTheme.muted))
+                chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 val range = "${SessionReport.duration(points.first().ms)} – ${SessionReport.duration(points.last().ms)}"
-                chart.contentDescription = "${StatisticField.RTT.label} · $peak ms · $range"
-                body.addView(chart, LinearLayout.LayoutParams(-1, px(110)))
-                body.addView(text(chart.contentDescription.toString(), 17, color = DashboardTheme.muted))
+                val summary = UiText.text("Mín. {0} · Média {1} · Máx. {2}", trend.format(values.min()),
+                    trend.format(values.average()), trend.format(peak))
+                body.addView(chart, LinearLayout.LayoutParams(-1, px(104)).apply { topMargin = px(8) })
+                body.addView(text(UiText.join(summary, "\n", range), 17, color = DashboardTheme.muted),
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6); bottomMargin = px(8) })
+            } else {
+                body.addView(text(UiText.text("Sem amostras para o gráfico nesta sessão."), 18, color = DashboardTheme.muted))
             }
             if (report.health.events.isEmpty()) {
                 body.addView(text(UiText.text("Sem eventos registrados nesta sessão."), 18, color = DashboardTheme.muted))
@@ -60,15 +75,44 @@ internal class SessionHealthPanel(private val context: Context, private val back
                             "${UiText.text("Quadros enviados à tela")}  ${SessionReport.number(it.displayedFps)} FPS"
                     }
                     ConsoleDialogs.message(context, name, listOfNotNull(description.second, metrics).joinToString("\n\n"),
-                        listOf(ConsoleAction(UiText.text("Voltar")) { details(report, returnTo) }),
-                        onCancel = { details(report, returnTo) })
+                        listOf(ConsoleAction(UiText.text("Voltar"), reopen)), onCancel = reopen)
                 }
             }
-            addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Exportar diagnóstico")) { export(report); details(report, returnTo) }
+            addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Exportar diagnóstico")) { export(report); reopen() }
             addAction(UiText.text("Voltar"), returnTo)
             setOnCancelListener { returnTo() }
             show()
         }
+
+    private fun chooseTrend(available: List<Trend>, selected: Trend, choose: (Trend) -> Unit, back: () -> Unit) =
+        settingsPanel(context, UiText.text("Estatística do gráfico"), ConsoleGlyph.DIAGNOSTICS,
+            ConsolePanelPurpose.SETTINGS_LIST).apply {
+            for (trend in available) {
+                val label = if (trend == selected) UiText.join("✓ ", trend.label) else trend.label
+                val row = addMenuItem(ConsoleGlyph.DIAGNOSTICS, label) { choose(trend) }
+                if (trend == selected) focusFirst(row)
+            }
+            addAction(UiText.text("Voltar"), back)
+            setOnCancelListener { back() }
+            show()
+        }
+
+    private enum class Trend(private val title: () -> String, private val unit: String,
+                             private val value: (HealthPoint) -> Double?) {
+        RTT({ StatisticField.RTT.label }, " ms", HealthPoint::rtt),
+        LOSS({ StatisticField.LOSS.label }, "%", HealthPoint::loss),
+        BITRATE({ UiText.text("Bitrate recebido") }, " Mbps", HealthPoint::bitrate),
+        FPS({ ReportMetric.FPS.label }, " FPS", HealthPoint::fps),
+        SUBMITTED({ UiText.text("Quadros enviados à tela") }, " FPS", HealthPoint::displayedFps),
+        JITTER({ StatisticField.JITTER.label }, " ms", HealthPoint::jitter),
+        BUFFER({ StatisticField.BUFFER.label }, " ms", HealthPoint::buffer),
+        DECODE({ StatisticField.DECODE.label }, " ms", HealthPoint::decode),
+        DROPPED({ StatisticField.DROPPED.label }, "/s", HealthPoint::droppedPerSecond);
+
+        val label get() = title()
+        fun read(point: HealthPoint) = value(point)?.takeIf { it.isFinite() && it >= 0.0 }
+        fun format(value: Double) = SessionReport.number(value) + unit
+    }
 
     private fun describe(kind: HealthEventKind): Pair<String, String?> = when (kind) {
         HealthEventKind.NETWORK -> UiText.text("Oscilação de rede") to UiText.text("Foram observados RTT ou perda elevados.")
@@ -83,30 +127,31 @@ internal class SessionHealthPanel(private val context: Context, private val back
         HealthEventKind.SESSION_ENDED -> UiText.text("Sessão encerrada") to null
     }
 
-    private class TimelineChart(context: Context, private val points: List<HealthPoint>, accent: Int, axes: Int) : View(context) {
+    private class TimelineChart(context: Context, private val points: List<HealthPoint>, private val trend: Trend,
+                                peak: Double, private val accent: Int, private val axes: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val tint = accent
-        private val grid = axes
+        private val scale = peak.takeIf { it > 0 } ?: 1.0
+
         override fun onDraw(canvas: Canvas) {
-            val bottom = (height - 3).coerceAtLeast(1).toFloat()
-            val right = (width - 3).coerceAtLeast(1).toFloat()
-            paint.color = grid
+            val inset = 3f
+            val bottom = (height - inset).coerceAtLeast(inset)
+            val right = (width - inset).coerceAtLeast(inset)
+            paint.color = axes
             paint.alpha = 75
             paint.strokeWidth = 1f
-            repeat(4) { i -> val y = bottom * i / 3; canvas.drawLine(0f, y, right, y, paint) }
+            repeat(4) { i -> val y = inset + (bottom - inset) * i / 3; canvas.drawLine(inset, y, right, y, paint) }
             val start = points.first().ms
             val span = (points.last().ms - start).coerceAtLeast(1)
-            val max = (points.mapNotNull(HealthPoint::rtt).maxOrNull() ?: 0.0).coerceAtLeast(10.0)
-            paint.color = tint
+            paint.color = accent
             paint.strokeWidth = 3f
             var previous: HealthPoint? = null
             var previousX = 0f
             var previousY = 0f
             for (point in points) {
-                val rtt = point.rtt
-                if (rtt == null) { previous = null; continue }
-                val x = ((point.ms - start).toDouble() / span * right).toFloat()
-                val y = (bottom - rtt / max * (bottom - 3f)).toFloat()
+                val value = trend.read(point)
+                if (value == null) { previous = null; continue }
+                val x = (inset + (point.ms - start).toDouble() / span * (right - inset)).toFloat()
+                val y = (bottom - value / scale * (bottom - inset)).toFloat()
                 if (previous?.let { point.ms - it.ms <= 5_000 } == true) canvas.drawLine(previousX, previousY, x, y, paint)
                 else canvas.drawCircle(x, y, 2f, paint)
                 previous = point

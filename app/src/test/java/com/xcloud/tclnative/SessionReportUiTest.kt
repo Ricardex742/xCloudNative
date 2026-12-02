@@ -75,6 +75,35 @@ class SessionReportUiTest {
         }
         c.pause().stop().destroy()
     }
+    @Test fun theTimelineCanGraphSavedLossAndKeepsTheChoiceAfterOpeningAnEvent() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val legacy = demo().copy(health = SessionHealth(listOf(
+            HealthPoint(1_000, 40.0, 0.0, 10.0, 60.0, null),
+            HealthPoint(3_000, 48.0, 2.0, 15.0, 56.0, 55.0),
+            HealthPoint(5_000, 42.0, 4.0, null, 58.0, 57.0)
+        ), listOf(HealthEvent(3_000, HealthEventKind.NETWORK))))
+        fun latest() = ShadowDialog.getLatestDialog() as ConsoleDialog
+        fun clickRow(dialog: ConsoleDialog, prefix: String) = all(dialog.body).filterIsInstance<TextView>()
+            .single { it.isClickable && it.text.startsWith(prefix) }.performClick()
+        try {
+            val dialog = SessionHealthPanel(controller.get(), {}, {}).details(legacy) {}
+            assertTrue(clickRow(dialog, "Estatística do gráfico"))
+            val selection = latest()
+            assertFalse(all(selection.body).filterIsInstance<TextView>().any { it.text.contains("Jitter") })
+            assertTrue(clickRow(selection, "Perda de pacotes"))
+            assertTrue(all(latest().body).filterIsInstance<TextView>().any {
+                it.text.contains("Mín. 0.00% · Média 2.00% · Máx. 4.00%")
+            })
+            assertTrue(clickRow(latest(), "0:00:03 ·"))
+            label(latest().panel, "VOLTAR").performClick()
+            assertTrue(all(latest().body).filterIsInstance<TextView>().any {
+                it.text.startsWith("Estatística do gráfico") && it.text.contains("Perda de pacotes")
+            })
+            latest().dismiss()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
     @Test fun exportRequestsAFileAndWritesOnlyTheStructuredStartupDiagnostic() {
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = c.get()

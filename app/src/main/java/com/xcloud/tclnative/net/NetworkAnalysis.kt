@@ -1,6 +1,8 @@
 package com.xcloud.tclnative.net
 
 import com.xcloud.tclnative.auth.CloudRegion
+import com.xcloud.tclnative.diagnostics.ReportMetric
+import com.xcloud.tclnative.diagnostics.SessionReport
 import com.xcloud.tclnative.settings.TransmissionPreset
 import com.xcloud.tclnative.signaling.CloudProtocol
 import com.xcloud.tclnative.webrtc.StreamMetrics
@@ -41,19 +43,26 @@ internal fun summarizeLiveNetwork(samples: List<StreamMetrics>, durationSeconds:
 }
 
 internal data class RegionMeasurement(val region: CloudRegion, val httpsMs: Double?)
+internal data class PlayedRegionRtt(val milliseconds: Double, val endedAtMs: Long)
 
 internal data class RegionComparison(val regions: List<RegionMeasurement>, val downloadMbps: Double?) {
-    val fastest get() = regions.filter { it.httpsMs != null }.minByOrNull { it.httpsMs!! }
-    val preset: TransmissionPreset?
-        get() {
-            val speed = downloadMbps ?: return null
-            val response = fastest?.httpsMs ?: return null
-            return when {
-                speed < 12 -> TransmissionPreset.ECONOMY
-                response >= 85 -> TransmissionPreset.LATENCY
-                else -> TransmissionPreset.BALANCED
-            }
+    fun playedRtt(history: List<SessionReport>, nowMs: Long): Map<CloudRegion, PlayedRegionRtt> = buildMap {
+        for (report in history.sortedByDescending(SessionReport::endedAtMs)) {
+            if (nowMs - report.endedAtMs !in 0..TimeUnit.DAYS.toMillis(7)) continue
+            val region = regions.firstOrNull { it.region.name.equals(report.cloudRegion, ignoreCase = true) }?.region ?: continue
+            val rtt = report.metrics[ReportMetric.RTT]?.percentiles?.takeIf { it.samples >= 3 } ?: continue
+            if (region !in this) put(region, PlayedRegionRtt(rtt.p50, report.endedAtMs))
         }
+    }
+
+    fun suggestedPreset(playedMs: Double): TransmissionPreset? {
+        val speed = downloadMbps ?: return null
+        return when {
+            speed < 12 -> TransmissionPreset.ECONOMY
+            playedMs >= 85 -> TransmissionPreset.LATENCY
+            else -> TransmissionPreset.BALANCED
+        }
+    }
 }
 
 internal class NetworkAnalysis(

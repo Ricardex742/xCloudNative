@@ -70,7 +70,8 @@ data class SessionReport(
     val timeline: PlaybackTimeline.Snapshot? = null,
     val mediaDetails: String? = null,
     val videoDelivery: VideoDelivery? = null,
-    val health: SessionHealth = SessionHealth()
+    val health: SessionHealth = SessionHealth(),
+    val cloudRegion: String? = null
 ) {
     val quality: String get()=when { interruption!=null || end==SessionEnd.FAILURE -> UiText.text("Atenção"); score==null -> UiText.text("Dados parciais"); score>=90 -> UiText.text("Excelente"); score>=75 -> UiText.text("Boa"); score>=60 -> UiText.text("Regular"); else -> UiText.text("Atenção") }
     fun findings(): List<String> = buildList {
@@ -165,6 +166,7 @@ data class SessionReport(
 /** Constant memory per session: aggregates, counters and watchdog observations, not per-second lists. */
 class SessionReportTracker(private val game: String,private val device: String,private val profile: String,
                            private val fpsTarget: Int,private val wallClock: () -> Long = System::currentTimeMillis) {
+    private var cloudRegion: String? = null
     var timeline: PlaybackTimeline? = null
     @Volatile var inputDetails: (() -> String)? = null
     @Volatile var mediaDetails: (() -> String)? = null
@@ -242,7 +244,13 @@ class SessionReportTracker(private val game: String,private val device: String,p
     private var probeAt: Long?=null; private var token: Long?=null; private var stalled=false
     private var stallMs=0L; private var stallEvents=0L; private var noDataMs=0L; private var withDataMs=0L
     private val recovery=mutableMapOf<VideoRecoveryAction,Int>()
-    @Synchronized fun begin(now: Long,network: String) { if(start==null && !frozen) { start=now; this.network=network.take(180) } }
+    @Synchronized fun begin(now: Long, network: String, cloudRegion: String? = null) {
+        if (start == null && !frozen) {
+            start = now
+            this.network = network.take(180)
+            this.cloudRegion = cloudRegion?.take(100)
+        }
+    }
     @Synchronized fun setVisible(value: Boolean) {
         if(value && !visible) resumed=true
         visible=value
@@ -317,7 +325,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             failure.takeIf { end==SessionEnd.FAILURE },interruption,interruptionDetails,timeline?.snapshot(),
             mediaDetails?.invoke()?.let(SessionReport::boundMediaDetails),
             VideoDelivery(receivedFrames, decodedFrames, eglSubmissions)
-                .takeIf { receivedFrames != null || decodedFrames != null || eglSubmissions != null }, health.snapshot())
+                .takeIf { receivedFrames != null || decodedFrames != null || eglSubmissions != null }, health.snapshot(), cloudRegion)
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

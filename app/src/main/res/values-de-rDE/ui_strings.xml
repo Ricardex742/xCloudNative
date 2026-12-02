@@ -1513,4 +1513,13 @@
     <string name="ui_f64d77c14d90b536" formatted="false">"Stream wiederhergestellt"</string>
     <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Datennutzung"</string>
     <string name="ui_06ae82fa5a3a5cea" formatted="false">"{0} Messungen in {1} s"</string>
+    <string name="ui_157a8b56f76bfb4e" formatted="false">"Diagrammwert"</string>
+    <string name="ui_7ceb5100f9eb1c81" formatted="false">"Min. {0} · Mittel {1} · Max. {2}"</string>
+    <string name="ui_caa9430ad77ab5e7" formatted="false">"Für diese Sitzung gibt es keine Messwerte für das Diagramm."</string>
+    <string name="ui_9248e20e068d78c3" formatted="false">"HTTPS misst die Antwortzeit des Dienstes. Der Ping im Spiel zeigt den mittleren RTT-Wert der letzten in dieser Region erfassten Sitzung innerhalb der letzten 7 Tage."</string>
+    <string name="ui_17a80ae9428bcbd4" formatted="false">"Kein Messwert"</string>
+    <string name="ui_5fcdb82c886a7384" formatted="false">"Ping im Spiel · {0}"</string>
+    <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
+    <string name="ui_f134b95aa6f0821d" formatted="false">"Niedrigster erfasster Ping im Spiel"</string>
+    <string name="ui_0f2d2771c9d187b2" formatted="false">"Eine Region wird vorgeschlagen, sobald der Ping im Spiel in mindestens zwei Regionen erfasst wurde."</string>
 </resources>

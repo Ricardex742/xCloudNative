@@ -1515,4 +1515,13 @@
     <string name="ui_f64d77c14d90b536" formatted="false" tools:ignore="UnusedResources">"Transmissão recuperada"</string>
     <string name="ui_e7ebb3f632a0f2c5" formatted="false" tools:ignore="UnusedResources">"Uso de dados"</string>
     <string name="ui_06ae82fa5a3a5cea" formatted="false" tools:ignore="UnusedResources">"{0} leituras em {1} s"</string>
+    <string name="ui_157a8b56f76bfb4e" formatted="false" tools:ignore="UnusedResources">"Estatística do gráfico"</string>
+    <string name="ui_7ceb5100f9eb1c81" formatted="false" tools:ignore="UnusedResources">"Mín. {0} · Média {1} · Máx. {2}"</string>
+    <string name="ui_caa9430ad77ab5e7" formatted="false" tools:ignore="UnusedResources">"Sem amostras para o gráfico nesta sessão."</string>
+    <string name="ui_9248e20e068d78c3" formatted="false" tools:ignore="UnusedResources">"O HTTPS mede a resposta do serviço. O ping em partida mostra a mediana do RTT da última sessão registrada naquela região nos últimos 7 dias."</string>
+    <string name="ui_17a80ae9428bcbd4" formatted="false" tools:ignore="UnusedResources">"Sem registro"</string>
+    <string name="ui_5fcdb82c886a7384" formatted="false" tools:ignore="UnusedResources">"Ping em partida · {0}"</string>
+    <string name="ui_6775813de4c5ff0e" formatted="false" tools:ignore="UnusedResources">"HTTPS · {0}"</string>
+    <string name="ui_f134b95aa6f0821d" formatted="false" tools:ignore="UnusedResources">"Menor ping registrado em partida"</string>
+    <string name="ui_0f2d2771c9d187b2" formatted="false" tools:ignore="UnusedResources">"A sugestão de região aparece após registrar ping em pelo menos duas regiões."</string>
 </resources>

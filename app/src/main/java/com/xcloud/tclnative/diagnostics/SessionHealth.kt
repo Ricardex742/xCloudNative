@@ -5,9 +5,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bitrate: Double?,
-                       val fps: Double?, val displayedFps: Double?) {
+                       val fps: Double?, val displayedFps: Double?, val jitter: Double? = null,
+                       val buffer: Double? = null, val decode: Double? = null, val droppedPerSecond: Double? = null) {
     internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
         .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
+        .put("jitterMs", jitter.validMetric()).put("bufferMs", buffer.validMetric()).put("decodeMs", decode.validMetric())
+        .put("droppedFramesPerSecond", droppedPerSecond.validMetric())
 }
 
 enum class HealthEventKind { NETWORK, WITH_VIDEO, WITHOUT_VIDEO, VIDEO_UNKNOWN, IMAGE_BACK, RECONNECT, RECONNECTED, INTERRUPTED, SESSION_ENDED }
@@ -31,7 +34,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
             return SessionHealth(readList("samples", MAX_POINTS) { p ->
                 val ms = p.optLong("ms", -1)
                 if (ms < 0) null else HealthPoint(ms, p.number("rttMs"), p.number("lossPercent"),
-                    p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"))
+                    p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"), p.number("jitterMs"),
+                    p.number("bufferMs"), p.number("decodeMs"), p.number("droppedFramesPerSecond"))
             }, readList("events", MAX_EVENTS) { e ->
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
@@ -66,10 +70,14 @@ internal class SessionHealthRecorder {
         if (delta != null && delta < 1800) return
         val displayed = if (submitted != null && token != null && submitted >= token && delta != null && delta <= 10_000)
             (submitted - token) * 1000.0 / delta else null
+        val dropped = m.intervalSeconds?.takeIf { it.isFinite() && it > 0 }?.let { seconds ->
+            m.droppedFrames?.div(seconds)
+        }
         lastAt = ms
         lastToken = submitted
         if (points.size == SessionHealth.MAX_POINTS) points.removeFirst()
-        points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed))
+        points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed,
+            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped))
 
         val impaired = (m.rttMs ?: 0.0) >= 100 || (m.packetLossPercent ?: 0.0) >= 2
         if (impaired && !networkWarning) event(ms, HealthEventKind.NETWORK)

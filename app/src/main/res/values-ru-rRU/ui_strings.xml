@@ -1513,4 +1513,13 @@
     <string name="ui_f64d77c14d90b536" formatted="false">"Трансляция восстановлена"</string>
     <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Использование данных"</string>
     <string name="ui_06ae82fa5a3a5cea" formatted="false">"{0} измерений за {1} с"</string>
+    <string name="ui_157a8b56f76bfb4e" formatted="false">"Показатель на графике"</string>
+    <string name="ui_7ceb5100f9eb1c81" formatted="false">"Мин. {0} · Средн. {1} · Макс. {2}"</string>
+    <string name="ui_caa9430ad77ab5e7" formatted="false">"В этом сеансе нет замеров для графика."</string>
+    <string name="ui_9248e20e068d78c3" formatted="false">"HTTPS измеряет время ответа сервиса. Пинг в игре показывает медиану RTT последнего сеанса, записанного в этом регионе за последние 7 дней."</string>
+    <string name="ui_17a80ae9428bcbd4" formatted="false">"Нет замера"</string>
+    <string name="ui_5fcdb82c886a7384" formatted="false">"Пинг в игре · {0}"</string>
+    <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
+    <string name="ui_f134b95aa6f0821d" formatted="false">"Самый низкий записанный пинг в игре"</string>
+    <string name="ui_0f2d2771c9d187b2" formatted="false">"Рекомендация региона появится после замера пинга в игре как минимум в двух регионах."</string>
 </resources>

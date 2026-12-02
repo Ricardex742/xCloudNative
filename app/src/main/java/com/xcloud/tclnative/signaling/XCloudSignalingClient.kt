@@ -78,7 +78,8 @@ class XCloudSignalingClient(
     private val dnsNetworkKey: (() -> String?)? = null
 ) {
     private data class SessionProfile(
-        val baseUri: String, val region: String, val locale: String, val resolution: StreamResolution
+        val baseUri: String, val region: String, val locale: String, val resolution: StreamResolution,
+        val cloudRegion: String? = null
     )
 
     private inner class Attempt(val profile: SessionProfile, val dns: CloudSessionDns? = null) {
@@ -117,6 +118,7 @@ class XCloudSignalingClient(
     fun startupDiagnostics() = lastAttempt.startupTrace.diagnostics()
     fun dnsDiagnostics() = lastAttempt.dns?.diagnostics() ?: "DNS/SYSTEM"
     internal fun sessionTimeLimitSeconds(): Long? = active.get()?.timeLimitSeconds
+    internal fun activeCloudRegion(): String? = active.get()?.attempt?.profile?.cloudRegion
     fun profileDiagnostics(): String {
         val profile = lastAttempt.profile
         val resolution = profile.resolution
@@ -509,7 +511,9 @@ class XCloudSignalingClient(
         val selected = cloudSession?.regions?.firstOrNull { it.name == options.region && options.region.isNotEmpty() }
         val region = selected?.name ?: if (options.region.isBlank()) UiText.text("Automático")
             else UiText.text("Automático — região salva não oferecida à conta")
-        val profile = SessionProfile(selected?.baseUri ?: session.baseUri, region, options.normalized().locale, resolution)
+        val defaultRegion = cloudSession?.regions?.firstOrNull { it.isDefault && it.baseUri.trimEnd('/') == session.baseUri.trimEnd('/') }
+        val profile = SessionProfile(selected?.baseUri ?: session.baseUri, region, options.normalized().locale, resolution,
+            cloudRegion = (selected ?: defaultRegion)?.name)
         val dns = if (!remotePlay && options.dns == SessionDnsPreference.ADAPTIVE) {
             val host = CloudProtocol.sessionUrl(profile.baseUri, sessionRoot).host
             CloudSessionDns(host, requestClient.dns, networkKey = dnsNetworkKey)

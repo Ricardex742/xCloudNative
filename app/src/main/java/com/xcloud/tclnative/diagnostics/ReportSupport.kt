@@ -40,7 +40,7 @@ class SessionReportStore(context: Context) {
             .put("inputBytes",r.inputBytes).put("inputDetails",r.inputDetails?.take(SessionReport.MAX_INPUT_DETAILS)).put("dropped",r.droppedFrames).put("pointers",r.pointerEvents)
             .put("waits",r.inputWaits).put("coalesced",r.inputCoalesced).put("stallMs",r.stalledMs)
             .put("stalls",r.stalledEvents).put("noData",r.stalledWithoutDataMs).put("withData",r.stalledWithDataMs).put("score",r.score)
-        data.put("health", r.health.json())
+        data.put("health", r.health.json()).put("cloudRegion", r.cloudRegion?.take(100))
         r.mediaDetails?.let { data.put("mediaDetails", SessionReport.boundMediaDetails(it)) }
         r.videoDelivery?.let { data.put("videoDelivery", it.json()) }
         r.timeline?.let { data.put("timeline", it.json()) }
@@ -99,7 +99,7 @@ class SessionReportStore(context: Context) {
                     l("dropped"),n("pointers"),n("waits"),n("coalesced"),n("stallMs"),n("stalls"),n("noData"),n("withData"),recovery,
                     if(d.has("score")) d.optInt("score").takeIf { it in 0..100 } else null,s("inputDetails",SessionReport.MAX_INPUT_DETAILS),SessionFailure.read(d.optJSONObject("failure")),SessionFailure.read(d.optJSONObject("interruption")),s("interruptionDetails",SessionReportTracker.MAX_INTERRUPTION_DETAILS),PlaybackTimeline.read(d.optJSONObject("timeline")),
                     s("mediaDetails",SessionReport.MAX_MEDIA_DETAILS),VideoDelivery.read(d.optJSONObject("videoDelivery")),
-                    SessionHealth.read(d.optJSONObject("health")))
+                    SessionHealth.read(d.optJSONObject("health")), s("cloudRegion",100))
             }
     } catch(_: Exception) { null } }
     private object VideoRecoveryValues {

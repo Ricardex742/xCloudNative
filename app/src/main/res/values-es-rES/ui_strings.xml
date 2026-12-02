@@ -1513,4 +1513,13 @@
     <string name="ui_f64d77c14d90b536" formatted="false">"Transmisión recuperada"</string>
     <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Uso de datos"</string>
     <string name="ui_06ae82fa5a3a5cea" formatted="false">"{0} lecturas en {1} s"</string>
+    <string name="ui_157a8b56f76bfb4e" formatted="false">"Métrica del gráfico"</string>
+    <string name="ui_7ceb5100f9eb1c81" formatted="false">"Mín. {0} · Media {1} · Máx. {2}"</string>
+    <string name="ui_caa9430ad77ab5e7" formatted="false">"No hay muestras para el gráfico de esta sesión."</string>
+    <string name="ui_9248e20e068d78c3" formatted="false">"HTTPS mide el tiempo de respuesta del servicio. El ping en partida muestra la mediana del RTT de la última sesión registrada en esa región en los últimos 7 días."</string>
+    <string name="ui_17a80ae9428bcbd4" formatted="false">"Sin registro"</string>
+    <string name="ui_5fcdb82c886a7384" formatted="false">"Ping en partida · {0}"</string>
+    <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
+    <string name="ui_f134b95aa6f0821d" formatted="false">"Menor ping registrado en partida"</string>
+    <string name="ui_0f2d2771c9d187b2" formatted="false">"Aparece una sugerencia de región al registrar el ping en partida en al menos dos regiones."</string>
 </resources>

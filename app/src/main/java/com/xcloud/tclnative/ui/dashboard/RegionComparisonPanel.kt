@@ -12,10 +12,13 @@ import com.xcloud.tclnative.net.NetworkAnalysisStage
 import com.xcloud.tclnative.settings.TransmissionPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
 internal class RegionComparisonPanel(
     private val context: Context, private val scope: CoroutineScope, private val analysis: NetworkAnalysis,
-    private val regions: List<CloudRegion>, private val apply: (CloudRegion, TransmissionPreset?) -> Unit,
+    private val regions: List<CloudRegion>, private val history: suspend () -> List<SessionReport>,
+    private val apply: (CloudRegion, TransmissionPreset?) -> Unit,
     private val opened: (ConsoleDialog) -> Unit, private val back: () -> Unit
 ) {
     fun show(): ConsoleDialog = settingsPanel(context, UiText.text("Comparar regiões"), ConsoleGlyph.LOCATION,
@@ -36,30 +39,42 @@ internal class RegionComparisonPanel(
                 status.text = if (stage == NetworkAnalysisStage.DOWNLOAD) UiText.text("Medindo uma amostra de download")
                     else UiText.text("Medindo a resposta HTTPS do servidor")
             }
+            val played = result.playedRtt(history(), System.currentTimeMillis())
             if (!isShowing) return@launch
             clearSettingsRows()
-            addSection(UiText.text("Resposta do servidor (HTTPS)"))
-            body.addView(text(UiText.text("O tempo HTTPS serve de referência. O RTT e a perda da partida são medidos durante a transmissão."),
+            body.addView(text(UiText.text("O HTTPS mede a resposta do serviço. O ping em partida mostra a mediana do RTT da última sessão registrada naquela região nos últimos 7 dias."),
                 18, color = DashboardTheme.muted))
-            result.regions.sortedBy { it.httpsMs ?: Double.POSITIVE_INFINITY }.forEach { row ->
-                val response = row.httpsMs?.let { SessionReport.number(it) + " ms" } ?: UiText.text("Indisponível")
-                if (row.httpsMs == null) body.addView(text("${row.region.name} · $response", 20))
-                else addSetting(row.region.name, response, ConsoleGlyph.LOCATION) { confirm(row.region, null) }
+            val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, UiText.locale)
+            for (row in result.regions) {
+                val response = row.httpsMs?.let(::milliseconds) ?: UiText.text("Indisponível")
+                val match = played[row.region]
+                val ping = match?.let { "${milliseconds(it.milliseconds)} · ${dates.format(Date(it.endedAtMs))}" }
+                    ?: UiText.text("Sem registro")
+                val summary = UiText.join(UiText.text("Ping em partida · {0}", UiText.nested(ping)), "\n",
+                    UiText.text("HTTPS · {0}", UiText.nested(response)))
+                addSetting(row.region.name, summary, ConsoleGlyph.LOCATION) { confirm(row.region, null) }
             }
             val download = result.downloadMbps?.let { SessionReport.number(it) + " Mbps" } ?: UiText.text("Indisponível")
             body.addView(text(UiText.text("{0}: {1}", UiText.nested(UiText.text("Download de referência (Cloudflare)")),
                 UiText.nested(download)), 19))
-            val region = result.fastest?.region
-            val preset = result.preset
-            if (region != null && preset != null) {
-                addSetting(UiText.text("Sugestão para a próxima partida"), "${region.name} · ${preset.label}", ConsoleGlyph.VIDEO) {
+            if (played.size >= 2) {
+                val (region, rtt) = played.minBy { it.value.milliseconds }
+                val preset = result.suggestedPreset(rtt.milliseconds)
+                val summary = UiText.join("${region.name} · ${milliseconds(rtt.milliseconds)}",
+                    preset?.let { UiText.join(" · ", it.label) }.orEmpty())
+                addSetting(UiText.text("Menor ping registrado em partida"), summary, ConsoleGlyph.VIDEO) {
                     confirm(region, preset)
                 }
+            } else {
+                body.addView(text(UiText.text("A sugestão de região aparece após registrar ping em pelo menos duas regiões."),
+                    18, color = DashboardTheme.muted))
             }
             addMenuItem(ConsoleGlyph.REFRESH, UiText.text("Testar novamente")) { this@RegionComparisonPanel.show() }
         }
         addCleanup { job.cancel() }
     }
+
+    private fun milliseconds(value: Double) = "${SessionReport.number(value)} ms"
 
     private fun confirm(region: CloudRegion, preset: TransmissionPreset?) {
         val title = if (preset == null) region.name else "${region.name} · ${preset.label}"

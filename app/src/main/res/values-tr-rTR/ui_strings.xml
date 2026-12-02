@@ -1513,4 +1513,13 @@
     <string name="ui_f64d77c14d90b536" formatted="false">"Yayın geri geldi"</string>
     <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Veri kullanımı"</string>
     <string name="ui_06ae82fa5a3a5cea" formatted="false">"{1} sn içinde {0} ölçüm"</string>
+    <string name="ui_157a8b56f76bfb4e" formatted="false">"Grafik ölçümü"</string>
+    <string name="ui_7ceb5100f9eb1c81" formatted="false">"En az {0} · Ort. {1} · En çok {2}"</string>
+    <string name="ui_caa9430ad77ab5e7" formatted="false">"Bu oturumda grafik için ölçüm yok."</string>
+    <string name="ui_9248e20e068d78c3" formatted="false">"HTTPS, hizmetin yanıt süresini ölçer. Oyun içi ping, son 7 gün içinde o bölgede kaydedilen son oturumun medyan RTT değerini gösterir."</string>
+    <string name="ui_17a80ae9428bcbd4" formatted="false">"Kayıt yok"</string>
+    <string name="ui_5fcdb82c886a7384" formatted="false">"Oyun içi ping · {0}"</string>
+    <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
+    <string name="ui_f134b95aa6f0821d" formatted="false">"Kaydedilen en düşük oyun içi ping"</string>
+    <string name="ui_0f2d2771c9d187b2" formatted="false">"En az iki bölgede oyun içi ping kaydedildiğinde bölge önerisi gösterilir."</string>
 </resources>
