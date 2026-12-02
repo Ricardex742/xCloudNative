@@ -45,6 +45,7 @@ class FriendsPanelTest {
         try {
             panel.show();runCurrent()
             assertEquals(1,requests)
+            assertNotNull(texts().single { it.isClickable && it.text.startsWith("Demo friend") }.compoundDrawables[0])
             capture("friends")
             texts().single { it.isClickable && it.text.startsWith("Demo friend") }.performClick()
             assertTrue(texts().any { it.text.contains("sua própria sessão") })

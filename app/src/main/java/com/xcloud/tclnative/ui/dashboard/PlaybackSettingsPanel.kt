@@ -66,7 +66,9 @@ class PlaybackSettingsPanel(
     private val liveGyro: Boolean=false,
     private val videoMemoryInformation: () -> String? = { null },
     private val buyHours: (() -> Unit)? = null,
-    private val nanoCloudConnect: ((() -> Unit) -> Unit)? = null
+    private val nanoCloudConnect: ((() -> Unit) -> Unit)? = null,
+    private val sessionHistory: (() -> Unit)? = null,
+    private val sessionData: ((() -> Unit) -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -157,7 +159,7 @@ class PlaybackSettingsPanel(
         else addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
             UiText.text("Qualidade do vídeo recebido. Vale na próxima partida."),ConsoleGlyph.DISPLAY) { chooseResolution() }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
-        addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
+        if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         if(!compatibility(value)) {
             val profile=ImageProfiles.selected(value)
             addSetting(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value))),
@@ -172,6 +174,7 @@ class PlaybackSettingsPanel(
 
     private fun appendNetwork(dialog: ConsoleDialog) {
         sessionPanel?.appendTo(dialog) { showNetwork() }
+        sessionData?.let { show -> dialog.addMenuItem(ConsoleGlyph.NETWORK, UiText.text("Uso de dados")) { show { showNetwork() } } }
         dialog.addSection(UiText.text("Rede avançada"))
         val value=store.read()
         dialog.addMenuItem(ConsoleGlyph.NETWORK,UiText.text("IPv4 / IPv6: {0}",UiText.nested(value.ipPreference.label))) { chooseNetwork() }
@@ -445,6 +448,7 @@ class PlaybackSettingsPanel(
                     save(value,value.copy(sessionReport=it==0))
                 }
             },
+            sessionHistory?.let { settingAction(ConsoleGlyph.RECENT, UiText.text("Histórico de diagnósticos"), it) },
             settingAction(ConsoleGlyph.RECENT,UiText.text("Último diagnóstico"),lastReport)
         ))
     }

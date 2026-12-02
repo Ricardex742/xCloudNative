@@ -1,0 +1,95 @@
+package com.xcloud.tclnative.diagnostics
+
+import com.xcloud.tclnative.webrtc.StreamMetrics
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bitrate: Double?,
+                       val fps: Double?, val displayedFps: Double?) {
+    internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
+        .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
+}
+
+enum class HealthEventKind { NETWORK, WITH_VIDEO, WITHOUT_VIDEO, VIDEO_UNKNOWN, IMAGE_BACK, RECONNECT, RECONNECTED, INTERRUPTED, SESSION_ENDED }
+data class HealthEvent(val ms: Long, val kind: HealthEventKind)
+
+data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events: List<HealthEvent> = emptyList()) {
+    fun json() = JSONObject().put("samples", JSONArray(points.map { it.json() }))
+        .put("events", JSONArray(events.map { JSONObject().put("ms", it.ms).put("kind", it.kind.name) }))
+
+    companion object {
+        internal const val MAX_POINTS = 240
+        internal const val MAX_EVENTS = 48
+
+        internal fun read(value: JSONObject?): SessionHealth {
+            fun <T> readList(name: String, max: Int, decode: (JSONObject) -> T?): List<T> {
+                val list = value?.optJSONArray(name) ?: return emptyList()
+                return (maxOf(0, list.length() - max) until list.length()).mapNotNull {
+                    list.optJSONObject(it)?.let(decode)
+                }
+            }
+            return SessionHealth(readList("samples", MAX_POINTS) { p ->
+                val ms = p.optLong("ms", -1)
+                if (ms < 0) null else HealthPoint(ms, p.number("rttMs"), p.number("lossPercent"),
+                    p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"))
+            }, readList("events", MAX_EVENTS) { e ->
+                val ms = e.optLong("ms", -1)
+                HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
+                    ?.takeIf { ms >= 0 }?.let { HealthEvent(ms, it) }
+            })
+        }
+    }
+}
+
+private fun Double?.validMetric() = this?.takeIf { it.isFinite() && it >= 0 }
+private fun JSONObject.number(key: String) = optDouble(key).validMetric()
+
+internal class SessionHealthRecorder {
+    private val points = ArrayDeque<HealthPoint>()
+    private val events = ArrayDeque<HealthEvent>()
+    private var lastAt: Long? = null
+    private var lastToken: Long? = null
+    private var networkWarning = false
+    private var imageStopped = false
+
+    fun resetObservation() {
+        lastAt = null
+        lastToken = null
+        imageStopped = false
+        networkWarning = false
+    }
+
+    fun sample(ms: Long, m: StreamMetrics, submitted: Long?) {
+        val previous = lastAt
+        val token = lastToken
+        val delta = previous?.let { ms - it }
+        if (delta != null && delta < 1800) return
+        val displayed = if (submitted != null && token != null && submitted >= token && delta != null && delta <= 10_000)
+            (submitted - token) * 1000.0 / delta else null
+        lastAt = ms
+        lastToken = submitted
+        if (points.size == SessionHealth.MAX_POINTS) points.removeFirst()
+        points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed))
+
+        val impaired = (m.rttMs ?: 0.0) >= 100 || (m.packetLossPercent ?: 0.0) >= 2
+        if (impaired && !networkWarning) event(ms, HealthEventKind.NETWORK)
+        networkWarning = impaired
+    }
+
+    fun observe(ms: Long, stalled: Boolean, receiving: Boolean?) {
+        if (stalled && !imageStopped) event(ms, when (receiving) {
+            true -> HealthEventKind.WITH_VIDEO
+            false -> HealthEventKind.WITHOUT_VIDEO
+            null -> HealthEventKind.VIDEO_UNKNOWN
+        })
+        if (!stalled && imageStopped) event(ms, HealthEventKind.IMAGE_BACK)
+        imageStopped = stalled
+    }
+
+    fun event(ms: Long, kind: HealthEventKind) {
+        if (events.size == SessionHealth.MAX_EVENTS) events.removeFirst()
+        events.addLast(HealthEvent(ms, kind))
+    }
+
+    fun snapshot() = SessionHealth(points.toList(), events.toList())
+}

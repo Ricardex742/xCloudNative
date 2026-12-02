@@ -28,10 +28,10 @@ object NetworkSnapshot {
     }.getOrDefault(UiText.text("Rede não informada"))
 }
 
-/** Only the latest aggregate is retained; no IP/SSID/token/SDP or unbounded event history. */
+/** Retains a short local history and accepts the previous single-report format. */
 class SessionReportStore(context: Context) {
     private val prefs=context.applicationContext.getSharedPreferences("session_diagnostic",Context.MODE_PRIVATE)
-    fun save(r: SessionReport) {
+    @Synchronized fun save(r: SessionReport) {
         val data=JSONObject().put("schema",1).put("game",r.game).put("device",r.device).put("network",r.network)
             .put("profile",r.requestedProfile).put("presentationFps",r.presentationFps).put("duration",r.durationMs)
             .put("observed",r.observedMs).put("samples",r.samples).put("endedAt",r.endedAtMs).put("end",r.end.name)
@@ -40,6 +40,7 @@ class SessionReportStore(context: Context) {
             .put("inputBytes",r.inputBytes).put("inputDetails",r.inputDetails?.take(SessionReport.MAX_INPUT_DETAILS)).put("dropped",r.droppedFrames).put("pointers",r.pointerEvents)
             .put("waits",r.inputWaits).put("coalesced",r.inputCoalesced).put("stallMs",r.stalledMs)
             .put("stalls",r.stalledEvents).put("noData",r.stalledWithoutDataMs).put("withData",r.stalledWithDataMs).put("score",r.score)
+        data.put("health", r.health.json())
         r.mediaDetails?.let { data.put("mediaDetails", SessionReport.boundMediaDetails(it)) }
         r.videoDelivery?.let { data.put("videoDelivery", it.json()) }
         r.timeline?.let { data.put("timeline", it.json()) }
@@ -51,12 +52,34 @@ class SessionReportStore(context: Context) {
             .put("peak",m.peak).put("samples",m.samples).put("percentiles",m.percentiles?.json())) }
         data.put("metrics",metrics)
         data.put("recovery",JSONObject().apply { r.recovery.forEach { (k,v) -> put(k.name,v) } })
-        if(!prefs.edit().putString("last",data.toString()).commit()) throw IOException(UiText.text("Não foi possível salvar o diagnóstico neste aparelho."))
+        val archived = archivedRows()
+        val entries = org.json.JSONArray()
+        latestRow()?.let { entries.put(it) }
+        for (i in 0 until minOf(archived.length(), 9 - entries.length())) {
+            archived.optJSONObject(i)?.let { entries.put(it) }
+        }
+        if (!prefs.edit().putString("last", data.toString()).putString("history", entries.toString()).commit())
+            throw IOException(UiText.text("Não foi possível salvar o diagnóstico neste aparelho."))
     }
-    fun read(): SessionReport? { return try {
-        val text=prefs.getString("last",null)
-        if(text==null || text.length>65536) null else {
-            val d=JSONObject(text)
+
+    fun read(): SessionReport? = latestRow()?.let(::decode)
+
+    fun history(): List<SessionReport> = buildList {
+        read()?.let(::add)
+        val rows = archivedRows()
+        for (i in 0 until minOf(rows.length(), 9)) rows.optJSONObject(i)?.let(::decode)?.let(::add)
+    }
+
+    private fun latestRow(): JSONObject? = prefs.getString("last", null)?.takeIf { it.length <= 100_000 }?.let {
+        runCatching { JSONObject(it) }.getOrNull()
+    }
+
+    private fun archivedRows(): org.json.JSONArray = prefs.getString("history", null)
+        ?.takeIf { it.length <= 1_048_576 }
+        ?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
+        ?: org.json.JSONArray()
+
+    private fun decode(d: JSONObject): SessionReport? { return try {
             if(d.optInt("schema")!=1) null else {
                 fun s(k: String,n: Int=180)=d.optString(k).takeIf { it.isNotBlank() && it!="null" }?.take(n)
                 fun l(k: String): Long?=if(d.has(k) && !d.isNull(k)) d.optLong(k).takeIf { it>=0 } else null
@@ -75,9 +98,9 @@ class SessionReportStore(context: Context) {
                     if(d.has("efficient")) d.optBoolean("efficient") else null,l("videoBytes"),l("receivedBytes"),l("uploadedBytes"),n("inputBytes"),
                     l("dropped"),n("pointers"),n("waits"),n("coalesced"),n("stallMs"),n("stalls"),n("noData"),n("withData"),recovery,
                     if(d.has("score")) d.optInt("score").takeIf { it in 0..100 } else null,s("inputDetails",SessionReport.MAX_INPUT_DETAILS),SessionFailure.read(d.optJSONObject("failure")),SessionFailure.read(d.optJSONObject("interruption")),s("interruptionDetails",SessionReportTracker.MAX_INTERRUPTION_DETAILS),PlaybackTimeline.read(d.optJSONObject("timeline")),
-                    s("mediaDetails",SessionReport.MAX_MEDIA_DETAILS),VideoDelivery.read(d.optJSONObject("videoDelivery")))
+                    s("mediaDetails",SessionReport.MAX_MEDIA_DETAILS),VideoDelivery.read(d.optJSONObject("videoDelivery")),
+                    SessionHealth.read(d.optJSONObject("health")))
             }
-        }
     } catch(_: Exception) { null } }
     private object VideoRecoveryValues {
         fun read(json: JSONObject?)=com.xcloud.tclnative.webrtc.VideoRecoveryAction.entries.mapNotNull { key ->

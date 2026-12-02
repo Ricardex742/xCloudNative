@@ -1480,4 +1480,37 @@
     <string name="ui_a94ea69dd74c35f5" formatted="false">"平衡畫面與連線"</string>
     <string name="ui_20be886b3ff5f051" formatted="false">"較短的影片緩衝"</string>
     <string name="ui_af80457b30095403" formatted="false">"更靈活的影片緩衝"</string>
+    <string name="ui_4eedeef2b3056d64" formatted="false">"選擇會在下次遊戲時套用。"</string>
+    <string name="ui_52b50f23f4459bc9" formatted="false">"{1} 秒內取樣 {0}"</string>
+    <string name="ui_3a04898a6b8b6e0f" formatted="false">"套用"</string>
+    <string name="ui_c7530f499b62b39d" formatted="false">"用量通知"</string>
+    <string name="ui_0a4a5a5c24b35014" formatted="false">"正在收集工作階段樣本"</string>
+    <string name="ui_423dc2e2ebddbfc7" formatted="false">"比較區域"</string>
+    <string name="ui_3c9ca69db89c11aa" formatted="false">"結束串流後在目錄比較區域。"</string>
+    <string name="ui_7cce371aa841e9f1" formatted="false">"請連線至 Wi-Fi 或乙太網路以遊玩。"</string>
+    <string name="ui_ffc098c84b5232d0" formatted="false">"工作階段用量"</string>
+    <string name="ui_6012af985f4d7686" formatted="false">"統計本次遊戲的 WebRTC 傳送與接收流量。"</string>
+    <string name="ui_084f7428d7ea307a" formatted="false">"觀察到 RTT 或封包遺失率偏高。"</string>
+    <string name="ui_ac923bfad09e3b2c" formatted="false">"診斷記錄"</string>
+    <string name="ui_e9a85942203a76f7" formatted="false">"接收影片時畫面凍結"</string>
+    <string name="ui_224fe47d603e11f1" formatted="false">"無影片輸入時畫面凍結"</string>
+    <string name="ui_441d1ad4345d5ba6" formatted="false">"畫面恢復"</string>
+    <string name="ui_83be960960b290a3" formatted="false">"切換至行動數據時停止串流。"</string>
+    <string name="ui_7b90802f0aeb54e6" formatted="false">"工作階段時間軸"</string>
+    <string name="ui_63ebabb7eafb0fcc" formatted="false">"迷你播放器"</string>
+    <string name="ui_823fed40c499606a" formatted="false">"此裝置無法使用迷你播放器。"</string>
+    <string name="ui_99108418744f90ff" formatted="false">"本次工作階段用量已達 {0}。"</string>
+    <string name="ui_240b7f89fabf51d2" formatted="false">"HTTPS 時間僅供參考。遊戲 RTT 與封包遺失率在串流期間測量。"</string>
+    <string name="ui_c9a4bdf5ef7cd769" formatted="false">"畫面停止更新時仍在接收影片。"</string>
+    <string name="ui_623e1c25197915b5" formatted="false">"網路波動"</string>
+    <string name="ui_1aa4c2f63f3a1e56" formatted="false">"提交顯示的影格"</string>
+    <string name="ui_b74974761bfde3a4" formatted="false">"本次工作階段未記錄事件。"</string>
+    <string name="ui_a1caef02eecd599d" formatted="false">"工作階段已結束"</string>
+    <string name="ui_5dabbb14222e4adb" formatted="false">"下次遊戲建議"</string>
+    <string name="ui_e0d2b912ebe187e3" formatted="false">"僅 Wi-Fi 或有線網路"</string>
+    <string name="ui_d6187705c8385972" formatted="false">"嘗試重新連線"</string>
+    <string name="ui_2acbb55bf6fd8e3c" formatted="false">"串流已暫停。切回 Wi-Fi 或乙太網路以重新連線。"</string>
+    <string name="ui_f64d77c14d90b536" formatted="false">"串流已恢復"</string>
+    <string name="ui_e7ebb3f632a0f2c5" formatted="false">"數據用量"</string>
+    <string name="ui_06ae82fa5a3a5cea" formatted="false">"{1} 秒內測量 {0} 次"</string>
 </resources>

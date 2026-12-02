@@ -69,7 +69,8 @@ data class SessionReport(
     val interruption: SessionFailure? = null,val interruptionDetails: String?=null,
     val timeline: PlaybackTimeline.Snapshot? = null,
     val mediaDetails: String? = null,
-    val videoDelivery: VideoDelivery? = null
+    val videoDelivery: VideoDelivery? = null,
+    val health: SessionHealth = SessionHealth()
 ) {
     val quality: String get()=when { interruption!=null || end==SessionEnd.FAILURE -> UiText.text("Atenção"); score==null -> UiText.text("Dados parciais"); score>=90 -> UiText.text("Excelente"); score>=75 -> UiText.text("Boa"); score>=60 -> UiText.text("Regular"); else -> UiText.text("Atenção") }
     fun findings(): List<String> = buildList {
@@ -90,6 +91,16 @@ data class SessionReport(
         if(score==null) add(UiText.text("Amostras insuficientes para calcular o índice completo. Campos não medidos aparecem como n/d."))
         if(isEmpty()) add(UiText.text("Os indicadores disponíveis não apresentaram um alerta importante nesta coleta."))
     }
+    fun shareableJson(version: String) = JSONObject().put("schema", 1).put("version", version)
+        .put("durationMs", durationMs).put("end", end.name).put("health", health.json())
+        .put("receivedBytes", receivedBytes).put("sentBytes", uploadedBytes)
+        .put("metrics", JSONObject().apply {
+            metrics.forEach { (key, value) ->
+                put(key.name, JSONObject().put("average", value.average).put("peak", value.peak)
+                    .put("samples", value.samples))
+            }
+        })
+
     fun exportJson(): JSONObject? = timeline?.json()?.apply {
         put("end", end.name)
         put("presentationTargetFps", presentationFps)
@@ -161,6 +172,20 @@ class SessionReportTracker(private val game: String,private val device: String,p
     private var failure: SessionFailure?=null
     private var interruption: SessionFailure?=null
     private var interruptionDetails: String?=null
+    private val health = SessionHealthRecorder()
+    @Synchronized fun noteHealth(now: Long, kind: HealthEventKind) {
+        val began = start ?: return
+        if (!frozen) health.event((now - began).coerceAtLeast(0), kind)
+    }
+    @Synchronized fun beginTransport() {
+        video.resetSource(); down.resetSource(); up.resetSource()
+        health.resetObservation()
+    }
+    @Synchronized fun transportBytes(): Long? {
+        val received = down.value()
+        val sent = up.value()
+        return if (received == null && sent == null) null else (received ?: 0) + (sent ?: 0)
+    }
     @Synchronized fun recordInterruption(error: Throwable, details: String? = null, epoch: Int? = null) {
         if (frozen || error is kotlinx.coroutines.CancellationException) return
         val issue = SessionFailure.from(error)
@@ -199,6 +224,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         fun add(key: String?,v: Long?) { if(v==null || v<0) return
             total+=if(!known || key!=source || v<last) v else v-last
             source=key; last=v; known=true }
+        fun resetSource() { last = 0; source = null }
         fun value()=if(known) total else null
     }
     private val values = ReportMetric.entries.associateWith {
@@ -220,9 +246,9 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Synchronized fun setVisible(value: Boolean) {
         if(value && !visible) resumed=true
         visible=value
-        if(!value) { probeAt=null; token=null; stalled=false }
+        if(!value) { probeAt=null; token=null; stalled=false; health.resetObservation() }
     }
-    @Synchronized fun add(now: Long,m: StreamMetrics,i: InputMetrics) {
+    @Synchronized fun add(now: Long,m: StreamMetrics,i: InputMetrics,submittedToken: Long? = null) {
         if(start==null || frozen || now<=lastSample) return
         val previousTime=lastSample
         lastSample=now; input=i
@@ -238,6 +264,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         val seconds=minOf(interval,elapsed).takeIf { it.isFinite() && it>0 && it<=10 } ?: return
         samples++
         observed+=seconds
+        health.sample(now - start!!, m, submittedToken)
         fun add(k: ReportMetric,v: Double?,w: Double=seconds)=values.getValue(k).add(v,w)
         add(ReportMetric.RTT,m.rttMs); add(ReportMetric.LOSS,m.packetLossPercent); add(ReportMetric.JITTER,m.jitterMs)
         add(ReportMetric.FPS,m.fps); add(ReportMetric.BITRATE,m.bitrateMbps)
@@ -264,6 +291,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             stallMs+=dt
             when(receiving) { true -> withDataMs+=dt; false -> noDataMs+=dt; null -> Unit }
         } else stalled=false
+        health.observe(now - start!!, stalled, receiving)
     }
     @Synchronized fun finish(now: Long,end: SessionEnd,finalInput: InputMetrics?=null): SessionReport? {
         if(frozen) return report
@@ -289,7 +317,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             failure.takeIf { end==SessionEnd.FAILURE },interruption,interruptionDetails,timeline?.snapshot(),
             mediaDetails?.invoke()?.let(SessionReport::boundMediaDetails),
             VideoDelivery(receivedFrames, decodedFrames, eglSubmissions)
-                .takeIf { receivedFrames != null || decodedFrames != null || eglSubmissions != null })
+                .takeIf { receivedFrames != null || decodedFrames != null || eglSubmissions != null }, health.snapshot())
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

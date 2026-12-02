@@ -609,3 +609,11 @@ Esta seção registra a revisão anterior, entregue no código 96. A composiçã
 - A confirmação do comportamento da transmissão em celulares e TVs físicos continua pendente.
 
 - O painel de perfis usa composição em duas colunas onde cabe, com cartões de seleção e campos de imagem/rede lado a lado. Em telas estreitas, os mesmos controles empilham. Cores de seleção, bordas e geometria vêm do tema nativo, inclusive na cadeia da análise de rede.
+
+## Histórico, uso de dados, comparação de regiões e miniplayer
+
+- Ajuda e diagnóstico guarda até dez partidas com vídeo. A linha do tempo mostra amostras e eventos de rede, imagem e reconexão. A exportação usa métricas e eventos com campos explícitos, sem IPs, identificadores de conta, credenciais ou texto livre.
+- Uso de dados lê contadores da sessão WebRTC e mantém o total após trocar o transporte. O aviso de consumo é informativo. Só Wi-Fi ou cabo impede a abertura em redes não elegíveis e libera a mídia se o Android detectar uma troca para dados móveis. A retomada usa a ação de reconexão existente, quando a rede aceita voltar e a sessão Xbox continuar aberta.
+- O teste usa até três respostas HTTPS e amostra de download de cerca de dez segundos, com teto de 100 MB. Em partida combina leituras WebRTC de cerca de dez segundos. Comparar regiões mede opções oferecidas à conta e só grava região/perfil após confirmação.
+- As abas Vídeo e Rede deixam proporção e bitrate da próxima partida no Perfil da transmissão. A lista de amigos mostra o avatar informado pelo Xbox e usa a inicial quando indisponível. Miniplayer usa o Picture-in-Picture do Android em aparelhos móveis compatíveis, conserva o vídeo e pausa os controles e microfone enquanto a janela estiver flutuante.
+- Queda de Wi-Fi para rede móvel e Picture-in-Picture durante streaming real aguardam confirmação em aparelho físico.

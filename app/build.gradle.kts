@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 158
-        versionName = "0.41.45-stream-panels"
+        versionCode = 159
+        versionName = "0.41.46-session-tools"
     }
 
     signingConfigs {

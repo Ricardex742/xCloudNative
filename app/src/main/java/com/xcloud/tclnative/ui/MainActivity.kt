@@ -6,6 +6,10 @@ import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.webrtc.*
 import android.app.Activity
 import android.app.Dialog
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.util.Rational
+import android.net.Network
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -47,14 +51,17 @@ import com.xcloud.tclnative.touch.OfficialTouchSession
 import com.xcloud.tclnative.touch.MinecraftDungeonsTouchLayout
 import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.NetworkAnalysis
-import com.xcloud.tclnative.net.NetworkAnalysisResult
 import com.xcloud.tclnative.net.NetworkAnalysisStage
+import com.xcloud.tclnative.net.summarizeLiveNetwork
 import com.xcloud.tclnative.ui.dashboard.GameLoadingView
 import com.xcloud.tclnative.ui.dashboard.GameMenuPanel
 import com.xcloud.tclnative.ui.dashboard.GameShortcutBar
 import com.xcloud.tclnative.ui.dashboard.GameShortcutEditor
 import com.xcloud.tclnative.ui.dashboard.GameNetworkPanel
 import com.xcloud.tclnative.ui.dashboard.NetworkAnalysisPanel
+import com.xcloud.tclnative.ui.dashboard.RegionComparisonPanel
+import com.xcloud.tclnative.ui.dashboard.SessionDataPanel
+import com.xcloud.tclnative.ui.dashboard.SessionHealthPanel
 import com.xcloud.tclnative.ui.dashboard.NetworkIndicator
 import com.xcloud.tclnative.ui.dashboard.SessionOptionsPanel
 import com.xcloud.tclnative.ui.dashboard.ConsoleLoginView
@@ -107,6 +114,26 @@ open class MainActivity : Activity() {
     private var networkPanel: GameNetworkPanel? = null
     private var networkAnalysisDialog: com.xcloud.tclnative.ui.dashboard.ConsoleDialog? = null
     private val networkAnalysis by lazy { NetworkAnalysis() }
+    private val sessionDataStore by lazy { SessionDataStore(this) }
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private var dataSettings = SessionDataSettings()
+    private var dataNoticeShown = false
+    private var holdingForFixedNetwork = false
+    private var fixedNetworkReturnShown = false
+    private var restrictCurrentTransport: (() -> Unit)? = null
+    private var miniPlayerSession = false
+    private var observingDataNetwork = false
+    private val dataNetworkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            mainScope.launch { updateDataNetwork() }
+        }
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            mainScope.launch { updateDataNetwork() }
+        }
+        override fun onLost(network: Network) {
+            mainScope.launch { updateDataNetwork() }
+        }
+    }
     private val networkQuality = NetworkQualityMonitor()
     private var networkWarningsEnabled = false
     private val statistics = StatisticsVisibility()
@@ -464,6 +491,10 @@ open class MainActivity : Activity() {
         transitionPanel=SessionTransitionView(this)
         rootLayout.addView(transitionPanel,FrameLayout.LayoutParams(-1,-1))
         setContentView(rootLayout)
+        dataSettings = sessionDataStore.read()
+        observingDataNetwork = runCatching {
+            connectivity?.registerDefaultNetworkCallback(dataNetworkCallback) != null
+        }.getOrDefault(false)
         (getSystemService(Context.INPUT_SERVICE) as InputManager).registerInputDeviceListener(deviceListener,null)
 
         val savedTicket = authenticator.getSavedRpsTicket()
@@ -827,7 +858,8 @@ open class MainActivity : Activity() {
                 onGameOptions={ game ->
                     SessionOptionsPanel(this@MainActivity,sessionOptionsStore(session),
                         session.regions,game.titleId,game.name,
-                        testNetwork={ region, back -> showNetworkAnalysis(session, region, back) }) {}.show()
+                        testNetwork={ region, back -> showNetworkAnalysis(session, region, back) },
+                        compareRegions={ title, back -> showRegionComparison(session, title, back) }) {}.show()
                 },
                 onStoreProduct={ id -> openAccountPage("https://www.xbox.com/pt-BR/games/store/game/$id") },
                 onLoadFriends={ loadXboxFriends(session) },
@@ -1049,7 +1081,8 @@ open class MainActivity : Activity() {
             playtimeInformation={ dashboard?.cloudPlaytimeDiagnostics() ?: CloudPlaytime().diagnostics() },
             friends={ showFriends(::back) },gameShortcut=game?.let { selected -> ({ showGameShortcut(selected,::back) }) },
             sessionPanel=SessionOptionsPanel(this,sessionOptionsStore(session),session.regions,game?.titleId,game?.name,
-                testNetwork={ region, done -> showNetworkAnalysis(session, region, done) }, back=::back),
+                testNetwork={ region, done -> showNetworkAnalysis(session, region, done) },
+                compareRegions={ title, done -> showRegionComparison(session, title, done) }, back=::back),
             back=onBack,allowAccountChanges=activeGame==null,
             gameControls=if(activeGame==null || sessionSaved) null else ({ showGameHudSettings { showSettings(session,SettingsPage.CONTROLS,onBack) } }),
             recovery=if(activeGame==null || sessionSaved) null else ({ showTransmissionRecovery { showSettings(session,SettingsPage.DIAGNOSTICS,onBack) } }),
@@ -1059,7 +1092,8 @@ open class MainActivity : Activity() {
             microphoneLabel={ webrtcClient?.microphoneLabel() ?: UiText.text("Ativar microfone") },
             videoMemoryInformation={ surfaceRenderer.memoryDiagnostics().takeIf { activeGame != null } },
             buyHours = if (activeGame == null) ({ showHoursPurchase(::back) }) else null,
-            nanoCloudConnect = if (activeGame == null) ::showNanoCloudConnect else null)
+            nanoCloudConnect = if (activeGame == null) ::showNanoCloudConnect else null,
+            sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage)
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest
@@ -1094,7 +1128,8 @@ open class MainActivity : Activity() {
         val game=if (remotePlayReturn != null) null else activeGame ?: dashboard?.selectedGame
         SessionOptionsPanel(this,sessionOptionsStore(session),
             session.regions,game?.titleId,game?.name,
-            testNetwork={ region, done -> showNetworkAnalysis(session, region, done) }, back=onBack).show()
+            testNetwork={ region, done -> showNetworkAnalysis(session, region, done) },
+            compareRegions={ title, done -> showRegionComparison(session, title, done) }, back=onBack).show()
     }
     private fun sessionOptionsStore(session: XCloudSession) = SessionOptionsStore(this,session.libraryAccountId,session.userHash)
     private fun showLatestReport(onBack: (() -> Unit)?=null) {
@@ -1107,9 +1142,7 @@ open class MainActivity : Activity() {
         }
         val report=lastSessionReport ?: reportStore.read()
         if(report==null) ConsoleDialogs.message(this,UiText.text("Último diagnóstico"),UiText.text("Ainda não há uma partida com vídeo para mostrar."),listOf(ConsoleAction(UiText.text("Voltar")) { onBack?.invoke() }),onCancel=onBack)
-        else postSessionDialog=SessionReportPanel.show(this,report,onBack=onBack,export=report.exportJson()?.let {
-            { exportDiagnostic(it.toString(2)) }
-        })
+        else showSessionReport(report, onBack)
     }
     private suspend fun finishSessionReport(tracker: SessionReportTracker, showAutomatically: Boolean = true) {
         val report=tracker.takeReport()
@@ -1131,11 +1164,32 @@ open class MainActivity : Activity() {
         pendingAutomaticReport=null
         if(!settingsStore.read().sessionReport) return
         postSessionDialog?.dismiss()
-        postSessionDialog=SessionReportPanel.show(this,report) {
+        showSessionReport(report) {
             val current=settingsStore.read()
             playbackSettings=settingsStore.update(current,current.copy(sessionReport=false))
         }
     }
+    private fun showSessionHistory(back: () -> Unit) {
+        mainScope.launch {
+            val reports = withContext(Dispatchers.IO) { reportStore.history() }
+            if (activityVisible && !isFinishing) SessionHealthPanel(this@MainActivity, back, ::exportSessionHealth).history(reports)
+        }
+    }
+
+    private fun exportSessionHealth(report: SessionReport) {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        exportDiagnostic(report.shareableJson(version).toString(2))
+    }
+
+    private fun showSessionReport(report: SessionReport, back: (() -> Unit)? = null,
+                                  disableAutomatic: (() -> Unit)? = null) {
+        val timeline = if (report.health.points.isNotEmpty() || report.health.events.isNotEmpty()) {
+            { SessionHealthPanel(this, {}, ::exportSessionHealth).details(report) { showSessionReport(report, back, disableAutomatic) }; Unit }
+        } else null
+        postSessionDialog = SessionReportPanel.show(this, report, onBack = back,
+            export = { exportSessionHealth(report) }, timeline = timeline, disableAutomatic = disableAutomatic)
+    }
+
     private fun syncHomeShortcuts(requestVisibility: Boolean = false) {
         if (!homeShortcuts.supportsChannel || !homeShortcuts.enabled) return
         homeJobs.schedule(requestVisibility) {
@@ -1409,7 +1463,7 @@ open class MainActivity : Activity() {
     }
 
     private fun showGameMenu(position: GameShortcutBar.Position?) {
-        if (sessionSaved || controlPanel.visibility != View.GONE || transitionPanel.visibility==View.VISIBLE ||
+        if (isInPictureInPictureMode || sessionSaved || controlPanel.visibility != View.GONE || transitionPanel.visibility==View.VISIBLE ||
             gameMenuDialog?.isShowing == true ||
             shortcutEditor?.isShowing == true || networkPanel?.dialog?.isShowing == true ||
             (webrtcClient == null && reloadTransmission==null) || queuePanel.visibility == View.VISIBLE) return
@@ -1459,6 +1513,7 @@ open class MainActivity : Activity() {
             }) else null,
             saveSession=if(active && transmissionReady && currentSession!=null && reload!=null) ({ confirmSaveSession(back) }) else null,
             controllerProfiles=if(active) ({ showControllerProfiles(back) }) else null,
+            miniPlayer=if (active && transmissionReady && supportsMiniPlayer()) ({ openMiniPlayer() }) else null,
             mouse=if(!active || sessionDesktopMode==DesktopInputMode.OFF) null else ({
                 auxiliaryHandler.post { setDesktopCapture(!desktopCaptured) }
             })).let { items ->
@@ -1497,7 +1552,7 @@ open class MainActivity : Activity() {
         }
     }
     private fun showNetworkDetails(back: () -> Unit) {
-        val panel = GameNetworkPanel(this, back) { showNetworkAnalysis(null, "", { showNetworkDetails(back) }) }
+        val panel = GameNetworkPanel(this, back, dataUsage = { showDataUsage { showNetworkDetails(back) } }) { showNetworkAnalysis(null, "", { showNetworkDetails(back) }) }
         panel.dialog.setNetworkCutout(displayCutout)
         networkPanel = panel
         panel.dialog.addCleanup { if (networkPanel === panel) networkPanel = null }
@@ -1517,17 +1572,119 @@ open class MainActivity : Activity() {
             if (!live) networkAnalysis.measure(endpoint, stage)
             else {
                 stage(NetworkAnalysisStage.SESSION)
-                val previous = latestMetrics
-                val metrics = kotlinx.coroutines.withTimeoutOrNull(3500) {
-                    while (generation == playbackGeneration && transmissionReady && latestMetrics === previous) delay(100)
-                    latestMetrics.takeIf { generation == playbackGeneration && transmissionReady }
+                val epoch = transmissionRecovery?.epoch
+                var previous = latestMetrics
+                val samples = mutableListOf<StreamMetrics>()
+                val started = android.os.SystemClock.elapsedRealtime()
+                while (generation == playbackGeneration && epoch == transmissionRecovery?.epoch && transmissionReady &&
+                    android.os.SystemClock.elapsedRealtime() - started < 10_000) {
+                    val next = latestMetrics
+                    if (next != null && next !== previous) { samples.add(next); previous = next }
+                    delay(100)
                 }
-                NetworkAnalysisResult(metrics?.bitrateMbps, metrics?.rttMs, metrics?.packetLossPercent)
+                summarizeLiveNetwork(samples, (android.os.SystemClock.elapsedRealtime() - started) / 1000.0)
             }
         }, opened = { dialog ->
             networkAnalysisDialog = dialog
             dialog.addCleanup { if (networkAnalysisDialog === dialog) networkAnalysisDialog = null }
         }, back = back).show()
+    }
+
+    private fun showRegionComparison(session: XCloudSession, title: String?, back: () -> Unit) {
+        if (currentSession !== session || activeGame != null) {
+            ConsoleDialogs.message(this, UiText.text("Comparar regiões"),
+                UiText.text("Compare regiões no catálogo, com a transmissão encerrada."),
+                listOf(ConsoleAction(UiText.text("Voltar"), back)), onCancel = back)
+            return
+        }
+        networkAnalysisDialog?.dismiss()
+        RegionComparisonPanel(this, mainScope, networkAnalysis, session.regions, apply = { region, preset ->
+            if (currentSession === session) sessionOptionsStore(session).applyRegionSuggestion(title, region.name, preset)
+            back()
+        }, opened = { dialog ->
+            networkAnalysisDialog = dialog
+            dialog.addCleanup { if (networkAnalysisDialog === dialog) networkAnalysisDialog = null }
+        }, back = back).show()
+    }
+
+    private fun showDataUsage(back: () -> Unit) {
+        SessionDataPanel(this, sessionDataStore, { reportTracker?.transportBytes() }, {
+            val previous = dataSettings.warningBytes
+            dataSettings = sessionDataStore.read()
+            if (previous != dataSettings.warningBytes) dataNoticeShown = false
+            updateDataNetwork()
+            reportTracker?.let(::checkDataWarning)
+        }, back).show()
+    }
+
+    private fun allowedDataNetwork(): Boolean = !dataSettings.wifiOnly || connectivity?.defaultCapabilities().isFixedNetwork()
+
+    private fun updateDataNetwork() {
+        val capabilities = connectivity?.defaultCapabilities()
+        if (dataSettings.wifiOnly && capabilities != null && !capabilities.isFixedNetwork()) {
+            fixedNetworkReturnShown = false
+            restrictCurrentTransport?.invoke()
+        } else if (holdingForFixedNetwork && !fixedNetworkReturnShown && allowedDataNetwork() &&
+            activityVisible && !sessionSaved && !isInPictureInPictureMode) {
+            fixedNetworkReturnShown = true
+            showTransmissionInterrupted()
+        }
+    }
+
+    private fun checkDataWarning(tracker: SessionReportTracker) {
+        val limit = dataSettings.warningBytes
+        if (limit == 0L || dataNoticeShown || !activityVisible || sessionSaved) return
+        if ((tracker.transportBytes() ?: return) >= limit) {
+            dataNoticeShown = true
+            Toast.makeText(this, UiText.text("O consumo desta sessão chegou a {0}.",
+                UiText.nested(SessionReport.bytes(limit))), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun supportsMiniPlayer(): Boolean = Build.VERSION.SDK_INT >= 26 && !devicePlatform.television &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun openMiniPlayer() {
+        if (Build.VERSION.SDK_INT < 26 || !supportsMiniPlayer() || !transmissionReady || sessionSaved ||
+            isInPictureInPictureMode) return
+        closeGameTools()
+        val width = latestMetrics?.width ?: 0
+        val height = latestMetrics?.height ?: 0
+        val ratio = if (width > 0 && height > 0 && width.toDouble() / height in 0.5..2.39)
+            Rational(width, height) else Rational(16, 9)
+        val opened = runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(ratio).build()) }
+            .getOrDefault(false)
+        if (!opened) Toast.makeText(this, UiText.text("Miniplayer indisponível neste aparelho."), Toast.LENGTH_SHORT).show()
+    }
+
+    @android.annotation.TargetApi(26)
+    override fun onPictureInPictureModeChanged(inMiniPlayer: Boolean, configuration: Configuration) {
+        super.onPictureInPictureModeChanged(inMiniPlayer, configuration)
+        if (!::touchView.isInitialized) return
+        if (inMiniPlayer) {
+            miniPlayerSession = true
+            closeGameTools()
+            videoRecoveryDialog?.dismiss(); nativeTouchDialog?.dismiss()
+            resetController()
+            gyro.stop(); setDesktopCapture(false)
+            microphoneJob?.cancel()
+            webrtcClient?.setAudioForeground(false)
+            rumble.enabled = false; rumble.stop()
+            touchView.visibility = View.INVISIBLE
+            statsView.visibility = View.GONE
+            networkIndicator.visibility = View.GONE
+            hudTextView.visibility = View.GONE
+            hideSessionTimeNotice()
+            restoreVideoOutput()
+        } else if (activeGame != null && !sessionSaved) {
+            touchView.visibility = View.VISIBLE
+            webrtcClient?.setAudioForeground(activityVisible)
+            rumble.enabled = activityVisible && playbackSettings.rumble
+            refreshPlayingDisplay()
+            if (transmissionReady) resumeAuxiliaryInput()
+        }
+        updateJoystickDispatch()
+        renderStatistics()
     }
 
     private fun closeGameTools() {
@@ -2050,6 +2207,13 @@ open class MainActivity : Activity() {
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun launchPlayback(signaling: XCloudSignalingClient, game: GameTitle, origin: PlaybackOrigin,
                                touchChoice: TouchMode? = null, remoteConsole: RemoteConsole? = null) {
+        if (!allowedDataNetwork()) {
+            Toast.makeText(this, UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."), Toast.LENGTH_LONG).show()
+            return
+        }
+        dataNoticeShown = false
+        holdingForFixedNetwork = false
+        fixedNetworkReturnShown = false
         hideSessionTimeNotice()
         clearSavedSession()
         pendingResumeResolution = null
@@ -2138,6 +2302,36 @@ open class MainActivity : Activity() {
             val recoveryState = attempt.recovery
             transmissionRecovery=recoveryState
             val playbackScope=this
+            var pendingRecoveryTouch: TouchMode? = null
+            restrictCurrentTransport = restrict@ {
+                if (generation != playbackGeneration || holdingForFixedNetwork) return@restrict
+                val phase = recoveryState.phase
+                if (!firstFrame.isCompleted || phase == TransmissionRecoveryState.Phase.RELOADING) {
+                    cancelPlayback()
+                    if (activityVisible) Toast.makeText(this@MainActivity, UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."), Toast.LENGTH_LONG).show()
+                    return@restrict
+                }
+                if (phase != TransmissionRecoveryState.Phase.ACTIVE && phase != TransmissionRecoveryState.Phase.WAITING_RETRY)
+                    return@restrict
+                holdingForFixedNetwork = true
+                fixedNetworkReturnShown = false
+                val error = java.io.IOException("MOBILE_DATA_BLOCKED")
+                recoveryState.interrupted(recoveryState.epoch, error)
+                tracker.recordInterruption(error, epoch = recoveryState.epoch)
+                tracker.noteHealth(android.os.SystemClock.elapsedRealtime(), HealthEventKind.INTERRUPTED)
+                resetController()
+                pendingRecoveryTouch = pendingRecoveryTouch ?: currentTouchMode
+                currentTouchMode = TouchMode.OFF
+                touchView.configure(TouchMode.OFF, game.takeUnless { sessionSaved })
+                transmissionReady = false
+                renderStatistics()
+                playbackScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { attempt.releaseTransport() }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { android.util.Log.w("xCloudMedia", "MOBILE_DATA_RELEASE/${failure.javaClass.simpleName}") }
+                    if (generation == playbackGeneration && holdingForFixedNetwork) presentTransmissionInterruption()
+                }
+            }
             var failed=false
             var startupFailure: String?=null
             var remoteError: String?=null
@@ -2148,6 +2342,7 @@ open class MainActivity : Activity() {
             tracker.inputDetails={ "Upscaling=${settings.fsr}; output=${settings.fsrOutput}\n"+controllerPath.diagnostics()+"\n"+signaling.startupDiagnostics() }
             tracker.mediaDetails=::videoDiagnostics
             try {
+                if (!allowedDataNetwork()) throw java.io.IOException(UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."))
                 configureVideoOutput(settings, playing = true)
                 resetController()
                 // The HUD and a physical pad drive player one together, including in local co-op.
@@ -2233,7 +2428,7 @@ open class MainActivity : Activity() {
                         if(current()) {
                             val now=android.os.SystemClock.elapsedRealtime()
                             timeline.observe(token, metrics.codec, metrics.width, metrics.height)
-                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input)
+                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,surfaceRenderer.probeVideoHealth().submittedToken)
                             runOnUiThread {
                                 if (current()) {
                                     if (!compatible) surfaceRenderer.observeFsrPerformance(now, metrics,
@@ -2241,7 +2436,7 @@ open class MainActivity : Activity() {
                                     latestMetrics = metrics
                                     latestInput = input
                                     if (transmissionReady && activityVisible) networkQuality.observe(metrics)
-                                    if (activityVisible) renderStatistics()
+                                    if (activityVisible) { checkDataWarning(tracker); renderStatistics() }
                                 }
                             }
                         }
@@ -2329,7 +2524,6 @@ open class MainActivity : Activity() {
                 val nativeReadiness=com.xcloud.tclnative.webrtc.NativeTouchReadiness()
                 var lastToken = -1L
                 var recovering = false
-                var pendingRecoveryTouch: TouchMode?=null
                 fun interruptionDetails() = listOf(controllerPath.buttonDiagnostics(), signaling.keepAliveDiagnostics(),
                     rtc.iceDiagnostics(),rtc.inputDiagnostics(),rtc.codecDiagnostics(),rtc.statisticsDiagnostics()).joinToString("\n")
                 recoverImage={
@@ -2360,7 +2554,14 @@ open class MainActivity : Activity() {
                     }
                 }
                 reloadTransmission=reload@ { bitrate ->
+                    if (!allowedDataNetwork()) {
+                        Toast.makeText(this@MainActivity, UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."), Toast.LENGTH_LONG).show()
+                        return@reload
+                    }
                     val token=recoveryState.begin() ?: return@reload
+                    holdingForFixedNetwork = false
+                    tracker.beginTransport()
+                    tracker.noteHealth(android.os.SystemClock.elapsedRealtime(), HealthEventKind.RECONNECT)
                     maxBitrateKbps=bitrate ?: maxBitrateKbps
                     timeline.beginReconnect(token)
                     val previousInput=interruptionDetails()
@@ -2400,6 +2601,7 @@ open class MainActivity : Activity() {
                             } ?: false
                             if(!completed) throw java.io.IOException("RECONNECT_TIMEOUT: tempo limite aguardando transmissão")
                             if(generation==playbackGeneration && recoveryState.connected(token)) {
+                                tracker.noteHealth(android.os.SystemClock.elapsedRealtime(), HealthEventKind.RECONNECTED)
                                 recovery.retry(android.os.SystemClock.elapsedRealtime());recovering=false
                                 currentTouchMode=savedTouch;touchView.configure(savedTouch,game,hudStore.read(titleId))
                                 pendingRecoveryTouch=null
@@ -2422,6 +2624,9 @@ open class MainActivity : Activity() {
                                 }
                                 if (generation != playbackGeneration || !recoveryState.current(token)) return@launch
                                 recoveryState.failed(token,error);transmissionReady=false;renderStatistics()
+                                tracker.noteHealth(android.os.SystemClock.elapsedRealtime(),
+                                    if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) HealthEventKind.SESSION_ENDED
+                                    else HealthEventKind.INTERRUPTED)
                                 hudTextView.text=if(recoveryState.phase==TransmissionRecoveryState.Phase.SESSION_ENDED) UiText.text("A sessão Xbox foi encerrada. Volte ao catálogo para iniciar outra partida.") else UiText.text("A transmissão não voltou. Você pode tentar reconectar à sessão atual.")
                                 presentTransmissionInterruption()
                             }
@@ -2467,6 +2672,9 @@ open class MainActivity : Activity() {
                                     if (sessionSaved) throw failure
                                 }
                                 tracker.recordInterruption(failure,interruptionDetails(),token)
+                                tracker.noteHealth(android.os.SystemClock.elapsedRealtime(),
+                                    if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) HealthEventKind.SESSION_ENDED
+                                    else HealthEventKind.INTERRUPTED)
                                 transmissionReady=false;renderStatistics();resetController()
                                 pendingRecoveryTouch=currentTouchMode;currentTouchMode=TouchMode.OFF
                                 touchView.configure(TouchMode.OFF,game.takeUnless { sessionSaved })
@@ -2475,7 +2683,7 @@ open class MainActivity : Activity() {
                             continue
                         }
                         renderSessionTime(sessionTime)
-                        if (!activityVisible || sessionSaved) continue
+                        if (!activityVisible || sessionSaved || isInPictureInPictureMode) continue
                         if (visibilityEpoch != videoVisibilityEpoch) {
                             visibilityEpoch = videoVisibilityEpoch
                             recovery.reset()
@@ -2579,6 +2787,8 @@ open class MainActivity : Activity() {
                     transmissionReloadJob?.cancelAndJoin();transmissionReloadJob=null
                     if(generation==playbackGeneration) {
                         activeSessionTime = null
+                        restrictCurrentTransport = null
+                        holdingForFixedNetwork = false
                         recoverImage=null;reloadTransmission=null;transmissionReady=false;transmissionRecovery=null
                         pendingResumeResolution=null
                     }
@@ -2748,6 +2958,8 @@ open class MainActivity : Activity() {
             playbackSignaling?.refreshAfterCloudDisconnect()
         }
         val (generation, closing) = playback.cancel()
+        restrictCurrentTransport = null
+        holdingForFixedNetwork = false
         activeGame = null
         officialTouch = null
         loadOfficialTouch = null
@@ -2814,7 +3026,7 @@ open class MainActivity : Activity() {
             .also { dialog -> if (export != null) dialog.addPersistentAction(UiText.text("Exportar diagnóstico"), export) }
     }
 
-    private fun gameplayInputEnabled() = !sessionSaved && controlPanel.visibility == View.GONE &&
+    private fun gameplayInputEnabled() = !isInPictureInPictureMode && !sessionSaved && controlPanel.visibility == View.GONE &&
         transitionPanel.visibility!=View.VISIBLE && queuePanel.visibility != View.VISIBLE && gameMenuDialog?.isShowing != true && videoRecoveryDialog?.isShowing != true && nativeTouchDialog?.isShowing != true && webrtcClient != null &&
         transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE && !touchView.isEditing && hasWindowFocus()
 
@@ -2980,7 +3192,7 @@ open class MainActivity : Activity() {
     private fun renderStatistics() {
         renderNetworkStatus()
         if(!::statsView.isInitialized) return
-        statsView.visibility=if(statistics.mode!=0 && transmissionReady && !sessionSaved) View.VISIBLE else View.GONE
+        statsView.visibility=if(statistics.mode!=0 && transmissionReady && !sessionSaved && !isInPictureInPictureMode) View.VISIBLE else View.GONE
         if(statsView.visibility!=View.VISIBLE) return
         val metrics=latestMetrics ?: return
         val settings=sessionSettings ?: playbackSettings
@@ -2996,9 +3208,9 @@ open class MainActivity : Activity() {
     }
     private fun renderNetworkStatus() {
         if (!::networkIndicator.isInitialized) return
-        val live = transmissionReady && activityVisible && !sessionSaved
+        val live = transmissionReady && activityVisible && !sessionSaved && !isInPictureInPictureMode
         if (!live) networkQuality.reset()
-        networkPanel?.update(latestMetrics.takeIf { live }, networkQuality.quality)
+        networkPanel?.update(latestMetrics.takeIf { live }, networkQuality.quality, reportTracker?.transportBytes())
         networkIndicator.showQuality(networkQuality.quality)
         networkIndicator.visibility = if (live && networkWarningsEnabled && hasWindowFocus()) View.VISIBLE else View.GONE
     }
@@ -3015,7 +3227,13 @@ open class MainActivity : Activity() {
         com.xcloud.tclnative.ui.dashboard.TransmissionRecoveryPanel.show(this,{ recoverImage?.invoke() },{ reloadTransmission?.invoke(null) },onBack)
     }
     private fun presentTransmissionInterruption() {
-        if (!activityVisible || sessionSaved) return
+        if (!activityVisible || sessionSaved || isInPictureInPictureMode) return
+        if (holdingForFixedNetwork && !allowedDataNetwork()) {
+            hudTextView.visibility = View.VISIBLE
+            hudTextView.setTextColor(Color.YELLOW)
+            hudTextView.text = UiText.text("Transmissão pausada. Volte ao Wi-Fi ou Ethernet para reconectar.")
+            return
+        }
         val phase = transmissionRecovery?.phase
         videoRecoveryDialog?.dismiss(); nativeTouchDialog?.dismiss()
         if (phase==TransmissionRecoveryState.Phase.WAITING_RETRY && InputDeviceProfile.read(this, devicePlatform).touchDevice) {
@@ -3025,7 +3243,7 @@ open class MainActivity : Activity() {
         } else showTransmissionInterrupted()
     }
     private fun showTransmissionInterrupted(onBack: () -> Unit = ::showGameMenu) {
-        if (!activityVisible || sessionSaved) return
+        if (!activityVisible || sessionSaved || isInPictureInPictureMode) return
         (gameMenuDialog as? GameShortcutBar)?.dismiss()
         videoRecoveryDialog?.dismiss();nativeTouchDialog?.dismiss()
         videoRecoveryDialog=com.xcloud.tclnative.ui.dashboard.TransmissionRecoveryPanel.failed(this,
@@ -3203,7 +3421,7 @@ open class MainActivity : Activity() {
             resetController()
         }
         else {
-            rumble.enabled=!sessionSaved && playbackSettings.rumble && webrtcClient!=null
+            rumble.enabled=!sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
             resumeAuxiliaryInput();resynchronizeUsbInput()
             ImmersiveWindow.apply(window,edgeToEdge=true)
         }
@@ -3239,18 +3457,26 @@ open class MainActivity : Activity() {
         else window.clearFlags(flag)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!isInPictureInPictureMode) {
+            miniPlayerSession = false
+            updateDataNetwork()
+            if ((!holdingForFixedNetwork || !allowedDataNetwork()) &&
+                transmissionRecovery?.phase in setOf(TransmissionRecoveryState.Phase.WAITING_RETRY,
+                    TransmissionRecoveryState.Phase.SESSION_ENDED)) presentTransmissionInterruption()
+        }
+    }
+
     override fun onStart() {
         super.onStart(); activityVisible=true; reportTracker?.setVisible(!sessionSaved)
         refreshPlayingDisplay()
         if (activeGame == null || sessionSaved) dashboard?.resumeArtworkIfPaused()
-        if (!sessionSaved) { webrtcClient?.resumeAudio();webrtcClient?.setAudioForeground(true) }
+        if (!sessionSaved) { webrtcClient?.resumeAudio();webrtcClient?.setAudioForeground(!isInPictureInPictureMode) }
         usbRumble.setForeground(true);usbDirect.setForeground(true)
-        rumble.enabled=!sessionSaved && playbackSettings.rumble && webrtcClient!=null
+        rumble.enabled=!sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
         updateJoystickDispatch()
         renderStatistics()
-        val recoveryPhase = transmissionRecovery?.phase
-        if (recoveryPhase == TransmissionRecoveryState.Phase.WAITING_RETRY ||
-            recoveryPhase == TransmissionRecoveryState.Phase.SESSION_ENDED) presentTransmissionInterruption()
         if(activeGame==null && dashboard!=null && controlPanel.visibility==View.VISIBLE && transitionPanel.visibility!=View.VISIBLE) {
             refreshCloudPlaytime(dashboard!!)
             val signaling=currentSignaling; val library=gameLibrary
@@ -3259,6 +3485,10 @@ open class MainActivity : Activity() {
     }
     override fun onStop() {
         activityVisible = false
+        if (miniPlayerSession && !isChangingConfigurations && activeGame != null) {
+            miniPlayerSession = false
+            cancelPlayback()
+        }
         networkAnalysisDialog?.dismiss()
         restoreVideoOutput()
         dashboard?.pauseArtwork()
@@ -3278,6 +3508,7 @@ open class MainActivity : Activity() {
 
     override fun onDestroy() {
         activityVisible = false
+        if (observingDataNetwork) runCatching { connectivity?.unregisterNetworkCallback(dataNetworkCallback) }
         hideSessionTimeNotice()
         remotePlayPanel?.let { panel -> remotePlayPanel = null; panel.dialog.dismiss() }
         remotePlayReturn = null

@@ -1480,4 +1480,37 @@
     <string name="ui_a94ea69dd74c35f5" formatted="false">"화질과 연결의 균형"</string>
     <string name="ui_20be886b3ff5f051" formatted="false">"더 짧은 영상 버퍼"</string>
     <string name="ui_af80457b30095403" formatted="false">"더 유연한 영상 버퍼"</string>
+    <string name="ui_4eedeef2b3056d64" formatted="false">"선택은 다음 게임에 적용됩니다."</string>
+    <string name="ui_52b50f23f4459bc9" formatted="false">"{1}초 동안 {0} 측정"</string>
+    <string name="ui_3a04898a6b8b6e0f" formatted="false">"적용"</string>
+    <string name="ui_c7530f499b62b39d" formatted="false">"데이터 사용량 알림"</string>
+    <string name="ui_0a4a5a5c24b35014" formatted="false">"세션 측정값 수집 중"</string>
+    <string name="ui_423dc2e2ebddbfc7" formatted="false">"지역 비교"</string>
+    <string name="ui_3c9ca69db89c11aa" formatted="false">"스트리밍을 종료한 뒤 카탈로그에서 지역을 비교하세요."</string>
+    <string name="ui_7cce371aa841e9f1" formatted="false">"Wi-Fi 또는 이더넷에 연결하여 플레이하세요."</string>
+    <string name="ui_ffc098c84b5232d0" formatted="false">"세션 데이터 사용량"</string>
+    <string name="ui_6012af985f4d7686" formatted="false">"이 게임에서 WebRTC 송수신 트래픽을 집계합니다."</string>
+    <string name="ui_084f7428d7ea307a" formatted="false">"높은 RTT 또는 패킷 손실이 관찰되었습니다."</string>
+    <string name="ui_ac923bfad09e3b2c" formatted="false">"진단 기록"</string>
+    <string name="ui_e9a85942203a76f7" formatted="false">"영상 수신 중 화면 멈춤"</string>
+    <string name="ui_224fe47d603e11f1" formatted="false">"영상이 수신되지 않아 화면 멈춤"</string>
+    <string name="ui_441d1ad4345d5ba6" formatted="false">"화면 복구됨"</string>
+    <string name="ui_83be960960b290a3" formatted="false">"모바일 데이터로 전환되면 스트리밍을 중단합니다."</string>
+    <string name="ui_7b90802f0aeb54e6" formatted="false">"세션 타임라인"</string>
+    <string name="ui_63ebabb7eafb0fcc" formatted="false">"미니플레이어"</string>
+    <string name="ui_823fed40c499606a" formatted="false">"이 기기에서 미니플레이어를 사용할 수 없습니다."</string>
+    <string name="ui_99108418744f90ff" formatted="false">"이 세션의 데이터 사용량이 {0}에 도달했습니다."</string>
+    <string name="ui_240b7f89fabf51d2" formatted="false">"HTTPS 시간은 참고용입니다. 게임 RTT와 패킷 손실은 스트리밍 중에 측정합니다."</string>
+    <string name="ui_c9a4bdf5ef7cd769" formatted="false">"영상은 수신됐지만 화면이 업데이트되지 않았습니다."</string>
+    <string name="ui_623e1c25197915b5" formatted="false">"네트워크 변동"</string>
+    <string name="ui_1aa4c2f63f3a1e56" formatted="false">"화면으로 전송한 프레임"</string>
+    <string name="ui_b74974761bfde3a4" formatted="false">"이 세션에 기록된 이벤트가 없습니다."</string>
+    <string name="ui_a1caef02eecd599d" formatted="false">"세션 종료"</string>
+    <string name="ui_5dabbb14222e4adb" formatted="false">"다음 게임 추천"</string>
+    <string name="ui_e0d2b912ebe187e3" formatted="false">"Wi-Fi 또는 이더넷만"</string>
+    <string name="ui_d6187705c8385972" formatted="false">"재연결 시도"</string>
+    <string name="ui_2acbb55bf6fd8e3c" formatted="false">"스트리밍이 일시 중지되었습니다. Wi-Fi 또는 이더넷으로 다시 연결하세요."</string>
+    <string name="ui_f64d77c14d90b536" formatted="false">"스트리밍 복구됨"</string>
+    <string name="ui_e7ebb3f632a0f2c5" formatted="false">"데이터 사용량"</string>
+    <string name="ui_06ae82fa5a3a5cea" formatted="false">"{1}초 동안 {0}회 측정"</string>
 </resources>

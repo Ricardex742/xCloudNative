@@ -1480,4 +1480,37 @@
     <string name="ui_a94ea69dd74c35f5" formatted="false">"Équilibre entre l’image et la connexion"</string>
     <string name="ui_20be886b3ff5f051" formatted="false">"Tampon vidéo plus court"</string>
     <string name="ui_af80457b30095403" formatted="false">"Tampon vidéo plus souple"</string>
+    <string name="ui_4eedeef2b3056d64" formatted="false">"Le choix s’applique à la prochaine partie."</string>
+    <string name="ui_52b50f23f4459bc9" formatted="false">"Échantillon de {0} en {1} s"</string>
+    <string name="ui_3a04898a6b8b6e0f" formatted="false">"Appliquer"</string>
+    <string name="ui_c7530f499b62b39d" formatted="false">"Alerte de consommation"</string>
+    <string name="ui_0a4a5a5c24b35014" formatted="false">"Collecte des mesures de la session"</string>
+    <string name="ui_423dc2e2ebddbfc7" formatted="false">"Comparer les régions"</string>
+    <string name="ui_3c9ca69db89c11aa" formatted="false">"Comparez les régions dans le catalogue après la diffusion."</string>
+    <string name="ui_7cce371aa841e9f1" formatted="false">"Connectez-vous en Wi-Fi ou Ethernet pour jouer."</string>
+    <string name="ui_ffc098c84b5232d0" formatted="false">"Données utilisées dans la session"</string>
+    <string name="ui_6012af985f4d7686" formatted="false">"Compte le trafic WebRTC envoyé et reçu pendant cette partie."</string>
+    <string name="ui_084f7428d7ea307a" formatted="false">"Un RTT ou une perte de paquets élevée a été observé."</string>
+    <string name="ui_ac923bfad09e3b2c" formatted="false">"Historique des diagnostics"</string>
+    <string name="ui_e9a85942203a76f7" formatted="false">"Image figée malgré la réception vidéo"</string>
+    <string name="ui_224fe47d603e11f1" formatted="false">"Image figée sans réception vidéo"</string>
+    <string name="ui_441d1ad4345d5ba6" formatted="false">"Image rétablie"</string>
+    <string name="ui_83be960960b290a3" formatted="false">"Interrompt la diffusion si la connexion passe aux données mobiles."</string>
+    <string name="ui_7b90802f0aeb54e6" formatted="false">"Chronologie de la session"</string>
+    <string name="ui_63ebabb7eafb0fcc" formatted="false">"Mini-lecteur"</string>
+    <string name="ui_823fed40c499606a" formatted="false">"Mini-lecteur indisponible sur cet appareil."</string>
+    <string name="ui_99108418744f90ff" formatted="false">"Cette session a utilisé {0} de données."</string>
+    <string name="ui_240b7f89fabf51d2" formatted="false">"Le délai HTTPS est indicatif. Le RTT et la perte sont mesurés pendant la diffusion."</string>
+    <string name="ui_c9a4bdf5ef7cd769" formatted="false">"La vidéo arrivait encore alors que l’image restait figée."</string>
+    <string name="ui_623e1c25197915b5" formatted="false">"Fluctuation réseau"</string>
+    <string name="ui_1aa4c2f63f3a1e56" formatted="false">"Images envoyées à l’écran"</string>
+    <string name="ui_b74974761bfde3a4" formatted="false">"Aucun événement enregistré dans cette session."</string>
+    <string name="ui_a1caef02eecd599d" formatted="false">"Session terminée"</string>
+    <string name="ui_5dabbb14222e4adb" formatted="false">"Suggestion pour la prochaine partie"</string>
+    <string name="ui_e0d2b912ebe187e3" formatted="false">"Wi-Fi ou Ethernet uniquement"</string>
+    <string name="ui_d6187705c8385972" formatted="false">"Tentative de reconnexion"</string>
+    <string name="ui_2acbb55bf6fd8e3c" formatted="false">"Diffusion en pause. Revenez au Wi-Fi ou à Ethernet pour vous reconnecter."</string>
+    <string name="ui_f64d77c14d90b536" formatted="false">"Diffusion rétablie"</string>
+    <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Consommation de données"</string>
+    <string name="ui_06ae82fa5a3a5cea" formatted="false">"{0} mesures en {1} s"</string>
 </resources>

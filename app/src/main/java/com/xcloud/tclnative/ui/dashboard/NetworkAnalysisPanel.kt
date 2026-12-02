@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.diagnostics.SessionReport
 import com.xcloud.tclnative.net.NetworkAnalysisResult
 import com.xcloud.tclnative.net.NetworkAnalysisStage
 import com.xcloud.tclnative.settings.StatisticField
@@ -81,7 +82,7 @@ internal class NetworkAnalysisPanel(
                 status.text = when (stage) {
                     NetworkAnalysisStage.SERVER -> UiText.text("Medindo a resposta HTTPS do servidor")
                     NetworkAnalysisStage.DOWNLOAD -> UiText.text("Medindo uma amostra de download")
-                    NetworkAnalysisStage.SESSION -> UiText.text("Aguardando uma amostra da sessão")
+                    NetworkAnalysisStage.SESSION -> UiText.text("Coletando amostras da sessão")
                 }
             }
             if (!isShowing) return@launch
@@ -93,6 +94,13 @@ internal class NetworkAnalysisPanel(
             addResult(speedLabel, result.bitrateMbps, " Mbps")
             addResult(latencyLabel, result.latencyMs, " ms")
             addResult(StatisticField.LOSS.label, result.lossPercent, "%")
+            result.durationSeconds?.let { seconds ->
+                val summary = if (result.liveSamples != null) UiText.text("{0} leituras em {1} s",
+                    UiText.nested(result.liveSamples), UiText.nested(SessionReport.number(seconds)))
+                else UiText.text("Amostra de {0} em {1} s", UiText.nested(SessionReport.bytes(result.downloadBytes)),
+                    UiText.nested(SessionReport.number(seconds)))
+                body.addView(text(summary, 18, color = DashboardTheme.muted))
+            }
             if (!live) body.addView(text(UiText.text("A perda de pacotes é medida durante a transmissão."), 18, color = DashboardTheme.muted))
             val retry = addMenuItem(ConsoleGlyph.REFRESH, UiText.text("Testar novamente")) {
                 this@NetworkAnalysisPanel.show()

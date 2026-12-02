@@ -1480,4 +1480,37 @@
     <string name="ui_a94ea69dd74c35f5" formatted="false">"平衡画面与连接"</string>
     <string name="ui_20be886b3ff5f051" formatted="false">"更短的视频缓冲"</string>
     <string name="ui_af80457b30095403" formatted="false">"更灵活的视频缓冲"</string>
+    <string name="ui_4eedeef2b3056d64" formatted="false">"选择将在下次游戏时生效。"</string>
+    <string name="ui_52b50f23f4459bc9" formatted="false">"{1} 秒内采样 {0}"</string>
+    <string name="ui_3a04898a6b8b6e0f" formatted="false">"应用"</string>
+    <string name="ui_c7530f499b62b39d" formatted="false">"流量提醒"</string>
+    <string name="ui_0a4a5a5c24b35014" formatted="false">"正在收集会话样本"</string>
+    <string name="ui_423dc2e2ebddbfc7" formatted="false">"比较区域"</string>
+    <string name="ui_3c9ca69db89c11aa" formatted="false">"结束串流后在目录中比较区域。"</string>
+    <string name="ui_7cce371aa841e9f1" formatted="false">"请连接 Wi-Fi 或以太网后游玩。"</string>
+    <string name="ui_ffc098c84b5232d0" formatted="false">"会话流量"</string>
+    <string name="ui_6012af985f4d7686" formatted="false">"统计本场游戏发送和接收的 WebRTC 流量。"</string>
+    <string name="ui_084f7428d7ea307a" formatted="false">"观察到 RTT 或丢包率偏高。"</string>
+    <string name="ui_ac923bfad09e3b2c" formatted="false">"诊断历史"</string>
+    <string name="ui_e9a85942203a76f7" formatted="false">"接收视频时画面卡住"</string>
+    <string name="ui_224fe47d603e11f1" formatted="false">"无视频输入时画面卡住"</string>
+    <string name="ui_441d1ad4345d5ba6" formatted="false">"画面恢复"</string>
+    <string name="ui_83be960960b290a3" formatted="false">"切换到移动数据时停止串流。"</string>
+    <string name="ui_7b90802f0aeb54e6" formatted="false">"会话时间线"</string>
+    <string name="ui_63ebabb7eafb0fcc" formatted="false">"迷你播放器"</string>
+    <string name="ui_823fed40c499606a" formatted="false">"此设备不支持迷你播放器。"</string>
+    <string name="ui_99108418744f90ff" formatted="false">"本次会话用量已达 {0}。"</string>
+    <string name="ui_240b7f89fabf51d2" formatted="false">"HTTPS 时间仅供参考。游戏 RTT 和丢包率在串流期间测量。"</string>
+    <string name="ui_c9a4bdf5ef7cd769" formatted="false">"画面停止更新时仍在接收视频。"</string>
+    <string name="ui_623e1c25197915b5" formatted="false">"网络波动"</string>
+    <string name="ui_1aa4c2f63f3a1e56" formatted="false">"提交显示的帧"</string>
+    <string name="ui_b74974761bfde3a4" formatted="false">"本次会话没有记录事件。"</string>
+    <string name="ui_a1caef02eecd599d" formatted="false">"会话已结束"</string>
+    <string name="ui_5dabbb14222e4adb" formatted="false">"下次游戏建议"</string>
+    <string name="ui_e0d2b912ebe187e3" formatted="false">"仅 Wi-Fi 或有线网络"</string>
+    <string name="ui_d6187705c8385972" formatted="false">"尝试重新连接"</string>
+    <string name="ui_2acbb55bf6fd8e3c" formatted="false">"串流已暂停。切回 Wi-Fi 或以太网以重新连接。"</string>
+    <string name="ui_f64d77c14d90b536" formatted="false">"串流已恢复"</string>
+    <string name="ui_e7ebb3f632a0f2c5" formatted="false">"流量使用情况"</string>
+    <string name="ui_06ae82fa5a3a5cea" formatted="false">"{1} 秒内测量 {0} 次"</string>
 </resources>

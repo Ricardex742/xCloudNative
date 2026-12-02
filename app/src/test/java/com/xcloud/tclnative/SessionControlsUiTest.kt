@@ -57,11 +57,15 @@ class SessionControlsUiTest {
         val store=SessionOptionsStore(activity,"ui-account")
         val panel=SessionOptionsPanel(activity,store,listOf(CloudRegion("BrazilSouth","https://region.example")),"game","Teste") {}
         val menu=panel.show();capture(menu,"session-options-0.31.6")
-        choose(menu,"Bitrate máximo")
-        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"15.0 Mbps")
+        fun latest() = ShadowDialog.getLatestDialog() as ConsoleDialog
+        choose(menu,"Perfil da transmissão")
+        choose(latest(),"Personalizado")
+        choose(latest(),"Bitrate máximo")
+        latest().body.findViewWithTag<android.widget.SeekBar>("transmission-bitrate").progress = 14
+        choose(latest(),"Salvar")
         assertEquals(15000,store.read("game").maxBitrateKbps)
         assertEquals(0,store.read().maxBitrateKbps)
-        assertTrue(all((ShadowDialog.getLatestDialog() as ConsoleDialog).body).filterIsInstance<TextView>().any { it.text.contains("15.0 Mbps") })
+        assertTrue(all((ShadowDialog.getLatestDialog() as ConsoleDialog).body).filterIsInstance<TextView>().any { it.text.contains("15 Mbps") })
         (ShadowDialog.getLatestDialog() as ConsoleDialog).dismiss()
         choose(panel.region(),"BrazilSouth")
         assertEquals("BrazilSouth",store.read("game").region)

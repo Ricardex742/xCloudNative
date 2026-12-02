@@ -1480,4 +1480,37 @@
     <string name="ui_a94ea69dd74c35f5" formatted="false">"Balance between picture and connection"</string>
     <string name="ui_20be886b3ff5f051" formatted="false">"Shorter video buffer"</string>
     <string name="ui_af80457b30095403" formatted="false">"More flexible video buffer"</string>
+    <string name="ui_4eedeef2b3056d64" formatted="false">"The selection applies to the next game."</string>
+    <string name="ui_52b50f23f4459bc9" formatted="false">"{0} sampled in {1} s"</string>
+    <string name="ui_3a04898a6b8b6e0f" formatted="false">"Apply"</string>
+    <string name="ui_c7530f499b62b39d" formatted="false">"Data usage alert"</string>
+    <string name="ui_0a4a5a5c24b35014" formatted="false">"Collecting session samples"</string>
+    <string name="ui_423dc2e2ebddbfc7" formatted="false">"Compare regions"</string>
+    <string name="ui_3c9ca69db89c11aa" formatted="false">"Compare regions from the catalog after ending the stream."</string>
+    <string name="ui_7cce371aa841e9f1" formatted="false">"Connect to Wi-Fi or Ethernet to play."</string>
+    <string name="ui_ffc098c84b5232d0" formatted="false">"Session data usage"</string>
+    <string name="ui_6012af985f4d7686" formatted="false">"Counts WebRTC traffic sent and received in this game."</string>
+    <string name="ui_084f7428d7ea307a" formatted="false">"High RTT or packet loss was observed."</string>
+    <string name="ui_ac923bfad09e3b2c" formatted="false">"Diagnostics history"</string>
+    <string name="ui_e9a85942203a76f7" formatted="false">"Image froze while video was received"</string>
+    <string name="ui_224fe47d603e11f1" formatted="false">"Image froze without incoming video"</string>
+    <string name="ui_441d1ad4345d5ba6" formatted="false">"Image restored"</string>
+    <string name="ui_83be960960b290a3" formatted="false">"Stops streaming if the connection changes to mobile data."</string>
+    <string name="ui_7b90802f0aeb54e6" formatted="false">"Session timeline"</string>
+    <string name="ui_63ebabb7eafb0fcc" formatted="false">"Mini player"</string>
+    <string name="ui_823fed40c499606a" formatted="false">"Mini player unavailable on this device."</string>
+    <string name="ui_99108418744f90ff" formatted="false">"This session reached {0} of data usage."</string>
+    <string name="ui_240b7f89fabf51d2" formatted="false">"HTTPS timing is a reference. Game RTT and packet loss are measured during streaming."</string>
+    <string name="ui_c9a4bdf5ef7cd769" formatted="false">"Video continued to arrive while the image stopped updating."</string>
+    <string name="ui_623e1c25197915b5" formatted="false">"Network fluctuation"</string>
+    <string name="ui_1aa4c2f63f3a1e56" formatted="false">"Frames submitted to display"</string>
+    <string name="ui_b74974761bfde3a4" formatted="false">"No events recorded in this session."</string>
+    <string name="ui_a1caef02eecd599d" formatted="false">"Session ended"</string>
+    <string name="ui_5dabbb14222e4adb" formatted="false">"Suggestion for the next game"</string>
+    <string name="ui_e0d2b912ebe187e3" formatted="false">"Wi-Fi or Ethernet only"</string>
+    <string name="ui_d6187705c8385972" formatted="false">"Reconnect attempt"</string>
+    <string name="ui_2acbb55bf6fd8e3c" formatted="false">"Stream paused. Return to Wi-Fi or Ethernet to reconnect."</string>
+    <string name="ui_f64d77c14d90b536" formatted="false">"Stream restored"</string>
+    <string name="ui_e7ebb3f632a0f2c5" formatted="false">"Data usage"</string>
+    <string name="ui_06ae82fa5a3a5cea" formatted="false">"{0} readings in {1} s"</string>
 </resources>

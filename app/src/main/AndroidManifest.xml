@@ -54,7 +54,8 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="userLandscape">
+            android:screenOrientation="userLandscape"
+            android:supportsPictureInPicture="true">
             
             <!-- Ícone para Celular (LAUNCHER) e Banner para Google TV (LEANBACK_LAUNCHER) -->
             <intent-filter>

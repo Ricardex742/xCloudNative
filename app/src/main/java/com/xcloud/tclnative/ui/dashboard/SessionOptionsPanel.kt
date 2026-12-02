@@ -25,6 +25,7 @@ private val SessionOptionField.icon: ConsoleGlyph get() = when (this) {
 class SessionOptionsPanel(private val context: Context,private val store: SessionOptionsStore,
     private val regions: List<CloudRegion>,private val gameId: String?=null,private val gameName: String?=null,
     private val testNetwork: ((String, () -> Unit) -> Unit)? = null,
+    private val compareRegions: ((String?, () -> Unit) -> Unit)? = null,
     private val back: () -> Unit) {
     private var selectedGame=gameId
     private var returnTo: () -> Unit={ show() }
@@ -75,11 +76,12 @@ class SessionOptionsPanel(private val context: Context,private val store: Sessio
         fun source(field: SessionOptionField)=if(game==null) "" else UiText.join(" • ",
             if(store.hasOverride(game,field)) UiText.text("Personalizado") else UiText.text("Usando o padrão"))
         appendTransmission(dialog, { returnTo() }, game)
-        if (value.preset == null) dialog.addMenuItem(SessionOptionField.BITRATE.icon,UiText.join(
-            UiText.text("Bitrate máximo: {0}",UiText.nested(bitrateLabel(value.maxBitrateKbps))),source(SessionOptionField.BITRATE))) { bitrate() }
         dialog.addMenuItem(SessionOptionField.REGION.icon,UiText.join(UiText.text("Região: {0}",UiText.nested(value.region.ifBlank { UiText.text("Automático") })),source(SessionOptionField.REGION))) { region() }
         testNetwork?.let { test ->
             dialog.addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Testar conexão")) { test(value.region, onReturn) }
+        }
+        compareRegions?.takeIf { regions.isNotEmpty() }?.let { compare ->
+            dialog.addMenuItem(ConsoleGlyph.LOCATION, UiText.text("Comparar regiões")) { compare(game, onReturn) }
         }
         dialog.addMenuItem(SessionOptionField.LOCALE.icon,UiText.join(UiText.text("Idioma do jogo: {0}",UiText.nested(SessionOptions.LOCALES[value.locale])),source(SessionOptionField.LOCALE))) { locale() }
         dialog.addMenuItem(SessionOptionField.DNS.icon,UiText.join(UiText.text("DNS: {0}", UiText.nested(value.dns.label)), source(SessionOptionField.DNS))) { dns() }
@@ -104,13 +106,6 @@ class SessionOptionsPanel(private val context: Context,private val store: Sessio
             }
             addAction(UiText.text("Voltar")) { returnTo() };setOnCancelListener { returnTo() };show()
         }
-    fun bitrate(): ConsoleDialog {
-        val current=store.read(selectedGame)
-        return choices(UiText.text("Bitrate máximo"),UiText.text("Automático mantém o orçamento do perfil de vídeo. Um teto manual é independente da resolução. Valores maiores exigem mais rede e podem piorar a estabilidade. O Xbox decide o bitrate recebido. Vale na próxima partida."),
-            bitrateOptions.map { bitrateLabel(it) to (it==current.maxBitrateKbps) },SessionOptionField.BITRATE) {
-            store.set(selectedGame,SessionOptionField.BITRATE,bitrateOptions[it])
-        }
-    }
     fun region(): ConsoleDialog {
         val current=store.read(selectedGame)
         val values=listOf("" to UiText.text("Automático — região padrão da conta"))+regions.map { it.name to it.name }

@@ -175,6 +175,12 @@ class SessionOptionsStore(private val context: Context, account: String, legacyA
         write(game, snapshot)
     }
 
+    internal fun applyRegionSuggestion(game: String?, region: String, preset: TransmissionPreset?) = synchronized(writes) {
+        val snapshot = raw(game).put(SessionOptionField.REGION.key, region.take(100))
+        preset?.let { snapshot.put(SessionOptionField.PRESET.key, it.name) }
+        write(game, snapshot)
+    }
+
     internal fun resetTransmission(game: String?) = synchronized(writes) {
         val value = raw(game)
         transmissionFields.forEach { value.remove(it.key) }
