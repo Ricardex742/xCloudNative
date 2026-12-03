@@ -61,6 +61,38 @@ class AppearanceUiTest {
     private fun choose(dialog: ConsoleDialog,text: String) {
         all(dialog.body).filterIsInstance<TextView>().single { it.isClickable && it.text.contains(text) }.performClick()
     }
+    @Test fun catalogControlsSeparateXboxSupportFromHardwareAndReturnToTheSameGame() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val game = GameTitle("input-test", "Jogo de teste", supportedInputTypes = setOf("Controller", "NativeTouch", "MKB"))
+        var openSettings = 0
+        val view = GameDashboardView(activity, GameLibrary(activity, "input-test"), {}, {}, {}, {},
+            localControllerPresent = { true }, onControlSettings = { back -> openSettings++; back() })
+        try {
+            activity.setContentView(view)
+            view.setGames(listOf(game))
+            view.selectTab(LibraryTab.ALL)
+            layout(view)
+            val grid = all(view).filterIsInstance<RecyclerView>().single()
+            assertTrue(grid.getChildAt(0).performLongClick())
+            choose(currentGameDetails(), "Controles neste jogo")
+            val controls = ShadowDialog.getLatestDialog() as ConsoleDialog
+            val texts = all(controls.body).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(texts.contains("Informado pelo Xbox · Controle conectado"))
+            assertTrue(texts.contains("Informado pelo Xbox\nTela sem toque neste dispositivo."))
+            assertTrue(texts.contains("Mouse e teclado"))
+            assertFalse(texts.contains("Controle virtual"))
+            choose(controls, "Configurações de controles")
+            assertEquals(1, openSettings)
+            (ShadowDialog.getLatestDialog() as ConsoleDialog).cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(currentGameDetails().panel.findViewWithTag<View>("game-details-controls"))
+        } finally {
+            view.close()
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun layout(view: View) {
         (view as? GameDashboardView)?.awaitCatalog()
         repeat(2) {

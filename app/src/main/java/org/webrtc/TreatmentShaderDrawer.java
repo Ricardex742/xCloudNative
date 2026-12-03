@@ -40,7 +40,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
           String fragment=GlGenericDrawer.createFragmentShaderString(code,type)
               .replace("precision mediump float;","precision highp float;")
               .replace("varying vec2 tc;","varying highp vec2 tc;");
-          return new GlShader(Fsr1Drawer.copyVertexShader(),fragment);
+          return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment);
         }
       };
     }

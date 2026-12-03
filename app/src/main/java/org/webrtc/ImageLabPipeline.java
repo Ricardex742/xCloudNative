@@ -49,7 +49,7 @@ public final class ImageLabPipeline {
   public boolean active(){return active;}
   public long bytes(){return base==null?0:4L*base.getWidth()*base.getHeight()+4L*stageW*stageH;}
   public void composite(int framebuffer,int x,int y,int width,int height,int iw,int ih,int saturation,int brightness,int contrast,int frameComparison){
-    if(shader==null)shader=new GlShader(VERTEX,TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
+    if(shader==null)shader=ImageShaderPreparation.compile(VERTEX,TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer);GLES20.glViewport(x,y,width,height);shader.useProgram();
     pair("frame_size",iw,ih);pair("stage_size",stageW,stageH);pair("output_size",width,height);
     GLES20.glUniform1f(u("saturation"),saturation/100f);GLES20.glUniform1f(u("brightness"),brightness/100f);

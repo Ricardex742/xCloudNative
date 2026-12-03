@@ -92,7 +92,10 @@ class GameDashboardView(
     private val onGameOptions: ((GameTitle) -> Unit)? = null,
     private val onStoreProduct: ((String) -> Unit)? = null,
     private val onLoadFriends: (suspend () -> List<XboxFriend>)? = null,
-    private val onSwitchAccount: (() -> Unit)? = null
+    private val onSwitchAccount: (() -> Unit)? = null,
+    private val localControllerPresent: (() -> Boolean)? = null,
+    private val onTouchSettings: ((() -> Unit) -> Unit)? = null,
+    private val onControlSettings: ((() -> Unit) -> Unit)? = null
 ) : FrameLayout(context) {
     private val devicePolicy=DevicePerformancePolicy.read(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -1207,6 +1210,13 @@ class GameDashboardView(
         val loader = onLoadGameProgress
         val friends = onLoadFriends
         val favorite = game != null && library.isFavorite(game.titleId)
+        val controls = game?.let { playable ->
+            {
+                if (!closed) GameControlsPanel(context, playable, localControllerPresent?.invoke() == true,
+                    onTouchSettings, onControlSettings) { showGameDetails(card) }.show()
+                Unit
+            }
+        }
         val dialog = GameDetailsPanel(context, card, scope, onLoadGameDetails,
             onPlay = { playCard(card) },
             onShortcut = if (game != null && shortcut != null) ({ shortcut(game) }) else null,
@@ -1217,7 +1227,8 @@ class GameDashboardView(
             loadProgress = if (title != null && loader != null) ({ loader(title) }) else null,
             loadFriends = if (title != null && friends != null) ({
                 friends().filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId == title }
-            }) else null
+            }) else null,
+            onControls = controls
         ).dialog
         gameDetails = dialog
         dialog.setOnDismissListener {

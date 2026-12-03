@@ -38,6 +38,11 @@ class PlaybackTimeline internal constructor(
         fun json() = JSONObject().put("stage", stage.name).put("duration", durationMs).put("failed", failed)
     }
 
+    data class FilterPreparation(val programs: Int, val failures: Int, val durationMicros: Long) {
+        internal fun json() = JSONObject().put("programs", programs).put("failures", failures)
+            .put("durationMicros", durationMicros)
+    }
+
     data class Transport(
         val epoch: Int,
         val startedAtMs: Long,
@@ -46,7 +51,8 @@ class PlaybackTimeline internal constructor(
         val width: Int?,
         val height: Int?,
         val incidents: List<Incident> = emptyList(),
-        val cleanup: List<Cleanup> = emptyList()
+        val cleanup: List<Cleanup> = emptyList(),
+        val filterPreparation: FilterPreparation? = null
     )
 
     data class Snapshot(
@@ -66,7 +72,8 @@ class PlaybackTimeline internal constructor(
                             transport.stages.forEach { (stage, time) -> put(stage.name, time) }
                         }).put("codec", transport.codec?.name).put("width", transport.width).put("height", transport.height)
                         .put("incidents", JSONArray(transport.incidents.map(Incident::json)))
-                        .put("cleanup", JSONArray(transport.cleanup.map(Cleanup::json))))
+                        .put("cleanup", JSONArray(transport.cleanup.map(Cleanup::json)))
+                        .put("filterPreparation", transport.filterPreparation?.json()))
                 }
             })
 
@@ -79,6 +86,10 @@ class PlaybackTimeline internal constructor(
                     append(' ').append(transport.width).append('×').append(transport.height)
                 transport.stages.entries.sortedBy { it.value }.forEach { (stage, time) ->
                     append("\n").append(stage.name).append(" +").append(time)
+                }
+                transport.filterPreparation?.let {
+                    append("\nFILTER_PREPARATION ").append(it.durationMicros).append("us")
+                        .append(" programs=").append(it.programs).append(" failures=").append(it.failures)
                 }
                 transport.incidents.forEach { entry ->
                     append("\n").append(entry.kind.name).append(" +").append(entry.atMs).append(' ')
@@ -107,8 +118,20 @@ class PlaybackTimeline internal constructor(
         var height: Int? = null
         val incidents = linkedMapOf<IncidentKind, Incident>()
         var cleanup = emptyList<Cleanup>()
-        fun snapshot() = Transport(epoch, startedAtMs, stages.toMap(), codec, width, height, incidents.values.toList(), cleanup)
+        var filterCompiles: MutableList<FilterCompile>? = null
+        var firstSubmissionNs: Long? = null
+
+        fun snapshot(): Transport {
+            val compiles = filterCompiles?.filter { firstSubmissionNs?.let { cutoff -> it.finishedNs <= cutoff } ?: true }
+            val preparation = compiles?.takeIf { it.isNotEmpty() || firstSubmissionNs != null }?.let {
+                FilterPreparation(it.size, it.count { compile -> !compile.succeeded },
+                    it.sumOf { compile -> compile.durationNs } / 1_000)
+            }
+            return Transport(epoch, startedAtMs, stages.toMap(), codec, width, height, incidents.values.toList(), cleanup, preparation)
+        }
     }
+
+    private data class FilterCompile(val finishedNs: Long, val durationNs: Long, val succeeded: Boolean)
 
     private val start = clockMs()
     private val initial = Recording(0, 0)
@@ -128,6 +151,26 @@ class PlaybackTimeline internal constructor(
         if (epoch != current.epoch) return
         val elapsed = atMs - start
         if (elapsed >= current.startedAtMs) current.stages.putIfAbsent(stage, elapsed)
+    }
+
+    @Synchronized
+    internal fun enableFilterTiming() {
+        if (current === initial && initial.filterCompiles == null) initial.filterCompiles = mutableListOf()
+    }
+
+    @Synchronized
+    internal fun recordFilterCompile(startedNs: Long, finishedNs: Long, succeeded: Boolean) {
+        val compiles = initial.filterCompiles ?: return
+        if (current !== initial || initial.firstSubmissionNs != null || compiles.size >= MAX_FILTER_PROGRAMS ||
+            startedNs / 1_000_000 < start || finishedNs < startedNs) return
+        compiles.add(FilterCompile(finishedNs, finishedNs - startedNs, succeeded))
+    }
+
+    @Synchronized
+    internal fun markFirstSubmission(epoch: Int, atNs: Long) {
+        if (current.epoch != epoch || PlaybackStage.FIRST_EGL_SUBMISSION in current.stages) return
+        mark(epoch, PlaybackStage.FIRST_EGL_SUBMISSION, atNs / 1_000_000)
+        if (PlaybackStage.FIRST_EGL_SUBMISSION in current.stages) current.firstSubmissionNs = atNs
     }
 
     @Synchronized fun observe(epoch: Int, codec: String?, width: Int?, height: Int?) {
@@ -169,6 +212,15 @@ class PlaybackTimeline internal constructor(
     companion object {
         internal const val MAX_JSON_CHARS = 16_384
         private const val RECENT_TRANSPORTS = 3
+        private const val MAX_FILTER_PROGRAMS = 64
+
+        private fun readFilterPreparation(item: JSONObject?): FilterPreparation? {
+            if (item == null) return null
+            val programs = item.optInt("programs", -1).takeIf { it in 0..MAX_FILTER_PROGRAMS } ?: return null
+            val failures = item.optInt("failures", -1).takeIf { it in 0..programs } ?: return null
+            val duration = item.optLong("durationMicros", -1).takeIf { it >= 0 && (programs != 0 || it == 0L) } ?: return null
+            return FilterPreparation(programs, failures, duration)
+        }
 
         private fun readCleanup(array: JSONArray?): List<Cleanup> {
             if (array == null || array.length() > CleanupStage.entries.size) return emptyList()
@@ -210,7 +262,8 @@ class PlaybackTimeline internal constructor(
                 }.toMap()
                 Transport(epoch, started, marks, Codec.entries.firstOrNull { it.name == item.optString("codec") },
                     validDimension(item.optInt("width")), validDimension(item.optInt("height")),
-                    readIncidents(item.optJSONArray("incidents"), started), readCleanup(item.optJSONArray("cleanup")))
+                    readIncidents(item.optJSONArray("incidents"), started), readCleanup(item.optJSONArray("cleanup")),
+                    if (epoch == 0) readFilterPreparation(item.optJSONObject("filterPreparation")) else null)
             }
             return Snapshot(generation, origin, transports, readCleanup(json.optJSONArray("cleanup"))).takeIf { transports.firstOrNull()?.epoch == 0 }
         }

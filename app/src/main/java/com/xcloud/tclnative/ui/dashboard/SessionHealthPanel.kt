@@ -78,6 +78,11 @@ internal class SessionHealthPanel(private val context: Context, private val back
                         listOf(ConsoleAction(UiText.text("Voltar"), reopen)), onCancel = reopen)
                 }
             }
+            report.timeline?.let { timeline ->
+                addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida")) {
+                    StartupTimingPanel.show(context, report.game, timeline, reopen)
+                }
+            }
             addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Exportar diagnóstico")) { export(report); reopen() }
             addAction(UiText.text("Voltar"), returnTo)
             setOnCancelListener { returnTo() }

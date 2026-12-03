@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"Kaydedilen en düşük oyun içi ping"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"En az iki bölgede oyun içi ping kaydedildiğinde bölge önerisi gösterilir."</string>
+    <string name="ui_a53827e357ad6aef">"Dokunma tercihi tüm oyunların sonraki oturumlarına uygulanır."</string>
+    <string name="ui_5cee65b49584ad63">"Henüz oyun başlatma ölçümü yok."</string>
+    <string name="ui_6f14f93480f8f6d0">"Medya bağlantısı hazır"</string>
+    <string name="ui_99dfe4d54113bf55">"Kontrol ayarları"</string>
+    <string name="ui_495e058e628a3abd">"Oyun kumandası bağlı"</string>
+    <string name="ui_2328a1e58f2ed1af">"Bu oyunun kontrolleri"</string>
+    <string name="ui_cc3a86816c6d5958">"Karenin alınmasından gönderilmesine kadar"</string>
+    <string name="ui_b5806ae1d721eaac">"Xbox tarafından bildirildi"</string>
+    <string name="ui_15f1fadf0f989e41">"Oyunun başlangıcı"</string>
+    <string name="ui_4b07a4372830194b">"Ölçüm kullanılamıyor"</string>
+    <string name="ui_6e14c37938b9dcaf">"Yerleşik dokunma desteği olmayan oyunlarda da ekran düğmeleri gösterir."</string>
+    <string name="ui_fa3d9a40cbd73208">"Bağlı oyun kumandası yok"</string>
+    <string name="ui_01b411f09b138a16">"Hiçbir filtre gölgelendiricisi derlenmedi"</string>
+    <string name="ui_29e7137c380aec98">"Xbox, bu oyun için bir dokunmatik düzen bildiriyor."</string>
+    <string name="ui_eb7edcc2faf93ef1">"Görüntü gölgelendiricilerinin hazırlanması"</string>
+    <string name="ui_e0938f48aedf066a">"İlk kare video yüzeyine gönderildi"</string>
+    <string name="ui_98505a2fc16b9926">"Uygulama ilk kareyi aldı"</string>
+    <string name="ui_96e369296940e582">"Xbox bilgi sağlamadı"</string>
+    <string name="ui_b736efcdfc97900a">"Başlangıçta görüntü filtrelerini derlemek ve bağlamak için harcanan toplam süre."</string>
+    <string name="ui_accf47c282d615e9">"Bu cihazda dokunmatik ekran yok."</string>
+    <string name="ui_99735a2c16760282">"İlk görüntüye kadar geçen süre"</string>
+    <string name="ui_96c6e1606512eee0">"Süreler denemenin başından itibaren ölçülür. Kare Android video yüzeyine gönderildiğinde ilk görüntü sayılır."</string>
+    <string name="ui_978a6092f1e358d1">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} ms · Programlar: {1} · Hatalar: {2}"</string>
 </resources>

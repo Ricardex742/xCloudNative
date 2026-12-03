@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"Lowest recorded in-game ping"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"A region suggestion appears after in-game ping is recorded in at least two regions."</string>
+    <string name="ui_a53827e357ad6aef">"The touch preference applies to future sessions in all games."</string>
+    <string name="ui_5cee65b49584ad63">"No game startup measurement yet."</string>
+    <string name="ui_6f14f93480f8f6d0">"Media connection ready"</string>
+    <string name="ui_99dfe4d54113bf55">"Control settings"</string>
+    <string name="ui_495e058e628a3abd">"Controller connected"</string>
+    <string name="ui_2328a1e58f2ed1af">"Controls for this game"</string>
+    <string name="ui_cc3a86816c6d5958">"From frame receipt to submission"</string>
+    <string name="ui_b5806ae1d721eaac">"Reported by Xbox"</string>
+    <string name="ui_15f1fadf0f989e41">"Game startup"</string>
+    <string name="ui_4b07a4372830194b">"Measurement unavailable"</string>
+    <string name="ui_6e14c37938b9dcaf">"Shows on-screen buttons, including in games without native touch."</string>
+    <string name="ui_fa3d9a40cbd73208">"No controller connected"</string>
+    <string name="ui_01b411f09b138a16">"No filter shaders compiled"</string>
+    <string name="ui_29e7137c380aec98">"Xbox reports a touch layout for this game."</string>
+    <string name="ui_eb7edcc2faf93ef1">"Image shader preparation"</string>
+    <string name="ui_e0938f48aedf066a">"First frame submitted to the surface"</string>
+    <string name="ui_98505a2fc16b9926">"First frame received by the app"</string>
+    <string name="ui_96e369296940e582">"No information from Xbox"</string>
+    <string name="ui_b736efcdfc97900a">"Total time spent compiling and linking image filters during startup."</string>
+    <string name="ui_accf47c282d615e9">"This device has no touchscreen."</string>
+    <string name="ui_99735a2c16760282">"Time to first image"</string>
+    <string name="ui_96c6e1606512eee0">"Times are measured from the start of the attempt. The first image is counted when the frame is submitted to the Android video surface."</string>
+    <string name="ui_978a6092f1e358d1">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} ms · Programs: {1} · Failures: {2}"</string>
 </resources>

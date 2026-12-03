@@ -48,6 +48,23 @@ class SessionReportUiTest {
             transportSentBytes=(i+1)*20000L,droppedFrames=0),InputMetrics(sentBytes=(i+1)*2280L)) }
         return t.finish(10000,SessionEnd.USER)!!
     }
+    @Test fun startupShowsMeasuredStagesAndKeepsMissingStagesUnavailable() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val timeline = PlaybackTimeline(1, PlaybackOrigin.CATALOG) { 1_000L }
+            timeline.enableFilterTiming()
+            timeline.mark(0, PlaybackStage.FIRST_TRACK_FRAME, 1_040L)
+            timeline.recordFilterCompile(1_042_000_000L, 1_045_500_000L, true)
+            timeline.markFirstSubmission(0, 1_060_000_000L)
+            val diag = StartupTimingPanel.show(controller.get(), "Jogo de teste", timeline.snapshot()) {}
+            try {
+                label(diag.body, "Conexão de mídia pronta")
+                label(diag.body, "Medição indisponível")
+                label(diag.body, "20 ms")
+                label(diag.body, "3,5 ms · Programas: 1 · Falhas: 0")
+            } finally { diag.dismiss() }
+        } finally { controller.pause().stop().destroy() }
+    }
     @Test fun interruptionSurvivesStorageEvenWhenTheUserEndsTheSession() {
         val app=org.robolectric.RuntimeEnvironment.getApplication()
         val reason=SessionFailure.from(java.io.IOException("ICE: FAILED"))

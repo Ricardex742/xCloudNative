@@ -15,7 +15,7 @@ public final class ReconstructionDrawer extends GlGenericDrawer {
   }
   private ReconstructionDrawer(String source,Parameters p) { super(Fsr1Drawer.copyVertexShader(),source,p);this.source=source;parameters=p; }
   @Override GlShader createShader(ShaderType type) {
-    return new GlShader(Fsr1Drawer.copyVertexShader(),GlGenericDrawer.createFragmentShaderString(source,type)
+    return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),GlGenericDrawer.createFragmentShaderString(source,type)
         .replace("precision mediump float;","precision highp float;").replace("varying vec2 tc;","varying highp vec2 tc;"));
   }
   public void configure(int strength,int saturation,int brightness,int contrast,boolean dither) {

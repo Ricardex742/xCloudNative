@@ -16,7 +16,8 @@ import com.xcloud.tclnative.diagnostics.*
 /** Native post-match view, built only after playback ends. */
 object SessionReportPanel {
     fun show(context: Context,report: SessionReport,onBack: (() -> Unit)?=null,
-             export: (() -> Unit)?=null, timeline: (() -> Unit)?=null, disableAutomatic: (() -> Unit)?=null): ConsoleDialog {
+             export: (() -> Unit)?=null, timeline: (() -> Unit)?=null, disableAutomatic: (() -> Unit)?=null,
+             startupTiming: (() -> Unit)?=null): ConsoleDialog {
         val dialog=ConsoleDialog(context,UiText.text("Diagnóstico pós-partida"))
         val accent=when { report.interruption!=null || report.end==SessionEnd.FAILURE -> 0xffff826d.toInt(); report.score==null -> DashboardTheme.muted; report.score>=75 -> 0xff54de69.toInt(); report.score>=60 -> 0xffffcd66.toInt(); else -> 0xffff826d.toInt() }
         val hero=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
@@ -67,6 +68,7 @@ object SessionReportPanel {
         }
         dialog.body.addView(dialog.text(UiText.join(UiText.text("Recebido WebRTC: {0} • Enviado: {1}\n",UiText.nested(SessionReport.bytes(report.receivedBytes)),UiText.nested(SessionReport.bytes(report.uploadedBytes))),UiText.text("Vídeo RTP: {0} • Input: {1}\n",UiText.nested(SessionReport.bytes(report.videoBytes)),UiText.nested(SessionReport.bytes(report.inputBytes))),UiText.text("Descartes observados: {0} • Sem progresso: {1} ({2} episódios)\n",UiText.nested(report.droppedFrames ?: "n/d"),UiText.nested(SessionReport.duration(report.stalledMs)),UiText.nested(report.stalledEvents)),UiText.text("Apresentação solicitada: {0} FPS • Decoder: {1}",UiText.nested(report.presentationFps),UiText.nested(report.decoder ?: "n/d")),(report.inputDetails?.let { "\n$it" } ?: "")),19,color=DashboardTheme.muted).apply { isFocusable=true; isFocusableInTouchMode=true; DashboardTheme.customFocus(this) })
         timeline?.let { dialog.addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Linha do tempo da sessão"), it) }
+        startupTiming?.let { dialog.addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida"), it) }
         report.videoDelivery?.let { dialog.body.addView(dialog.text(it.text(), 19, color = DashboardTheme.muted)) }
         report.mediaDetails?.let {
             dialog.body.addView(dialog.text(it, 19, color = DashboardTheme.muted).apply {

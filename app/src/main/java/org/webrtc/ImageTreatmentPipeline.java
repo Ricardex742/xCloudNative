@@ -334,7 +334,7 @@ public final class ImageTreatmentPipeline {
   }
   private static final class Pass {
     final GlShader shader;final int position;final Map<String,Integer> uniforms=new HashMap<>();
-    Pass(String source) { shader=new GlShader(VERTEX,source);position=shader.getAttribLocation("in_pos"); }
+    Pass(String source) { shader=ImageShaderPreparation.compile(VERTEX,source);position=shader.getAttribLocation("in_pos"); }
     int u(String name) { Integer old=uniforms.get(name);if(old!=null)return old;int value;try { value=shader.getUniformLocation(name); } catch(RuntimeException optimizedOut) { value=-1; } uniforms.put(name,value);return value; }
     void draw(int target,int w,int h,int source,int second,int third,float strength) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target);GLES20.glViewport(0,0,w,h);shader.useProgram();

@@ -51,6 +51,9 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
     private final Adjustments adjustments;
     public ImageAdjustmentDrawer() { this(new Adjustments()); }
     private ImageAdjustmentDrawer(Adjustments adjustments) { super(FRAGMENT_SHADER,adjustments); this.adjustments=adjustments; }
+    @Override GlShader createShader(ShaderType type) {
+        return ImageShaderPreparation.measure(() -> super.createShader(type));
+    }
     public void configure(int sharpness, int saturation, int width, int height) { configure(sharpness,saturation,width,height,0,100); }
     public void configure(int sharpness, int saturation, int width, int height, int brightness, int contrast) {
         adjustments.brightness=Math.max(-50,Math.min(50,brightness))/100f;

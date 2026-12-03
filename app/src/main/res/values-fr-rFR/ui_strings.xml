@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"Ping en jeu le plus bas relevé"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"Une région est suggérée après avoir mesuré le ping en jeu dans au moins deux régions."</string>
+    <string name="ui_a53827e357ad6aef">"La préférence tactile s’applique aux prochaines sessions de tous les jeux."</string>
+    <string name="ui_5cee65b49584ad63">"Aucune mesure de démarrage pour le moment."</string>
+    <string name="ui_6f14f93480f8f6d0">"Connexion média prête"</string>
+    <string name="ui_99dfe4d54113bf55">"Paramètres des commandes"</string>
+    <string name="ui_495e058e628a3abd">"Manette connectée"</string>
+    <string name="ui_2328a1e58f2ed1af">"Commandes de ce jeu"</string>
+    <string name="ui_cc3a86816c6d5958">"De la réception à la soumission de l’image"</string>
+    <string name="ui_b5806ae1d721eaac">"Indiqué par Xbox"</string>
+    <string name="ui_15f1fadf0f989e41">"Démarrage de la partie"</string>
+    <string name="ui_4b07a4372830194b">"Mesure indisponible"</string>
+    <string name="ui_6e14c37938b9dcaf">"Affiche des boutons à l’écran, même dans les jeux sans commandes tactiles natives."</string>
+    <string name="ui_fa3d9a40cbd73208">"Aucune manette connectée"</string>
+    <string name="ui_01b411f09b138a16">"Aucun shader de filtre compilé"</string>
+    <string name="ui_29e7137c380aec98">"Xbox indique une disposition tactile pour ce jeu."</string>
+    <string name="ui_eb7edcc2faf93ef1">"Préparation des shaders d’image"</string>
+    <string name="ui_e0938f48aedf066a">"Première image soumise à la surface"</string>
+    <string name="ui_98505a2fc16b9926">"Première image reçue par l’application"</string>
+    <string name="ui_96e369296940e582">"Aucune information de Xbox"</string>
+    <string name="ui_b736efcdfc97900a">"Temps total de compilation et d’édition de liens des filtres d’image au démarrage."</string>
+    <string name="ui_accf47c282d615e9">"Cet appareil ne possède pas d’écran tactile."</string>
+    <string name="ui_99735a2c16760282">"Temps avant la première image"</string>
+    <string name="ui_96c6e1606512eee0">"Temps écoulés depuis le début de la tentative. La première image est comptée lors de sa soumission à la surface vidéo Android."</string>
+    <string name="ui_978a6092f1e358d1">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} ms · Programmes : {1} · Échecs : {2}"</string>
 </resources>

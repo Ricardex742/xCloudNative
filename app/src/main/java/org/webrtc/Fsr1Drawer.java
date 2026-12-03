@@ -178,7 +178,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         @Override public void onPrepareShader(GlShader shader,float[] m,int fw,int fh,int vw,int vh) {}
       });
     }
-    @Override GlShader createShader(ShaderType type) { return new GlShader(copyVertexShader(),copyFragmentShader(type)); }
+    @Override GlShader createShader(ShaderType type) { return ImageShaderPreparation.compile(copyVertexShader(),copyFragmentShader(type)); }
   }
   static String directShader(String source,Input kind) {
     if(kind==null) return source;
@@ -196,7 +196,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) {
-      GlShader s=new GlShader(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
+      GlShader s=ImageShaderPreparation.compile(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
       try {
         position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
         output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");

@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"Menor ping registrado en partida"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"Aparece una sugerencia de región al registrar el ping en partida en al menos dos regiones."</string>
+    <string name="ui_a53827e357ad6aef">"La preferencia táctil se aplica a las próximas partidas de todos los juegos."</string>
+    <string name="ui_5cee65b49584ad63">"Todavía no hay una medición del inicio de la partida."</string>
+    <string name="ui_6f14f93480f8f6d0">"Conexión multimedia lista"</string>
+    <string name="ui_99dfe4d54113bf55">"Ajustes de controles"</string>
+    <string name="ui_495e058e628a3abd">"Mando conectado"</string>
+    <string name="ui_2328a1e58f2ed1af">"Controles de este juego"</string>
+    <string name="ui_cc3a86816c6d5958">"Desde la recepción hasta el envío del fotograma"</string>
+    <string name="ui_b5806ae1d721eaac">"Informado por Xbox"</string>
+    <string name="ui_15f1fadf0f989e41">"Inicio de la partida"</string>
+    <string name="ui_4b07a4372830194b">"Medición no disponible"</string>
+    <string name="ui_6e14c37938b9dcaf">"Muestra botones en pantalla, incluso en juegos sin control táctil nativo."</string>
+    <string name="ui_fa3d9a40cbd73208">"No hay ningún mando conectado"</string>
+    <string name="ui_01b411f09b138a16">"No se compiló ningún shader de filtro"</string>
+    <string name="ui_29e7137c380aec98">"Xbox indica que este juego tiene un diseño táctil."</string>
+    <string name="ui_eb7edcc2faf93ef1">"Preparación de shaders de imagen"</string>
+    <string name="ui_e0938f48aedf066a">"Primer fotograma enviado a la superficie"</string>
+    <string name="ui_98505a2fc16b9926">"Primer fotograma recibido por la aplicación"</string>
+    <string name="ui_96e369296940e582">"Sin información de Xbox"</string>
+    <string name="ui_b736efcdfc97900a">"Tiempo total de compilación y enlazado de filtros de imagen durante el inicio."</string>
+    <string name="ui_accf47c282d615e9">"Este dispositivo no tiene pantalla táctil."</string>
+    <string name="ui_99735a2c16760282">"Tiempo hasta la primera imagen"</string>
+    <string name="ui_96c6e1606512eee0">"Los tiempos se miden desde el inicio del intento. La primera imagen se cuenta al enviar el fotograma a la superficie de vídeo de Android."</string>
+    <string name="ui_978a6092f1e358d1">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} ms · Programas: {1} · Fallos: {2}"</string>
 </resources>

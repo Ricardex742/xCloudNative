@@ -44,7 +44,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val devicePolicy=DevicePerformancePolicy.read(context)
     private val egl = lazy { EglBase.create() }
     val eglBase: EglBase get()=egl.value
+    /** Timestamp from the renderer thread in elapsed-realtime nanoseconds. */
     var onFirstFrameSubmitted: ((Long) -> Unit)? = null
+    internal var onShaderPreparation: org.webrtc.ImageShaderPreparation.Observer? = null
+        set(value) {
+            field = value
+            aspectDrawer?.onShaderPreparation = value
+        }
     var onRenderError: ((Exception) -> Unit)? = null
     var onDisplayDimensionsChanged: ((ClientDisplayDimensions) -> Unit)? = null
     private var lastDisplayDimensions: ClientDisplayDimensions? = null
@@ -289,6 +295,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
         }).also {
+            it.onShaderPreparation = onShaderPreparation
             it.onFsrDraw={ if(!released && generation==id) fsrDraws.incrementAndGet();Unit }
             it.onDraw={ if(!released && generation==id) allDraws.incrementAndGet();Unit }
             it.sharpness=sharpness;it.saturation=saturation;it.brightness=brightness;it.contrast=contrast;it.fsrSharpness=fsrSharpness;aspectDrawer=it
@@ -329,10 +336,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     cadence.observe(submittedAtNs)
                     submittedToken.incrementAndGet()
                     firstSubmission.begin()?.let { epoch ->
-                        val submittedAt = submittedAtNs / 1_000_000
                         post {
                             if (!released && generation == id && firstSubmission.confirm(epoch, view.holder.surface.isValid)) {
-                                onFirstFrameSubmitted?.invoke(submittedAt)
+                                onFirstFrameSubmitted?.invoke(submittedAtNs)
                             }
                         }
                     }
@@ -552,6 +558,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         cancelBufferVerification();fsrPerformance.reset()
         fsrRequested=false
         onFirstFrameSubmitted = null
+        onShaderPreparation = null
         onRenderError = null
         retireRenderer()
     }

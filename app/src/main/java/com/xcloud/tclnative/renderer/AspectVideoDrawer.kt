@@ -7,6 +7,7 @@ import org.webrtc.RendererCommon
 import org.webrtc.ImageAdjustmentDrawer
 import org.webrtc.FsrUpscaler
 import org.webrtc.ImageTreatmentPipeline
+import org.webrtc.ImageShaderPreparation
 import com.xcloud.tclnative.settings.ImageSharpening
 import com.xcloud.tclnative.settings.ImageTreatmentSettings
 import com.xcloud.tclnative.settings.ImageLabSettings
@@ -53,6 +54,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var imageLab=ImageLabSettings()
     @Volatile var imageLabLevel=3
     @Volatile var onDraw: (() -> Unit)?=null
+    @Volatile internal var onShaderPreparation: ImageShaderPreparation.Observer? = null
     @Volatile private var pipeline: ImageTreatmentPipeline?=null
     private var lastTreatment: ImageTreatmentSettings?=null
     private var treatmentOptions=org.webrtc.TreatmentOptions.OFF
@@ -111,8 +113,18 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         AspectTransform.undoCrop(input,sourceAspect,layoutAspect,transformed)
         return transformed
     }
+    private inline fun observeShaders(draw: () -> Unit) {
+        val observer = onShaderPreparation
+        if (observer == null) {
+            draw()
+            return
+        }
+        val previous = ImageShaderPreparation.swap(observer)
+        try { draw() } finally { ImageShaderPreparation.swap(previous) }
+    }
+
     override fun drawOes(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) {
+                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
         if(enhanced(ImageTreatmentPipeline.Input.OES,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
@@ -122,7 +134,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         onDraw?.invoke()
     }
     override fun drawRgb(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) {
+                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
         if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
@@ -132,7 +144,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         onDraw?.invoke()
     }
     override fun drawYuv(textures: IntArray, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) {
+                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
         if(enhanced(ImageTreatmentPipeline.Input.YUV,0,textures,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }

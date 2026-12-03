@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"Самый низкий записанный пинг в игре"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"Рекомендация региона появится после замера пинга в игре как минимум в двух регионах."</string>
+    <string name="ui_a53827e357ad6aef">"Настройка сенсорного управления действует в следующих сеансах всех игр."</string>
+    <string name="ui_5cee65b49584ad63">"Время запуска игры ещё не измерялось."</string>
+    <string name="ui_6f14f93480f8f6d0">"Медиасоединение готово"</string>
+    <string name="ui_99dfe4d54113bf55">"Настройки управления"</string>
+    <string name="ui_495e058e628a3abd">"Геймпад подключён"</string>
+    <string name="ui_2328a1e58f2ed1af">"Управление в этой игре"</string>
+    <string name="ui_cc3a86816c6d5958">"От получения кадра до передачи"</string>
+    <string name="ui_b5806ae1d721eaac">"По данным Xbox"</string>
+    <string name="ui_15f1fadf0f989e41">"Запуск игры"</string>
+    <string name="ui_4b07a4372830194b">"Нет данных измерения"</string>
+    <string name="ui_6e14c37938b9dcaf">"Показывает кнопки на экране, в том числе в играх без встроенного сенсорного управления."</string>
+    <string name="ui_fa3d9a40cbd73208">"Геймпад не подключён"</string>
+    <string name="ui_01b411f09b138a16">"Шейдеры фильтров не компилировались"</string>
+    <string name="ui_29e7137c380aec98">"По данным Xbox, у этой игры есть сенсорная раскладка."</string>
+    <string name="ui_eb7edcc2faf93ef1">"Подготовка шейдеров изображения"</string>
+    <string name="ui_e0938f48aedf066a">"Первый кадр передан видеоповерхности"</string>
+    <string name="ui_98505a2fc16b9926">"Первый кадр получен приложением"</string>
+    <string name="ui_96e369296940e582">"Xbox не предоставил данные"</string>
+    <string name="ui_b736efcdfc97900a">"Суммарное время компиляции и компоновки фильтров изображения при запуске."</string>
+    <string name="ui_accf47c282d615e9">"У этого устройства нет сенсорного экрана."</string>
+    <string name="ui_99735a2c16760282">"Время до первого изображения"</string>
+    <string name="ui_96c6e1606512eee0">"Время отсчитывается с начала попытки. Первое изображение засчитывается при передаче кадра видеоповерхности Android."</string>
+    <string name="ui_978a6092f1e358d1">"{0} мс"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} мс · программ: {1} · ошибок: {2}"</string>
 </resources>

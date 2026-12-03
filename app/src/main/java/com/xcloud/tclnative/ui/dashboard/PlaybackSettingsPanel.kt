@@ -68,7 +68,8 @@ class PlaybackSettingsPanel(
     private val buyHours: (() -> Unit)? = null,
     private val nanoCloudConnect: ((() -> Unit) -> Unit)? = null,
     private val sessionHistory: (() -> Unit)? = null,
-    private val sessionData: ((() -> Unit) -> Unit)? = null
+    private val sessionData: ((() -> Unit) -> Unit)? = null,
+    private val startupTiming: (() -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -438,6 +439,7 @@ class PlaybackSettingsPanel(
         return category(SettingsPage.DIAGNOSTICS,UiText.text("Ajuda e diagnóstico"),listOfNotNull(
             recovery?.let { settingAction(ConsoleGlyph.REFRESH,UiText.text("Recuperar / recarregar transmissão"),it) },
             currentDiagnostics?.let { settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Diagnóstico da partida"),it) },
+            startupTiming?.let { settingAction(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida"), it) },
             settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Memória e última saída do app")) { showMemoryDiagnostics() },
             settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Estatísticas durante a partida")) {
                 StatisticsSettingsPanel(context,StatisticsSettingsStore(context),statisticsChanged,back={ showDiagnostics() }).show()

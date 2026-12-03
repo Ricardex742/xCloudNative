@@ -12,6 +12,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackTimelineTest {
+    @Test fun imageFilterTimingIsOptionalAndStopsAtTheFirstConfirmedSubmission() {
+        val timeline = PlaybackTimeline(4, PlaybackOrigin.CATALOG) { 1_000L }
+        timeline.enableFilterTiming()
+        assertNull(timeline.snapshot().transports.single().filterPreparation)
+        timeline.recordFilterCompile(900_000_000, 1_001_000_000, true)
+        timeline.recordFilterCompile(1_015_000_000, 1_018_500_000, true)
+        timeline.recordFilterCompile(1_019_000_000, 1_020_000_000, false)
+        // Main may handle the submission callback after EGL has already drawn another frame.
+        timeline.recordFilterCompile(1_030_200_000, 1_030_900_000, true)
+        timeline.markFirstSubmission(0, 1_030_100_000)
+        timeline.recordFilterCompile(1_040_000_000, 1_045_000_000, true)
+        val snapshot = timeline.snapshot()
+        assertEquals(30L, snapshot.transports.single().stages[PlaybackStage.FIRST_EGL_SUBMISSION])
+        assertEquals(PlaybackTimeline.FilterPreparation(2, 1, 4_500), snapshot.transports.single().filterPreparation)
+        assertEquals(snapshot, PlaybackTimeline.read(snapshot.json()))
+
+        val noFilters = PlaybackTimeline(5, PlaybackOrigin.CATALOG) { 1_000L }
+        noFilters.enableFilterTiming()
+        noFilters.markFirstSubmission(0, 1_010_000_000)
+        assertEquals(PlaybackTimeline.FilterPreparation(0, 0, 0), noFilters.snapshot().transports.single().filterPreparation)
+    }
+
     @Test fun epochsKeepIndependentObservedCodecsAndRejectCallbacksFromObsoleteTransports() {
         var now = 10_000L
         val timeline = PlaybackTimeline(7, PlaybackOrigin.SHORTCUT) { now }

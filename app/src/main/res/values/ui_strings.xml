@@ -1524,4 +1524,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false" tools:ignore="UnusedResources">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false" tools:ignore="UnusedResources">"Menor ping registrado em partida"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false" tools:ignore="UnusedResources">"A sugestão de região aparece após registrar ping em pelo menos duas regiões."</string>
+    <string name="ui_a53827e357ad6aef" tools:ignore="UnusedResources">"A preferência de toque vale para as próximas partidas, em todos os jogos."</string>
+    <string name="ui_5cee65b49584ad63" tools:ignore="UnusedResources">"Ainda não há uma medição de início de partida."</string>
+    <string name="ui_6f14f93480f8f6d0" tools:ignore="UnusedResources">"Conexão de mídia pronta"</string>
+    <string name="ui_99dfe4d54113bf55" tools:ignore="UnusedResources">"Configurações de controles"</string>
+    <string name="ui_495e058e628a3abd" tools:ignore="UnusedResources">"Controle conectado"</string>
+    <string name="ui_2328a1e58f2ed1af" tools:ignore="UnusedResources">"Controles neste jogo"</string>
+    <string name="ui_cc3a86816c6d5958" tools:ignore="UnusedResources">"Do quadro recebido ao envio"</string>
+    <string name="ui_b5806ae1d721eaac" tools:ignore="UnusedResources">"Informado pelo Xbox"</string>
+    <string name="ui_15f1fadf0f989e41" tools:ignore="UnusedResources">"Início da partida"</string>
+    <string name="ui_4b07a4372830194b" tools:ignore="UnusedResources">"Medição indisponível"</string>
+    <string name="ui_6e14c37938b9dcaf" tools:ignore="UnusedResources">"Mostra botões na tela para jogar, inclusive em jogos sem toque nativo."</string>
+    <string name="ui_fa3d9a40cbd73208" tools:ignore="UnusedResources">"Nenhum controle conectado"</string>
+    <string name="ui_01b411f09b138a16" tools:ignore="UnusedResources">"Nenhum shader de filtro compilado"</string>
+    <string name="ui_29e7137c380aec98" tools:ignore="UnusedResources">"O Xbox informa um layout de toque para este jogo."</string>
+    <string name="ui_eb7edcc2faf93ef1" tools:ignore="UnusedResources">"Preparo dos shaders de imagem"</string>
+    <string name="ui_e0938f48aedf066a" tools:ignore="UnusedResources">"Primeiro quadro enviado à superfície"</string>
+    <string name="ui_98505a2fc16b9926" tools:ignore="UnusedResources">"Primeiro quadro recebido pelo app"</string>
+    <string name="ui_96e369296940e582" tools:ignore="UnusedResources">"Sem informação do Xbox"</string>
+    <string name="ui_b736efcdfc97900a" tools:ignore="UnusedResources">"Soma do tempo de compilação e link dos filtros de imagem durante a abertura."</string>
+    <string name="ui_accf47c282d615e9" tools:ignore="UnusedResources">"Tela sem toque neste dispositivo."</string>
+    <string name="ui_99735a2c16760282" tools:ignore="UnusedResources">"Tempo até a primeira imagem"</string>
+    <string name="ui_96c6e1606512eee0" tools:ignore="UnusedResources">"Tempos desde o início da tentativa. A imagem conta quando o Android recebe o quadro na superfície de vídeo."</string>
+    <string name="ui_978a6092f1e358d1" tools:ignore="UnusedResources">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48" tools:ignore="UnusedResources">"{0} ms · Programas: {1} · Falhas: {2}"</string>
 </resources>

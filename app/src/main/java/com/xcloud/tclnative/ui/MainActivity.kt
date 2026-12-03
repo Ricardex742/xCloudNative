@@ -62,6 +62,7 @@ import com.xcloud.tclnative.ui.dashboard.NetworkAnalysisPanel
 import com.xcloud.tclnative.ui.dashboard.RegionComparisonPanel
 import com.xcloud.tclnative.ui.dashboard.SessionDataPanel
 import com.xcloud.tclnative.ui.dashboard.SessionHealthPanel
+import com.xcloud.tclnative.ui.dashboard.StartupTimingPanel
 import com.xcloud.tclnative.ui.dashboard.NetworkIndicator
 import com.xcloud.tclnative.ui.dashboard.SessionOptionsPanel
 import com.xcloud.tclnative.ui.dashboard.ConsoleLoginView
@@ -863,7 +864,10 @@ open class MainActivity : Activity() {
                 },
                 onStoreProduct={ id -> openAccountPage("https://www.xbox.com/pt-BR/games/store/game/$id") },
                 onLoadFriends={ loadXboxFriends(session) },
-                onSwitchAccount={ showAccountSwitcher { dashboard?.restoreFocus(refreshCatalog=false) } })
+                onSwitchAccount={ showAccountSwitcher { dashboard?.restoreFocus(refreshCatalog=false) } },
+                localControllerPresent=::localControllerPresent,
+                onTouchSettings={ back -> if (currentSession === session) settingsPanel(session).chooseTouch(back) },
+                onControlSettings={ back -> if (currentSession === session) showSettings(session, SettingsPage.CONTROLS, back) })
             if (!activityVisible) view.pauseArtwork()
             dashboard = view
             controlPanel.removeAllViews()
@@ -1093,7 +1097,8 @@ open class MainActivity : Activity() {
             videoMemoryInformation={ surfaceRenderer.memoryDiagnostics().takeIf { activeGame != null } },
             buyHours = if (activeGame == null) ({ showHoursPurchase(::back) }) else null,
             nanoCloudConnect = if (activeGame == null) ::showNanoCloudConnect else null,
-            sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage)
+            sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage,
+            startupTiming = { showStartupTiming(::back) })
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest
@@ -1144,6 +1149,21 @@ open class MainActivity : Activity() {
         if(report==null) ConsoleDialogs.message(this,UiText.text("Último diagnóstico"),UiText.text("Ainda não há uma partida com vídeo para mostrar."),listOf(ConsoleAction(UiText.text("Voltar")) { onBack?.invoke() }),onCancel=onBack)
         else showSessionReport(report, onBack)
     }
+
+    private fun showStartupTiming(back: () -> Unit) {
+        val current = reportTracker?.timeline
+        if (current != null && activeGame != null) {
+            StartupTimingPanel.show(this, activeGame?.name, current.snapshot(), back)
+            return
+        }
+        val startup = startupReportStore.read()
+        if (startup != null) {
+            StartupTimingPanel.show(this, startup.game, startup.timeline, back)
+            return
+        }
+        val report = lastSessionReport ?: reportStore.read()
+        StartupTimingPanel.show(this, report?.game, report?.timeline, back)
+    }
     private suspend fun finishSessionReport(tracker: SessionReportTracker, showAutomatically: Boolean = true) {
         val report=tracker.takeReport()
         if(report==null) { if(reportTracker===tracker) reportTracker=null; return }
@@ -1187,7 +1207,10 @@ open class MainActivity : Activity() {
             { SessionHealthPanel(this, {}, ::exportSessionHealth).details(report) { showSessionReport(report, back, disableAutomatic) }; Unit }
         } else null
         postSessionDialog = SessionReportPanel.show(this, report, onBack = back,
-            export = { exportSessionHealth(report) }, timeline = timeline, disableAutomatic = disableAutomatic)
+            export = { exportSessionHealth(report) }, timeline = timeline, disableAutomatic = disableAutomatic,
+            startupTiming = report.timeline?.let { startup ->
+                { StartupTimingPanel.show(this, report.game, startup) { showSessionReport(report, back, disableAutomatic) }; Unit }
+            })
     }
 
     private fun syncHomeShortcuts(requestVisibility: Boolean = false) {
@@ -2373,12 +2396,15 @@ open class MainActivity : Activity() {
                     throw RenderFailureException(error)
                 }
                 timeline.mark(0, PlaybackStage.RENDERER_READY)
+                timeline.enableFilterTiming()
+                surfaceRenderer.onShaderPreparation = org.webrtc.ImageShaderPreparation.Observer(timeline::recordFilterCompile)
                 val sessionTime = SessionTimeLimit()
                 if (!remote) activeSessionTime = sessionTime
                 var sessionStartedAtMs = 0L
-                surfaceRenderer.onFirstFrameSubmitted = { submittedAt ->
+                surfaceRenderer.onFirstFrameSubmitted = { submittedAtNs ->
                     if (generation == playbackGeneration && recoveryState.current(0) && !firstFrame.isCompleted) {
-                        timeline.mark(0, PlaybackStage.FIRST_EGL_SUBMISSION, submittedAt)
+                        timeline.markFirstSubmission(0, submittedAtNs)
+                        surfaceRenderer.onShaderPreparation = null
                         sessionStartedAtMs = android.os.SystemClock.elapsedRealtime()
                         tracker.begin(sessionStartedAtMs, NetworkSnapshot.read(this@MainActivity), signaling.activeCloudRegion())
                         runCatching { startupReportStore.clear() }
@@ -2585,9 +2611,9 @@ open class MainActivity : Activity() {
                                 transportFailure=CompletableDeferred()
                                 val failure=transportFailure
                                 val frame=CompletableDeferred<Unit>()
-                                surfaceRenderer.onFirstFrameSubmitted={ submittedAt ->
+                                surfaceRenderer.onFirstFrameSubmitted={ submittedAtNs ->
                                     if (generation == playbackGeneration && recoveryState.current(token)) {
-                                        timeline.mark(token, PlaybackStage.FIRST_EGL_SUBMISSION, submittedAt)
+                                        timeline.markFirstSubmission(token, submittedAtNs)
                                         frame.complete(Unit)
                                     }
                                 }

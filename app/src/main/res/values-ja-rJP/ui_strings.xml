@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"ゲーム中の Ping が最も低い記録"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"2 つ以上の地域でゲーム中の Ping を記録すると、推奨地域が表示されます。"</string>
+    <string name="ui_a53827e357ad6aef">"タッチ操作の設定は、すべてのゲームの次回以降のセッションに適用されます。"</string>
+    <string name="ui_5cee65b49584ad63">"ゲーム起動時間はまだ計測されていません。"</string>
+    <string name="ui_6f14f93480f8f6d0">"メディア接続完了"</string>
+    <string name="ui_99dfe4d54113bf55">"操作設定"</string>
+    <string name="ui_495e058e628a3abd">"コントローラー接続済み"</string>
+    <string name="ui_2328a1e58f2ed1af">"このゲームの操作方法"</string>
+    <string name="ui_cc3a86816c6d5958">"フレーム受信から送信まで"</string>
+    <string name="ui_b5806ae1d721eaac">"Xbox からの情報"</string>
+    <string name="ui_15f1fadf0f989e41">"ゲームの起動"</string>
+    <string name="ui_4b07a4372830194b">"計測値を利用できません"</string>
+    <string name="ui_6e14c37938b9dcaf">"ネイティブタッチに非対応のゲームでも画面上にボタンを表示します。"</string>
+    <string name="ui_fa3d9a40cbd73208">"コントローラーが接続されていません"</string>
+    <string name="ui_01b411f09b138a16">"フィルターシェーダーのコンパイルなし"</string>
+    <string name="ui_29e7137c380aec98">"Xbox によると、このゲームにはタッチレイアウトがあります。"</string>
+    <string name="ui_eb7edcc2faf93ef1">"画像シェーダーの準備"</string>
+    <string name="ui_e0938f48aedf066a">"動画サーフェスへの最初のフレーム送信"</string>
+    <string name="ui_98505a2fc16b9926">"アプリによる最初のフレーム受信"</string>
+    <string name="ui_96e369296940e582">"Xbox からの情報なし"</string>
+    <string name="ui_b736efcdfc97900a">"起動時に画像フィルターのコンパイルとリンクにかかった合計時間です。"</string>
+    <string name="ui_accf47c282d615e9">"この端末にタッチ画面はありません。"</string>
+    <string name="ui_99735a2c16760282">"最初の映像までの時間"</string>
+    <string name="ui_96c6e1606512eee0">"起動を試みた時点からの経過時間です。Android の動画サーフェスにフレームを渡した時点を最初の映像として計測します。"</string>
+    <string name="ui_978a6092f1e358d1">"{0} ms"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} ms · プログラム {1} 件 · 失敗 {2} 件"</string>
 </resources>

@@ -1522,4 +1522,28 @@
     <string name="ui_6775813de4c5ff0e" formatted="false">"HTTPS · {0}"</string>
     <string name="ui_f134b95aa6f0821d" formatted="false">"記錄到的最低遊戲內延遲"</string>
     <string name="ui_0f2d2771c9d187b2" formatted="false">"至少在兩個地區記錄遊戲內延遲後，才會顯示地區建議。"</string>
+    <string name="ui_a53827e357ad6aef">"觸控偏好適用於所有遊戲的後續工作階段。"</string>
+    <string name="ui_5cee65b49584ad63">"目前沒有遊戲啟動的測量記錄。"</string>
+    <string name="ui_6f14f93480f8f6d0">"媒體連線就緒"</string>
+    <string name="ui_99dfe4d54113bf55">"控制設定"</string>
+    <string name="ui_495e058e628a3abd">"已連接控制器"</string>
+    <string name="ui_2328a1e58f2ed1af">"此遊戲的操作方式"</string>
+    <string name="ui_cc3a86816c6d5958">"從收到影格到提交的時間"</string>
+    <string name="ui_b5806ae1d721eaac">"由 Xbox 提供"</string>
+    <string name="ui_15f1fadf0f989e41">"遊戲啟動"</string>
+    <string name="ui_4b07a4372830194b">"無測量資料"</string>
+    <string name="ui_6e14c37938b9dcaf">"在螢幕上顯示按鈕，也適用於不支援原生觸控的遊戲。"</string>
+    <string name="ui_fa3d9a40cbd73208">"未連接控制器"</string>
+    <string name="ui_01b411f09b138a16">"未編譯任何濾鏡著色器"</string>
+    <string name="ui_29e7137c380aec98">"Xbox 顯示此遊戲有觸控配置。"</string>
+    <string name="ui_eb7edcc2faf93ef1">"影像著色器準備"</string>
+    <string name="ui_e0938f48aedf066a">"第一個影格已提交至視訊表面"</string>
+    <string name="ui_98505a2fc16b9926">"應用程式已收到第一個影格"</string>
+    <string name="ui_96e369296940e582">"Xbox 未提供資訊"</string>
+    <string name="ui_b736efcdfc97900a">"啟動時編譯和連結影像濾鏡的總時間。"</string>
+    <string name="ui_accf47c282d615e9">"此裝置沒有觸控螢幕。"</string>
+    <string name="ui_99735a2c16760282">"第一個畫面的等待時間"</string>
+    <string name="ui_96c6e1606512eee0">"時間從嘗試啟動起算。第一個影格提交至 Android 視訊表面時即計入測量。"</string>
+    <string name="ui_978a6092f1e358d1">"{0} 毫秒"</string>
+    <string name="ui_47b45cdfcd511c48">"{0} 毫秒 · 程式：{1} · 失敗：{2}"</string>
 </resources>
