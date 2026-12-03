@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} 毫秒"</string>
     <string name="ui_47b45cdfcd511c48">"{0} 毫秒 · 程式：{1} · 失敗：{2}"</string>
     <string name="ui_7a4547eab0e70f7b">"視像串流正在關閉，請稍候再開啟遊戲。"</string>
+    <string name="ui_77af6df2557a8f80">"遊玩時隱藏通知"</string>
+    <string name="ui_8b8a9a77b096d630">"遊玩時將一般通知靜音並隱藏彈出提示。通知仍會保留在通知中心。來電、鬧鐘和遊戲音效照常運作。"</string>
+    <string name="ui_f672beef8cfb7ef8">"允許存取勿擾模式"</string>
+    <string name="ui_631205572827d2f7">"啟用"</string>
+    <string name="ui_b67176d5e678b343">"請到 Android 設定確認勿擾模式的存取權限。"</string>
 </resources>

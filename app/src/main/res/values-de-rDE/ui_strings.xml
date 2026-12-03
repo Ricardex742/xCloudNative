@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · Programme: {1} · Fehler: {2}"</string>
     <string name="ui_7a4547eab0e70f7b">"Das Beenden der Videoübertragung dauert länger. Versuche gleich, das Spiel erneut zu starten."</string>
+    <string name="ui_77af6df2557a8f80">"Benachrichtigungen beim Spielen ausblenden"</string>
+    <string name="ui_8b8a9a77b096d630">"Schaltet normale Benachrichtigungen stumm und blendet ihre Pop-ups beim Spielen aus. Sie bleiben in der Benachrichtigungsleiste verfügbar. Anrufe, Wecker und Spielton bleiben zugelassen."</string>
+    <string name="ui_f672beef8cfb7ef8">"Zugriff für „Nicht stören“ erlauben"</string>
+    <string name="ui_631205572827d2f7">"Aktivieren"</string>
+    <string name="ui_b67176d5e678b343">"Überprüfe den Zugriff auf „Nicht stören“ in den Android-Einstellungen."</string>
 </resources>

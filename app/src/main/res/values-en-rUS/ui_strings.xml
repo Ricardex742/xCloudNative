@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · Programs: {1} · Failures: {2}"</string>
     <string name="ui_7a4547eab0e70f7b">"Video is taking longer to close. Try opening the game again in a moment."</string>
+    <string name="ui_77af6df2557a8f80">"Hide notifications while playing"</string>
+    <string name="ui_8b8a9a77b096d630">"Mutes regular notifications and hides their pop-ups while you play. They stay in the notification shade. Calls, alarms, and game audio are allowed."</string>
+    <string name="ui_f672beef8cfb7ef8">"Allow Do Not Disturb access"</string>
+    <string name="ui_631205572827d2f7">"Enable"</string>
+    <string name="ui_b67176d5e678b343">"Check Do Not Disturb access in Android settings."</string>
 </resources>

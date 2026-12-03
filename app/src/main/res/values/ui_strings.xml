@@ -1549,4 +1549,9 @@
     <string name="ui_978a6092f1e358d1" tools:ignore="UnusedResources">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48" tools:ignore="UnusedResources">"{0} ms · Programas: {1} · Falhas: {2}"</string>
     <string name="ui_7a4547eab0e70f7b" tools:ignore="UnusedResources">"A liberação do vídeo está demorando. Tente abrir o jogo novamente em instantes."</string>
+    <string name="ui_77af6df2557a8f80" tools:ignore="UnusedResources">"Ocultar notificações durante o jogo"</string>
+    <string name="ui_8b8a9a77b096d630" tools:ignore="UnusedResources">"Silencia notificações comuns e oculta seus avisos na tela durante o jogo. Elas continuam na central de notificações. Chamadas, alarmes e áudio do jogo são permitidos."</string>
+    <string name="ui_f672beef8cfb7ef8" tools:ignore="UnusedResources">"Autorizar acesso ao Não Perturbe"</string>
+    <string name="ui_631205572827d2f7" tools:ignore="UnusedResources">"Ativar"</string>
+    <string name="ui_b67176d5e678b343" tools:ignore="UnusedResources">"Confira o acesso ao Não Perturbe nas configurações do Android."</string>
 </resources>

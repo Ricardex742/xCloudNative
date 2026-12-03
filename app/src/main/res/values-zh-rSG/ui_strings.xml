@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} 毫秒"</string>
     <string name="ui_47b45cdfcd511c48">"{0} 毫秒 · 程序：{1} · 失败：{2}"</string>
     <string name="ui_7a4547eab0e70f7b">"视频流正在关闭，请稍后重新打开游戏。"</string>
+    <string name="ui_77af6df2557a8f80">"游玩时隐藏通知"</string>
+    <string name="ui_8b8a9a77b096d630">"游玩时将普通通知静音并隐藏弹窗。通知仍保留在通知栏中。来电、闹钟和游戏声音仍可正常使用。"</string>
+    <string name="ui_f672beef8cfb7ef8">"允许访问勿扰模式"</string>
+    <string name="ui_631205572827d2f7">"启用"</string>
+    <string name="ui_b67176d5e678b343">"请在 Android 设置中检查勿扰模式的访问权限。"</string>
 </resources>

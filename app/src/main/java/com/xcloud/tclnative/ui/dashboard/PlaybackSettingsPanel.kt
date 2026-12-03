@@ -4,6 +4,7 @@ import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
 import android.hardware.input.InputManager
+import android.os.Build
 import android.view.Surface
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
@@ -128,6 +129,11 @@ class PlaybackSettingsPanel(
                 SettingsPage.AUDIO -> audioRows { showSettings(SettingsPage.AUDIO) }.forEach { dialog.addSettingsAction(it) }
                 else -> with(dialog) {
                     addSetting(UiText.text("Aparência e temas"),UiText.text("Tema, cor e idioma do aplicativo."),ConsoleGlyph.PALETTE) { showAppearance() }
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Ocultar notificações durante o jogo")) {
+                            GameplayNotificationsPanel(context) { showSettings(SettingsPage.ROOT) }.show()
+                        }
+                    }
                     addSetting(UiText.text("Conta e amigos"),UiText.text("Contas Xbox, tempo de jogo e catálogo."),ConsoleGlyph.ACCOUNT) { showAccount() }
                     addSetting(UiText.text("Ajuda e diagnóstico"),UiText.text("Estatísticas e informações para resolver problemas."),ConsoleGlyph.DIAGNOSTICS) { showDiagnostics() }
                 }

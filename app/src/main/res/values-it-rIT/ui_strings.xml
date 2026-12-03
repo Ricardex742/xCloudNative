@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · Programmi: {1} · Errori: {2}"</string>
     <string name="ui_7a4547eab0e70f7b">"La chiusura del video richiede più tempo. Riprova ad avviare il gioco tra poco."</string>
+    <string name="ui_77af6df2557a8f80">"Nascondi le notifiche mentre giochi"</string>
+    <string name="ui_8b8a9a77b096d630">"Silenzia le notifiche comuni e ne nasconde gli avvisi a schermo durante il gioco. Restano nel pannello delle notifiche. Chiamate, sveglie e audio del gioco sono consentiti."</string>
+    <string name="ui_f672beef8cfb7ef8">"Consenti l’accesso a Non disturbare"</string>
+    <string name="ui_631205572827d2f7">"Attiva"</string>
+    <string name="ui_b67176d5e678b343">"Controlla l’accesso a Non disturbare nelle impostazioni di Android."</string>
 </resources>

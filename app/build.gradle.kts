@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 163
-        versionName = "0.41.50-pip-layout"
+        versionCode = 164
+        versionName = "0.41.51-game-notifications"
     }
 
     signingConfigs {

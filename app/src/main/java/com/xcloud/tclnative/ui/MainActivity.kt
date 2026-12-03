@@ -146,11 +146,17 @@ open class MainActivity : Activity() {
     private var statisticsSettings=StatisticsSettings()
     private var latestMetrics: StreamMetrics?=null
     private var latestInput=InputMetrics()
-    private var transmissionReady=false
+    private var resumedForGameplayNotifications = false
+    private var transmissionReady = false
+        set(value) {
+            field = value
+            syncGameplayNotificationCondition()
+        }
     private var sessionSaved = false
         set(value) {
             field = value
             updatePlaybackScreenAwake()
+            syncGameplayNotificationCondition()
         }
     private var pendingResumeResolution: com.xcloud.tclnative.webrtc.StreamResolution? = null
     private var transmissionRecovery: TransmissionRecoveryState?=null
@@ -1739,6 +1745,7 @@ open class MainActivity : Activity() {
     @android.annotation.TargetApi(26)
     override fun onPictureInPictureModeChanged(inMiniPlayer: Boolean, configuration: Configuration) {
         super.onPictureInPictureModeChanged(inMiniPlayer, configuration)
+        syncGameplayNotificationCondition(inMiniPlayer)
         if (!::touchView.isInitialized) return
         if (inMiniPlayer) {
             miniPlayerSession = true
@@ -3570,8 +3577,18 @@ open class MainActivity : Activity() {
         else window.clearFlags(flag)
     }
 
+    private fun syncGameplayNotificationCondition(inMiniPlayer: Boolean = isInPictureInPictureMode) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            GameplayNotificationConditionProvider.setGameplayActive(
+                resumedForGameplayNotifications && transmissionReady && !sessionSaved && !inMiniPlayer
+            )
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        resumedForGameplayNotifications = true
+        syncGameplayNotificationCondition()
         if (!isInPictureInPictureMode) {
             miniPlayerSession = false
             updateDataNetwork()
@@ -3579,6 +3596,12 @@ open class MainActivity : Activity() {
                 transmissionRecovery?.phase in setOf(TransmissionRecoveryState.Phase.WAITING_RETRY,
                     TransmissionRecoveryState.Phase.SESSION_ENDED)) presentTransmissionInterruption()
         }
+    }
+
+    override fun onPause() {
+        resumedForGameplayNotifications = false
+        syncGameplayNotificationCondition()
+        super.onPause()
     }
 
     override fun onStart() {

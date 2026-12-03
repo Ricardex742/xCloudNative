@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · プログラム {1} 件 · 失敗 {2} 件"</string>
     <string name="ui_7a4547eab0e70f7b">"映像の終了に時間がかかっています。少し待ってからゲームを起動し直してください。"</string>
+    <string name="ui_77af6df2557a8f80">"ゲーム中に通知を非表示"</string>
+    <string name="ui_8b8a9a77b096d630">"ゲーム中は通常の通知をミュートし、ポップアップを非表示にします。通知は通知パネルに残ります。通話、アラーム、ゲームの音声は許可されます。"</string>
+    <string name="ui_f672beef8cfb7ef8">"サイレント モードへのアクセスを許可"</string>
+    <string name="ui_631205572827d2f7">"有効にする"</string>
+    <string name="ui_b67176d5e678b343">"Android の設定でサイレント モードへのアクセスを確認してください。"</string>
 </resources>

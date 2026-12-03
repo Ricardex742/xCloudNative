@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · Programmes : {1} · Échecs : {2}"</string>
     <string name="ui_7a4547eab0e70f7b">"La fermeture de la vidéo prend du temps. Réessayez de lancer le jeu dans un instant."</string>
+    <string name="ui_77af6df2557a8f80">"Masquer les notifications en jeu"</string>
+    <string name="ui_8b8a9a77b096d630">"Coupe le son des notifications ordinaires et masque leurs fenêtres pendant le jeu. Elles restent dans le volet de notifications. Les appels, les alarmes et le son du jeu restent autorisés."</string>
+    <string name="ui_f672beef8cfb7ef8">"Autoriser l’accès au mode Ne pas déranger"</string>
+    <string name="ui_631205572827d2f7">"Activer"</string>
+    <string name="ui_b67176d5e678b343">"Vérifiez l’accès au mode Ne pas déranger dans les paramètres Android."</string>
 </resources>

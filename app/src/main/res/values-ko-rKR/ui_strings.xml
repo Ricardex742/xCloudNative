@@ -1547,4 +1547,9 @@
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · 프로그램 {1}개 · 실패 {2}회"</string>
     <string name="ui_7a4547eab0e70f7b">"영상 종료가 지연되고 있습니다. 잠시 후 게임을 다시 실행하세요."</string>
+    <string name="ui_77af6df2557a8f80">"게임 중 알림 숨기기"</string>
+    <string name="ui_8b8a9a77b096d630">"게임 중 일반 알림을 무음으로 설정하고 팝업을 숨깁니다. 알림은 알림창에 남습니다. 통화, 알람 및 게임 오디오는 허용됩니다."</string>
+    <string name="ui_f672beef8cfb7ef8">"방해 금지 모드 액세스 허용"</string>
+    <string name="ui_631205572827d2f7">"사용"</string>
+    <string name="ui_b67176d5e678b343">"Android 설정에서 방해 금지 모드 액세스를 확인하세요."</string>
 </resources>
