@@ -16,8 +16,8 @@ import com.xcloud.tclnative.diagnostics.*
 /** Native post-match view, built only after playback ends. */
 object SessionReportPanel {
     fun show(context: Context,report: SessionReport,onBack: (() -> Unit)?=null,
-             export: (() -> Unit)?=null, timeline: (() -> Unit)?=null, disableAutomatic: (() -> Unit)?=null,
-             startupTiming: (() -> Unit)?=null): ConsoleDialog {
+             export: (() -> Unit)?=null, timeline: (() -> Unit)?=null, startupTiming: (() -> Unit)?=null,
+             disableAutomatic: (() -> Unit)?=null): ConsoleDialog {
         val dialog=ConsoleDialog(context,UiText.text("Diagnóstico pós-partida"))
         val accent=when { report.interruption!=null || report.end==SessionEnd.FAILURE -> 0xffff826d.toInt(); report.score==null -> DashboardTheme.muted; report.score>=75 -> 0xff54de69.toInt(); report.score>=60 -> 0xffffcd66.toInt(); else -> 0xffff826d.toInt() }
         val hero=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
