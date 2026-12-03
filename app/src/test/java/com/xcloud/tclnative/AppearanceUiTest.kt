@@ -75,7 +75,7 @@ class AppearanceUiTest {
             layout(view)
             val grid = all(view).filterIsInstance<RecyclerView>().single()
             assertTrue(grid.getChildAt(0).performLongClick())
-            choose(currentGameDetails(), "Controles neste jogo")
+            assertTrue(currentGameDetails().panel.findViewWithTag<View>("game-details-controls").performClick())
             val controls = ShadowDialog.getLatestDialog() as ConsoleDialog
             val texts = all(controls.body).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(texts.contains("Informado pelo Xbox · Controle conectado"))

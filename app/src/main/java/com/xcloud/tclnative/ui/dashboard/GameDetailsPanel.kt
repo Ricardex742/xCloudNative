@@ -78,9 +78,6 @@ internal class GameDetailsPanel(
         }
         dialog.body.addView(columns, LinearLayout.LayoutParams(-1, if (wide) -1 else -2))
 
-        val playable = card.game != null || card.product?.cloudSupported != false
-        if (playable) dialog.addAction(UiText.text("Jogar na nuvem"), onPlay).apply { tag = "game-details-play" }
-
         if (coverArt != null) {
             val cover = image(coverArt, 384, 576, ImageView.ScaleType.FIT_START).apply { tag = "game-details-cover" }
             columns.addView(cover, column(1.05f, compactHeight = dialog.px(210), compactWidth = dialog.px(140)))
@@ -93,10 +90,6 @@ internal class GameDetailsPanel(
             setPadding(inset, inset, inset, inset)
         }
         information.addView(friends, -1, -2)
-        onControls?.let {
-            dialog.addMenuItem(information, ConsoleGlyph.CONTROLLER, UiText.text("Controles neste jogo"), it)
-                .tag = "game-details-controls"
-        }
         information.addView(infoTitle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dialog.px(12) })
         readable = if (wide) ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -107,7 +100,7 @@ internal class GameDetailsPanel(
                 val direction = if (key == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                 val focus = dialog.window?.currentFocus?.tag
                 if ((key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) &&
-                    !progressVisible && focus != "close-settings" && focus != "game-details-controls" && canScrollVertically(direction)) {
+                    !progressVisible && focus != "close-settings" && canScrollVertically(direction)) {
                     if (event.action == KeyEvent.ACTION_DOWN) {
                         smoothScrollBy(0, direction * maxOf(height / 2, dialog.touchSize()))
                     }
@@ -126,6 +119,9 @@ internal class GameDetailsPanel(
         columns.addView(gallery, column(2.5f, gapAfter = false))
         renderGallery(listOfNotNull(hero))
 
+        val playable = card.game != null || card.product?.cloudSupported != false
+        if (playable) dialog.addAction(UiText.text("Jogar na nuvem"), onPlay).apply { tag = "game-details-play" }
+        onControls?.let { dialog.addAction(UiText.text("Controles"), it).tag = "game-details-controls" }
         onSettings?.let { dialog.addDetailsIcon(UiText.text("Opções das partidas"), ConsoleGlyph.SETTINGS, it).tag = "game-details-settings" }
         onStore?.let { dialog.addDetailsIcon(UiText.text("Ver na loja"), ConsoleGlyph.PURCHASED, it).tag = "game-details-store" }
         onFavorite?.let { action ->
