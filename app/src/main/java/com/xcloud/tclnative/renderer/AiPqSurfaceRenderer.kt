@@ -371,7 +371,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     if (generation == id) { frameRateHintRequested = false;cancelBufferVerification() }
                 }
             })
-            addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
         } catch(error: Exception) {
             renderer=null;aspectDrawer=null;requestedBuffer=null
             runCatching { removeView(newView);newView.release() }
@@ -379,24 +379,41 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         updateVideoLayout()
     }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val view = renderer ?: return
+        val viewport = VideoScalingPolicy.viewport(measuredWidth, measuredHeight, videoWidth, videoHeight, aspect)
+        val params = view.layoutParams as LayoutParams
+        if (params.width == viewport.width && params.height == viewport.height) return
+
+        // The child is already measured when onSizeChanged runs. Use the new window size
+        // in this pass so expanding Picture-in-Picture cannot retain the miniature bounds.
+        params.width = viewport.width
+        params.height = viewport.height
+        view.measure(MeasureSpec.makeMeasureSpec(viewport.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(viewport.height, MeasureSpec.EXACTLY))
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
-        updateVideoLayout()
+        updateVideoGeometry()
     }
+
     private fun updateVideoLayout() {
+        renderer?.let { view ->
+            val viewport = VideoScalingPolicy.viewport(width, height, videoWidth, videoHeight, aspect)
+            if (view.width != viewport.width || view.height != viewport.height) requestLayout()
+        }
+        updateVideoGeometry()
+    }
+
+    private fun updateVideoGeometry() {
         displayDimensions()?.let { dimensions ->
             if (dimensions != lastDisplayDimensions) {
                 lastDisplayDimensions = dimensions
                 onDisplayDimensionsChanged?.invoke(dimensions)
             }
-        }
-        val view = renderer ?: return
-        val viewport = VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,aspect)
-        val targetWidth = viewport.width
-        val targetHeight = viewport.height
-        val old = view.layoutParams as? LayoutParams
-        if (old == null || old.width != targetWidth || old.height != targetHeight || old.gravity != Gravity.CENTER) {
-            view.layoutParams = LayoutParams(targetWidth,targetHeight,Gravity.CENTER)
         }
         updateOutputBuffer()
     }

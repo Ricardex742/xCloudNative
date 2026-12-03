@@ -1756,6 +1756,7 @@ open class MainActivity : Activity() {
             hideSessionTimeNotice()
             restoreVideoOutput()
         } else if (activeGame != null && !sessionSaved) {
+            surfaceRenderer.requestLayout()
             touchView.visibility = View.VISIBLE
             webrtcClient?.setAudioForeground(activityVisible)
             rumble.enabled = activityVisible && playbackSettings.rumble

@@ -122,6 +122,38 @@ class FsrOutputSurfaceTest {
         assertNull(requested())
         controller.pause().stop().destroy()
     }
+
+    @Test @Config(sdk=[28,34])
+    fun returningFromPictureInPictureResizesTheVideoInTheFirstFullScreenLayout() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(activity.get())
+        val video = OutputSurfaceViewRenderer(activity.get())
+        owner.addView(video, android.widget.FrameLayout.LayoutParams(572, 264, android.view.Gravity.CENTER))
+        ReflectionHelpers.setField(owner, "renderer", video)
+        fun layout(width: Int, height: Int) {
+            owner.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            owner.layout(0, 0, width, height)
+        }
+        try {
+            for (aspect in listOf(VideoAspect.STRETCH, VideoAspect.ORIGINAL)) {
+                owner.aspect = aspect
+                layout(572, 264)
+                layout(572, 264)
+
+                // The window expands while the decoded video keeps its original dimensions.
+                layout(2048, 944)
+
+                val expected = VideoScalingPolicy.viewport(2048, 944, 1920, 1080, aspect)
+                assertEquals(expected.width, video.width)
+                assertEquals(expected.height, video.height)
+                assertEquals((2048 - expected.width) / 2, video.left)
+                assertEquals((944 - expected.height) / 2, video.top)
+            }
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
     private class Holder(base: SurfaceHolder): SurfaceHolder by base {
         val sizes=mutableListOf<VideoViewport>();var layouts=0;var rejects=false
         override fun setFixedSize(w: Int,h: Int) { if(rejects) throw IllegalArgumentException("driver body");sizes.add(VideoViewport(w,h)) }
