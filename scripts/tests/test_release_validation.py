@@ -143,6 +143,7 @@ class PhysicalMatrixTest(unittest.TestCase):
                 row.update(decoder="test-codec", pairedRunSeconds=[900] * 3, longSessionSeconds=3600,
                            lifecycleCycles=FIXTURE["targets"][name]["cycles"])
                 row["observedStream"].update(codecProfile="H264 baseline", width=1280, height=720, displayHz=60.0)
+                row["observedStream"]["receivedFps"] = [60.0] * FIXTURE["pairedRuns"]
                 row["checks"] = dict.fromkeys(row["checks"], "pass")
                 row["incidents"] = dict.fromkeys(row["incidents"], 0)
                 for key, minimum in FIXTURE["mandatoryMetrics"].items():
@@ -179,6 +180,30 @@ class PhysicalMatrixTest(unittest.TestCase):
         self.assertEqual("pending", report["status"])
         self.assertIn("observedStream/notComparable", entry["pending"])
         self.assertEqual({}, entry["metrics"])
+
+    def test_stream_fps_must_be_comparable_in_each_paired_run(self):
+        self.complete_rounds()
+        received = self.results["targets"]["android_tv"]["candidate"]["observedStream"]
+        received["receivedFps"] = [59.94, 60.2, 59.5]
+        self.assertEqual("passed", self.evaluate()["status"])
+
+        received["receivedFps"] = [60, 30, 60]
+        report = self.evaluate()
+        self.assertEqual("pending", report["status"])
+        self.assertIn("observedStream/receivedFpsMismatch", report["targets"]["android_tv"]["pending"])
+        self.assertEqual({}, report["targets"]["android_tv"]["metrics"])
+
+    def test_missing_or_invalid_received_fps_leaves_the_matrix_pending(self):
+        self.complete_rounds()
+        received = self.results["targets"]["android_tv"]["baseline"]["observedStream"]
+        received.pop("receivedFps")
+        self.assertEqual("pending", self.evaluate()["status"])
+        for invalid in ([60, None, 60], [60, 60], [60, 0, 60], [True, 60, 60]):
+            with self.subTest(invalid=invalid):
+                received["receivedFps"] = invalid
+                entry = self.evaluate()["targets"]["android_tv"]
+                self.assertIn("observedStream/receivedFpsMissing", entry["pending"])
+                self.assertEqual({}, entry["metrics"])
 
     def test_swapping_apk_or_changing_frozen_conditions_is_rejected(self):
         results = copy.deepcopy(self.results)

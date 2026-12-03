@@ -8,7 +8,8 @@ import com.xcloud.tclnative.i18n.UiText
 import java.text.NumberFormat
 
 internal object StartupTimingPanel {
-    fun show(context: Context, game: String?, timeline: PlaybackTimeline.Snapshot?, back: () -> Unit): ConsoleDialog =
+    fun show(context: Context, game: String?, timeline: PlaybackTimeline.Snapshot?,
+             export: (() -> Unit)? = null, back: () -> Unit): ConsoleDialog =
         settingsPanel(context, UiText.text("Início da partida"), ConsoleGlyph.DIAGNOSTICS,
             ConsolePanelPurpose.SETTINGS_LIST).apply {
             val initial = timeline?.transports?.firstOrNull()
@@ -41,6 +42,7 @@ internal object StartupTimingPanel {
                 body.addView(text(UiText.text("Soma do tempo de compilação e link dos filtros de imagem durante a abertura."), 18,
                     color = DashboardTheme.muted))
             }
+            if (initial != null && export != null) addPersistentAction(UiText.text("Exportar diagnóstico"), export)
             addAction(UiText.text("Voltar"), back)
             setOnCancelListener { back() }
             show()

@@ -44,27 +44,56 @@ data class StreamMetrics(
 }
 
 class StreamStatsCollector {
-    private var previous: RtcSample? = null
+    private data class VideoObservation(val sample: RtcSample, val baseline: RtcSample?, val activity: Int)
+
+    private var previousVideo = emptyMap<String, RtcSample>()
+    private var selectedVideoId: String? = null
     private fun RtcSample.number(name: String) = (values[name] as? Number)?.toDouble()?.takeIf(Double::isFinite)
     private fun RtcSample.text(name: String) = (values[name] as? String)?.takeIf { it.isNotBlank() }
+    private fun RtcSample.delta(old: RtcSample?, name: String): Double? {
+        val before = old?.number(name) ?: return null
+        val after = number(name) ?: return null
+        return (after - before).takeIf { it >= 0 }
+    }
+
+    private fun observe(video: RtcSample): VideoObservation {
+        val last = previousVideo[video.id]
+        val baseline = last?.takeIf {
+            val oldBytes = it.number("bytesReceived")
+            val newBytes = video.number("bytesReceived")
+            val oldSsrc = it.number("ssrc")
+            val newSsrc = video.number("ssrc")
+            it.timestampUs.isFinite() && video.timestampUs.isFinite() && it.timestampUs < video.timestampUs &&
+                (oldBytes == null || newBytes == null || newBytes >= oldBytes) &&
+                (oldSsrc == null || newSsrc == null || newSsrc == oldSsrc)
+        }
+        val activity = when {
+            (video.delta(baseline, "framesDecoded") ?: 0.0) > 0 -> 3
+            (video.delta(baseline, "framesReceived") ?: 0.0) > 0 -> 2
+            (video.delta(baseline, "bytesReceived") ?: 0.0) > 0 ||
+                (video.delta(baseline, "packetsReceived") ?: 0.0) > 0 -> 1
+            last == null && (video.number("framesPerSecond") ?: 0.0) > 0 -> 1
+            else -> 0
+        }
+        return VideoObservation(video, baseline, activity)
+    }
 
     @Synchronized fun collect(samples: Collection<RtcSample>): StreamMetrics {
         val byId = samples.associateBy { it.id }
-        val video = samples.filter { it.type == "inbound-rtp" && it.values["isRemote"] != true &&
+        val candidates = samples.filter { it.type == "inbound-rtp" && it.values["isRemote"] != true &&
             it.values["active"] != false && (it.text("kind") ?: it.text("mediaType")) == "video" &&
-            byId[it.text("codecId")]?.text("mimeType")?.lowercase(Locale.ROOT) !in setOf("video/rtx", "video/ulpfec", "video/flexfec-03") }
-            .maxByOrNull { it.number("bytesReceived") ?: 0.0 }
-        if (video == null) { previous = null; return StreamMetrics() }
-        val old = previous?.takeIf { it.id == video.id && it.timestampUs < video.timestampUs &&
-            (video.number("bytesReceived") == null || it.number("bytesReceived") == null ||
-                video.number("bytesReceived")!! >= it.number("bytesReceived")!!) }
-        previous = video
+            byId[it.text("codecId")]?.text("mimeType")?.lowercase(Locale.ROOT) !in AUXILIARY_VIDEO_CODECS }
+        // A retired stream can remain in RTCStats with large totals. Prefer recent media and
+        // keep the current stream when candidates offer the same evidence of activity.
+        val selected = candidates.map(::observe).maxWithOrNull(compareBy<VideoObservation> { it.activity }
+            .thenBy { it.sample.id == selectedVideoId }.thenBy { it.sample.number("bytesReceived") ?: 0.0 })
+        previousVideo = candidates.associateBy { it.id }
+        selectedVideoId = selected?.sample?.id
+        if (selected == null) return StreamMetrics()
+        val video = selected.sample
+        val old = selected.baseline
         val seconds = old?.let { (video.timestampUs - it.timestampUs) / 1_000_000 }?.takeIf { it > 0 }
-        fun delta(key: String): Double? {
-            val before = old?.number(key) ?: return null
-            val after = video.number(key) ?: return null
-            return (after - before).takeIf { it >= 0 }
-        }
+        fun delta(key: String) = video.delta(old, key)
         val decoded = delta("framesDecoded")
         val received = delta("packetsReceived")
         // packetsLost is signed: late arrival corrections must not become a negative loss percentage.
@@ -104,5 +133,9 @@ class StreamStatsCollector {
             transportSentBytes=transport?.number("bytesSent")?.takeIf { it>=0 }?.toLong(),transportId=transport?.id,
             receivedFrames=delta("framesReceived")?.toLong()
         )
+    }
+
+    private companion object {
+        val AUXILIARY_VIDEO_CODECS = setOf("video/rtx", "video/ulpfec", "video/flexfec-03")
     }
 }

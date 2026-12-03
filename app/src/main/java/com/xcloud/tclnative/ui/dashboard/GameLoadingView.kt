@@ -206,7 +206,7 @@ class GameLoadingView(context: Context, private val cancel: () -> Unit) : FrameL
     fun dismiss(forPlayback: Boolean = false) {
         visibility = View.GONE; queue = null
         art.pause(); lastBackdrop=null; lastPosters=emptyList();posterFallback.visibility=View.VISIBLE
-        if (forPlayback) artworkBackend.trimForPlayback()
+        if (forPlayback) artworkBackend.trimForInactiveCatalog()
     }
     private fun secondaryColor()=if(scene==ConsoleScene.XBOX_360 || scene==ConsoleScene.XBOX_360_METRO) 0xff42532d.toInt() else if(scene==ConsoleScene.XBOX_ORIGINAL) 0xffb9df85.toInt() else 0xffd0d5d9.toInt()
     internal fun refreshAppearance() {

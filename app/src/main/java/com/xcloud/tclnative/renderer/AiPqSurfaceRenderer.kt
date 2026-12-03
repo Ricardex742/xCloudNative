@@ -99,6 +99,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val fsrDraws=AtomicLong()
     private val allDraws=AtomicLong()
     private val fsrPerformance=FsrPerformanceGuard()
+    private var performanceVideoStreamId: String? = null
     data class VideoHealth(val submittedToken: Long, val deliveredRecently: Boolean)
 
     /** Counts buffers submitted to EGL, independently of frames delivered by the track. */
@@ -122,6 +123,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     var minimalPostProcessingRequested = false
     private var matchFrameRate = true
     internal var presentationFps = 0
+    private val eglFpsLimit get() = if (compatibility) 30 else presentationFps
+    private val nominalPresentationFps get() = eglFpsLimit.takeIf { it > 0 } ?: 60
 
     internal fun setFrameRateMatching(enabled: Boolean) {
         if (matchFrameRate == enabled) return
@@ -132,7 +135,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun applyFrameRateHint(holder: android.view.SurfaceHolder) {
         frameRateHintRequested = false
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
-        val rate = if (!matchFrameRate) 0f else if (compatibility || presentationFps == 30) 30f else 60f
+        val rate = if (matchFrameRate) nominalPresentationFps.toFloat() else 0f
         val type = if (matchFrameRate) android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
         val applied = runCatching { holder.surface.setFrameRate(rate, type) }.isSuccess
@@ -285,7 +288,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun createRenderer() {
         cancelBufferVerification();requestedBuffer=null
         generation++
-        fsrDraws.set(0);allDraws.set(0);fsrPerformance.reset()
+        fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         frameRateHintRequested = false
         val id = generation
         val drawer=AspectVideoDrawer(aspect.stretch,{ org.webrtc.Fsr1Drawer(context) },onFsrFailure={ reason ->
@@ -314,6 +317,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val firstSubmission = FirstSurfaceSubmission()
             val cadence = EglSubmissionCadence().also { submissionCadence = it }
             view.onBufferFailure={ post { if(!released && generation==id) fallbackFsr("Surface recusou o tamanho solicitado") } }
+            view.onSurfaceReleaseDelay = {
+                if (!released && generation == id) Log.w("xCloudMedia", "RENDERER_SURFACE_RELEASE_PENDING")
+            }
             view.init(eglBase.eglBaseContext, object : RendererCommon.RendererEvents {
                 override fun onFirstFrameRendered() = Unit // WebRTC emits this on delivery, before EGL draws.
                 override fun onFrameResolutionChanged(width: Int, height: Int, rotation: Int) {
@@ -346,7 +352,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
             view.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             view.setEnableHardwareScaler(nativeUpscaling && !fsrEnabled)
-            val fpsCap = if (compatibility) 30 else presentationFps
+            val fpsCap = eglFpsLimit
             if (fpsCap > 0) view.setFpsReduction(fpsCap.toFloat()) else view.disableFpsReduction()
             view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: android.view.SurfaceHolder) {
@@ -444,18 +450,21 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun observeFsrPerformance(sampledAtMs: Long,metrics: StreamMetrics,foreground: Boolean) {
         val now=android.os.SystemClock.elapsedRealtime()
         val fresh=now>=sampledAtMs && now-sampledAtMs<=500
+        val draws = allDraws.get()
+        val targetFps = nominalPresentationFps
+        if (metrics.videoStreamId != performanceVideoStreamId) resetPerformanceCadence(metrics.videoStreamId)
         if(fsrDetailLevel>0) {
             val eligible=foreground && fresh && requestedTreatment.autoProtect && imageComparison==ImageComparison.PROCESSED
-            if(reconstructionController.observe(now,allDraws.get(),metrics,eligible)) {
+            if(reconstructionController.observe(now,draws,metrics,eligible,targetFps)) {
                 applyTreatmentBudget();fsrPerformance.reset()
             }
         }
-        frameInterpolation?.observePresentation(allDraws.get(),now)
+        frameInterpolation?.observePresentation(draws,now)
         if((context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode==true)
             frameInterpolation?.setEnabled(false,FrameGenerationPhase.PROTECTED)
         if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && imageLabLevel==0) || (!fsrEnabled && !treatmentBudget.image.active && imageLabLevel==0) ||
             (fsrEnabled && fsrDetailLevel==0 && aspectDrawer?.isFsrBypassed()==true && !treatmentBudget.image.active && imageLabLevel==0)) { fsrPerformance.reset();return }
-        val slow=fsrPerformance.observe(now,allDraws.get(),metrics,foreground && fresh) ?: return
+        val slow=fsrPerformance.observe(now,draws,metrics,foreground && fresh,targetFps) ?: return
         val rate=String.format(java.util.Locale.US,"%.1f",slow.drawsPerSecond)
         if(imageLabLevel>0) {
             imageLabLevel--;treatmentCuts.add("image lab level $imageLabLevel ($rate draws/s)")
@@ -474,22 +483,34 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             applyTreatmentBudget();updateOutputBuffer();fsrPerformance.reset()
         } else fallbackFsr(UiText.text("proteção de fluidez: {0} desenhos FSR/s por {1}s; escala padrão nesta partida",UiText.nested(rate),UiText.nested(slow.durationMs/1000)))
     }
+
+    private fun resetPerformanceCadence(videoStreamId: String? = null) {
+        performanceVideoStreamId = videoStreamId
+        fsrPerformance.reset()
+        reconstructionController.resetCadence()
+    }
+
     private var trackFirstDelivery: ((Long) -> Unit)? = null
 
-    fun attachVideoTrack(track: VideoTrack, firstDelivery: (Long) -> Unit) {
-        val id = generation
-        post {
-            if (!released && generation == id) attachTrackNow(track, firstDelivery)
+    suspend fun attachVideoTrack(track: VideoTrack, current: () -> Boolean, firstDelivery: (Long) -> Unit) =
+        rendererChanges.withLock {
+            if (!released && current()) attachTrackNow(track, firstDelivery, current)
         }
-    }
-    private fun attachTrackNow(track: VideoTrack, firstDelivery: (Long) -> Unit) {
+
+    private suspend fun attachTrackNow(track: VideoTrack, firstDelivery: (Long) -> Unit,
+                                       current: () -> Boolean = { true }) {
         if (currentTrack === track) return
         detachTrack()
+        currentCoroutineContext().ensureActive()
+        if (!current()) return
         val view = renderer ?: return
         val drawer = aspectDrawer
         val id = generation
+        val deliveryClock = AtomicLong(Long.MIN_VALUE)
+        lastDeliveryMs = deliveryClock
+        fun acceptsDelivery() = generation == id && !released && lastDeliveryMs === deliveryClock
         val delivery=VideoSink { frame ->
-            if (generation == id && !released) {
+            if (acceptsDelivery()) {
                 drawer?.sourceAspect=frame.rotatedWidth.toFloat()/frame.rotatedHeight.coerceAtLeast(1)
                 drawer?.sourceWidth=frame.rotatedWidth; drawer?.sourceHeight=frame.rotatedHeight
                 view.onFrame(frame)
@@ -511,13 +532,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         interpolationSession=motion!=null && glVersion>=0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode!=true
         applyTreatmentBudget()
         val paced=if(motion==null && pacingMode==PresentationPacing.SMOOTH && !compatibility) FramePacedVideoSink(delivery,failed={ error ->
-            post { if(generation==id && !released) onRenderError?.invoke(error) }
+            post { if (acceptsDelivery()) onRenderError?.invoke(error) }
         }) else null
         pacedSink=paced
-        val deliveryClock = AtomicLong(Long.MIN_VALUE)
-        lastDeliveryMs = deliveryClock
         val sink = VideoSink { frame ->
-            if(generation==id && !released) {
+            if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
                 if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
                 (motion ?: paced ?: delivery).onFrame(frame)
@@ -530,9 +549,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             trackFirstDelivery = firstDelivery
         } catch (e: Exception) { motion?.close();frameInterpolation=null;paced?.close();pacedSink=null;onRenderError?.invoke(e) }
     }
-    suspend fun detachTransportTrack() = rendererChanges.withLock { detachTrack() }
+    suspend fun detachTransportTrack() = rendererChanges.withLock {
+        resetPerformanceCadence()
+        detachTrack()
+    }
 
-    private fun detachTrack() {
+    private suspend fun detachTrack() {
         val track = currentTrack
         val sink = trackSink
         val motion = frameInterpolation
@@ -543,10 +565,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         trackSink = null
         currentTrack = null
         trackFirstDelivery = null
-        try {
-            if (sink != null) track?.removeSink(sink)
-        } finally {
-            try { motion?.close() } finally { paced?.close() }
+        lastDeliveryMs = AtomicLong(Long.MIN_VALUE)
+        if (sink == null && motion == null && paced == null) return
+        withContext(NonCancellable + Dispatchers.IO) {
+            try {
+                if (sink != null) track?.removeSink(sink)
+            } finally {
+                try { motion?.close() } finally { paced?.close() }
+            }
         }
     }
 
@@ -626,7 +652,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,aspect)
         val minimalSupport=if(android.os.Build.VERSION.SDK_INT>=30) runCatching { display?.isMinimalPostProcessingSupported }.getOrNull() else null
         val minimalLabel=when(minimalSupport) { true -> UiText.text("sim");false -> UiText.text("não");null -> "n/d" }
-        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(if(compatibility) 30 else 60),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(if(compatibility) 30 else 60)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics()
+        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics()
     }
 
     fun compactDiagnostics(): String {

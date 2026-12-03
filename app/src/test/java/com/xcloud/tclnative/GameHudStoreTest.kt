@@ -14,6 +14,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class GameHudStoreTest {
+    @Test fun savingTheLocalEditorRemembersTheHudButAnExplicitNativeChoiceStillWins() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = GameHudStore(context)
+        val settings = HudSettings(placements = mapOf("fire" to HudPlacement(.8f,.4f)))
+        store.save("game", settings, preferLocalHud = true)
+        assertTrue(GameHudStore(context).prefersVirtualTouch("game"))
+        assertEquals(settings, GameHudStore(context).read("game"))
+        assertFalse(store.prefersVirtualTouch("another"))
+
+        store.save("game", HudSettings(), resetPresets = true)
+        assertFalse(store.prefersVirtualTouch("game"))
+        store.selectPreset("game", HudPreset.GAMEPAD, HudPreset.CALL_OF_DUTY)
+        assertTrue(store.prefersVirtualTouch("game"))
+        store.setTouchPreference("game", TouchMode.NATIVE)
+        store.save("game", settings, preferLocalHud = true)
+        assertFalse(store.prefersVirtualTouch("game"))
+        assertTrue(store.prefersNativeTouchWithController("game"))
+        assertEquals(settings, store.read("game"))
+    }
+
     @Test fun switchingHudPresetsRestoresEachLayoutsSavedPositionsAndMappings() {
         val store = GameHudStore(org.robolectric.RuntimeEnvironment.getApplication())
         val cod = HudSettings(preset = HudPreset.CALL_OF_DUTY, sensitivity = 450, codDpad = true,

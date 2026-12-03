@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.xcloud.tclnative.settings.TouchMode
+import com.xcloud.tclnative.settings.GameShortcutId
+import com.xcloud.tclnative.settings.GameShortcutSettings
 import com.xcloud.tclnative.signaling.GameTitle
 import com.xcloud.tclnative.touch.*
 import com.xcloud.tclnative.ui.GameTouchView
@@ -61,7 +63,15 @@ class QuickControlsUiTest {
         ReflectionHelpers.setField(touch,"mId",0)
         ReflectionHelpers.setField(touch,"mSources",InputDevice.SOURCE_TOUCHSCREEN)
         ReflectionHelpers.setField(manager,"mInputDevices",SparseArray<InputDevice>().apply { put(0,touch) })
+        val shortcuts = GameShortcutSettings(activity)
+        fun currentBar(): GameShortcutBar {
+            val bar = ReflectionHelpers.getField<GameShortcutBar>(activity, "gameMenuDialog")
+            assertTrue(bar.isShowing)
+            assertNotNull(bar.window!!.decorView.findViewWithTag<View>(GameShortcutId.STATISTICS))
+            return bar
+        }
         try {
+            shortcuts.assign(0, GameShortcutId.STATISTICS)
             val recovery=TransmissionRecoveryState().apply { interrupted(0) }
             val view=prepareMenuSession(activity,recovery)
             val interrupted=MainActivity::class.java.getDeclaredMethod("presentTransmissionInterruption").apply { isAccessible=true }
@@ -72,18 +82,17 @@ class QuickControlsUiTest {
             assertEquals(View.VISIBLE,anchor.visibility)
             event(view,MotionEvent.ACTION_DOWN,anchor.left+anchor.width/2f,anchor.top+anchor.height/2f)
             event(view,MotionEvent.ACTION_UP,anchor.left+anchor.width/2f,anchor.top+anchor.height/2f)
-            assertTrue(ReflectionHelpers.getField<android.app.Dialog>(activity,"gameMenuDialog").isShowing)
-            ReflectionHelpers.getField<android.app.Dialog>(activity,"gameMenuDialog").dismiss()
+            currentBar().dismiss()
             idle(0)
             assertEquals(View.VISIBLE,anchor.visibility)
 
             controller.windowFocusChanged(true)
             assertTrue(activity.dispatchKeyEvent(gamepad(17,KeyEvent.KEYCODE_BUTTON_START)))
             assertTrue(activity.dispatchKeyEvent(gamepad(17,KeyEvent.KEYCODE_BUTTON_SELECT)))
-            assertTrue(ReflectionHelpers.getField<android.app.Dialog>(activity,"gameMenuDialog").isShowing)
-            ReflectionHelpers.getField<android.app.Dialog>(activity,"gameMenuDialog").dismiss()
+            currentBar().dismiss()
             idle(0)
         } finally {
+            shortcuts.restoreSlots()
             controller.pause().stop().destroy()
             ReflectionHelpers.setField(manager,"mInputDevices",previous)
         }

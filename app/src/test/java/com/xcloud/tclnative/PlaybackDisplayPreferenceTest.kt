@@ -1,14 +1,24 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.os.Build
+import android.content.res.Configuration
 import android.view.Display
 import com.xcloud.tclnative.renderer.*
+import com.xcloud.tclnative.settings.PlaybackSettings
+import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.ui.MainActivity
+import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -53,7 +63,8 @@ class PlaybackDisplayPreferenceTest {
         try {
             val window = controller.get().window
             val display = window.decorView.display
-            window.attributes = window.attributes.apply { preferredDisplayModeId = 0; preferredRefreshRate = 90f }
+            val originalRate = display.mode.refreshRate
+            window.attributes = window.attributes.apply { preferredDisplayModeId = 0; preferredRefreshRate = originalRate }
             val preference = PlaybackDisplayPreference(window)
             repeat(2) {
                 val mode = OutputMode(42,display.mode.physicalWidth,display.mode.physicalHeight,59.94f)
@@ -63,7 +74,7 @@ class PlaybackDisplayPreferenceTest {
                 assertTrue(diagnostics,diagnostics.contains("DISPLAY_MODE/REQUESTED") && diagnostics.contains("matched=false"))
                 preference.validate(null)
                 assertEquals(0, window.attributes.preferredDisplayModeId)
-                assertEquals(90f, window.attributes.preferredRefreshRate, 0f)
+                assertEquals(originalRate, window.attributes.preferredRefreshRate, 0f)
                 assertTrue(preference.diagnostics(display).contains("DISPLAY_MODE/MODE_RETIRED"))
             }
         } finally { controller.pause().stop().destroy() }
@@ -72,7 +83,8 @@ class PlaybackDisplayPreferenceTest {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         try {
             val window = controller.get().window
-            window.attributes = window.attributes.apply { preferredDisplayModeId = 7; preferredRefreshRate = 90f }
+            val original = window.decorView.display.mode
+            window.attributes = window.attributes.apply { preferredDisplayModeId = original.modeId; preferredRefreshRate = original.refreshRate }
             val preference = PlaybackDisplayPreference(window)
             preference.request(2)
             assertEquals(2, window.attributes.preferredDisplayModeId)
@@ -81,15 +93,84 @@ class PlaybackDisplayPreferenceTest {
             window.attributes = window.attributes.apply { screenBrightness = 0.4f }
             preference.restore()
             preference.restore()
-            assertEquals(7, window.attributes.preferredDisplayModeId)
-            assertEquals(90f, window.attributes.preferredRefreshRate, 0f)
+            assertEquals(original.modeId, window.attributes.preferredDisplayModeId)
+            assertEquals(original.refreshRate, window.attributes.preferredRefreshRate, 0f)
             assertEquals(0.4f, window.attributes.screenBrightness, 0f)
             preference.request(2)
             preference.request(null)
-            assertEquals(7, window.attributes.preferredDisplayModeId)
-            assertEquals(90f, window.attributes.preferredRefreshRate, 0f)
+            assertEquals(original.modeId, window.attributes.preferredDisplayModeId)
+            assertEquals(original.refreshRate, window.attributes.preferredRefreshRate, 0f)
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test fun hdmiModeIdsThatAreReusedWithNewGeometryAreNotRestored() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val window = controller.get().window
+            val display = window.decorView.display
+            val previous = display.mode
+            val playback = OutputMode(42, 1920, 1080, 59.94f)
+            ShadowDisplayManager.setSupportedModes(display.displayId, previous, platformMode(playback))
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = previous.modeId
+                preferredRefreshRate = previous.refreshRate
+            }
+            val preference = PlaybackDisplayPreference(window)
+            preference.request(playback)
+            assertTrue(preference.validate(display))
+
+            ShadowDisplayManager.setSupportedModes(display.displayId,
+                platformMode(OutputMode(previous.modeId, 3840, 2160, 24f)),
+                platformMode(playback.copy(width = 3840, height = 2160, hz = 30f)))
+            assertFalse(preference.validate(display))
+            assertEquals(0, window.attributes.preferredDisplayModeId)
+            assertEquals(0f, window.attributes.preferredRefreshRate, 0f)
+            assertTrue(preference.diagnostics(display).contains("DISPLAY_MODE/MODE_RETIRED"))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(sdk = [24, 29, 34], qualifiers = "sw600dp-w1024dp-h768dp-land-mdpi")
+    fun splitScreenUpdatesTheVideoWindowAndTheAlreadyOpenPlaybackPanel() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val display = activity.window.decorView.display
+        val preferred = display.mode
+        val settings = PlaybackSettings(matchDisplayMode = true)
+        ReflectionHelpers.setField(activity, "playbackSettings", settings)
+        ReflectionHelpers.setField(activity, "sessionSettings", settings)
+        ReflectionHelpers.setField(activity, "activeGame", GameTitle("fixture", "Fixture"))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "refreshPlayingDisplay")
+        val dialog = ConsoleDialog(activity, "Fixture").apply { show() }
+        fun enterWindowMode(enabled: Boolean) {
+            shadowOf(activity).setInMultiWindowMode(enabled)
+            if (Build.VERSION.SDK_INT >= 26) {
+                activity.onMultiWindowModeChanged(enabled, Configuration(activity.resources.configuration))
+            } else {
+                @Suppress("DEPRECATION")
+                activity.onMultiWindowModeChanged(enabled)
+            }
+        }
+        try {
+            assertEquals(preferred.modeId, activity.window.attributes.preferredDisplayModeId)
+            assertEquals(preferred.modeId, dialog.window!!.attributes.preferredDisplayModeId)
+            enterWindowMode(true)
+            assertTrue(dialog.isShowing)
+            assertEquals(0, activity.window.attributes.preferredDisplayModeId)
+            assertEquals(0, dialog.window!!.attributes.preferredDisplayModeId)
+            enterWindowMode(false)
+            assertEquals(preferred.modeId, activity.window.attributes.preferredDisplayModeId)
+            assertEquals(preferred.modeId, dialog.window!!.attributes.preferredDisplayModeId)
+        } finally {
+            dialog.dismiss()
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun platformMode(mode: OutputMode): Display.Mode = ReflectionHelpers.callConstructor(Display.Mode::class.java,
+        ClassParameter.from(Int::class.javaPrimitiveType, mode.id),
+        ClassParameter.from(Int::class.javaPrimitiveType, mode.width),
+        ClassParameter.from(Int::class.javaPrimitiveType, mode.height),
+        ClassParameter.from(Float::class.javaPrimitiveType, mode.hz))
     @Test fun hdrCapabilitiesDescribeOnlyTheTypesAdvertisedByAndroid() {
         assertEquals("n/d", PlaybackDisplayPreference.hdrTypes(null))
         assertEquals("NONE", PlaybackDisplayPreference.hdrTypes(intArrayOf()))

@@ -41,8 +41,9 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
     private val safeChannel get()=channel?.takeIf { it in setOf("input","control","message") }
     val code get()="${stage.name}/${kind.name}"+(if(kind==FailureKind.HTTP) safeStatus?.let { "_$it" }.orEmpty() else "")
     val description: String get()=UiText.join(UiText.text("{0}: {1}",UiText.nested(stage.label),UiText.nested(kind.label)),(if(kind==FailureKind.HTTP) safeStatus?.let { " $it" }.orEmpty() else ""),safeService?.let { UiText.text(" • código do serviço: {0}",UiText.nested(it)) }.orEmpty(),safeChannel?.let { " • $it" }.orEmpty(),UiText.text("\nCódigo técnico: {0}",UiText.nested(code)),safeType?.let { " • $it" }.orEmpty())
-    fun json()=JSONObject().put("stage",stage.name).put("kind",kind.name).put("status",safeStatus)
-        .put("serviceCode",safeService).put("type",safeType).put("channel",safeChannel)
+    internal fun shareableJson() = JSONObject().put("stage",stage.name).put("kind",kind.name)
+        .put("status",safeStatus).put("channel",safeChannel)
+    fun json() = shareableJson().put("serviceCode",safeService).put("type",safeType)
     companion object {
         fun read(json: JSONObject?): SessionFailure? {
             if(json==null) return null

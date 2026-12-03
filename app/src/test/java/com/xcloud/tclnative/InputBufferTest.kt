@@ -6,6 +6,10 @@ import com.xcloud.tclnative.webrtc.InputMetrics
 import com.xcloud.tclnative.webrtc.RealtimeInputPump
 import org.junit.Assert.*
 import org.junit.Test
+import java.nio.ByteBuffer
+
+// Capture the borrowed bytes the same way WebRTC consumes them before crossing JNI.
+internal fun ByteBuffer.readInputPacket(): ByteArray = ByteArray(remaining()).also { get(it) }
 
 class InputBufferTest {
     @Test fun diagnosticSnapshotsAreThrottledWithoutSlowingPacketsAndFinalBytesAreAccurate() {
@@ -13,10 +17,13 @@ class InputBufferTest {
         val snapshots = java.util.IdentityHashMap<InputMetrics, Boolean>()
         val offered = java.util.concurrent.CountDownLatch(50)
         var sentBytes = 0L
+        var sharedBuffer: ByteBuffer? = null
         lateinit var pump: RealtimeInputPump
         pump = RealtimeInputPump({ 0 }, { packet ->
             snapshots[pump.metrics] = true
-            sentBytes += packet.size
+            if (sharedBuffer == null) sharedBuffer = packet
+            assertSame(sharedBuffer, packet)
+            sentBytes += packet.readInputPacket().size
             clock.addAndGet(4_000_000)
             offered.countDown()
             if (offered.count == 0L) pump.requestStop()
@@ -33,7 +40,7 @@ class InputBufferTest {
 
     @Test fun officialTapInNativeModeReleasesOnlyAfterItsQueuedPress() {
         val packets = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 }, { packets.offer(it); true },
+        val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 }, { packets.offer(it.readInputPacket()); true },
             { fail("Send failed") }, initialGamepads = emptySet())
         try {
             pump.update(GamepadState(buttons = 16))
@@ -64,7 +71,7 @@ class InputBufferTest {
     }
     @Test fun resettingInputDiscardsUnsentPressesInsteadOfReplayingThemAfterFocusLoss() {
         val packets = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 }, { packets.offer(it); true }, { fail("Send failed") })
+        val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 }, { packets.offer(it.readInputPacket()); true }, { fail("Send failed") })
         try {
             pump.update(GamepadState(buttons = 16))
             pump.update(GamepadState())
@@ -80,7 +87,7 @@ class InputBufferTest {
     }
     @Test fun diagnosticInputBytesCountOnlyPacketsActuallyAcceptedByTheChannel() {
         val sent=java.util.concurrent.atomic.AtomicLong()
-        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({0},{ sent.addAndGet(it.size.toLong()); true },
+        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({0},{ sent.addAndGet(it.readInputPacket().size.toLong()); true },
             { fail("Input failed") },initialGamepads=emptySet(),
             initialTouchDimensions=com.xcloud.tclnative.webrtc.TouchInputDimensions(1920,1080))
         try {
@@ -116,7 +123,7 @@ class InputBufferTest {
     }
     @Test fun nativePumpKeepsBothPlayersAndDisconnectingOneDoesNotReleaseTheOther() {
         val received=java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 },{ received.offer(it); true },{ fail("Send failed") })
+        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({ 0 },{ received.offer(it.readInputPacket()); true },{ fail("Send failed") })
         fun next(count: Int): ByteArray {
             val end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(2)
             while(System.nanoTime()<end) {
@@ -172,7 +179,7 @@ class InputBufferTest {
         val clock = java.util.concurrent.atomic.AtomicLong()
         val received = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
         val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump(
-            { queued.get() }, { received.offer(it); true }, { fail("Unexpected send failure") }, clockNs = clock::get)
+            { queued.get() }, { received.offer(it.readInputPacket()); true }, { fail("Unexpected send failure") }, clockNs = clock::get)
         try {
             pump.start()
             val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2)
@@ -198,7 +205,7 @@ class InputBufferTest {
         val received = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
         val milliseconds = java.util.concurrent.TimeUnit.MILLISECONDS
         val pump = com.xcloud.tclnative.webrtc.RealtimeInputPump(
-            { 0 }, { received.offer(it); true }, { fail("Unexpected send failure") },
+            { 0 }, { received.offer(it.readInputPacket()); true }, { fail("Unexpected send failure") },
             clockNs = clock::get, tryIdleGamepadCadence = true)
         fun buttons(): Int {
             val packet = requireNotNull(received.poll(2_000, milliseconds))
@@ -264,7 +271,7 @@ class InputBufferTest {
         touch.add(listOf(com.xcloud.tclnative.webrtc.NativePointer(7,.25f,.5f,1)))
         touch.add(listOf(com.xcloud.tclnative.webrtc.NativePointer(7,.25f,.5f,2,0f)))
         val received=java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({0},{ received.offer(it); true },{ fail("Input failed") },
+        val pump=com.xcloud.tclnative.webrtc.RealtimeInputPump({0},{ received.offer(it.readInputPacket()); true },{ fail("Input failed") },
             initialGamepads=emptySet(),touch=touch,
             initialTouchDimensions=com.xcloud.tclnative.webrtc.TouchInputDimensions(1920,1080))
         try {

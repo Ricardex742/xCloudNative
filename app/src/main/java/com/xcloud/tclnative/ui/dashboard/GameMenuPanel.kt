@@ -62,6 +62,7 @@ object GameMenuPanel {
 
     internal fun show(context: Context, shortcuts: List<GameMenuShortcut>, disconnect: () -> Unit,
                       remotePlay: Boolean = false, remainingSeconds: (() -> Long?)? = null,
+                      slots: List<GameShortcutId?> = emptyList(), editShortcuts: (() -> Unit)? = null,
                       editMenu: (() -> Unit)? = null): ConsoleDialog {
         val device=InputDeviceProfile.read(context)
         val window=(context as? Activity)?.window?.decorView
@@ -77,6 +78,9 @@ object GameMenuPanel {
             else -> ConsolePanelPurpose.GENERAL
         }
         return ConsoleDialog(context,UiText.text("Atalhos da partida"),purpose).apply {
+            val available = shortcuts.associateBy { it.id }
+            val pinned = slots.filterNotNull().mapNotNull(available::get)
+            val ordered = pinned + shortcuts.filterNot(pinned::contains)
             remainingSeconds?.let { clock ->
                 body.addView(SessionTimeLabel(context, clock).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_PX, px(19).toFloat())
@@ -85,14 +89,15 @@ object GameMenuPanel {
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             if(purpose==ConsolePanelPurpose.GAME_SESSION) {
-                shortcuts.forEach { (_,icon,action) ->
+                ordered.forEach { (_,icon,action) ->
                     val row=addMenuItem(action.label,action.action)
                     row.setCompoundDrawablesRelativeWithIntrinsicBounds(
                         ConsoleIconDrawable(icon,maxOf(px(24),touchSize()/3),row.textColors),null,null,null)
                     row.compoundDrawablePadding=maxOf(px(10),touchSize()/5)
                     action.longAction?.let { longAction -> row.setOnLongClickListener { dismiss();longAction();true } }
                 }
-            } else addShortcuts(shortcuts.map { it.icon to it.action })
+            } else addShortcuts(ordered.map { it.icon to it.action }, pinned.size.takeIf { it > 0 })
+            editShortcuts?.let { addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Editar atalhos"), it) }
             editMenu?.let { addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Ordenar menu"), it) }
             addAction(UiText.text("Retomar partida")) {}
             addAction(exitLabel(remotePlay)) {

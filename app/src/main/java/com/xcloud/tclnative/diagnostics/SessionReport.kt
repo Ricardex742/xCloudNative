@@ -95,23 +95,16 @@ data class SessionReport(
     fun shareableJson(version: String) = JSONObject().put("schema", 1).put("version", version)
         .put("durationMs", durationMs).put("end", end.name).put("health", health.json())
         .put("receivedBytes", receivedBytes).put("sentBytes", uploadedBytes)
+        .put("presentationTargetFps", presentationFps)
+        .put("timeline", timeline?.shareableJson())
+        .put("failure", failure?.shareableJson()).put("interruption", interruption?.shareableJson())
+        .put("videoFrames", videoDelivery?.json()?.put("droppedObserved", droppedFrames))
         .put("metrics", JSONObject().apply {
             metrics.forEach { (key, value) ->
-                put(key.name, JSONObject().put("average", value.average).put("peak", value.peak)
-                    .put("samples", value.samples))
+                put(key.name, JSONObject().put("average", value.average).put("minimum", value.minimum)
+                    .put("peak", value.peak).put("samples", value.samples).put("percentiles", value.percentiles?.json()))
             }
         })
-
-    fun exportJson(): JSONObject? = timeline?.json()?.apply {
-        put("end", end.name)
-        put("presentationTargetFps", presentationFps)
-        videoDelivery?.let { put("videoFrames", it.json().put("droppedObserved", droppedFrames)) }
-        put("lastIntervalSamples", JSONObject().apply {
-            metrics.forEach { (metric, summary) ->
-                summary.percentiles?.let { put(metric.name, it.json()) }
-            }
-        })
-    }
 
     fun text(): String = buildString {
         append(UiText.text("xCLOUD • Diagnóstico pós-partida\n{0}\n{1}\n{2}\n",UiText.nested(game),UiText.nested(device),UiText.nested(network)))
@@ -222,11 +215,16 @@ class SessionReportTracker(private val game: String,private val device: String,p
         }
     }
     private class Counter {
-        var total=0L; var last=0L; var source: String?=null; var known=false
-        fun add(key: String?,v: Long?) { if(v==null || v<0) return
-            total+=if(!known || key!=source || v<last) v else v-last
-            source=key; last=v; known=true }
-        fun resetSource() { last = 0; source = null }
+        private var total=0L
+        private var known=false
+        private val lastBySource = mutableMapOf<String?, Long>()
+        fun add(key: String?, v: Long?) {
+            if (v == null || v < 0) return
+            val last = lastBySource.put(key, v)
+            total += if (last == null || v < last) v else v-last
+            known = true
+        }
+        fun resetSource() { lastBySource.clear() }
         fun value()=if(known) total else null
     }
     private val values = ReportMetric.entries.associateWith {

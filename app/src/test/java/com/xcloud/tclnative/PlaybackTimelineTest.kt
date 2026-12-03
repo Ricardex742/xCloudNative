@@ -3,15 +3,50 @@ package com.xcloud.tclnative
 import com.xcloud.tclnative.diagnostics.PlaybackOrigin
 import com.xcloud.tclnative.diagnostics.PlaybackStage
 import com.xcloud.tclnative.diagnostics.PlaybackTimeline
+import com.xcloud.tclnative.diagnostics.FailureKind
+import com.xcloud.tclnative.diagnostics.FailureStage
 import com.xcloud.tclnative.diagnostics.ReportMetric
 import com.xcloud.tclnative.diagnostics.SessionEnd
+import com.xcloud.tclnative.diagnostics.SessionFailure
 import com.xcloud.tclnative.diagnostics.SessionReportTracker
+import com.xcloud.tclnative.settings.VideoCodecMode
+import com.xcloud.tclnative.settings.VideoMode
 import com.xcloud.tclnative.webrtc.InputMetrics
 import com.xcloud.tclnative.webrtc.StreamMetrics
+import com.xcloud.tclnative.webrtc.StreamResolution
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackTimelineTest {
+    @Test fun startupConfigurationSurvivesStorageAndSeparatesTheRequestFromObservedVideo() {
+        val timeline = PlaybackTimeline(5, PlaybackOrigin.SHORTCUT) { 1_000L }
+        val requested = PlaybackTimeline.StartupConfiguration(34, television = true, directTouch = false,
+            fixedNetworkOnly = true, resolution = StreamResolution.QHD_1440, codec = VideoCodecMode.H265,
+            videoMode = VideoMode.ADAPTIVE, presentationTargetFps = 60)
+        timeline.configureStartup(requested)
+        timeline.observe(0, "H264", 1920, 1080)
+        val localFailure = SessionFailure(FailureStage.SESSION_STATE, FailureKind.HTTP, 503,
+            "example-account-code", "RemoteExceptionName")
+        timeline.recordIssue(0, PlaybackTimeline.IncidentKind.INTERRUPTION, localFailure)
+
+        val snapshot = timeline.snapshot()
+        assertEquals(snapshot, PlaybackTimeline.read(snapshot.json()))
+        val shared = snapshot.shareableJson()
+        val transport = shared.getJSONArray("transports").getJSONObject(0)
+        assertEquals("H265", shared.getJSONObject("startupConfiguration").getString("requestedCodec"))
+        assertEquals("H264", transport.getString("codec"))
+        assertEquals(1920, transport.getInt("width"))
+        val failure = transport.getJSONArray("incidents").getJSONObject(0).getJSONObject("failure")
+        assertEquals(503, failure.getInt("status"))
+        assertFalse(failure.has("serviceCode"))
+        assertFalse(failure.has("type"))
+
+        val legacy = snapshot.json().apply { remove("startupConfiguration") }
+        assertEquals(snapshot.copy(startupConfiguration = null), PlaybackTimeline.read(legacy))
+        val invalid = snapshot.json().apply { getJSONObject("startupConfiguration").put("requestedCodec", "arbitrary") }
+        assertEquals(snapshot.copy(startupConfiguration = null), PlaybackTimeline.read(invalid))
+    }
+
     @Test fun imageFilterTimingIsOptionalAndStopsAtTheFirstConfirmedSubmission() {
         val timeline = PlaybackTimeline(4, PlaybackOrigin.CATALOG) { 1_000L }
         timeline.enableFilterTiming()
@@ -116,7 +151,9 @@ class PlaybackTimelineTest {
         assertEquals(listOf(final), snapshot.cleanup)
         assertEquals(snapshot, PlaybackTimeline.read(snapshot.json()))
         assertTrue(snapshot.text().contains("RTC=17ms/FAILED"))
-        assertFalse(report.exportJson().toString().contains("private"))
+        val exported = report.shareableJson("test")
+        assertEquals(4, exported.getJSONObject("timeline").getJSONArray("cleanup").getJSONObject(0).getInt("duration"))
+        assertFalse(exported.toString().contains("private"))
         assertNull(tracker.takeReport())
     }
 
@@ -138,9 +175,9 @@ class PlaybackTimelineTest {
         assertEquals(119.0, samples.p95, 0.0)
         assertEquals(124.0, samples.p99, 0.0)
         assertNull(report.metrics[ReportMetric.DECODE])
-        val diagnostic = checkNotNull(report.exportJson())
-        assertEquals("elapsedRealtime", diagnostic.getString("clock"))
-        assertEquals(120, diagnostic.getJSONObject("lastIntervalSamples").getJSONObject("RTT").getInt("samples"))
+        val diagnostic = report.shareableJson("test")
+        assertEquals("elapsedRealtime", diagnostic.getJSONObject("timeline").getString("clock"))
+        assertEquals(120, diagnostic.getJSONObject("metrics").getJSONObject("RTT").getJSONObject("percentiles").getInt("samples"))
         listOf("personal", "private", "custom", "secret").forEach { assertFalse(diagnostic.toString().contains(it)) }
     }
 }

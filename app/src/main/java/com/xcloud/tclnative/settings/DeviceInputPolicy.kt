@@ -45,7 +45,9 @@ data class InputDeviceProfile(val television: Boolean,val touchscreen: Boolean,
             return InputDeviceProfile(platform.television,
                 pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN),
                 context.resources.configuration.touchscreen==Configuration.TOUCHSCREEN_FINGER,
-                InputDevice.getDeviceIds().any { id -> InputDevice.getDevice(id)?.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)==true })
+                InputDevice.getDeviceIds().any { id ->
+                    InputDevice.getDevice(id)?.let { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_TOUCHSCREEN) } == true
+                })
         }
     }
 }

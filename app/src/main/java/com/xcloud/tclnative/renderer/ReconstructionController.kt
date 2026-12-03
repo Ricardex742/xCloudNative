@@ -14,17 +14,22 @@ class ReconstructionController {
     var decision="warmup";private set
     fun reset(requested: ReconstructionQuality,lowRam: Boolean=false) {
         quality=requested;level=requested.level;ceiling=if(lowRam && requested==ReconstructionQuality.AUTO) 2 else 3
-        previousTime=null;previousDraws=0;healthyMs=0;decision="start level $level"
+        resetCadence()
+        decision="start level $level"
     }
-    fun observe(now: Long,draws: Long,m: StreamMetrics,eligible: Boolean): Boolean {
+    internal fun resetCadence() {
+        previousTime=null;previousDraws=0;healthyMs=0
+    }
+    fun observe(now: Long,draws: Long,m: StreamMetrics,eligible: Boolean,presentationFps: Int = 60): Boolean {
         val oldTime=previousTime;val oldDraws=previousDraws;previousTime=now;previousDraws=draws
         if(!eligible || quality!=ReconstructionQuality.AUTO || level>=ceiling || oldTime==null) { healthyMs=0;return false }
         val seconds=m.intervalSeconds ?: return unhealthy()
-        val source=(m.receivedFrames ?: m.decodedFrames)?.let { it/seconds } ?: m.fps
+        val source=m.inboundFrameRate(seconds)
         val elapsed=now-oldTime;val count=draws-oldDraws
         val loss=m.packetLossPercent
         if(elapsed !in 500..1500 || count<0 || seconds !in .5..1.5 || source==null || !source.isFinite() || source !in 24.0..65.0 ||
-            loss==null || !loss.isFinite() || loss !in 0.0..0.5 || (m.receivedVideoBytes ?: 0)<=0 || count*1000.0/elapsed<source.coerceAtMost(60.0)*.97) return unhealthy()
+            loss==null || !loss.isFinite() || loss !in 0.0..0.5 || (m.receivedVideoBytes ?: 0)<=0 ||
+            count*1000.0/elapsed<source.coerceAtMost(presentationFps.toDouble())*.97) return unhealthy()
         // Larger sources may use balanced processing automatically; quality remains a manual option.
         if(level>=2 && (m.width==null || m.height==null || m.width.toLong()*m.height>1920L*1080)) return unhealthy()
         healthyMs+=elapsed

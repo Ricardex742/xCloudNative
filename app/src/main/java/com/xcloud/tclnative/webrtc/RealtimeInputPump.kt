@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.touch.TouchRouteTrace
+import java.nio.ByteBuffer
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.LockSupport
@@ -71,9 +72,10 @@ data class InputMetrics(val bufferedBytes: Long = 0, val maxSchedulerDelayMs: Do
                         val polls: Long=0,val neutralGamepadReports: Long=0)
 
 /** Native sends run independently from decoder/default-coroutine CPU load. Never catch up by replaying old ticks. */
-class RealtimeInputPump(
+internal class RealtimeInputPump(
     private val bufferedAmount: () -> Long,
-    private val send: (ByteArray) -> Boolean,
+    // The sink consumes the readable range synchronously and must not retain the buffer.
+    private val send: (ByteBuffer) -> Boolean,
     private val onFailure: () -> Unit,
     private val prioritize: () -> Unit = {},
     initialGamepads: Set<Int> = setOf(0),
@@ -157,6 +159,7 @@ class RealtimeInputPump(
                 var maxDelay = 0.0
                 var windowStarted = started
                 var backpressured = false
+                val writer = GamepadPacket.Writer()
                 val states = HashMap<Int, GamepadState>(4)
                 val retirementRevisions = LongArray(4)
                 val neutral = GamepadState()
@@ -228,10 +231,11 @@ class RealtimeInputPump(
                         // No held control or synthetic finger, and no extra state after real input starts.
                         val initial=initialStatePending && dimensions!=null && !hasInput
                         val idle=idleReports && !hasInput && !initial && now-lastReportAt>=IDLE_REPORT_NS
-                        val packet=if(initial) GamepadPacket.neutralTouchSlot(sequence++,(now-started)/1_000_000.0)
-                            else if(hasInput || idle) GamepadPacket.encode(states, sequence++,
+                        val packet=if(initial) writer.neutralTouchSlot(sequence++,(now-started)/1_000_000.0)
+                            else if(hasInput || idle) writer.encode(states, sequence++,
                             (now - started) / 1_000_000.0,pointers,dimensions?.width ?: 1,dimensions?.height ?: 1,
                             desktopFrames.first,desktopFrames.second,touchSlots) else null
+                        val packetSize = packet?.remaining() ?: 0
                         if (packet!=null && !send(packet)) {
                             if (running.get()) onFailure()
                             break
@@ -277,7 +281,7 @@ class RealtimeInputPump(
                         }
                         sentState = states[0] ?: neutral
                         pointerEventsSent += pointers.size
-                        sentBytes += packet?.size ?: 0
+                        sentBytes += packetSize
                         if (idle) idleReportsSent++
                         if (initial) initialStateReportsSent++
                     }

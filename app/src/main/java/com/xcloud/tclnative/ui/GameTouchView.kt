@@ -318,8 +318,17 @@ class GameTouchView(context: Context,
         removeCallbacks(lookReset)
         removeCallbacks(autoHideTask);virtualPointers.clear();wakingGesture=false
         model.clear(); onGamepad(GamepadState())
-        if(native.isNotEmpty()) { nativeEvents.releases++;emitNative(native.values.map { it.copy(type=2,pressure=0f) }) }
-        native.clear(); menuPointer=null; editPointer=null; editAction=null; invalidate()
+        releaseVideoContacts()
+        menuPointer=null; editPointer=null; editAction=null; invalidate()
+    }
+
+    /** Only direct video touches use the decoder's image geometry. HUD controls use the View. */
+    internal fun releaseVideoContacts() {
+        if (native.isEmpty()) return
+        val released = native.values.map { it.copy(type=2,pressure=0f) }
+        native.clear()
+        nativeEvents.releases++
+        emitNative(released)
     }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         val page=preset
@@ -477,12 +486,19 @@ class GameTouchView(context: Context,
             }
             if(events.isNotEmpty()) emitNative(events)
         } else {
+            fun updateHudContacts() {
+                repeat(event.pointerCount) { i ->
+                    val pointer = event.getPointerId(i)
+                    if (pointer != menuPointer) model.move(pointer, event.getX(i), event.getY(i), event.eventTime, receivedAt)
+                }
+            }
             when(action) {
                 MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (action == MotionEvent.ACTION_POINTER_DOWN) updateHudContacts()
                     model.down(id,event.getX(index),event.getY(index),event.eventTime,receivedAt)?.let(::recordHudPress)
                 }
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> {
-                    model.move(id,event.getX(index),event.getY(index),event.eventTime,receivedAt)
+                    updateHudContacts()
                     model.up(id,event.eventTime,receivedAt)
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -494,9 +510,7 @@ class GameTouchView(context: Context,
                                 event.getHistoricalY(i,history),event.getHistoricalEventTime(history),receivedAt)
                         }
                     }
-                    repeat(event.pointerCount) { i ->
-                        if(event.getPointerId(i)!=menuPointer) model.move(event.getPointerId(i),event.getX(i),event.getY(i),event.eventTime,receivedAt)
-                    }
+                    updateHudContacts()
                 }
             }
             publish()

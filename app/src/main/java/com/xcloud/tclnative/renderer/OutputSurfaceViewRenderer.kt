@@ -1,20 +1,31 @@
 package com.xcloud.tclnative.renderer
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.SurfaceHolder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import org.webrtc.SurfaceEglRenderer
 import org.webrtc.SurfaceViewRenderer
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import org.webrtc.VideoFrame
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.EmptyCoroutineContext
 
-/** Keep stock WebRTC/EGL rendering; override only holder sizing while an FSR target is selected. */
+/** Keep stock WebRTC/EGL rendering and gate frames when the native window is being retired. */
 open class OutputSurfaceViewRenderer(context: Context): SurfaceViewRenderer(context) {
     // The Java superclass calls getHolder() in its constructor. lateinit avoids replacing that proxy.
     private lateinit var sizedHolder: OutputSurfaceHolder
     var onBufferFailure: (() -> Unit)?=null
+    var onSurfaceReleaseDelay: (() -> Unit)? = null
     override fun getHolder(): SurfaceHolder {
-        if(!::sizedHolder.isInitialized) sizedHolder=OutputSurfaceHolder(super.getHolder()) { onBufferFailure?.invoke() }
+        if(!::sizedHolder.isInitialized) sizedHolder=OutputSurfaceHolder(super.getHolder(),
+            releaseDelayed = { onSurfaceReleaseDelay?.invoke() }) { onBufferFailure?.invoke() }
         return sizedHolder
+    }
+    override fun onFrame(frame: VideoFrame) {
+        if (sizedHolder.acceptsFrames) super.onFrame(frame)
     }
     fun setOutputBuffer(size: VideoViewport?) { (holder as OutputSurfaceHolder).setOutput(size) }
     internal suspend fun retireEglSurface() { (holder as OutputSurfaceHolder).retireEglSurface() }
@@ -29,11 +40,28 @@ open class OutputSurfaceViewRenderer(context: Context): SurfaceViewRenderer(cont
 }
 
 /** WebRTC re-applies setSizeFromLayout on layout/frame changes; retain the requested buffer size. */
-internal class OutputSurfaceHolder(private val original: SurfaceHolder,private val failed: () -> Unit): SurfaceHolder by original {
+internal class OutputSurfaceHolder(
+    private val original: SurfaceHolder,
+    private val releaseDelayed: () -> Unit = {},
+    private val destroyWaitMs: Long = 150,
+    private val releaseOnWorker: (Runnable) -> Unit = { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) },
+    private val failed: () -> Unit
+) : SurfaceHolder by original {
+    private class Release {
+        val completion = CompletableDeferred<Unit>()
+        val acknowledged = CountDownLatch(1)
+        var delayReported = false
+    }
+
+    private val main = Handler(Looper.getMainLooper())
     internal var eglRenderer: SurfaceEglRenderer? = null
         private set
     private var eglCallback: SurfaceHolder.Callback? = null
+    private var available: SurfaceHolder? = null
+    private var pendingRelease: Release? = null
     private var retiring = false
+    @Volatile var acceptsFrames = false
+        private set
 
     override fun addCallback(callback: SurfaceHolder.Callback) {
         // SurfaceViewRenderer registers its SurfaceEglRenderer through our holder in M137.
@@ -44,12 +72,28 @@ internal class OutputSurfaceHolder(private val original: SurfaceHolder,private v
         eglRenderer = callback
         val lifecycle = object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                if (!retiring) callback.surfaceCreated(holder)
+                available = holder
+                attachAvailable(callback)
             }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (!retiring) callback.surfaceChanged(holder, format, width, height)
+                if (acceptsFrames) callback.surfaceChanged(holder, format, width, height)
             }
-            override fun surfaceDestroyed(holder: SurfaceHolder) = callback.surfaceDestroyed(holder)
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                available = null
+                val release = requestRelease(callback)
+                // Usually EGL acknowledges before returning to Android. A stuck driver must
+                // not hold the UI indefinitely, and the old renderer still owns its EGL window.
+                val acknowledged = try {
+                    release.acknowledged.await(destroyWaitMs, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+                if (!acknowledged && !release.delayReported) {
+                    release.delayReported = true
+                    releaseDelayed()
+                }
+            }
         }
         eglCallback = lifecycle
         original.addCallback(lifecycle)
@@ -60,6 +104,8 @@ internal class OutputSurfaceHolder(private val original: SurfaceHolder,private v
             original.removeCallback(checkNotNull(eglCallback))
             eglRenderer = null
             eglCallback = null
+            available = null
+            acceptsFrames = false
         } else original.removeCallback(callback)
     }
 
@@ -67,10 +113,39 @@ internal class OutputSurfaceHolder(private val original: SurfaceHolder,private v
     suspend fun retireEglSurface() {
         val callback = eglRenderer ?: return
         retiring = true
-        suspendCoroutine<Unit> { done -> callback.releaseEglSurface { done.resume(Unit) } }
-        // Android can still destroy the Surface during the wait. Keep the stock destroy callback
-        // installed until releasing the EGL window is acknowledged on the render thread.
+        requestRelease(callback).completion.await()
         removeCallback(callback)
+    }
+
+    private fun attachAvailable(callback: SurfaceEglRenderer) {
+        if (retiring || pendingRelease != null || eglRenderer !== callback) return
+        val holder = available?.takeIf { it.surface.isValid } ?: return
+        callback.surfaceCreated(holder)
+        acceptsFrames = true
+    }
+
+    private fun requestRelease(callback: SurfaceEglRenderer): Release {
+        acceptsFrames = false
+        pendingRelease?.let { return it }
+        val release = Release()
+        pendingRelease = release
+        releaseOnWorker(Runnable {
+            try {
+                callback.releaseEglSurface {
+                    release.acknowledged.countDown()
+                    release.completion.complete(Unit)
+                    main.post {
+                        if (pendingRelease === release) {
+                            pendingRelease = null
+                            attachAvailable(callback)
+                        }
+                    }
+                }
+            } catch (error: RuntimeException) {
+                release.completion.completeExceptionally(error)
+            }
+        })
+        return release
     }
 
     private var output: VideoViewport?=null

@@ -14,15 +14,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.selects.select
-import java.io.IOException
 
 /** Queues playback behind the previous owner's cleanup. The queue is confined to the UI thread. */
 internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
@@ -33,12 +34,15 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
     private val stopAllocation: suspend (Allocation) -> Unit,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val peerDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val allocationReleaseGraceMs: Long = 1_500,
     private val onCleanupFailure: (Exception) -> Unit
 ) {
     inner class Attempt(val generation: Int, val timeline: PlaybackTimeline, val allocation: Allocation) {
-        val firstFrame = CompletableDeferred<Unit>()
         val recovery = TransmissionRecoveryState()
+        val initialTransport = PlaybackTransport(recovery.epoch)
         private val mediaLock = Mutex()
+        private val localMediaClosed = CompletableDeferred<Unit>()
+        private var allocationCleanup: Deferred<MediaCleanup>? = null
         private var peerEpoch = 0
         @Volatile var peer: Peer? = null
             private set
@@ -46,19 +50,6 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
             private set
         @Volatile var readyPeer: Peer? = null
             private set
-
-        suspend fun awaitFirstFrame(failure: Deferred<Exception>, timeoutMs: Long = 20_000) {
-            val presented = withTimeoutOrNull(timeoutMs) {
-                select<Unit> {
-                    firstFrame.onAwait { }
-                    failure.onAwait { throw it }
-                }
-                true
-            }
-            if (presented != true) {
-                throw IOException("VIDEO: transporte conectado, mas nenhum quadro foi renderizado em ${timeoutMs / 1000}s.")
-            }
-        }
 
         // Register on the constructor dispatcher before returning to Main. Cancellation at the
         // dispatch boundary can discard the return value after native resources have been created.
@@ -91,6 +82,7 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
         }
 
         suspend fun release() = withContext(NonCancellable) {
+            val stop = finishAllocationAfterMedia()
             mediaLock.withLock {
                 if (released) return@withLock
                 released = true
@@ -99,13 +91,25 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
                 readyPeer = null
                 peer = null
                 val cleanup = MediaCleanup(clockMs)
-                cleanup.step("renderer") { clearRenderer() }
-                if (retired != null) cleanup.step("rtc") { closePeer(retired) }
-                cleanup.step("allocation") { stopAllocation(allocation) }
+                try {
+                    cleanup.step("renderer") { clearRenderer() }
+                    if (retired != null) cleanup.step("rtc") { closePeer(retired) }
+                } finally {
+                    localMediaClosed.complete(Unit)
+                }
+                cleanup.append(stop.await())
                 recordCleanup(null, cleanup)
                 cleanup.throwIfFailed()
             }
         }
+
+        // The server lease is independent of a stuck native renderer or RTC worker.
+        // Its one cleanup job is joined before another attempt can reuse this client.
+        fun finishAllocationAfterMedia(): Deferred<MediaCleanup> =
+            allocationCleanup ?: scope.async(NonCancellable, start = CoroutineStart.UNDISPATCHED) {
+                withTimeoutOrNull(allocationReleaseGraceMs) { localMediaClosed.await() }
+                MediaCleanup(clockMs).apply { step("allocation") { stopAllocation(allocation) } }
+            }.also { allocationCleanup = it }
 
         private fun recordCleanup(epoch: Int?, cleanup: MediaCleanup) {
             val steps = cleanup.completedSteps().mapNotNull { step ->
@@ -122,41 +126,56 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
     @Volatile var generation = 0
         private set
     @Volatile private var active: Attempt? = null
-    val peer: Peer? get() = active?.readyPeer
-    val allocation: Allocation? get() = active?.takeUnless { it.released }?.allocation
+    private var mediaOwner: Job? = null
+    val peer: Peer? get() = active?.takeIf { it.generation == generation }?.readyPeer
+    val allocation: Allocation? get() = active?.takeIf { it.generation == generation && !it.released }?.allocation
     var job: Job? = null
         private set
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @MainThread
     fun start(origin: PlaybackOrigin = PlaybackOrigin.CATALOG, allocation: Allocation, prepare: () -> Unit,
+              onCleanupBlocked: () -> Unit = {},
               play: suspend CoroutineScope.(Attempt) -> Unit) {
-        val previous = job
-        previous?.cancel()
+        val previous = mediaOwner
         val next = ++generation
+        job?.cancel()
+        active?.finishAllocationAfterMedia()
         val timeline = PlaybackTimeline(next, origin, clockMs)
         prepare()
-        // A cancelled waiting launch must still join its predecessor before completing.
         job = scope.launch(start = CoroutineStart.ATOMIC) {
-            if (previous != null) withContext(NonCancellable) { previous.join() }
+            val released = previous == null || withTimeoutOrNull(CLEANUP_WAIT_MS) {
+                previous.join()
+                true
+            } == true
+            if (!released) {
+                if (generation == next) onCleanupBlocked()
+                return@launch
+            }
             ensureActive()
             if (generation != next) return@launch
             val attempt = Attempt(next, timeline, allocation)
+            mediaOwner = currentCoroutineContext().job
             active = attempt
             try {
                 coroutineScope { play(attempt) }
             } finally {
                 try { attempt.release() }
                 catch (error: Exception) { onCleanupFailure(error) }
-                finally { active = null }
+                finally { active = null; mediaOwner = null }
             }
         }
     }
 
     @MainThread
     fun cancel(): Closing {
-        val closing = Closing(++generation, job)
-        closing.job?.cancel()
+        val closing = Closing(++generation, mediaOwner ?: job)
+        job?.cancel()
+        active?.finishAllocationAfterMedia()
         return closing
+    }
+
+    companion object {
+        const val CLEANUP_WAIT_MS = 5_000L
     }
 }

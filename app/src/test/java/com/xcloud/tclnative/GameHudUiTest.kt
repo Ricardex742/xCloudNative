@@ -410,8 +410,12 @@ class GameHudUiTest {
         val jumping=Triple(11,jump.x,jump.y)
         val base=SystemClock.uptimeMillis()
         event(view,MotionEvent.ACTION_DOWN,base,Triple(3,move.x,move.y))
-        event(view,MotionEvent.ACTION_MOVE,base+16,left)
         event(view,MotionEvent.ACTION_POINTER_DOWN or (1 shl 8),base+16,left,shooting)
+        assertEquals(1f,state.leftX,.0001f)
+        assertEquals(1f,state.rightTrigger,0f)
+        view.releaseVideoContacts()
+        assertEquals(1f,state.leftX,.0001f)
+        assertEquals(1f,state.rightTrigger,0f)
         event(view,MotionEvent.ACTION_POINTER_DOWN or (2 shl 8),base+16,left,shooting,jumping)
         event(view,MotionEvent.ACTION_MOVE,base+32,left,shooting.copy(second=fire.x+12),jumping)
         assertEquals(1f,state.leftX,.0001f); assertEquals(16,state.buttons)
@@ -438,6 +442,30 @@ class GameHudUiTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
         assertEquals(0f,state.rightX,0f)
         view.releaseInputs(); controller.pause().stop().destroy()
+    }
+
+    @Test fun videoGeometryChangeEndsDirectContactsAndAcceptsANewTouch() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val pointers = mutableListOf<NativePointer>()
+        val view = GameTouchView(controller.get(), {}, { pointers.addAll(it) }, { x,y -> x/1280 to y/720 }, {})
+        controller.get().setContentView(view)
+        view.configure(TouchMode.NATIVE)
+        layout(view)
+        val now = SystemClock.uptimeMillis()
+        val finger = Triple(7, 800f, 440f)
+        try {
+            event(view, MotionEvent.ACTION_DOWN, now, finger)
+            view.releaseVideoContacts()
+            event(view, MotionEvent.ACTION_MOVE, now+10, finger.copy(second=810f))
+            event(view, MotionEvent.ACTION_UP, now+20, finger)
+            assertEquals(listOf(1,2), pointers.map { it.type })
+            assertEquals(listOf(8,8), pointers.map { it.id })
+            event(view, MotionEvent.ACTION_DOWN, now+30, finger)
+            assertEquals(listOf(1,2,1), pointers.map { it.type })
+        } finally {
+            view.releaseInputs()
+            controller.pause().stop().destroy()
+        }
     }
     @Test fun editorSavesPositionsAndBindingsPerGameAndCancelNeverSendsAnAction() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()

@@ -211,7 +211,7 @@ internal class GameShortcutBar(
             ImmersiveWindow.inheritPlaybackDisplay(this, activity.window)
         }
         super.show()
-        window?.let { AppControllerWindows.attach(activity, it) }
+        window?.let { AppControllerWindows.attach(activity, it, followsPlaybackDisplay = true) }
         if (position.more || position.actionLabel != null) setMoreVisible(position.more, position.actionLabel, position.shortcutId)
         else collapse.requestFocus()
     }
@@ -223,7 +223,10 @@ internal class GameShortcutBar(
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) window?.let { ImmersiveWindow.apply(it, edgeToEdge = true) }
+        if (hasFocus) window?.let {
+            ImmersiveWindow.syncPlaybackDisplay(it, activity.window)
+            ImmersiveWindow.apply(it, edgeToEdge = true)
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

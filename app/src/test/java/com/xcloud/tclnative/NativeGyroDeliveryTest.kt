@@ -25,7 +25,7 @@ class NativeGyroDeliveryTest {
         val router=ControllerRouter().apply { beginSession(true,touchPlayerOne=false) }
         val player=requireNotNull(router.slot(6))
         assertEquals(0,player)
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("Input failed")},initialGamepads=emptySet(),
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("Input failed")},initialGamepads=emptySet(),
             initialTouchDimensions=TouchInputDimensions(1920,1080))
         router.updateAndroidKey(player,6,96,16,down=true)
         pump.update(router.combined(player),player)
@@ -40,7 +40,7 @@ class NativeGyroDeliveryTest {
     }
     @Test fun gyroAndContactsShareTheSerializerAndNeutralRetiresOnlyTheAuxiliaryStick() {
         val packets=LinkedBlockingQueue<ByteArray>();val touch=NativeTouchBuffer()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("Input failed")},initialGamepads=emptySet(),
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("Input failed")},initialGamepads=emptySet(),
             touch=touch,initialTouchDimensions=TouchInputDimensions(1920,1080))
         val finger=NativePointer(7,.25f,.5f,1)
         pump.update(GamepadState(rightX=.5f));pump.pointers(listOf(finger))
@@ -64,7 +64,8 @@ class NativeGyroDeliveryTest {
         val packets=LinkedBlockingQueue<ByteArray>()
         lateinit var pump: RealtimeInputPump
         var resumed=false
-        pump=RealtimeInputPump({0},{ bytes ->
+        pump=RealtimeInputPump({0},{ packet ->
+            val bytes = packet.readInputPacket()
             if(!resumed && view(bytes).getShort(22).toInt()==0) {
                 resumed=true;pump.update(GamepadState(rightX=.75f))
             }
@@ -80,7 +81,7 @@ class NativeGyroDeliveryTest {
     }
     @Test fun backpressureCannotRetireBeforeNeutralIsAccepted() {
         val queued=AtomicLong(10000);val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({queued.get()},{packets.offer(it);true},{fail("Input failed")},initialGamepads=emptySet())
+        val pump=RealtimeInputPump({queued.get()},{packets.offer(it.readInputPacket());true},{fail("Input failed")},initialGamepads=emptySet())
         pump.update(GamepadState(rightX=.5f));pump.releaseAfterNeutral()
         try {
             pump.start()

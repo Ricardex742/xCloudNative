@@ -24,6 +24,7 @@ import com.xcloud.tclnative.webrtc.ControllerRouter
 import com.xcloud.tclnative.webrtc.GamepadState
 import com.xcloud.tclnative.webrtc.StreamResolution
 import com.xcloud.tclnative.webrtc.TransmissionRecoveryState
+import com.xcloud.tclnative.webrtc.XCloudWebRtcClient
 import kotlinx.coroutines.*
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
@@ -56,7 +57,8 @@ class RejectingRendererActivity: MainActivity() {
 class RendererStartupFailureTest {
     private fun all(view: View): List<View> = listOf(view)+if(view is ViewGroup)
         (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
-    private fun playback(activity: MainActivity) = ReflectionHelpers.getField<PlaybackCoordinator<*, *>>(activity, "playback")
+    private fun playback(activity: MainActivity) =
+        ReflectionHelpers.getField<PlaybackCoordinator<XCloudWebRtcClient, XCloudSignalingClient>>(activity, "playback")
     private val launch = MainActivity::class.java.getDeclaredMethod("launchCloudGame", XCloudSignalingClient::class.java,
         GameTitle::class.java, TouchMode::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
 
@@ -167,15 +169,16 @@ class RendererStartupFailureTest {
             val activity = controller.get()
             val signaling = XCloudSignalingClient(XCloudSession("test-token", server.url("/").toString(), "demo"))
             val cleanup = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-            val closing = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val playback = playback(activity)
+            playback.start(allocation = signaling, prepare = {}) {
                 try { awaitCancellation() } finally { withContext(NonCancellable) { cleanup.await() } }
             }
+            shadowOf(Looper.getMainLooper()).idle()
+            val closing = checkNotNull(playback.job)
             try {
-                ReflectionHelpers.setField(playback(activity), "job", closing)
                 launch.invoke(activity, signaling, GameTitle("second", "Second"), TouchMode.OFF, false)
                 launch.invoke(activity, signaling, GameTitle("third", "Third"), TouchMode.OFF, false)
-                val latest = checkNotNull(playback(activity).job)
+                val latest = checkNotNull(playback.job)
                 shadowOf(Looper.getMainLooper()).idle()
                 assertTrue(closing.isCancelled)
                 assertFalse(latest.isCompleted)
@@ -191,7 +194,6 @@ class RendererStartupFailureTest {
                 assertEquals(1, activity.attempted.size)
             } finally {
                 cleanup.complete(Unit)
-                scope.cancel()
                 (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss()
                 controller.pause().stop().destroy()
             }

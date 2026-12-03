@@ -98,7 +98,7 @@ class NativeTouchProtocolTest {
 
     @Test fun touchWaitsForServerMetadataWhileGamepadsContinueAndUsesItsCoordinateSpace() {
         val received=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{ received.offer(it); true },{ fail("Input failed") },
+        val pump=RealtimeInputPump({0},{ received.offer(it.readInputPacket()); true },{ fail("Input failed") },
             initialTouchDimensions=null)
         pump.pointers(listOf(NativePointer(3,.25f,.5f,1),NativePointer(9,.75f,.5f,1)))
         pump.pointers(listOf(NativePointer(3,.25f,.5f,2,0f),NativePointer(9,.75f,.5f,2,0f)))

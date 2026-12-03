@@ -3,6 +3,7 @@ package com.xcloud.tclnative.touch
 import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.xcloud.tclnative.catalog.GameLibrary
 import com.xcloud.tclnative.settings.TouchMode
 import kotlinx.coroutines.Dispatchers
@@ -29,12 +30,21 @@ class GameHudStore(private val context: Context) {
     }
     private fun encode(action: HudAction)=JSONArray(action.keys.map { it.name })
     private fun prefs(id: String)=context.getSharedPreferences("hud_"+GameLibrary.accountKey(id.uppercase(Locale.ROOT)),Context.MODE_PRIVATE)
-    fun prefersNativeTouchWithController(id: String) = prefs(id).getBoolean("native_touch_with_controller", false)
-    fun prefersVirtualTouch(id: String) = prefs(id).getBoolean("prefer_virtual_touch", false)
+    fun prefersNativeTouchWithController(id: String) = preferredTouchMode(id) == TouchMode.NATIVE
+    fun prefersVirtualTouch(id: String) = preferredTouchMode(id) == TouchMode.VIRTUAL
+    internal fun preferredTouchMode(id: String): TouchMode {
+        val prefs = prefs(id)
+        return when {
+            prefs.getBoolean("native_touch_with_controller", false) -> TouchMode.NATIVE
+            prefs.getBoolean("prefer_virtual_touch", false) || prefs.getBoolean(REMEMBER_LOCAL_HUD, false) -> TouchMode.VIRTUAL
+            else -> TouchMode.AUTO
+        }
+    }
     fun setTouchPreference(id: String, mode: TouchMode) {
         prefs(id).edit()
             .putBoolean("native_touch_with_controller", mode==TouchMode.NATIVE)
             .putBoolean("prefer_virtual_touch", mode==TouchMode.VIRTUAL)
+            .remove(REMEMBER_LOCAL_HUD)
             .apply()
     }
     fun read(id: String): HudSettings {
@@ -127,10 +137,14 @@ class GameHudStore(private val context: Context) {
             .put("autoHide",settings.autoHide.name).put("codDpad",settings.codDpad)
         return data.toString()
     }
-    fun save(id: String, settings: HudSettings, resetPresets: Boolean = false) {
+    fun save(id: String, settings: HudSettings, resetPresets: Boolean = false, preferLocalHud: Boolean = false) {
         val prefs = prefs(id)
         val editor = prefs.edit().putString("layout", encodeLayout(settings))
-        if (resetPresets) prefs.all.keys.filter { it.startsWith("layout:") }.forEach(editor::remove)
+        if (preferLocalHud && !prefersNativeTouchWithController(id)) editor.putBoolean(REMEMBER_LOCAL_HUD, true)
+        if (resetPresets) {
+            editor.remove(REMEMBER_LOCAL_HUD)
+            prefs.all.keys.filter { it.startsWith("layout:") }.forEach(editor::remove)
+        }
         commit(editor)
     }
     fun selectPreset(id: String, automatic: HudPreset, preset: HudPreset?): HudSettings {
@@ -139,6 +153,7 @@ class GameHudStore(private val context: Context) {
         val previous = (current.preset ?: automatic).family
         val next = (preset ?: automatic).family
         val edit = prefs.edit()
+        if (preset != null && !prefersNativeTouchWithController(id)) edit.putBoolean(REMEMBER_LOCAL_HUD, true)
         val saved = if (previous == next) current else {
             edit.putString("layout:${previous.name}", encodeLayout(current))
             val archived = prefs.getString("layout:${next.name}", null)
@@ -146,7 +161,11 @@ class GameHudStore(private val context: Context) {
         }
         return saved.copy(preset = preset).also { commit(edit.putString("layout", encodeLayout(it))) }
     }
-    private fun commit(editor: android.content.SharedPreferences.Editor) {
+    private fun commit(editor: SharedPreferences.Editor) {
         if (!editor.commit()) throw java.io.IOException(UiText.text("Não foi possível salvar o HUD neste aparelho."))
+    }
+
+    private companion object {
+        const val REMEMBER_LOCAL_HUD = "remember_local_hud"
     }
 }

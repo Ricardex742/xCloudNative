@@ -110,6 +110,40 @@ class StreamStatsTest {
         assertEquals(20.0, collector.collect(samples(video(3_000_000.0, bytes = 2_500_100))).bitrateMbps!!, 0.001)
         assertNull(collector.collect(samples(video(4_000_000.0, id = "new-stream"))).bitrateMbps)
     }
+    @Test fun aNewVideoStreamTakesOverWhenThePreviousOneStopsDecoding() {
+        val collector = StreamStatsCollector()
+        fun report(second: Int, oldBytes: Long, oldFrames: Long, nextBytes: Long, nextFrames: Long) =
+            samples(video(second * 1_000_000.0, bytes = oldBytes, frames = oldFrames, id = "old")) +
+                video(second * 1_000_000.0, bytes = nextBytes, frames = nextFrames, id = "next").let {
+                    it.copy(values = it.values + ("frameWidth" to 1280) + ("frameHeight" to 720))
+                }
+        collector.collect(samples(video(1_000_000.0, bytes = 200_000_000, frames = 10_000, id = "old")))
+        assertEquals("old", collector.collect(report(2, 200_000_000, 10_000, 500_000, 60)).videoStreamId)
+        val switched = collector.collect(report(3, 200_000_500, 10_000, 1_000_000, 120))
+        assertEquals("next", switched.videoStreamId)
+        assertEquals(1280, switched.width)
+        assertEquals(500_000L, switched.receivedVideoBytes)
+        assertEquals(4.0, checkNotNull(switched.bitrateMbps), 0.001)
+        assertEquals(60.0, checkNotNull(switched.fps), 0.001)
+        val bothActive = collector.collect(report(4, 201_000_500, 10_060, 1_500_000, 180))
+        assertEquals("next", bothActive.videoStreamId)
+        val back = collector.collect(report(5, 201_500_500, 10_120, 1_500_000, 180))
+        assertEquals("old", back.videoStreamId)
+        assertEquals(4.0, checkNotNull(back.bitrateMbps), 0.001)
+    }
+
+    @Test fun activeMetadataCanSelectAnUnseenStreamButItsFirstSampleHasNoBitrate() {
+        val collector = StreamStatsCollector()
+        collector.collect(samples(video(1_000_000.0)))
+        val fresh = video(2_000_000.0, bytes = 25_000, id = "next").let {
+            it.copy(values = it.values + ("framesPerSecond" to 30.0))
+        }
+        val result = collector.collect(samples(video(2_000_000.0)) + fresh)
+        assertEquals("next", result.videoStreamId)
+        assertEquals(30.0, checkNotNull(result.fps), 0.001)
+        assertNull(result.bitrateMbps)
+        assertNull(result.decodedFrames)
+    }
     @Test fun signedPacketLossCorrectionsNeverAppearAsNegativeLoss() {
         val collector = StreamStatsCollector()
         collector.collect(samples(video(1_000_000.0)))

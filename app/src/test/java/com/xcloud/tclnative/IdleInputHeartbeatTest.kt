@@ -19,7 +19,7 @@ class IdleInputHeartbeatTest {
     }
     @Test fun waitingWithoutAnyGestureSendsOnlyEmptyTransportHeadersAndStopsOnClose() {
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("send failed")},initialGamepads=emptySet(),idleReports=true)
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("send failed")},initialGamepads=emptySet(),idleReports=true)
         try {
             pump.start()
             repeat(2) {
@@ -36,7 +36,7 @@ class IdleInputHeartbeatTest {
     }
     @Test fun idleMaintenanceRespectsBackpressureAndNeverCreatesAFingerOrGamepad() {
         val queued=AtomicLong(10000);val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({queued.get()},{packets.offer(it);true},{fail("send failed")},initialGamepads=emptySet(),idleReports=true)
+        val pump=RealtimeInputPump({queued.get()},{packets.offer(it.readInputPacket());true},{fail("send failed")},initialGamepads=emptySet(),idleReports=true)
         try {
             pump.start();assertNull(packets.poll(1200,TimeUnit.MILLISECONDS));assertEquals(0L,pump.metrics.idleReportsSent)
             queued.set(0)

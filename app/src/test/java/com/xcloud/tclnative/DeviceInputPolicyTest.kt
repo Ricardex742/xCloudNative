@@ -23,17 +23,35 @@ import org.robolectric.util.ReflectionHelpers
 class DeviceInputPolicyTest {
     private val native=GameTitle("FORTNITE","Fortnite",supportedInputTypes=setOf("Controller","nativetouch"))
     private val standard=GameTitle("OTHER","Other",supportedInputTypes=setOf("Controller"))
-    private fun installInputs(vararg sources: Int) {
+    private fun installInputs(vararg sources: Int, virtual: Boolean = false) {
         // Test-only framework fixture; production uses the public InputDevice API.
         val manager=ReflectionHelpers.callStaticMethod<InputManager>(InputManager::class.java,"getInstance")
         val devices=SparseArray<InputDevice>()
         sources.forEachIndexed { index,source ->
+            val id = if (virtual) -index-1 else index
             val device=ShadowInputDevice.makeInputDeviceNamed("Input $index")
-            ReflectionHelpers.setField(device,"mId",index)
+            ReflectionHelpers.setField(device,"mId",id)
             ReflectionHelpers.setField(device,"mSources",source)
-            devices.put(index,device)
+            devices.put(id,device)
         }
         ReflectionHelpers.setField(manager,"mInputDevices",devices)
+    }
+
+    @Test @Config(sdk=[24,29],qualifiers="sw600dp-land-finger",shadows=[SparseInputManagerShadow::class])
+    fun aVirtualTouchscreenDoesNotEnableTheHudOnAWindowWithoutPhysicalTouch() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN,true)
+            installInputs(InputDevice.SOURCE_TOUCHSCREEN, virtual = true)
+            val virtual = InputDeviceProfile.read(activity)
+            assertTrue(virtual.touchscreen)
+            assertTrue(virtual.configuredTouchscreen)
+            assertFalse(virtual.directTouchInput)
+            assertEquals(TouchMode.OFF, DeviceInputPolicy.resolve(virtual, TouchMode.AUTO, standard))
+            installInputs(InputDevice.SOURCE_TOUCHSCREEN, InputDevice.SOURCE_GAMEPAD)
+            assertEquals(TouchMode.VIRTUAL, DeviceInputPolicy.resolve(InputDeviceProfile.read(activity), TouchMode.AUTO, standard))
+        } finally { controller.pause().stop().destroy() }
     }
     @Test @Config(sdk=[25,28],qualifiers="land-finger")
     fun genericBoxWithAFalseTouchscreenFeatureAndOnlyMouseOrControllerKeepsTheHudOff() {

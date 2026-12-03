@@ -20,6 +20,9 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
+// WebRTC M137's network_constants.h defines separate adapter flags for 2G through 5G at bits 6–9.
+private const val CELLULAR_GENERATION_MASK = 0x3c0
+
 class XCloudWebRtcClient(
     context: Context,
     private val eglBase: EglBase,
@@ -43,7 +46,8 @@ class XCloudWebRtcClient(
     private val avcTrial: AvcDecoderTrial? = null,
     tryIdleGamepadCadence: Boolean = false,
     trySkipAudioSamples: Boolean = false,
-    networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT
+    networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT,
+    internal val fixedNetworkOnly: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
     private val lowPlayout = when (network) {
@@ -305,6 +309,13 @@ class XCloudWebRtcClient(
             audio.setMicrophoneMute(true)
             audio.setAudioRecordEnabled(false)
             factory = PeerConnectionFactory.builder().setAudioDeviceModule(audio)
+                .apply {
+                    if (fixedNetworkOnly) setOptions(PeerConnectionFactory.Options().apply {
+                        networkIgnoreMask = PeerConnectionFactory.Options.ADAPTER_TYPE_CELLULAR or CELLULAR_GENERATION_MASK or
+                            PeerConnectionFactory.Options.ADAPTER_TYPE_VPN or PeerConnectionFactory.Options.ADAPTER_TYPE_LOOPBACK or
+                            PeerConnectionFactory.Options.ADAPTER_TYPE_ANY
+                    })
+                }
                 .setVideoDecoderFactory(decoderFactory)
                 .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
                 .createPeerConnectionFactory()
@@ -499,7 +510,8 @@ class XCloudWebRtcClient(
                 if (closed.get()) return
                 val pump = RealtimeInputPump(
                 bufferedAmount = { if (closed.get()) Long.MAX_VALUE else input.bufferedAmount() },
-                send = { bytes -> !closed.get() && input.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true)) },
+                // DataChannel.send in the pinned WebRTC SDK copies the readable range before calling JNI.
+                send = { packet -> !closed.get() && input.send(DataChannel.Buffer(packet, true)) },
                 onFailure = { fail("CHANNELS: falha no envio de input") },
                 prioritize = { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }; Unit },
                 initialGamepads = gamepads.keys.toSet(), touch = pendingTouch, inputHz = if(compatibility) 60 else 250,

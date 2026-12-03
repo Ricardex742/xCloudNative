@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,13 @@ import org.json.JSONObject
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class SessionReportUiTest {
+    class NoDocumentPickerActivity : MainActivity() {
+        override fun startActivityForResult(intent: Intent, requestCode: Int) {
+            if (intent.action == Intent.ACTION_CREATE_DOCUMENT) throw ActivityNotFoundException()
+            super.startActivityForResult(intent, requestCode)
+        }
+    }
+
     private fun all(v: View): List<View> = listOf(v)+if(v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun label(v: View,s: String)=all(v).filterIsInstance<TextView>().single { it.text.toString()==s }
     private fun demo(): SessionReport {
@@ -56,12 +64,16 @@ class SessionReportUiTest {
             timeline.mark(0, PlaybackStage.FIRST_TRACK_FRAME, 1_040L)
             timeline.recordFilterCompile(1_042_000_000L, 1_045_500_000L, true)
             timeline.markFirstSubmission(0, 1_060_000_000L)
-            val diag = StartupTimingPanel.show(controller.get(), "Jogo de teste", timeline.snapshot()) {}
+            var exports = 0
+            val diag = StartupTimingPanel.show(controller.get(), "Jogo de teste", timeline.snapshot(), export = { exports++ }) {}
             try {
                 label(diag.body, "Conexão de mídia pronta")
                 label(diag.body, "Medição indisponível")
                 label(diag.body, "20 ms")
                 label(diag.body, "3,5 ms · Programas: 1 · Falhas: 0")
+                label(diag.panel, "EXPORTAR DIAGNÓSTICO").performClick()
+                assertEquals(1, exports)
+                assertTrue(diag.isShowing)
             } finally { diag.dismiss() }
         } finally { controller.pause().stop().destroy() }
     }
@@ -154,6 +166,31 @@ class SessionReportUiTest {
         }
     }
 
+    @Test fun devicesWithoutADocumentPickerCanExplicitlyCopyTheStructuredExport() {
+        val controller = Robolectric.buildActivity(NoDocumentPickerActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val timeline = PlaybackTimeline(3, PlaybackOrigin.REMOTE_PLAY) { 42 }
+            StartupDiagnosticsStore(activity).save("private title", "private details", timeline.snapshot())
+            MainActivity::class.java.getDeclaredMethod("showStartupTiming", Function0::class.java).apply {
+                isAccessible = true
+            }.invoke(activity, {})
+            val timing = ShadowDialog.getLatestDialog() as ConsoleDialog
+            label(timing.panel, "EXPORTAR DIAGNÓSTICO").performClick()
+            val clipboard = activity.getSystemService(ClipboardManager::class.java)!!
+            assertFalse(clipboard.hasPrimaryClip())
+            val fallback = ShadowDialog.getLatestDialog() as ConsoleDialog
+            label(fallback.panel, "COPIAR").performClick()
+            val copied = clipboard.primaryClip!!.getItemAt(0).text.toString()
+            assertEquals("REMOTE_PLAY", JSONObject(copied).getString("origin"))
+            assertFalse(copied.contains("private"))
+            assertTrue(timing.isShowing)
+            timing.dismiss()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun reportCanBeCopiedAndAutoDisplayDisabledWithoutChangingOtherSettings() {
         val c=Robolectric.buildActivity(Activity::class.java).setup(); val a=c.get()
         val r=demo().copy(inputDetails="Toque nativo: desativado para HUD; espaço de input: 1280×720")
@@ -188,7 +225,7 @@ class SessionReportUiTest {
             assertEquals(updated.videoDelivery, saved.videoDelivery)
             assertTrue(checkNotNull(saved.mediaDetails).length <= SessionReport.MAX_MEDIA_DETAILS)
             assertTrue(saved.text().contains(audio))
-            assertFalse(checkNotNull(saved.exportJson()).toString().contains(audio))
+            assertFalse(saved.shareableJson("test").toString().contains(audio))
         } finally { c.pause().stop().destroy() }
     }
     @Test fun failureReasonSurvivesRecreationAndIsVisibleAndCopyableWithoutRequiringAPhonePaste() {

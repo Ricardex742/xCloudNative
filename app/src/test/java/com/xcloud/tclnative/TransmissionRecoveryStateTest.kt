@@ -1,7 +1,7 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.webrtc.TransmissionRecoveryState
-import com.xcloud.tclnative.webrtc.awaitTransmissionFrame
+import com.xcloud.tclnative.ui.PlaybackTransport
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -49,20 +49,32 @@ class TransmissionRecoveryStateTest {
     }
     @Test fun missingReplacementFrameBecomesARetryableFailureRatherThanCancellingTheSession() = runBlocking {
         val state=TransmissionRecoveryState();val token=state.begin()!!
-        val error=runCatching { awaitTransmissionFrame(CompletableDeferred(),CompletableDeferred(),10) }.exceptionOrNull()!!
+        val error=runCatching { PlaybackTransport(token).awaitFirstFrame(10) }.exceptionOrNull()!!
         assertTrue(error is java.io.IOException);assertFalse(error is CancellationException)
         state.failed(token,error);assertEquals(TransmissionRecoveryState.Phase.WAITING_RETRY,state.phase)
         assertTrue(state.diagnostics().contains("RECONNECT_FRAME_TIMEOUT"));assertNotNull(state.begin())
     }
     @Test fun aKnownTransportFailureWinsOverASimultaneousFirstFrame() = runBlocking {
         val error=java.io.IOException("transport failed")
-        val result=runCatching { awaitTransmissionFrame(CompletableDeferred(Unit),CompletableDeferred(error),1000) }
+        val replacement = PlaybackTransport(1)
+        replacement.firstFrame.complete(Unit)
+        replacement.failure.complete(error)
+        val result=runCatching { replacement.awaitFirstFrame(1000) }
         assertEquals(error.javaClass,result.exceptionOrNull()!!.javaClass)
         assertEquals(error.message,result.exceptionOrNull()!!.message)
     }
+    @Test fun startupPrefersAnAlreadySubmittedFrameAndSignalsDoNotCarryOver() = runBlocking {
+        val startup = PlaybackTransport(0)
+        val replacement = PlaybackTransport(1)
+        startup.firstFrame.complete(Unit)
+        startup.failure.complete(java.io.IOException("old connection"))
+        startup.awaitFirstFrame()
+        assertFalse(replacement.firstFrame.isCompleted)
+        assertFalse(replacement.failure.isCompleted)
+    }
     @Test fun cancellationByTheGameOwnerStillCancelsTheFrameWait() = runBlocking {
         var afterWait=false
-        val job=launch { awaitTransmissionFrame(CompletableDeferred(),CompletableDeferred(),30_000);afterWait=true }
+        val job=launch { PlaybackTransport(1).awaitFirstFrame(30_000);afterWait=true }
         yield();job.cancelAndJoin()
         assertTrue(job.isCancelled);assertFalse(afterWait)
     }

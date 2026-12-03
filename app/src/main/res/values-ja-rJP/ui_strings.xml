@@ -1546,4 +1546,5 @@
     <string name="ui_96c6e1606512eee0">"起動を試みた時点からの経過時間です。Android の動画サーフェスにフレームを渡した時点を最初の映像として計測します。"</string>
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · プログラム {1} 件 · 失敗 {2} 件"</string>
+    <string name="ui_7a4547eab0e70f7b">"映像の終了に時間がかかっています。少し待ってからゲームを起動し直してください。"</string>
 </resources>

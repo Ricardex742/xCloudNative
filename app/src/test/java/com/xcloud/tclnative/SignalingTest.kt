@@ -32,8 +32,10 @@ import kotlin.io.path.createTempDirectory
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.net.Proxy
+import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class SignalingTest {
     private lateinit var server: MockWebServer
@@ -127,6 +129,60 @@ class SignalingTest {
         XCloudSession("test-token", server.url("/").toString(), "hash", transferToken = transferToken),
         OkHttpClient.Builder().proxy(Proxy.NO_PROXY).callTimeout(3, TimeUnit.SECONDS).build(),
         { now += it }, { now }, queueTimeout)
+
+    private fun signalingWithStateDnsFailures(failures: Int, attempts: AtomicInteger,
+                                              pause: suspend (Long) -> Unit = { now += it }) = XCloudSignalingClient(
+        XCloudSession("test-token", server.url("/").toString(), "hash", transferToken = "console-token"),
+        OkHttpClient.Builder().proxy(Proxy.NO_PROXY).addInterceptor { chain ->
+            if (chain.request().url.encodedPath == "/session/state" &&
+                requests.any { it.path == "/session/connect" } && attempts.incrementAndGet() <= failures)
+                throw UnknownHostException("fixture")
+            chain.proceed(chain.request())
+        }.build(), pause, { now })
+
+    @Test fun aTransientStateDnsFailureKeepsTheQueueAllocationAndConnect() = runBlocking {
+        queuedStates = 15
+        val attempts = AtomicInteger()
+        val client = signalingWithStateDnsFailures(1, attempts)
+        val stages = mutableListOf<PlaybackStage>()
+        assertTrue(client.startAndConnectWebRtcSession("real-id", peer, onStage = { stages.add(it) }) {}.isSuccess)
+        assertEquals(2, attempts.get())
+        assertEquals(17, requests.count { it.path == "/session/state" })
+        assertEquals(1, requests.count { it.path == "/v5/sessions/cloud/play" })
+        assertEquals(1, requests.count { it.path == "/session/connect" })
+        assertFalse(requests.any { it.method == "DELETE" })
+        assertTrue(stages.indexOf(PlaybackStage.SESSION_STATE_DNS_RECOVERED) in
+            (stages.indexOf(PlaybackStage.SESSION_STATE_DNS_RETRY) + 1) until stages.indexOf(PlaybackStage.PROVISIONED))
+        assertTrue(client.startupDiagnostics().contains("SESSION_STATE_DNS/retries=1; recovered=1"))
+        client.stop()
+    }
+
+    @Test fun permanentStateDnsFailureExhaustsTheRetryBudgetAndReleasesTheAllocation() = runBlocking {
+        val attempts = AtomicInteger()
+        val client = signalingWithStateDnsFailures(10, attempts)
+        val error = client.startAndConnectWebRtcSession("real-id", peer) {}.exceptionOrNull()
+        assertTrue(error?.cause is UnknownHostException)
+        assertEquals(3, attempts.get())
+        assertEquals(1, requests.count { it.path == "/session/connect" })
+        assertEquals(1, requests.count { it.method == "DELETE" })
+        assertFalse(events.contains("offer"))
+        assertTrue(client.startupDiagnostics().contains("SESSION_STATE_DNS/retries=2; recovered=0"))
+    }
+
+    @Test fun cancellingDuringTheDnsBackoffStopsPollingAndReleasesTheAllocation() = runBlocking {
+        val attempts = AtomicInteger()
+        val waiting = CompletableDeferred<Unit>()
+        val client = signalingWithStateDnsFailures(10, attempts) {
+            if (attempts.get() > 0) { waiting.complete(Unit); awaitCancellation() }
+            now += it
+        }
+        val play = launch { client.startAndConnectWebRtcSession("real-id", peer) {} }
+        withTimeout(3_000) { waiting.await() }
+        play.cancelAndJoin()
+        assertEquals(1, attempts.get())
+        assertEquals(1, requests.count { it.method == "DELETE" })
+        assertFalse(events.contains("offer"))
+    }
 
     @Test fun officialTouchBundleUsesTheActiveSessionAndKeepsItsTokenOffTheCdn() = runBlocking {
         val bytes=ByteArrayOutputStream()

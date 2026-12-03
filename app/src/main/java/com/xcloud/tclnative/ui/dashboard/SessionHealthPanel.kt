@@ -80,7 +80,7 @@ internal class SessionHealthPanel(private val context: Context, private val back
             }
             report.timeline?.let { timeline ->
                 addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida")) {
-                    StartupTimingPanel.show(context, report.game, timeline, reopen)
+                    StartupTimingPanel.show(context, report.game, timeline, export = { export(report) }, back = reopen)
                 }
             }
             addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Exportar diagnóstico")) { export(report); reopen() }

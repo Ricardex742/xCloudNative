@@ -5,16 +5,23 @@ import com.xcloud.tclnative.i18n.UiText
 import android.view.Window
 import android.view.Display
 import java.util.Locale
+import kotlin.math.abs
 
 /** Holds a window request only while playing. Android still controls the actual mode. */
 class PlaybackDisplayPreference(private val window: Window) {
-    private data class Original(val modeId: Int, val refreshRate: Float, val displayId: Int?)
+    private data class Original(val mode: OutputMode?, val refreshRate: Float, val displayId: Int?)
     private var original: Original? = null
     private var requested: OutputMode? = null
     private var result = "SYSTEM"
 
     private fun mode(value: Display.Mode) =
         OutputMode(value.modeId, value.physicalWidth, value.physicalHeight, value.refreshRate)
+
+    private fun Display?.advertisedModes(): List<OutputMode> = runCatching {
+        if (this != null && isValid) supportedModes.map(::mode) else emptyList()
+    }.getOrDefault(emptyList())
+
+    private fun List<OutputMode>.uniqueMode(id: Int) = filter { it.id == id }.distinct().singleOrNull()
 
     internal fun apply(display: Display?, fps: Int, tv4k: Boolean): Boolean {
         val next = runCatching {
@@ -42,10 +49,7 @@ class PlaybackDisplayPreference(private val window: Window) {
     internal fun validate(display: Display?): Boolean {
         val active = requested ?: return false
         val saved = original ?: return false
-        val stillOffered = runCatching {
-            display != null && display.isValid && saved.displayId == display.displayId &&
-                display.supportedModes.map(::mode).filter { it.id == active.id }.distinct() == listOf(active)
-        }.getOrDefault(false)
+        val stillOffered = display?.displayId == saved.displayId && display.advertisedModes().uniqueMode(active.id) == active
         if (!stillOffered) {
             restore()
             result = "MODE_RETIRED"
@@ -56,7 +60,11 @@ class PlaybackDisplayPreference(private val window: Window) {
     fun request(modeId: Int?) {
         if (modeId == null) { restore(); return }
         val attrs = window.attributes
-        if (original == null) original = Original(attrs.preferredDisplayModeId, attrs.preferredRefreshRate, window.decorView.display?.displayId)
+        if (original == null) {
+            val display = window.decorView.display
+            val mode = display.advertisedModes().uniqueMode(attrs.preferredDisplayModeId)
+            original = Original(mode, attrs.preferredRefreshRate, display?.displayId)
+        }
         result = try {
             if (attrs.preferredDisplayModeId != modeId || attrs.preferredRefreshRate != 0f) {
                 window.attributes = attrs.apply {
@@ -75,10 +83,13 @@ class PlaybackDisplayPreference(private val window: Window) {
         val saved = original ?: return
         requested = null
         result = try {
+            val display = window.decorView.display
+            val modes = if (display?.displayId == saved.displayId) display.advertisedModes() else emptyList()
+            val restoredMode = saved.mode?.takeIf { modes.uniqueMode(it.id) == it }
+            val restoredRate = saved.refreshRate.takeIf { rate -> modes.any { abs(it.hz - rate) <= .15f } } ?: 0f
             window.attributes = window.attributes.apply {
-                val sameOutput = saved.displayId == window.decorView.display?.displayId
-                preferredDisplayModeId = if (sameOutput) saved.modeId else 0
-                preferredRefreshRate = if (sameOutput) saved.refreshRate else 0f
+                preferredDisplayModeId = restoredMode?.id ?: 0
+                preferredRefreshRate = restoredRate
             }
             original = null
             "RESTORED"

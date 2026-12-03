@@ -8,6 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -112,5 +113,33 @@ class PlaybackCoordinatorTest {
         }
         runCurrent()
         assertEquals(listOf("detach", "first peer", "clear", "second peer", "allocation"), events)
+    }
+
+    @Test fun aStuckRendererCannotPinTheServerAllocationOrHandMediaToAnotherOwner() = runTest {
+        val released = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val playback = playback(clearRenderer = { released.await() }, stopAllocation = { events += "stop $it" })
+        playback.start(allocation = "first", prepare = {}) {
+            it.createPeer { "first peer" }
+            awaitCancellation()
+        }
+        runCurrent()
+        assertEquals("first peer", playback.peer)
+        val old = playback.cancel()
+        assertNull(playback.peer)
+        assertNull(playback.allocation)
+        playback.start(allocation = "second", prepare = {}, onCleanupBlocked = { events += "return to catalog" }) {
+            fail("The old renderer still owns media")
+        }
+        runCurrent()
+        advanceTimeBy(PlaybackCoordinator.CLEANUP_WAIT_MS)
+        runCurrent()
+        assertEquals(listOf("stop first", "return to catalog"), events)
+        assertFalse(checkNotNull(old.job).isCompleted)
+        released.complete(Unit)
+        runCurrent()
+        playback.start(allocation = "third", prepare = {}) { events += "start third" }
+        runCurrent()
+        assertEquals(listOf("stop first", "return to catalog", "start third", "stop third"), events)
     }
 }

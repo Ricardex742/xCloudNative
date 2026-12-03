@@ -1546,4 +1546,5 @@
     <string name="ui_96c6e1606512eee0">"시작 시점부터 측정합니다. Android 비디오 표면에 프레임이 제출되면 첫 영상으로 집계합니다."</string>
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · 프로그램 {1}개 · 실패 {2}회"</string>
+    <string name="ui_7a4547eab0e70f7b">"영상 종료가 지연되고 있습니다. 잠시 후 게임을 다시 실행하세요."</string>
 </resources>

@@ -26,6 +26,7 @@ import com.xcloud.tclnative.settings.TouchMode
 import com.xcloud.tclnative.settings.UiTheme
 import com.xcloud.tclnative.signaling.GameTitle
 import com.xcloud.tclnative.ui.GameTouchView
+import com.xcloud.tclnative.ui.dashboard.AppControllerWindows
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialogs
 import com.xcloud.tclnative.ui.dashboard.DashboardTheme
@@ -76,6 +77,17 @@ class GameShortcutBarTest {
             assertTrue(attrs.preferMinimalPostProcessing)
             assertEquals(0, attrs.flags and LayoutParams.FLAG_DIM_BEHIND)
             assertEquals(0, attrs.windowAnimations)
+
+            activity.window.attributes = activity.window.attributes.apply {
+                preferredDisplayModeId = 0
+                preferredRefreshRate = 0f
+                preferMinimalPostProcessing = false
+            }
+            AppControllerWindows.refreshPlaybackDisplay(activity)
+            assertTrue(bar.isShowing)
+            assertEquals(0, bar.window!!.attributes.preferredDisplayModeId)
+            assertEquals(0f, bar.window!!.attributes.preferredRefreshRate, 0f)
+            assertFalse(bar.window!!.attributes.preferMinimalPostProcessing)
         } finally {
             bar.dismiss()
             controller.pause().stop().destroy()

@@ -1548,4 +1548,5 @@
     <string name="ui_96c6e1606512eee0" tools:ignore="UnusedResources">"Tempos desde o início da tentativa. A imagem conta quando o Android recebe o quadro na superfície de vídeo."</string>
     <string name="ui_978a6092f1e358d1" tools:ignore="UnusedResources">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48" tools:ignore="UnusedResources">"{0} ms · Programas: {1} · Falhas: {2}"</string>
+    <string name="ui_7a4547eab0e70f7b" tools:ignore="UnusedResources">"A liberação do vídeo está demorando. Tente abrir o jogo novamente em instantes."</string>
 </resources>

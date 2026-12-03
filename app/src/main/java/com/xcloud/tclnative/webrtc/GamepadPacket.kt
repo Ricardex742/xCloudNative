@@ -13,23 +13,48 @@ data class GamepadState(
 
 /** Common gamepad report in the negotiated input/1.0 channel (little-endian header). */
 object GamepadPacket {
+    private const val MAX_REPORT_BYTES = 14 + (1 + 23 * 4) + (2 + 20 * 10) + (1 + 18 * 16) + (1 + 3 * 32)
+    private val neutralSlot = ByteArray(23)
+
     fun metadata(timestampMs: Double, maxTouchPoints: Int = 0): ByteArray =
         header(15, 8, 0, timestampMs).put(maxTouchPoints.coerceIn(0,10).toByte()).array()
     /** One all-released state for the logical touch slot, with both physicality masks zero. */
     fun neutralTouchSlot(sequence: Int,timestampMs: Double): ByteArray =
-        // allocate() zeroes the 23-byte slot payload: index 0, no buttons, axes, triggers or action masks.
-        header(38,2,sequence,timestampMs).put(1).array()
+        writeNeutralTouchSlot(sequence, timestampMs, null).array()
+
+    /** The next write invalidates the preceding packet. Only the input thread owns this buffer. */
+    internal class Writer {
+        private val buffer = ByteBuffer.allocate(MAX_REPORT_BYTES)
+
+        fun neutralTouchSlot(sequence: Int, timestampMs: Double): ByteBuffer =
+            writeNeutralTouchSlot(sequence, timestampMs, buffer)
+
+        fun encode(states: Map<Int, GamepadState>, sequence: Int, timestampMs: Double,
+                   pointers: List<NativePointer>, width: Int, height: Int,
+                   keys: List<NativeKey>, mice: List<NativeMouse>, officialTouchSlots: Int): ByteBuffer =
+            write(states, sequence, timestampMs, pointers, width, height, keys, mice, officialTouchSlots, buffer)
+    }
+
+    private fun writeNeutralTouchSlot(sequence: Int, timestampMs: Double, buffer: ByteBuffer?): ByteBuffer =
+        header(38, 2, sequence, timestampMs, buffer).put(1).put(neutralSlot).apply { position(0) }
+
     fun encode(state: GamepadState, sequence: Int, timestampMs: Double): ByteArray = encode(mapOf(0 to state),sequence,timestampMs)
     fun encode(states: Map<Int,GamepadState>, sequence: Int, timestampMs: Double,
                pointers: List<NativePointer> = emptyList(), width: Int = 1920, height: Int = 1080,
                keys: List<NativeKey> = emptyList(), mice: List<NativeMouse> = emptyList(),
-               officialTouchSlots: Int = 0): ByteArray {
+               officialTouchSlots: Int = 0): ByteArray =
+        write(states, sequence, timestampMs, pointers, width, height, keys, mice, officialTouchSlots, null).array()
+
+    private fun write(states: Map<Int,GamepadState>, sequence: Int, timestampMs: Double,
+                      pointers: List<NativePointer>, width: Int, height: Int,
+                      keys: List<NativeKey>, mice: List<NativeMouse>, officialTouchSlots: Int,
+                      buffer: ByteBuffer?): ByteBuffer {
         require(states.size<=4 && states.keys.all { it in 0..3 } && pointers.size<=10)
         require(keys.size<=32 && mice.size<=16 && keys.all { it.code in 1..255 })
         val type=(if(states.isEmpty()) 0 else 2) or (if(pointers.isEmpty()) 0 else 4) or
             (if(mice.isEmpty()) 0 else 32) or (if(keys.isEmpty()) 0 else 64)
         val out=header(14+(if(states.isEmpty()) 0 else 1+23*states.size)+(if(pointers.isEmpty()) 0 else 2+20*pointers.size)+
-            (if(mice.isEmpty()) 0 else 1+18*mice.size)+(if(keys.isEmpty()) 0 else 1+3*keys.size),type,sequence,timestampMs)
+            (if(mice.isEmpty()) 0 else 1+18*mice.size)+(if(keys.isEmpty()) 0 else 1+3*keys.size),type,sequence,timestampMs,buffer)
         if(states.isNotEmpty()) {
             out.put(states.size.toByte())
             for (index in 0..3) {
@@ -68,7 +93,8 @@ object GamepadPacket {
             out.put(keys.size.toByte())
             keys.forEach { out.put(2).put((if(it.pressed) 1 else 0).toByte()).put(it.code.toByte()) }
         }
-        return out.array()
+        out.position(0)
+        return out
     }
     internal fun virtualPhysicality(state: GamepadState): Int {
         val buttons = state.buttons
@@ -81,8 +107,13 @@ object GamepadPacket {
         if (axis(state.rightX) != 0.toShort() || axis(state.rightY) != 0.toShort()) mask = mask or 0x300000
         return mask
     }
-    private fun header(size: Int, type: Int, sequence: Int, time: Double) = ByteBuffer.allocate(size)
-        .order(ByteOrder.LITTLE_ENDIAN).putShort(type.toShort()).putInt(sequence).putDouble(time)
+    private fun header(size: Int, type: Int, sequence: Int, time: Double, buffer: ByteBuffer? = null) =
+        (buffer ?: ByteBuffer.allocate(size)).apply {
+            position(0)
+            limit(size)
+            order(ByteOrder.LITTLE_ENDIAN)
+            putShort(type.toShort()).putInt(sequence).putDouble(time)
+        }
     private fun axis(value: Float) = (if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f)
         .times(32767).roundToInt().toShort()
     private fun trigger(value: Float) = (if (value.isFinite()) value.coerceIn(0f, 1f) else 0f)

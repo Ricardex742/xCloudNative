@@ -63,14 +63,17 @@ internal fun controllerMotionNodes(devices: List<InputDevice>, controllerId: Int
 
 class GyroController(context: Context,private val rotation: () -> Int,private val changed: () -> Unit): SensorEventListener {
     private data class Registration(val manager: SensorManager, val sensor: Sensor, val deviceId: Int? = null)
+    private data class Request(val mode: GyroMode, val sensitivity: Int, val source: GyroSource, val controllerId: Int?)
 
     private val deviceManager=context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private var registration: Registration? = null
+    private var request: Request? = null
+    private var attempts = 0
+    private var retries = 0L
     private var source=GyroSource.DEVICE
     private var mode=GyroMode.OFF
     private var sensitivity=100
     private var invertY=false
-    private var usingNativeTouch=false
     private var axes=0f to 0f
     var samplesReceived=0L
         private set
@@ -78,37 +81,49 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     private var lastSensorNode: Int?=null
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private val expire=Runnable { if(listening) updateAxes(0f to 0f) }
+    private val retry = Runnable {
+        request?.let {
+            retries++
+            unregister()
+            register(it)
+        }
+    }
     var status=UiText.text("Giroscópio: desligado")
         private set
-    fun resetDiagnostics() { samplesReceived=0;motionSamples=0;lastSensorNode=null }
-    fun diagnostics() = "$status | GYROSCOPE/SOURCE=${source.name}; SAMPLES=$samplesReceived; MOTION=$motionSamples; SENSOR_NODE=${lastSensorNode ?: "n/d"}; INVERT_Y=$invertY"
+    fun resetDiagnostics() { samplesReceived=0;motionSamples=0;lastSensorNode=null;retries=0 }
+    fun diagnostics() = "$status | GYROSCOPE/SOURCE=${source.name}; SAMPLES=$samplesReceived; MOTION=$motionSamples; SENSOR_NODE=${lastSensorNode ?: "n/d"}; INVERT_Y=$invertY; RETRIES=$retries"
     val listening get() = registration!=null
     fun start(mode: GyroMode,sensitivity: Int,nativeTouch: Boolean,allowNativeTouch: Boolean=false,
               source: GyroSource=GyroSource.DEVICE,controllerId: Int?=null,invertY: Boolean=false) {
         this.invertY=invertY
-        val next=if(mode==GyroMode.OFF || nativeTouch && !allowNativeTouch) null else findSensor(source,controllerId)
-        if (this.mode!=GyroMode.OFF && this.mode==mode && this.sensitivity==sensitivity &&
-            this.source==source && registration==next &&
-            usingNativeTouch==nativeTouch && (!nativeTouch || allowNativeTouch)) return
+        val next = if (mode == GyroMode.OFF || nativeTouch && !allowNativeTouch) null
+            else Request(mode, sensitivity, source, controllerId)
+        if (next != null && request == next) return
         stop()
         this.sensitivity=sensitivity
         this.source=source
         if(mode==GyroMode.OFF) return
         if(nativeTouch && !allowNativeTouch) { status=UiText.text("Giroscópio: teste com toque nativo desativado");return }
-        if(next==null) {
-            status=if(source==GyroSource.CONTROLLER) UiText.text("Giroscópio: sensor do controle indisponível")
+        request = next
+        register(checkNotNull(next))
+    }
+
+    private fun register(request: Request) {
+        attempts++
+        val next = findSensor(request.source, request.controllerId)
+        status = if (next == null) {
+            if (request.source == GyroSource.CONTROLLER) UiText.text("Giroscópio: sensor do controle indisponível")
             else UiText.text("Giroscópio: aparelho sem sensor")
-            return
+        } else if (runCatching { next.manager.registerListener(this,next.sensor,10_000,handler) }.getOrDefault(false)) {
+            mode = request.mode
+            registration = next
+            lastSensorNode = next.deviceId
+            UiText.join(UiText.text("Giroscópio: {0}",UiText.nested(mode.label))," • ${next.sensor.name}")
+        } else UiText.text("Giroscópio: registro recusado pelo Android")
+        // A driver can accept a listener before it starts delivering sensor events.
+        if (attempts < 3 && (next != null || request.source == GyroSource.CONTROLLER && Build.VERSION.SDK_INT >= 31)) {
+            handler.postDelayed(retry, if (attempts == 1) 500 else 1_000)
         }
-        this.mode=mode
-        usingNativeTouch=nativeTouch
-        val registered=runCatching { next.manager.registerListener(this,next.sensor,10_000,handler) }.getOrDefault(false)
-        if(registered) {
-            registration=next
-            lastSensorNode=next.deviceId
-        } else this.mode=GyroMode.OFF
-        status=if(registered) UiText.join(UiText.text("Giroscópio: {0}",UiText.nested(mode.label))," • ${next.sensor.name}")
-            else UiText.text("Giroscópio: registro recusado pelo Android")
     }
     fun apply(base: GamepadState): GamepadState {
         if(!GyroAim.active(mode,base)) return base
@@ -123,6 +138,7 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     override fun onSensorChanged(event: SensorEvent) {
         val sensor=registration?.sensor ?: return
         if(mode==GyroMode.OFF || event.sensor!==sensor || event.values.size<3) return
+        handler.removeCallbacks(retry)
         samplesReceived++
         val values=event.values
         val biased=sensor.type==Sensor.TYPE_GYROSCOPE_UNCALIBRATED && values.size>=6
@@ -143,13 +159,20 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     }
     override fun onAccuracyChanged(sensor: Sensor?,accuracy: Int) { }
     fun stop() {
+        request = null
+        attempts = 0
+        handler.removeCallbacks(retry)
+        unregister()
+        status=UiText.text("Giroscópio: desligado")
+    }
+
+    private fun unregister() {
         val previous = registration
         registration = null
         previous?.let { runCatching { it.manager.unregisterListener(this, it.sensor) } }
         handler.removeCallbacks(expire)
         mode=GyroMode.OFF
         axes=0f to 0f
-        status=UiText.text("Giroscópio: desligado")
     }
     private fun findSensor(source: GyroSource,controllerId: Int?): Registration? {
         fun find(manager: SensorManager?,deviceId: Int? = null): Registration? = manager?.let {

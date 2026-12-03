@@ -72,7 +72,7 @@ class PrimaryGamepadRegistrationTest {
         val sync=GamepadStartupSync {now};sync.sent(sync.begin())
         val connections=GamepadConnections {sync.registered}
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("Input failure")},initialGamepads=setOf(0,1))
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("Input failure")},initialGamepads=setOf(0,1))
         try {
             pump.update(GamepadState(buttons=16),0);pump.update(GamepadState(),0)
             assertFalse(connections.registerPending(setOf(0,1)) {true})

@@ -57,7 +57,7 @@ class GamepadStartupSyncTest {
     @Test fun aRealGestureQueuedDuringRegistrationIsDeliveredInOrderAfterInputStarts() {
         var now=0L;val sync=GamepadStartupSync { now };sync.sent(sync.begin())
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("send")},initialGamepads=emptySet(),
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("send")},initialGamepads=emptySet(),
             initialTouchDimensions=TouchInputDimensions(1920,1080),initializeTouchSlot=true)
         try {
             pump.pointers(listOf(NativePointer(1,.2f,.4f,1)))

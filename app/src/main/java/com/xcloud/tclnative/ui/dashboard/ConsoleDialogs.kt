@@ -392,7 +392,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         contentDescription="$label. $summary"
     }
     /** Compact shortcuts keep text labels and use real native focus/accessibility nodes. */
-    internal fun addShortcuts(items: List<Pair<ConsoleGlyph,ConsoleAction>>) {
+    internal fun addShortcuts(items: List<Pair<ConsoleGlyph,ConsoleAction>>, pinnedCount: Int? = null) {
         val sideMenu=purpose==ConsolePanelPurpose.GUIDE && skin.scene==ConsoleScene.PS4
         val center=purpose==ConsolePanelPurpose.CONTROL_CENTER && screenWidth>screenHeight
         val compact=sideMenu || screenWidth>screenHeight && screenHeight/context.resources.displayMetrics.density<480
@@ -423,8 +423,10 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
             }
         }
         if(center) {
-            val prominent=listOf(ConsoleGlyph.CONTROLLER,ConsoleGlyph.AUDIO,ConsoleGlyph.IMAGE).mapNotNull { glyph -> items.firstOrNull { it.first==glyph } }
-            addGroup(prominent,3,true,112)
+            val prominent=if (pinnedCount == null) {
+                listOf(ConsoleGlyph.CONTROLLER,ConsoleGlyph.AUDIO,ConsoleGlyph.IMAGE).mapNotNull { glyph -> items.firstOrNull { it.first==glyph } }
+            } else items.take(pinnedCount)
+            addGroup(prominent,maxOf(3, prominent.size),true,112)
             addGroup(items.filterNot { it in prominent },3,false,56,true)
         } else {
             val columns=if(sideMenu) 1 else if(purpose==ConsolePanelPurpose.GUIDE || screenWidth<screenHeight) 2 else 3
@@ -583,7 +585,7 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         super.show()
         visiblePanels.removeAll { it.get()==null || it.get()===this }
         visiblePanels.add(java.lang.ref.WeakReference(this))
-        activity?.let { owner -> window?.let { AppControllerWindows.attach(owner,it) } }
+        activity?.let { owner -> window?.let { AppControllerWindows.attach(owner,it,followsPlaybackDisplay = playing) } }
         window?.apply {
             if(settingsList) setWindowAnimations(0)
             setBackgroundDrawableResource(android.R.color.transparent)
@@ -630,7 +632,10 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if(hasFocus) window?.let { ImmersiveWindow.apply(it, edgeToEdge) } else windowFocusLost?.invoke()
+        if(hasFocus) window?.let {
+            if (playingBehindPanel && activity != null) ImmersiveWindow.syncPlaybackDisplay(it, activity.window)
+            ImmersiveWindow.apply(it, edgeToEdge)
+        } else windowFocusLost?.invoke()
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.xcloud.tclnative.webrtc.AndroidControllerMonitor.key(event)

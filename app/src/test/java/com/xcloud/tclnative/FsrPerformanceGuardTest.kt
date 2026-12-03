@@ -27,6 +27,18 @@ class FsrPerformanceGuardTest {
             assertNull(guard.observe(second*1000L,frames,good,true))
         }
     }
+
+    @Test fun aThirtyFpsCapKeepsHealthyFsrAndStillDetectsSlowPresentation() {
+        val source = good.copy(receivedFrames = 60)
+        val healthy = FsrPerformanceGuard()
+        val slow = FsrPerformanceGuard()
+        val slowEvents = (0..12).mapNotNull { second ->
+            assertNull(healthy.observe(second * 1000L, (second+1L)*30, source, true, presentationFps = 30))
+            slow.observe(second * 1000L, (second+1L)*20, source, true, presentationFps = 30)
+        }
+        assertEquals(30.0, checkNotNull(healthy.lastRate), 0.001)
+        assertEquals(20.0, slowEvents.single().drawsPerSecond, 0.001)
+    }
     @Test fun dataDroughtPacketLossAndBackgroundResetTheWindowInsteadOfBlamingFsr() {
         for(bad in listOf(good.copy(receivedVideoBytes=0),good.copy(packetLossPercent=3.57),
             good.copy(packetLossPercent=null),good.copy(packetLossPercent=Double.NaN),good.copy(intervalSeconds=null))) {

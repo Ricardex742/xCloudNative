@@ -1,7 +1,9 @@
 package com.xcloud.tclnative.renderer
 
 import android.app.Activity
+import android.graphics.SurfaceTexture
 import android.view.SurfaceHolder
+import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
 import com.xcloud.tclnative.settings.*
@@ -19,12 +21,53 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSurfaceView
+import org.robolectric.Shadows.shadowOf
+import org.webrtc.SurfaceEglRenderer
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Implementation
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],shadows=[RecordingSurfaceShadow::class])
 class FsrOutputSurfaceTest {
+    @Test fun retiredSurfaceBlocksFramesAndDefersTheReplacementUntilEglAcknowledges() {
+        val view = SurfaceView(org.robolectric.RuntimeEnvironment.getApplication())
+        val texture = SurfaceTexture(0)
+        val surface = object : Surface(texture) { override fun isValid() = true }
+        lateinit var lifecycle: SurfaceHolder.Callback
+        val original = object : SurfaceHolder by view.holder {
+            override fun addCallback(callback: SurfaceHolder.Callback) { lifecycle = callback }
+            override fun getSurface() = surface
+        }
+        val work = mutableListOf<Runnable>()
+        var delayed = 0
+        var attachments = 0
+        lateinit var acknowledge: Runnable
+        val egl = object : SurfaceEglRenderer("test") {
+            override fun surfaceCreated(holder: SurfaceHolder) { attachments++ }
+            override fun releaseEglSurface(completion: Runnable) { acknowledge = completion }
+        }
+        val holder = OutputSurfaceHolder(original, releaseDelayed = { delayed++ }, destroyWaitMs = 0,
+            releaseOnWorker = { work += it }) { fail("Unexpected buffer failure") }
+        try {
+            holder.addCallback(egl)
+            lifecycle.surfaceCreated(original)
+            assertTrue(holder.acceptsFrames)
+            lifecycle.surfaceDestroyed(original)
+            lifecycle.surfaceCreated(original)
+            assertEquals(1, delayed)
+            assertEquals(1, attachments)
+            assertFalse(holder.acceptsFrames)
+            work.single().run()
+            acknowledge.run()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(2, attachments)
+            assertTrue(holder.acceptsFrames)
+        } finally {
+            surface.release()
+            texture.release()
+        }
+    }
+
     @Test fun pinnedWebRtcRegistersTheEglSurfaceCallbackBeforeTheViewIsAttached() {
         val view = OutputSurfaceViewRenderer(org.robolectric.RuntimeEnvironment.getApplication())
         var submitted = false
@@ -151,6 +194,33 @@ class FsrOutputSurfaceTest {
         runBlocking { owner.release() }
         controller.pause().stop().destroy()
     }
+    @Test fun rendererUsesTheSelectedThirtyFpsCapWhenJudgingSixtyFpsInput() = runBlocking {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(activity.get()).apply {
+            layout(0,0,1920,1080)
+            presentationFps = 30
+            setFsr(true,50)
+        }
+        val source = StreamMetrics(receivedVideoBytes = 500000, packetLossPercent = 0.0, intervalSeconds = 1.0,
+            receivedFrames = 60, videoStreamId = "fixture")
+        val draws = ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
+        try {
+            repeat(12) { second ->
+                draws.set((second+1L)*30)
+                owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),source,true)
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            }
+            val diagnostics = owner.diagnostics()
+            assertTrue(diagnostics.contains("Apresentação: até 30 FPS"))
+            assertTrue(diagnostics.contains("30.0 desenhos/s"))
+            assertFalse(diagnostics.contains("scaling off"))
+        } finally {
+            owner.release()
+            activity.pause().stop().destroy()
+        }
+        Unit
+    }
+
     @Test fun slowFsrCutsTemporalHistoryBeforeDetailRestoration() = runBlocking {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val owner=AiPqSurfaceRenderer(controller.get())

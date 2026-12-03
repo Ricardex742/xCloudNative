@@ -99,10 +99,10 @@ class GameHudPanel(private val context: Context,private val game: GameTitle,priv
             settings
         }
     }
-    private fun persist(write: () -> HudSettings) {
+    private fun persist(onSaved: (() -> Unit)? = null, write: () -> HudSettings) {
         writeHud(write) { settings ->
             settings?.let(changed)
-            show()
+            if (settings != null && onSaved != null) onSaved() else show()
         }
     }
     private fun choosePreset() {
@@ -114,7 +114,7 @@ class GameHudPanel(private val context: Context,private val game: GameTitle,priv
         options.forEach { preset ->
             val label=preset?.label ?: UiText.text("Automático • {0}",UiText.nested(automatic.label))
             val row=dialog.addMenuItem(UiText.text("{0} {1}",UiText.nested(if(preset==current.preset) "✓" else "○"),UiText.nested(label))) {
-                persist { store.selectPreset(game.titleId, automatic, preset) }
+                persist(onSaved = if (preset == null) null else activate) { store.selectPreset(game.titleId, automatic, preset) }
             }
             if(preset==current.preset) dialog.focusFirst(row)
         }

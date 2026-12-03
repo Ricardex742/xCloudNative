@@ -1,12 +1,16 @@
 package com.xcloud.tclnative.diagnostics
 
+import com.xcloud.tclnative.settings.VideoCodecMode
+import com.xcloud.tclnative.settings.VideoMode
+import com.xcloud.tclnative.webrtc.StreamResolution
 import org.json.JSONArray
 import org.json.JSONObject
 
 enum class PlaybackOrigin { CATALOG, SHORTCUT, REMOTE_PLAY }
 enum class PlaybackStage {
     RENDERER_READY, PLAY_REQUEST, QUEUE_CONFIRMED, PROVISIONED, OFFER_POSTED, ANSWER_APPLIED,
-    TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION
+    TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION,
+    SESSION_STATE_DNS_RETRY, SESSION_STATE_DNS_RECOVERED
 }
 
 /** One monotonic clock for each local playback attempt. Only the initial and latest transports are retained. */
@@ -30,8 +34,9 @@ class PlaybackTimeline internal constructor(
     enum class CleanupStage { TRACK, RENDERER, RTC, ALLOCATION }
 
     data class Incident(val kind: IncidentKind, val atMs: Long, val lastStage: PlaybackStage?, val failure: SessionFailure) {
-        fun json() = JSONObject().put("kind", kind.name).put("at", atMs)
-            .put("lastStage", lastStage?.name).put("failure", failure.json())
+        internal fun json(includeLocalFailureDetails: Boolean) = JSONObject().put("kind", kind.name).put("at", atMs)
+            .put("lastStage", lastStage?.name)
+            .put("failure", if (includeLocalFailureDetails) failure.json() else failure.shareableJson())
     }
 
     data class Cleanup(val stage: CleanupStage, val durationMs: Long, val failed: Boolean) {
@@ -41,6 +46,38 @@ class PlaybackTimeline internal constructor(
     data class FilterPreparation(val programs: Int, val failures: Int, val durationMicros: Long) {
         internal fun json() = JSONObject().put("programs", programs).put("failures", failures)
             .put("durationMicros", durationMicros)
+    }
+
+    /** Capabilities and profile at launch, separate from values observed on each transport. */
+    data class StartupConfiguration(
+        val androidApi: Int,
+        val television: Boolean,
+        val directTouch: Boolean,
+        val fixedNetworkOnly: Boolean,
+        val resolution: StreamResolution,
+        val codec: VideoCodecMode,
+        val videoMode: VideoMode,
+        val presentationTargetFps: Int
+    ) {
+        internal fun json() = JSONObject().put("androidApi", androidApi).put("television", television)
+            .put("directTouch", directTouch).put("fixedNetworkOnly", fixedNetworkOnly)
+            .put("requestedResolution", resolution.name).put("requestedCodec", codec.name)
+            .put("videoMode", videoMode.name).put("presentationTargetFps", presentationTargetFps)
+
+        internal companion object {
+            fun read(json: JSONObject?): StartupConfiguration? {
+                if (json == null) return null
+                val api = json.optInt("androidApi").takeIf { it > 0 } ?: return null
+                val television = json.opt("television") as? Boolean ?: return null
+                val directTouch = json.opt("directTouch") as? Boolean ?: return null
+                val fixedNetworkOnly = json.opt("fixedNetworkOnly") as? Boolean ?: return null
+                val resolution = StreamResolution.entries.firstOrNull { it.name == json.optString("requestedResolution") } ?: return null
+                val codec = VideoCodecMode.entries.firstOrNull { it.name == json.optString("requestedCodec") } ?: return null
+                val videoMode = VideoMode.entries.firstOrNull { it.name == json.optString("videoMode") } ?: return null
+                val fps = json.optInt("presentationTargetFps").takeIf { it in 1..250 } ?: return null
+                return StartupConfiguration(api, television, directTouch, fixedNetworkOnly, resolution, codec, videoMode, fps)
+            }
+        }
     }
 
     data class Transport(
@@ -59,11 +96,17 @@ class PlaybackTimeline internal constructor(
         val generation: Int,
         val origin: PlaybackOrigin,
         val transports: List<Transport>,
-        val cleanup: List<Cleanup> = emptyList()
+        val cleanup: List<Cleanup> = emptyList(),
+        val startupConfiguration: StartupConfiguration? = null
     ) {
-        fun json(): JSONObject = JSONObject()
+        fun json(): JSONObject = json(includeLocalFailureDetails = true)
+
+        internal fun shareableJson(): JSONObject = json(includeLocalFailureDetails = false)
+
+        private fun json(includeLocalFailureDetails: Boolean): JSONObject = JSONObject()
             .put("schema", 1).put("clock", "elapsedRealtime").put("unit", "ms")
             .put("generation", generation).put("origin", origin.name)
+            .put("startupConfiguration", startupConfiguration?.json())
             .put("cleanup", JSONArray(cleanup.map(Cleanup::json)))
             .put("transports", JSONArray().apply {
                 transports.forEach { transport ->
@@ -71,7 +114,7 @@ class PlaybackTimeline internal constructor(
                         .put("stages", JSONObject().apply {
                             transport.stages.forEach { (stage, time) -> put(stage.name, time) }
                         }).put("codec", transport.codec?.name).put("width", transport.width).put("height", transport.height)
-                        .put("incidents", JSONArray(transport.incidents.map(Incident::json)))
+                        .put("incidents", JSONArray(transport.incidents.map { it.json(includeLocalFailureDetails) }))
                         .put("cleanup", JSONArray(transport.cleanup.map(Cleanup::json)))
                         .put("filterPreparation", transport.filterPreparation?.json()))
                 }
@@ -138,6 +181,12 @@ class PlaybackTimeline internal constructor(
     private val reconnects = ArrayDeque<Recording>(RECENT_TRANSPORTS)
     private var current = initial
     private var sessionCleanup = emptyList<Cleanup>()
+    private var startupConfiguration: StartupConfiguration? = null
+
+    @Synchronized
+    internal fun configureStartup(value: StartupConfiguration) {
+        if (startupConfiguration == null) startupConfiguration = value
+    }
 
     @Synchronized fun beginReconnect(epoch: Int) {
         if (epoch <= current.epoch) return
@@ -206,7 +255,7 @@ class PlaybackTimeline internal constructor(
     }
 
     @Synchronized fun snapshot() = Snapshot(
-        generation, origin, listOf(initial.snapshot()) + reconnects.map { it.snapshot() }, sessionCleanup
+        generation, origin, listOf(initial.snapshot()) + reconnects.map { it.snapshot() }, sessionCleanup, startupConfiguration
     )
 
     companion object {
@@ -265,7 +314,8 @@ class PlaybackTimeline internal constructor(
                     readIncidents(item.optJSONArray("incidents"), started), readCleanup(item.optJSONArray("cleanup")),
                     if (epoch == 0) readFilterPreparation(item.optJSONObject("filterPreparation")) else null)
             }
-            return Snapshot(generation, origin, transports, readCleanup(json.optJSONArray("cleanup"))).takeIf { transports.firstOrNull()?.epoch == 0 }
+            return Snapshot(generation, origin, transports, readCleanup(json.optJSONArray("cleanup")),
+                StartupConfiguration.read(json.optJSONObject("startupConfiguration"))).takeIf { transports.firstOrNull()?.epoch == 0 }
         }
     }
 }

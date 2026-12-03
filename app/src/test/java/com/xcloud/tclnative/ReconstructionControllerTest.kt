@@ -39,6 +39,19 @@ class ReconstructionControllerTest {
         repeat(60) { low.observe(it*1000L,it*60L,good,true) };assertEquals(2,low.level)
         low.reset(ReconstructionQuality.QUALITY,true);assertEquals(3,low.level)
     }
+    @Test fun cappedPresentationEarnsPromotionOnlyAfterAFullWindowOnTheCurrentStream() {
+        val capped = ReconstructionController()
+        capped.reset(ReconstructionQuality.AUTO)
+        repeat(11) { second ->
+            assertFalse(capped.observe(second * 1000L, second * 30L, good, true, presentationFps = 30))
+        }
+        capped.resetCadence()
+        for (second in 11..22) {
+            assertFalse(capped.observe(second * 1000L, second * 30L, good, true, presentationFps = 30))
+        }
+        assertTrue(capped.observe(23_000, 23 * 30L, good, true, presentationFps = 30))
+        assertEquals(2, capped.level)
+    }
     @Test fun slowDeliveryPermanentlyLowersTheAutomaticCeilingUntilTheNextSession() {
         val c=ReconstructionController();c.reset(ReconstructionQuality.AUTO)
         repeat(40) { c.observe(it*1000L,it*60L,good,true) };assertEquals(3,c.level)

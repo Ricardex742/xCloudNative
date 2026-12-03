@@ -118,6 +118,34 @@ class SessionControlsUiTest {
         gyro.stop()
         controller.pause().stop().destroy()
     }
+    @Test fun gyroRebindsWhenRegistrationProducesNoSamplesAndStopsRetryingWhenInputReturns() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val manager = controller.get().getSystemService(SensorManager::class.java)
+        val sensor = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
+        shadowOf(manager).addSensor(sensor)
+        val gyro = GyroController(controller.get(), { 0 }, {})
+        val looper = shadowOf(Looper.getMainLooper())
+        try {
+            gyro.start(GyroMode.ALWAYS, 100, nativeTouch = false)
+            looper.idleFor(500, TimeUnit.MILLISECONDS)
+            assertTrue(gyro.diagnostics().contains("RETRIES=1"))
+            val event = ShadowSensorManager.createSensorEvent(3).apply { this.sensor = sensor; values[1] = -1f }
+            gyro.onSensorChanged(event)
+            assertTrue(gyro.apply(GamepadState()).rightX > 0f)
+            looper.idleFor(2, TimeUnit.SECONDS)
+            assertTrue(gyro.diagnostics().contains("RETRIES=1"))
+            gyro.stop()
+            gyro.start(GyroMode.ALWAYS, 100, nativeTouch = false)
+            gyro.stop()
+            looper.idleFor(2, TimeUnit.SECONDS)
+            assertTrue(gyro.diagnostics().contains("RETRIES=1"))
+            assertFalse(shadowOf(manager).hasListener(gyro))
+        } finally {
+            gyro.stop()
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test @Config(sdk=[34]) fun controllerMotionNodeIsMatchedToItsOwnGamepad() {
         fun input(id: Int, name: String, source: Int, vendor: Int = 0x054c): InputDevice =
             ShadowInputDevice.makeInputDeviceNamed(name).also {

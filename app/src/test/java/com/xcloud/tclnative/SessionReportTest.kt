@@ -66,7 +66,7 @@ class SessionReportTest {
 
         assertEquals(VideoDelivery(118, 113, 150), report.videoDelivery)
         assertEquals(5L, report.droppedFrames)
-        val json = checkNotNull(report.exportJson()).getJSONObject("videoFrames")
+        val json = report.shareableJson("test").getJSONObject("videoFrames")
         assertEquals(118L, json.getLong("rtpReceivedObserved"))
         assertEquals(113L, json.getLong("decodedObserved"))
         assertEquals(150L, json.getLong("eglSubmissionsTotal"))
@@ -87,7 +87,9 @@ class SessionReportTest {
         assertTrue(media.length <= SessionReport.MAX_MEDIA_DETAILS)
         assertTrue(media.endsWith("renderer diagnostic line\n…"))
         assertTrue(report.text().contains(audio))
-        assertNull(report.exportJson())
+        val export = report.shareableJson("test")
+        assertFalse(export.has("timeline"))
+        assertFalse(export.toString().contains(audio))
     }
 
     private fun tracker()=SessionReportTracker("Jogo","Dispositivo","720p",60) { 123456L }
@@ -140,6 +142,20 @@ class SessionReportTest {
         assertNull(r.score); assertNull(r.videoBytes); assertNull(r.uploadedBytes); assertNull(r.droppedFrames)
         assertFalse(r.metrics.containsKey(ReportMetric.RTT)); assertFalse(r.metrics.containsKey(ReportMetric.FPS))
         assertTrue(r.text().contains("Enviado WebRTC: n/d")); assertTrue(r.text().contains("média n/d"))
+    }
+
+    @Test fun revisitingAVideoStreamCountsOnlyNewBytesUntilThePeerIsReplaced() {
+        val t = tracker()
+        t.begin(0,"Ethernet")
+        fun add(time: Long, id: String, bytes: Long) =
+            t.add(time, sample().copy(videoStreamId = id, totalReceivedVideoBytes = bytes), InputMetrics())
+        add(1000,"one",100)
+        add(2000,"one",150)
+        add(3000,"two",40)
+        add(4000,"one",180)
+        t.beginTransport()
+        add(5000,"one",200)
+        assertEquals(420L,finish(t,5000).videoBytes)
     }
     @Test fun queueCancellationAndRepeatedFinalizationDoNotCreateOrOverwriteAReport() {
         assertNull(tracker().finish(20000,SessionEnd.USER))

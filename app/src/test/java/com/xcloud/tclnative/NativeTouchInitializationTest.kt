@@ -25,7 +25,7 @@ class NativeTouchInitializationTest {
     }
     @Test fun startupWaitsForMetadataInitializesOnceAndKeepsSubsequentInputNative() {
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("send")},initialGamepads=emptySet(),initializeTouchSlot=true)
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("send")},initialGamepads=emptySet(),initializeTouchSlot=true)
         try {
             pump.start();assertNull(packets.poll(100,TimeUnit.MILLISECONDS))
             pump.setTouchDimensions(TouchInputDimensions(1920,1080))
@@ -39,7 +39,7 @@ class NativeTouchInitializationTest {
     }
     @Test fun officialLayoutSendsVirtualButtonAndStickMasksWithLittleEndianOrder() {
         val packets = LinkedBlockingQueue<ByteArray>()
-        val pump = RealtimeInputPump({ 0 }, { packets.offer(it); true }, { fail("send") }, initialGamepads = emptySet())
+        val pump = RealtimeInputPump({ 0 }, { packets.offer(it.readInputPacket()); true }, { fail("send") }, initialGamepads = emptySet())
         try {
             pump.update(GamepadState(buttons = 16 or 8192, leftX = .5f, rightTrigger = 1f), officialTouch = true)
             pump.releaseAfterNeutral(preserveButtonEdges = true)
@@ -59,7 +59,7 @@ class NativeTouchInitializationTest {
     }
     @Test fun queuedRealGestureUsesItsOwnReportAndDoesNotGetAnExtraNeutralGamepad() {
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{packets.offer(it);true},{fail("send")},initialGamepads=emptySet(),
+        val pump=RealtimeInputPump({0},{packets.offer(it.readInputPacket());true},{fail("send")},initialGamepads=emptySet(),
             initialTouchDimensions=TouchInputDimensions(1920,1080),initializeTouchSlot=true)
         try {
             pump.pointers(listOf(NativePointer(1,.2f,.4f,1)));pump.start()
@@ -69,7 +69,7 @@ class NativeTouchInitializationTest {
     }
     @Test fun backpressureDelaysInitializationWithoutAddingAFingerOrContinuousGamepadTraffic() {
         val packets=LinkedBlockingQueue<ByteArray>();val queued=AtomicLong(10000)
-        val pump=RealtimeInputPump({queued.get()},{packets.offer(it);true},{fail("send")},initialGamepads=emptySet(),
+        val pump=RealtimeInputPump({queued.get()},{packets.offer(it.readInputPacket());true},{fail("send")},initialGamepads=emptySet(),
             initialTouchDimensions=TouchInputDimensions(1920,1080),initializeTouchSlot=true)
         try {
             pump.start();assertNull(packets.poll(100,TimeUnit.MILLISECONDS));assertEquals(0L,pump.metrics.initialStateReportsSent)

@@ -25,13 +25,26 @@ class NativeTouchBuffer {
     @Synchronized fun add(events: List<NativePointer>) {
         require(events.size<=10)
         if(events.isEmpty()) return
-        receivedDown+=events.count { it.type==1 };receivedUp+=events.count { it.type==2 };receivedMove+=events.count { it.type==3 }
-        events.forEach { p -> known[p.id]=p; if(p.type==2) active.remove(p.id) else active[p.id]=p }
-        val previous=queue.lastOrNull()
+        for (pointer in events) {
+            when (pointer.type) {
+                1 -> receivedDown++
+                2 -> receivedUp++
+                3 -> receivedMove++
+            }
+            known[pointer.id] = pointer
+            if (pointer.type == 2) active.remove(pointer.id) else active[pointer.id] = pointer
+        }
+        val previous = queue.peekLast()
         if(events.all { it.type==3 } && previous?.all { it.type==3 }==true) {
             // Partial updates may concern different fingers: keep each one's latest position.
-            val latest=if(previous.all { old -> events.any { it.id==old.id } }) events.toList()
-                else (previous+events).associateBy { it.id }.values.toList()
+            val latest = if (previous.all { old -> events.any { it.id == old.id } }) {
+                events.toList()
+            } else {
+                val byId = LinkedHashMap<Int, NativePointer>(previous.size + events.size)
+                for (pointer in previous) byId[pointer.id] = pointer
+                for (pointer in events) byId[pointer.id] = pointer
+                byId.values.toList()
+            }
             if(latest.size<=10) {
                 mergedMoves+=previous.size+events.size-latest.size
                 queue.removeLast();queue.addLast(latest)
@@ -46,13 +59,21 @@ class NativeTouchBuffer {
         }
     }
     @Synchronized fun next(): List<NativePointer> = if(queue.isEmpty()) emptyList() else queue.removeFirst().also { batch ->
-        batch.filter { it.type==2 && it.id !in active }.forEach { known.remove(it.id) }
+        for (pointer in batch) {
+            if (pointer.type == 2 && pointer.id !in active) known.remove(pointer.id)
+        }
     }
     @Synchronized fun pending() = queue.isNotEmpty()
     @Synchronized fun nextCount() = queue.peekFirst()?.size ?: 0
     /** Called only after DataChannel.send accepted the actual packet; not a game acknowledgement. */
     @Synchronized fun accepted(events: List<NativePointer>) {
-        sentDown+=events.count { it.type==1 };sentUp+=events.count { it.type==2 };sentMove+=events.count { it.type==3 }
+        for (pointer in events) {
+            when (pointer.type) {
+                1 -> sentDown++
+                2 -> sentUp++
+                3 -> sentMove++
+            }
+        }
     }
     @Synchronized fun diagnostics(): String = UiText.join(UiText.text("Fila de toque nativo: entrada D/U/M {0}/{1}/{2}; ",UiText.nested(receivedDown),UiText.nested(receivedUp),UiText.nested(receivedMove)),"aceitos pelo canal D/U/M $sentDown/$sentUp/$sentMove; lotes pendentes ${queue.size}, pico $peakBatches; ",UiText.text("movimentos consolidados {0}; ressincronizações {1}",UiText.nested(mergedMoves),UiText.nested(resyncs)))
     @Synchronized fun release() {

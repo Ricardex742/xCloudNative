@@ -16,6 +16,7 @@ import com.xcloud.tclnative.net.checkedBody
 import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.CloudRequestException
 import com.xcloud.tclnative.net.CloudSessionDns
+import com.xcloud.tclnative.net.PlaybackNetwork
 import com.xcloud.tclnative.touch.OfficialTouchBundle
 import com.xcloud.tclnative.touch.OfficialTouchLoad
 import com.xcloud.tclnative.touch.OfficialTouchLoad.Stage
@@ -47,6 +48,7 @@ import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -75,7 +77,8 @@ class XCloudSignalingClient(
     private val transferTokenProvider: suspend () -> String = { (session as? XCloudSession)?.transferToken.orEmpty() },
     private val renewCloudAuthorization: (suspend (XCloudSession) -> XCloudSession)? = null,
     private val renewRemotePlayAuthorization: (suspend (RemotePlaySession) -> RemotePlaySession)? = null,
-    private val dnsNetworkKey: (() -> String?)? = null
+    private val dnsNetworkKey: (() -> String?)? = null,
+    private val playbackNetwork: PlaybackNetwork? = null
 ) {
     private data class SessionProfile(
         val baseUri: String, val region: String, val locale: String, val resolution: StreamResolution,
@@ -85,7 +88,10 @@ class XCloudSignalingClient(
     private inner class Attempt(val profile: SessionProfile, val dns: CloudSessionDns? = null) {
         val startupTrace = SessionStartupTrace(clockMs)
         val keepAlive = SessionKeepAlive(pause, clockMs)
-        fun client(base: OkHttpClient) = dns?.let { base.newBuilder().dns(it).build() } ?: base
+        fun client(base: OkHttpClient): OkHttpClient {
+            fun systemClient() = dns?.let { base.newBuilder().dns(it).build() } ?: base
+            return playbackNetwork?.client(base, ::systemClient) ?: systemClient()
+        }
     }
 
     private class Allocation(val attempt: Attempt, val path: String) {
@@ -116,7 +122,8 @@ class XCloudSignalingClient(
 
     fun resetStartupDiagnostics() = lastAttempt.startupTrace.reset()
     fun startupDiagnostics() = lastAttempt.startupTrace.diagnostics()
-    fun dnsDiagnostics() = lastAttempt.dns?.diagnostics() ?: "DNS/SYSTEM"
+    fun dnsDiagnostics() = if (playbackNetwork?.restricted == true) "DNS/FIXED_NETWORK"
+        else lastAttempt.dns?.diagnostics() ?: "DNS/SYSTEM"
     internal fun sessionTimeLimitSeconds(): Long? = active.get()?.timeLimitSeconds
     internal fun activeCloudRegion(): String? = active.get()?.attempt?.profile?.cloudRegion
     fun profileDiagnostics(): String {
@@ -207,7 +214,7 @@ class XCloudSignalingClient(
                 for (id in ids) {
                     requireActive(allocation)
                     if (!tried.add(id)) continue
-                    val result = fetchTouchBundle(id, allocation.attempt.profile.baseUri, locale, cache)
+                    val result = fetchTouchBundle(id, allocation, locale, cache)
                     if (result is OfficialTouchLoad.Ready) return result
                     val failure = result as OfficialTouchLoad.Failed
                     if (failure.stage.ordinal >= mostSpecific.stage.ordinal) mostSpecific = failure
@@ -236,11 +243,12 @@ class XCloudSignalingClient(
             attempt(touchBundleIds(config.optJSONObject("details") ?: config)) ?: mostSpecific
         }
 
-    private suspend fun fetchTouchBundle(id: String, base: String, locale: String, cache: File): OfficialTouchLoad {
+    private suspend fun fetchTouchBundle(id: String, allocation: Allocation, locale: String, cache: File): OfficialTouchLoad {
+        val base = allocation.attempt.profile.baseUri
         val url = try {
             val route = "/v1/sessions/tabs/$id/download"
             val baseUrl = CloudProtocol.sessionUrl(base,route)
-            val reference = request(route,"TOUCH_BUNDLE",client=touchBundleClient,
+            val reference = request(route,"TOUCH_BUNDLE",client=allocation.attempt.client(touchBundleClient),
                 query=mapOf("noRedirect" to "true"),base=base,returnRedirect=true).trim()
             val path = if (reference.startsWith('"')) (JSONTokener(reference).nextValue() as? String).orEmpty()
                 else reference
@@ -254,7 +262,7 @@ class XCloudSignalingClient(
         var temporary: File? = null
         return try {
             temporary = File.createTempFile("xbox-touch-", ".takx",cache)
-            temporary.outputStream().use { downloadTouchBundle(url,it) }
+            temporary.outputStream().use { downloadTouchBundle(url, it, allocation) }
             val bundle = try {
                 OfficialTouchBundle.parse(temporary,locale)
             } catch (error: Exception) {
@@ -271,11 +279,13 @@ class XCloudSignalingClient(
         }
     }
 
-    private suspend fun downloadTouchBundle(url: okhttp3.HttpUrl, output: OutputStream) {
+    private suspend fun downloadTouchBundle(url: okhttp3.HttpUrl, output: OutputStream, allocation: Allocation) {
         val maximum = 32L*1024*1024
         var target = url
         repeat(4) {
-            val next = touchBundleClient.newCall(Request.Builder().url(target).build()).readResponse { response ->
+            requireActive(allocation)
+            val client = playbackNetwork?.client(touchBundleClient) ?: touchBundleClient
+            val next = client.newCall(Request.Builder().url(target).build()).readResponse { response ->
                 if (response.code in 300..399) return@readResponse response.header("Location")
                     ?: throw IOException("TOUCH_BUNDLE: redirect")
                 if (!response.isSuccessful) throw CloudHttpException("TOUCH_BUNDLE_CDN",response.code,null,null)
@@ -379,15 +389,18 @@ class XCloudSignalingClient(
     private suspend fun awaitProvisioned(allocation: Allocation, titleId: String, onQueueStatus: (QueueStatus?) -> Unit,
                                          onProgress: (String) -> Unit, onStage: (PlaybackStage) -> Unit) = coroutineScope {
         val started = clockMs()
+        val queueLimit = if (remotePlay) minOf(queueTimeoutMs, 90_000) else queueTimeoutMs
         val path = allocation.path
         val startupTrace = allocation.attempt.startupTrace
         var connectSentAt: Long? = null
         var queue: QueueStatus? = null
         var estimateAttemptAt: Long? = null
         var pendingEstimate: Deferred<Pair<QueueEstimate?, Long>>? = null
+        fun remaining() = minOf(queueLimit - (clockMs() - started),
+            connectSentAt?.let { 60_000 - (clockMs() - it) } ?: Long.MAX_VALUE)
         try {
             while (true) {
-                val state = JSONObject(sessionRequest(allocation, "$path/state", "SESSION_STATE"))
+                val state = JSONObject(readProvisioningState(allocation, ::remaining, onStage))
                 if (!remotePlay) {
                     SessionTimeLimit.durationSeconds(state)?.let { allocation.timeLimitSeconds = it }
                 }
@@ -464,7 +477,7 @@ class XCloudSignalingClient(
                 if (connectSentAt != null && clockMs() - connectSentAt >= 60_000) {
                     throw IOException("CONSOLE_CONNECT: o serviço não confirmou Provisioned após autenticar a sessão.")
                 }
-                if (clockMs() - started >= if (remotePlay) minOf(queueTimeoutMs, 90_000) else queueTimeoutMs) {
+                if (clockMs() - started >= queueLimit) {
                     if (remotePlay) throw IOException("REMOTE_PLAY_TIMEOUT: $name (${elapsed}s)")
                     throw IOException("QUEUE_TIMEOUT: o serviço continua em $name após ${elapsed}s. Nenhum vídeo foi iniciado; tente novamente mais tarde.")
                 }
@@ -474,6 +487,40 @@ class XCloudSignalingClient(
             pendingEstimate?.cancel()
             if (active.get() === allocation) onQueueStatus(null)
         }
+    }
+
+    private suspend fun readProvisioningState(allocation: Allocation, remaining: () -> Long,
+                                              onStage: (PlaybackStage) -> Unit): String {
+        val path = "${allocation.path}/state"
+        val failure = try {
+            return sessionRequest(allocation, path, "SESSION_STATE")
+        } catch (error: CloudRequestException) {
+            if (error.cause !is UnknownHostException) throw error
+            error
+        }
+        val budget = minOf(remaining(), 5_000L)
+        val started = clockMs()
+        val trace = allocation.attempt.startupTrace
+        return withTimeoutOrNull(budget) {
+            for (backoff in longArrayOf(350L, 900L)) {
+                if (backoff >= minOf(remaining(), budget - (clockMs() - started))) break
+                pause(backoff)
+                if (remaining() <= 0 || clockMs() - started >= budget) break
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                trace.stateDnsRetry()
+                onStage(PlaybackStage.SESSION_STATE_DNS_RETRY)
+                val response = try {
+                    sessionRequest(allocation, path, "SESSION_STATE")
+                } catch (error: CloudRequestException) {
+                    if (error.cause !is UnknownHostException) throw error
+                    continue
+                }
+                trace.stateDnsRecovered()
+                onStage(PlaybackStage.SESSION_STATE_DNS_RECOVERED)
+                return@withTimeoutOrNull response
+            }
+            null
+        } ?: throw failure
     }
 
     private suspend fun exchange(allocation: Allocation, path: String, stage: String,expectedRequestId: String?=null): Any {
@@ -536,7 +583,7 @@ class XCloudSignalingClient(
                 onStage(PlaybackStage.PLAY_REQUEST)
                 suspend fun allocate(): Allocation {
                     suspend fun playRequest(bearer: String) = request("$sessionRoot/play", "PLAY", "POST", play,
-                        client = if (remotePlay) remoteStartClient else attempt.client(requestClient),
+                        client = attempt.client(if (remotePlay) remoteStartClient else requestClient),
                         base = profile.baseUri, resolution = profile.resolution, bearer = bearer)
                     var current = authorization
                     val refreshed = !remotePlay && refreshBeforeCloudPlay.getAndSet(false)
@@ -689,6 +736,12 @@ class XCloudSignalingClient(
 
     private suspend fun sendKeepAlive(allocation: Allocation, stage: String,
                                       onAuthorizationRejected: (CloudHttpException) -> Unit = {}) {
+        suspend fun send() = sendKeepAliveRequest(allocation, stage, onAuthorizationRejected)
+        if (playbackNetwork != null) playbackNetwork.whenAllowed { send() } else send()
+    }
+
+    private suspend fun sendKeepAliveRequest(allocation: Allocation, stage: String,
+                                             onAuthorizationRejected: (CloudHttpException) -> Unit) {
         val current = authorization
         val path = "${allocation.path}/keepalive"
         try {

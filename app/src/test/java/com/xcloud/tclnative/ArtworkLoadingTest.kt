@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
@@ -64,13 +65,40 @@ class ArtworkLoadingTest {
                 try {
                     val cover = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
                     backend.cache.put(request, cover)
-                    backend.trimForPlayback()
+                    backend.trimForInactiveCatalog()
                     if (constrained) assertNull(backend.cache.get(request)) else assertSame(cover, backend.cache.get(request))
                     assertFalse(cover.isRecycled)
                     backend.onLowMemory()
                     assertNull(backend.cache.get(request))
                 } finally {
                     backend.close()
+                }
+            }
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun hidingTheUiKeepsOnlyABoundedCacheAndBackgroundPressureClearsIt() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val budget = 256 * 1024
+        try {
+            for (constrained in listOf(false, true)) {
+                val backend = ArtworkBackend(controller.get(), ArtworkPolicy(budget, 1, constrained))
+                val covers = List(4) { Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888) }
+                try {
+                    covers.forEachIndexed { index, bitmap ->
+                        backend.cache.put(ArtworkRequest.create("https://art.example/$index.png", 128, 128), bitmap)
+                    }
+                    assertEquals(budget, backend.cache.size())
+                    controller.get().application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                    assertEquals(if (constrained) 0 else budget / 4, backend.cache.size())
+                    controller.get().application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                    assertEquals(0, backend.cache.size())
+                    assertTrue(covers.none { it.isRecycled })
+                } finally {
+                    backend.close()
+                    covers.forEach { it.recycle() }
                 }
             }
         } finally {

@@ -21,6 +21,7 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import com.xcloud.tclnative.net.PlaybackNetwork
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -111,11 +112,14 @@ class XalAuthenticator(
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private fun json(value: JSONObject) = value.toString().toRequestBody(jsonType)
     private suspend fun post(url: String, stage: String, body: RequestBody, forwardedFor: String? = null,
-                             direct: Boolean = false): String =
-        (if (forwardedFor == null && !direct) httpClient else directLoginClient).newCall(Request.Builder().url(url).header("Accept", "application/json")
+                             direct: Boolean = false, network: PlaybackNetwork? = null): String {
+        val base = if (forwardedFor == null && !direct) httpClient else directLoginClient
+        val client = network?.client(base) ?: base
+        return client.newCall(Request.Builder().url(url).header("Accept", "application/json")
             .header("x-xbl-contract-version", "1").header("X-Gssv-Client", "XboxComBrowser")
             .apply { forwardedFor?.let { header("X-Forwarded-For", it) } }
             .post(body).build()).readResponse { it.checkedBody(stage) }
+    }
 
     private suspend fun <T> result(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         try { Result.success(block()) }
@@ -237,7 +241,7 @@ class XalAuthenticator(
         throw AuthenticationRequiredException(UiText.text("O código expirou. Gere um novo código para continuar."))
     }
 
-    private suspend fun refresh(generation: Long, previous: OAuthToken): OAuthToken =
+    private suspend fun refresh(generation: Long, previous: OAuthToken, network: PlaybackNetwork?): OAuthToken =
         credentials.rotate(generation) { snapshot ->
             val token = snapshot.token ?: throw AuthenticationRequiredException()
             if (token.ticket != previous.ticket || token.expiresAtMs != previous.expiresAtMs) return@rotate token
@@ -246,7 +250,7 @@ class XalAuthenticator(
                 val msal = token.clientId == XCLOUD_CLIENT_ID
                 JSONObject(post(if (msal) endpoints.tokenUrl else endpoints.transferTokenUrl, "AUTH_REFRESH",
                     FormBody.Builder().add("grant_type", "refresh_token").add("client_id", token.clientId)
-                        .add("refresh_token", refreshToken).add("scope", if (msal) MSAL_SCOPE else LIVE_SCOPE).build()))
+                        .add("refresh_token", refreshToken).add("scope", if (msal) MSAL_SCOPE else LIVE_SCOPE).build(), network = network))
             } catch (error: CloudHttpException) {
                 if (error.serviceCode == "invalid_grant") throw AuthenticationRequiredException(UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta."))
                 throw error
@@ -265,15 +269,16 @@ class XalAuthenticator(
         cloudAuthorization(snapshot, regionBypass(), onProgress, forDashboard = true)
     }
 
-    internal suspend fun renewCloudAuthorization(previous: XCloudSession): XCloudSession {
+    internal suspend fun renewCloudAuthorization(previous: XCloudSession, network: PlaybackNetwork? = null): XCloudSession {
         val snapshot = credentials.snapshot()
         if (snapshot.generation != previous.credentialGeneration) throw AuthenticationRequiredException()
-        return cloudAuthorization(snapshot, previous.regionBypass, {}, forDashboard = false)
+        return cloudAuthorization(snapshot, previous.regionBypass, {}, forDashboard = false, network = network)
     }
 
     private suspend fun cloudAuthorization(snapshot: AccountCredentials.Snapshot, bypass: RegionBypass,
-                                           onProgress: (String) -> Unit, forDashboard: Boolean): XCloudSession {
-        val grant = streamingGrant(snapshot,onProgress)
+                                           onProgress: (String) -> Unit, forDashboard: Boolean,
+                                           network: PlaybackNetwork? = null): XCloudSession {
+        val grant = streamingGrant(snapshot, onProgress, network)
         val generation = grant.generation
         val user = grant.user
         val xsts = grant.xsts
@@ -284,7 +289,8 @@ class XalAuthenticator(
         }
         onProgress("AUTH_GSSV: Conectando ao xCloud...")
         val cloud = JSONObject(post(endpoints.xcloudLoginUrl, "AUTH_GSSV", json(JSONObject()
-            .put("token", xsts.getString("Token")).put("offeringId", "xgpuweb")), forwardedFor = bypass.forwardedFor))
+            .put("token", xsts.getString("Token")).put("offeringId", "xgpuweb")), forwardedFor = bypass.forwardedFor,
+            network = network))
         val regions = cloud.getJSONObject("offeringSettings").getJSONArray("regions")
         val region = (0 until regions.length()).map { regions.getJSONObject(it) }.firstOrNull { it.optBoolean("isDefault") }
             ?: throw java.io.IOException("AUTH_GSSV: o serviço não informou uma região padrão")
@@ -309,16 +315,16 @@ class XalAuthenticator(
         remotePlayAuthorization(credentials.snapshot())
     }
 
-    internal suspend fun renewRemotePlayAuthorization(previous: RemotePlaySession): RemotePlaySession {
+    internal suspend fun renewRemotePlayAuthorization(previous: RemotePlaySession, network: PlaybackNetwork? = null): RemotePlaySession {
         val snapshot = credentials.snapshot()
         if (snapshot.generation != previous.credentialGeneration) throw AuthenticationRequiredException()
-        return remotePlayAuthorization(snapshot)
+        return remotePlayAuthorization(snapshot, network)
     }
 
-    private suspend fun remotePlayAuthorization(snapshot: AccountCredentials.Snapshot): RemotePlaySession {
-        val grant = streamingGrant(snapshot)
+    private suspend fun remotePlayAuthorization(snapshot: AccountCredentials.Snapshot, network: PlaybackNetwork? = null): RemotePlaySession {
+        val grant = streamingGrant(snapshot, network = network)
         val home = JSONObject(post(endpoints.remotePlayLoginUrl, "REMOTE_PLAY_AUTH", json(JSONObject()
-            .put("token", grant.xsts.getString("Token")).put("offeringId", "xhome")), direct = true))
+            .put("token", grant.xsts.getString("Token")).put("offeringId", "xhome")), direct = true, network = network))
         val regions = home.getJSONObject("offeringSettings").getJSONArray("regions")
         val region = (0 until regions.length()).map { regions.getJSONObject(it) }.firstOrNull { it.optBoolean("isDefault") }
             ?: throw java.io.IOException("REMOTE_PLAY_AUTH: região padrão ausente")
@@ -342,10 +348,10 @@ class XalAuthenticator(
     private class StreamingGrant(val user: JSONObject, val xsts: JSONObject, val generation: Long)
 
     private suspend fun streamingGrant(snapshot: AccountCredentials.Snapshot,
-                                       onProgress: (String) -> Unit = {}): StreamingGrant {
+                                       onProgress: (String) -> Unit = {}, network: PlaybackNetwork? = null): StreamingGrant {
         val generation = snapshot.generation
         var current = snapshot.token ?: throw AuthenticationRequiredException()
-        if (current.expiresAtMs?.let { it <= clockMs() } == true) current = refresh(generation, current)
+        if (current.expiresAtMs?.let { it <= clockMs() } == true) current = refresh(generation, current, network)
         onProgress("AUTH_XBL: Autenticando na Xbox Live...")
         suspend fun userTicket(token: OAuthToken): JSONObject {
             val ticket = if (token.clientId == DEVICE_CLIENT_ID || token.clientId == XCLOUD_CLIENT_ID)
@@ -353,17 +359,17 @@ class XalAuthenticator(
                 else normalizeRpsTicket(token.ticket)
             return JSONObject(post(endpoints.userAuthUrl, "AUTH_XBL", json(JSONObject()
                 .put("RelyingParty", "http://auth.xboxlive.com").put("TokenType", "JWT").put("Properties", JSONObject()
-                    .put("AuthMethod", "RPS").put("SiteName", "user.auth.xboxlive.com").put("RpsTicket", ticket)))))
+                    .put("AuthMethod", "RPS").put("SiteName", "user.auth.xboxlive.com").put("RpsTicket", ticket))), network = network))
         }
         val user = try { userTicket(current) } catch (error: CloudHttpException) {
             if (error.status != 401) throw error
-            current = refresh(generation, current)
+            current = refresh(generation, current, network)
             userTicket(current)
         }
         onProgress("AUTH_XSTS: Autorizando o acesso à nuvem...")
         val xsts = JSONObject(post(endpoints.xstsAuthorizeUrl, "AUTH_XSTS", json(JSONObject()
             .put("RelyingParty", "http://gssv.xboxlive.com/").put("TokenType", "JWT").put("Properties", JSONObject()
-                .put("SandboxId", "RETAIL").put("UserTokens", JSONArray().put(user.getString("Token")))))))
+                .put("SandboxId", "RETAIL").put("UserTokens", JSONArray().put(user.getString("Token"))))), network = network))
         credentials.requireCurrent(generation)
         return StreamingGrant(user, xsts, generation)
     }
@@ -412,7 +418,7 @@ class XalAuthenticator(
     }
 
     /** Requested only when a ReadyToConnect session needs /connect; never use the GSSV token here. */
-    suspend fun getConsoleTransferToken(generation: Long? = null): String = withContext(Dispatchers.IO) {
+    suspend fun getConsoleTransferToken(generation: Long? = null, network: PlaybackNetwork? = null): String = withContext(Dispatchers.IO) {
         credentials.rotate(generation) { snapshot ->
             val token = snapshot.token ?: throw AuthenticationRequiredException()
             if (token.clientId != XCLOUD_CLIENT_ID) throw AuthenticationRequiredException(
@@ -422,7 +428,7 @@ class XalAuthenticator(
             val data = try {
                 JSONObject(post(endpoints.transferTokenUrl, "CONSOLE_TOKEN", FormBody.Builder()
                     .add("grant_type", "refresh_token").add("client_id", token.clientId)
-                    .add("refresh_token", refresh).add("scope", TRANSFER_TOKEN_SCOPE).build()))
+                    .add("refresh_token", refresh).add("scope", TRANSFER_TOKEN_SCOPE).build(), network = network))
             } catch (error: CloudHttpException) {
                 if (error.serviceCode in setOf("invalid_grant", "invalid_scope", "consent_required")) throw AuthenticationRequiredException(
                     "CONSOLE_TOKEN: login sem permissão de conexão (${error.serviceCode}). Entre novamente pelo QR Code desta versão.")

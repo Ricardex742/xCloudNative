@@ -14,18 +14,29 @@ import androidx.core.view.doOnAttach
 /** Apply to every owned window: a focusable dialog otherwise reveals Android's system bars. */
 internal object ImmersiveWindow {
     fun inheritPlaybackDisplay(window: Window, playback: Window) {
-        val display = playback.attributes
-        val output = window.decorView.display?.displayId
-        val playbackOutput = playback.decorView.display?.displayId
-        window.attributes = window.attributes.apply {
-            val sameOutput = output == null || playbackOutput == null || output == playbackOutput
-            preferredDisplayModeId = if (sameOutput) display.preferredDisplayModeId else 0
-            preferredRefreshRate = if (sameOutput) display.preferredRefreshRate else 0f
-            if (Build.VERSION.SDK_INT >= 30) preferMinimalPostProcessing = display.preferMinimalPostProcessing
-            windowAnimations = 0
-        }
+        syncPlaybackDisplay(window, playback)
+        window.setWindowAnimations(0)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         apply(window, edgeToEdge = true)
+    }
+
+    fun syncPlaybackDisplay(window: Window, playback: Window) {
+        val source = playback.attributes
+        val output = window.decorView.display?.displayId
+        val playbackOutput = playback.decorView.display?.displayId
+        val sameOutput = playbackOutput != null && (output == null || output == playbackOutput)
+        val mode = if (sameOutput) source.preferredDisplayModeId else 0
+        val rate = if (sameOutput) source.preferredRefreshRate else 0f
+        val params = window.attributes
+        var changed = params.preferredDisplayModeId != mode || params.preferredRefreshRate != rate
+        params.preferredDisplayModeId = mode
+        params.preferredRefreshRate = rate
+        if (Build.VERSION.SDK_INT >= 30) {
+            val lowLatency = sameOutput && source.preferMinimalPostProcessing
+            changed = changed || params.preferMinimalPostProcessing != lowLatency
+            params.preferMinimalPostProcessing = lowLatency
+        }
+        if (changed) window.attributes = params
     }
 
     @Suppress("DEPRECATION")

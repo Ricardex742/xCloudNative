@@ -1,7 +1,6 @@
 package com.xcloud.tclnative.settings
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
 internal data class SessionDataSettings(val wifiOnly: Boolean = false, val warningBytes: Long = 0) {
@@ -21,9 +20,6 @@ internal class SessionDataStore(context: Context) {
     }
 }
 
-internal fun ConnectivityManager.defaultCapabilities(): NetworkCapabilities? =
-    runCatching { activeNetwork?.let(::getNetworkCapabilities) }.getOrNull()
-
 internal fun NetworkCapabilities?.isFixedNetwork(): Boolean = this != null &&
-    !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+    !hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
     (hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))

@@ -1546,4 +1546,5 @@
     <string name="ui_96c6e1606512eee0">"Zeiten ab Beginn des Versuchs. Das erste Bild wird gezählt, sobald der Frame an die Android-Videooberfläche übergeben wird."</string>
     <string name="ui_978a6092f1e358d1">"{0} ms"</string>
     <string name="ui_47b45cdfcd511c48">"{0} ms · Programme: {1} · Fehler: {2}"</string>
+    <string name="ui_7a4547eab0e70f7b">"Das Beenden der Videoübertragung dauert länger. Versuche gleich, das Spiel erneut zu starten."</string>
 </resources>

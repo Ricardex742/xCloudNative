@@ -111,13 +111,14 @@ internal class ArtworkBackend(context: Context,
     init { application.registerComponentCallbacks(this) }
     override fun onConfigurationChanged(newConfig: Configuration) = Unit
     override fun onLowMemory() { cache.evictAll() }
-    fun trimForPlayback() {
+    fun trimForInactiveCatalog() {
         if (policy.constrainedMemory) cache.evictAll()
         else cache.trimToSize(policy.memoryCacheBytes / 4)
     }
     override fun onTrimMemory(level: Int) {
         // Evict references only: a displayed/shared bitmap must never be recycled here.
         when {
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> trimForInactiveCatalog()
             level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> cache.evictAll()
             level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(cache.size()/2)
         }

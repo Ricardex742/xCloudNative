@@ -145,7 +145,7 @@ class RemotePlayFlowTest {
             server.reply("", 204)
             server.reply("", 204)
 
-            val client = XCloudSignalingClient(original, http, renewRemotePlayAuthorization = login::renewRemotePlayAuthorization)
+            val client = XCloudSignalingClient(original, http, renewRemotePlayAuthorization = { login.renewRemotePlayAuthorization(it) })
             val console = client.fetchRemoteConsoles().first()
             client.startRemotePlay(console, peer, StreamResolution.HD_1080, SessionOptions(), {}, {}).getOrThrow()
             client.keepAlive()

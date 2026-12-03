@@ -126,6 +126,32 @@ class ProtocolTest {
         assertEquals(32767, packet.getShort(22).toInt()); assertEquals(0, packet.getShort(26).toInt())
     }
 
+    @Test fun reusedWriterOverwritesAMixedReportBeforeSendingNeutralAndIdlePackets() {
+        val writer = GamepadPacket.Writer()
+        val pads = (0..3).associateWith { GamepadState(buttons = 255 - it, leftY = .5f, rightTrigger = .75f) }
+        val touches = List(10) { NativePointer(it, .25f, .75f, 1) }
+        val keys = List(32) { NativeKey(65 + it, true) }
+        val mice = List(16) { NativeMouse(x = it, buttons = 1) }
+        val mixed = writer.encode(pads, 1, 8.0, touches, 1280, 720, keys, mice, 0x05)
+        assertEquals(695, mixed.remaining())
+        assertArrayEquals(GamepadPacket.encode(pads, 1, 8.0, touches, 1280, 720, keys, mice, 0x05), mixed.readInputPacket())
+
+        val neutral = writer.neutralTouchSlot(2, 12.0)
+        assertSame(mixed, neutral)
+        assertEquals(38, neutral.remaining())
+        val decoded = ByteBuffer.wrap(neutral.readInputPacket()).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(2, decoded.short.toInt())
+        assertEquals(2, decoded.int)
+        assertEquals(12.0, decoded.double, 0.0)
+        assertEquals(1, decoded.get().toInt())
+        assertArrayEquals(ByteArray(23), decoded.readInputPacket())
+
+        val idle = writer.encode(emptyMap(), 3, 16.0, emptyList(), 1, 1, emptyList(), emptyList(), 0)
+        assertSame(mixed, idle)
+        assertEquals(14, idle.remaining())
+        assertArrayEquals(GamepadPacket.encode(emptyMap(), 3, 16.0), idle.readInputPacket())
+    }
+
     @Test fun teredoAddsEncodedIpv4RoutesAndKeepsTheOriginalIpv6Candidate() {
         val raw = "candidate:1 1 UDP 1 2001:0:4136:e378:8000:63bf:3fff:fdd2 5000 typ host"
         val candidates = CloudProtocol.remoteCandidates(JSONArray().put(JSONObject()

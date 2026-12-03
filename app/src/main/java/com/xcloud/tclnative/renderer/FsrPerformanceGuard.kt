@@ -17,7 +17,7 @@ class FsrPerformanceGuard {
     fun reset() {
         started=null;previous=null;previousFrames=0;lowMs=0;lowFrames=0;lowSamples=0;issued=false;lastRate=null
     }
-    fun observe(now: Long,draws: Long,metrics: StreamMetrics,foreground: Boolean): Slow? {
+    fun observe(now: Long,draws: Long,metrics: StreamMetrics,foreground: Boolean,presentationFps: Int = 60): Slow? {
         val loss=metrics.packetLossPercent
         val interval=metrics.intervalSeconds
         if(!foreground || draws<=0 || (metrics.receivedVideoBytes ?: 0)<=0 ||
@@ -25,9 +25,9 @@ class FsrPerformanceGuard {
             interval==null || !interval.isFinite() || interval !in .5..2.5) { reset();return null }
         if(issued) return null
         // Encoded reception stays the reference if GPU backpressure also stalls decoder output.
-        val received=metrics.receivedFrames?.let { it/interval } ?: metrics.decodedFrames?.let { it/interval } ?: metrics.fps
+        val received=metrics.inboundFrameRate(interval)
         if(received!=null && (!received.isFinite() || received<10)) { reset();return null }
-        val threshold=received?.coerceAtMost(60.0)?.times(.90) ?: MIN_DRAWS_PER_SECOND.toDouble()
+        val threshold=received?.coerceAtMost(presentationFps.toDouble())?.times(.90) ?: MIN_DRAWS_PER_SECOND.toDouble()
         val oldTime=previous
         val oldFrames=previousFrames
         previous=now;previousFrames=draws
@@ -49,3 +49,6 @@ class FsrPerformanceGuard {
         const val LOW_WINDOW_MS=4000L
     }
 }
+
+internal fun StreamMetrics.inboundFrameRate(interval: Double): Double? =
+    (receivedFrames ?: decodedFrames)?.let { it / interval } ?: fps

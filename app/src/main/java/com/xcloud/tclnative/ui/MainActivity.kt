@@ -52,8 +52,11 @@ import com.xcloud.tclnative.touch.MinecraftDungeonsTouchLayout
 import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.NetworkAnalysis
 import com.xcloud.tclnative.net.NetworkAnalysisStage
+import com.xcloud.tclnative.net.FixedNetworkUnavailableException
+import com.xcloud.tclnative.net.PlaybackNetwork
 import com.xcloud.tclnative.net.summarizeLiveNetwork
 import com.xcloud.tclnative.ui.dashboard.GameLoadingView
+import com.xcloud.tclnative.ui.dashboard.AppControllerWindows
 import com.xcloud.tclnative.ui.dashboard.GameMenuPanel
 import com.xcloud.tclnative.ui.dashboard.GameShortcutBar
 import com.xcloud.tclnative.ui.dashboard.GameShortcutEditor
@@ -117,7 +120,8 @@ open class MainActivity : Activity() {
     private val networkAnalysis by lazy { NetworkAnalysis() }
     private val sessionDataStore by lazy { SessionDataStore(this) }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
-    private var dataSettings = SessionDataSettings()
+    @Volatile private var dataSettings = SessionDataSettings()
+    private val playbackNetwork by lazy { PlaybackNetwork({ dataSettings.wifiOnly }, ::currentFixedNetwork) }
     private var dataNoticeShown = false
     private var holdingForFixedNetwork = false
     private var fixedNetworkReturnShown = false
@@ -229,12 +233,17 @@ open class MainActivity : Activity() {
     private val devicePlatform by lazy { DevicePlatform.read(this) }
     private val televisionInput get() = devicePlatform.television
     private val deviceListener=object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) { refreshControllerGyro() }
-        override fun onInputDeviceChanged(deviceId: Int) = onInputDeviceRemoved(deviceId)
+        override fun onInputDeviceAdded(deviceId: Int) { refreshControllerGyro(rebind = true) }
+        override fun onInputDeviceChanged(deviceId: Int) {
+            val device = InputDevice.getDevice(deviceId)
+            if (device == null || device.isVirtual || !AndroidGamepadPolicy.supportsGamepad(device.sources)) {
+                onInputDeviceRemoved(deviceId)
+            } else refreshControllerGyro(rebind = true)
+        }
         override fun onInputDeviceRemoved(deviceId: Int) {
             if(preferredControllerId==deviceId) preferredControllerId=null
             removeController(deviceId)
-            refreshControllerGyro()
+            refreshControllerGyro(rebind = true)
         }
     }
     private var qrPollingJob: Job? = null
@@ -443,11 +452,11 @@ open class MainActivity : Activity() {
             coordinates=surfaceRenderer::touchCoordinates,
             onMenu={ showTouchGameMenu() })
         surfaceRenderer.onDisplayDimensionsChanged = { webrtcClient?.updateDisplayDimensions(it) }
-        surfaceRenderer.onVideoAspectChanged = touchView::releaseInputs
+        surfaceRenderer.onVideoAspectChanged = touchView::releaseVideoContacts
         touchView.onHudSaved={ settings, complete ->
             val game=activeGame
             if (game == null) complete(false)
-            else persistHud({ hudStore.save(game.titleId, settings) }) { complete(it != null) }
+            else persistHud({ hudStore.save(game.titleId, settings, preferLocalHud = true) }) { complete(it != null) }
         }
         touchView.onReadOfficialHud = { layout ->
             activeGame?.let { hudStore.readOfficial(it.titleId, layout) }.orEmpty()
@@ -563,10 +572,12 @@ open class MainActivity : Activity() {
     private fun restoreVideoOutput() {
         playbackDisplay.restore()
         if (::surfaceRenderer.isInitialized) surfaceRenderer.setFrameRateMatching(false)
+        AppControllerWindows.refreshPlaybackDisplay(this)
     }
 
     private fun validateVideoOutput() {
         if (!playbackDisplay.validate(window.decorView.display)) surfaceRenderer.setFrameRateMatching(false)
+        AppControllerWindows.refreshPlaybackDisplay(this)
     }
 
     private fun configureVideoOutput(settings: PlaybackSettings, playing: Boolean = false) {
@@ -579,6 +590,7 @@ open class MainActivity : Activity() {
         val tv4k = devicePlatform.television && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
             (settings.nativeUpscaling || (settings.fsr == FsrMode.FSR1 && settings.videoMode != VideoMode.COMPATIBILITY))
         surfaceRenderer.setFrameRateMatching(playbackDisplay.apply(display, settings.displayCadence, tv4k))
+        AppControllerWindows.refreshPlaybackDisplay(this)
     }
 
     private var displaySuspendedForWindow = false
@@ -593,7 +605,16 @@ open class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::rootLayout.isInitialized) rootLayout.requestApplyInsets()
-        val windowed = isInMultiWindowMode || isInPictureInPictureMode
+        updateWindowedDisplay(isInMultiWindowMode || isInPictureInPictureMode)
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        updateWindowedDisplay(isInMultiWindowMode || isInPictureInPictureMode)
+    }
+
+    private fun updateWindowedDisplay(windowed: Boolean) {
         val wasWindowed = displaySuspendedForWindow
         displaySuspendedForWindow = windowed
         if (windowed) restoreVideoOutput()
@@ -805,8 +826,9 @@ open class MainActivity : Activity() {
         galleryLaunchJob?.cancel(); galleryLaunchJob=null
         recentHistoryJob?.cancel(); recentHistoryJob=null
         val signaling = XCloudSignalingClient(session, transferTokenProvider = {
-            authenticator.getConsoleTransferToken(session.credentialGeneration)
-        }, renewCloudAuthorization = authenticator::renewCloudAuthorization, dnsNetworkKey = ::adaptiveDnsNetworkKey)
+            authenticator.getConsoleTransferToken(session.credentialGeneration, playbackNetwork)
+        }, renewCloudAuthorization = { authenticator.renewCloudAuthorization(it, playbackNetwork) },
+            dnsNetworkKey = ::adaptiveDnsNetworkKey, playbackNetwork = playbackNetwork)
         dashboardCatalog.start dashboard@ { owner ->
             fun current() = owner.isCurrent() && currentSession === session
             val allGames = try {
@@ -935,8 +957,9 @@ open class MainActivity : Activity() {
                 try {
                     val session = authenticator.authenticateToRemotePlay().getOrThrow()
                     val client = XCloudSignalingClient(session, transferTokenProvider = {
-                        authenticator.getConsoleTransferToken(session.credentialGeneration)
-                    }, renewRemotePlayAuthorization = authenticator::renewRemotePlayAuthorization)
+                        authenticator.getConsoleTransferToken(session.credentialGeneration, playbackNetwork)
+                    }, renewRemotePlayAuthorization = { authenticator.renewRemotePlayAuthorization(it, playbackNetwork) },
+                        playbackNetwork = playbackNetwork)
                     val consoles = client.fetchRemoteConsoles()
                     if (remotePlayPanel !== panel) return@launch
                     panel.showConsoles(consoles, selectedId, ::refresh) { console ->
@@ -1141,7 +1164,7 @@ open class MainActivity : Activity() {
         startupReportStore.read()?.let { startup ->
             val timeline = startup.timeline
             showCopyableErrorDialog(startup.game,startup.text,onBack,export = timeline?.let {
-                { exportDiagnostic(it.json().toString(2)) }
+                { exportStartupTiming(it) }
             })
             return
         }
@@ -1153,16 +1176,20 @@ open class MainActivity : Activity() {
     private fun showStartupTiming(back: () -> Unit) {
         val current = reportTracker?.timeline
         if (current != null && activeGame != null) {
-            StartupTimingPanel.show(this, activeGame?.name, current.snapshot(), back)
+            val snapshot = current.snapshot()
+            StartupTimingPanel.show(this, activeGame?.name, snapshot, export = { exportStartupTiming(snapshot) }, back = back)
             return
         }
         val startup = startupReportStore.read()
         if (startup != null) {
-            StartupTimingPanel.show(this, startup.game, startup.timeline, back)
+            val snapshot = startup.timeline
+            StartupTimingPanel.show(this, startup.game, snapshot,
+                export = snapshot?.let { { exportStartupTiming(it) } }, back = back)
             return
         }
         val report = lastSessionReport ?: reportStore.read()
-        StartupTimingPanel.show(this, report?.game, report?.timeline, back)
+        StartupTimingPanel.show(this, report?.game, report?.timeline,
+            export = report?.takeIf { it.timeline != null }?.let { { exportSessionHealth(it) } }, back = back)
     }
     private suspend fun finishSessionReport(tracker: SessionReportTracker, showAutomatically: Boolean = true) {
         val report=tracker.takeReport()
@@ -1201,6 +1228,11 @@ open class MainActivity : Activity() {
         exportDiagnostic(report.shareableJson(version).toString(2))
     }
 
+    private fun exportStartupTiming(snapshot: PlaybackTimeline.Snapshot) {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        exportDiagnostic(snapshot.shareableJson().put("version", version).toString(2))
+    }
+
     private fun showSessionReport(report: SessionReport, back: (() -> Unit)? = null,
                                   disableAutomatic: (() -> Unit)? = null) {
         val timeline = if (report.health.points.isNotEmpty() || report.health.events.isNotEmpty()) {
@@ -1209,7 +1241,9 @@ open class MainActivity : Activity() {
         postSessionDialog = SessionReportPanel.show(this, report, onBack = back,
             export = { exportSessionHealth(report) }, timeline = timeline, disableAutomatic = disableAutomatic,
             startupTiming = report.timeline?.let { startup ->
-                { StartupTimingPanel.show(this, report.game, startup) { showSessionReport(report, back, disableAutomatic) }; Unit }
+                { StartupTimingPanel.show(this, report.game, startup, export = { exportSessionHealth(report) }) {
+                    showSessionReport(report, back, disableAutomatic)
+                }; Unit }
             })
     }
 
@@ -1361,7 +1395,18 @@ open class MainActivity : Activity() {
             startActivityForResult(request, REQUEST_DIAGNOSTIC_EXPORT)
         } catch (_: android.content.ActivityNotFoundException) {
             pendingDiagnosticExport = null
-            showDiagnosticExportError()
+            val clipboard = getSystemService(ClipboardManager::class.java)
+            if (clipboard == null) {
+                showDiagnosticExportError()
+                return
+            }
+            ConsoleDialogs.message(this, UiText.text("Exportar diagnóstico"),
+                UiText.text("Não foi possível salvar o diagnóstico neste aparelho."), listOf(
+                    ConsoleAction(UiText.text("Copiar")) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), payload))
+                        Toast.makeText(this, UiText.text("Diagnóstico copiado."), Toast.LENGTH_SHORT).show()
+                    }, ConsoleAction(UiText.text("Fechar")) {}
+                ))
         }
     }
 
@@ -1439,7 +1484,7 @@ open class MainActivity : Activity() {
         surfaceRenderer.setFsr(image.fsr,image.fsrSharpness,image.fsrOutput)
     }
     protected open fun prepareSessionRenderer(settings: PlaybackSettings): org.webrtc.EglBase {
-        com.xcloud.tclnative.ui.dashboard.ArtworkBackend.get(this).trimForPlayback()
+        com.xcloud.tclnative.ui.dashboard.ArtworkBackend.get(this).trimForInactiveCatalog()
         surfaceRenderer.compatibility=settings.videoMode==VideoMode.COMPATIBILITY
         surfaceRenderer.presentationFps = settings.presentationRate.fps
         applyImageProcessing(settings)
@@ -1481,8 +1526,7 @@ open class MainActivity : Activity() {
 
     private fun showTouchGameMenu() {
         controllerPath.menuTouched()
-        val position=if(InputDeviceProfile.read(this).television) null else GameShortcutBar.Position()
-        showGameMenu(position)
+        showGameMenu()
     }
 
     private fun showGameMenu(position: GameShortcutBar.Position?) {
@@ -1492,10 +1536,12 @@ open class MainActivity : Activity() {
             (webrtcClient == null && reloadTransmission==null) || queuePanel.visibility == View.VISIBLE) return
         resetController()
         val generation=playbackGeneration
+        val device = InputDeviceProfile.read(this, devicePlatform)
+        val barPosition = if (!device.television && device.touchDevice) position ?: GameShortcutBar.Position() else null
         var toolbar: GameShortcutBar? = null
         val back: () -> Unit = { if(generation==playbackGeneration) showGameMenu(toolbar?.position) }
         val active=transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE
-        val touch=active && InputDeviceProfile.read(this, devicePlatform).touchDevice
+        val touch=active && device.touchDevice
         val client=webrtcClient
         val reload=reloadTransmission
         val liveSettings=PlaybackSettingsPanel(this,settingsStore,::applyPlaybackSettings,{},{},{},
@@ -1545,7 +1591,7 @@ open class MainActivity : Activity() {
                     listOf(GameMenuShortcut(id,ConsoleGlyph.NETWORK,ConsoleAction(id.label) { showNanoCloudConnect(back) })) + items
                 } else items
             }
-        touchView.setMenuCovered(position!=null)
+        touchView.setMenuCovered(barPosition != null)
         val remote = remotePlayReturn != null
         val remaining = activeSessionTime?.takeUnless { remote }?.let { time ->
             { time.remainingSeconds(android.os.SystemClock.elapsedRealtime()) }
@@ -1554,12 +1600,14 @@ open class MainActivity : Activity() {
         val menuItems = shortcuts.map { it.id }.filterNot { it == GameShortcutId.NANO_TEST }
         val orderedShortcuts = listOfNotNull(available[GameShortcutId.NANO_TEST]) +
             shortcutSettings.menuOrder(menuItems).map(available::getValue)
+        val slots = shortcutSettings.slots()
         fun editor() = GameShortcutEditor(this, shortcutSettings, back, menuItems).also { shortcutEditor = it }
-        val dialog = if (position == null) {
-            GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining) { editor().showMenuOrder() }
+        val dialog = if (barPosition == null) {
+            GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining,
+                slots, editShortcuts = { editor().show() }) { editor().showMenuOrder() }
         } else {
-            GameShortcutBar(this, orderedShortcuts, position, displayCutout, ::cancelPlayback, back,
-                shortcutSettings.slots(), remote, remaining) { editor().show() }.also {
+            GameShortcutBar(this, orderedShortcuts, barPosition, displayCutout, ::cancelPlayback, back,
+                slots, remote, remaining) { editor().show() }.also {
                 toolbar = it
                 it.show()
             }
@@ -1642,14 +1690,20 @@ open class MainActivity : Activity() {
         }, back).show()
     }
 
-    private fun allowedDataNetwork(): Boolean = !dataSettings.wifiOnly || connectivity?.defaultCapabilities().isFixedNetwork()
+    private fun currentFixedNetwork(): Network? = runCatching {
+        val manager = connectivity ?: return null
+        val network = manager.activeNetwork ?: return null
+        network.takeIf { manager.getNetworkCapabilities(it).isFixedNetwork() && manager.activeNetwork == it }
+    }.getOrNull()
+
+    private fun allowedDataNetwork() = playbackNetwork.allowed()
 
     private fun updateDataNetwork() {
-        val capabilities = connectivity?.defaultCapabilities()
-        if (dataSettings.wifiOnly && capabilities != null && !capabilities.isFixedNetwork()) {
+        val allowed = allowedDataNetwork()
+        if (!allowed || (dataSettings.wifiOnly && webrtcClient?.fixedNetworkOnly == false && !holdingForFixedNetwork)) {
             fixedNetworkReturnShown = false
             restrictCurrentTransport?.invoke()
-        } else if (holdingForFixedNetwork && !fixedNetworkReturnShown && allowedDataNetwork() &&
+        } else if (holdingForFixedNetwork && !fixedNetworkReturnShown && allowed &&
             activityVisible && !sessionSaved && !isInPictureInPictureMode) {
             fixedNetworkReturnShown = true
             showTransmissionInterrupted()
@@ -1849,8 +1903,9 @@ open class MainActivity : Activity() {
     private fun showSessionInput(back: () -> Unit) {
         val game = activeGame ?: return
         if (!supportsSessionNativeTouch()) return
-        val preferred = hudStore.prefersNativeTouchWithController(game.titleId)
-        val virtualPreferred = hudStore.prefersVirtualTouch(game.titleId)
+        val preference = hudStore.preferredTouchMode(game.titleId)
+        val preferred = preference == TouchMode.NATIVE
+        val virtualPreferred = preference == TouchMode.VIRTUAL
         val nativeActive = currentTouchMode==TouchMode.NATIVE
         val canSwitch = webrtcClient?.canUseNativeTouch()==true && !controllers.reservesPlayerOne
         val state = if (preferred) UiText.text("Ativado") else UiText.text("Desativado")
@@ -2003,10 +2058,8 @@ open class MainActivity : Activity() {
         val phase = transmissionRecovery?.phase ?: return
         if (phase != TransmissionRecoveryState.Phase.ACTIVE && phase != TransmissionRecoveryState.Phase.WAITING_RETRY) return
         val configured = settingsStore.read()
-        val baseVideo = configured.copy(videoMode = settings.videoMode, videoCodec = settings.videoCodec)
-        val video = sessionOptionsSnapshot?.playback(baseVideo) ?: baseVideo.forSession()
-        val resolution = if (remotePlayReturn != null) remoteResolution(video.resolution) else video.resolution
-        pendingResumeResolution = resolution.takeUnless { it == settings.resolution }
+        val video = PlaybackLaunchPlan.resumedVideo(configured, settings, sessionOptionsSnapshot, remotePlayReturn != null)
+        pendingResumeResolution = video.resolution.takeUnless { it == settings.resolution }
         controlPanel.visibility = View.GONE
         dashboard?.closeServiceMenu()
         dashboard?.pauseArtwork()
@@ -2039,10 +2092,6 @@ open class MainActivity : Activity() {
         resynchronizeUsbInput()
         renderStatistics()
     }
-
-    private fun remoteResolution(resolution: com.xcloud.tclnative.webrtc.StreamResolution) =
-        if (resolution.width <= 1280) com.xcloud.tclnative.webrtc.StreamResolution.HD_720
-        else com.xcloud.tclnative.webrtc.StreamResolution.HD_1080
 
     private suspend fun loadXboxFriends(account: XCloudSession): List<com.xcloud.tclnative.catalog.XboxFriend> {
         check(currentSession === account)
@@ -2259,20 +2308,17 @@ open class MainActivity : Activity() {
         activeGame = game
         microphoneJob?.cancel();pendingMicrophoneGeneration=null
         val storedOptions = currentSession?.let { sessionOptionsStore(it).read(if (remote) null else titleId) } ?: SessionOptions()
-        val sessionOptions = if (remote) SessionOptions(locale = storedOptions.locale) else storedOptions
-        val playbackProfile = sessionOptions.playback(playbackSettings)
-        val settings = if (remote) playbackProfile.copy(
-            resolution = remoteResolution(playbackProfile.resolution),
-            videoCodec = if (playbackProfile.videoCodec == com.xcloud.tclnative.settings.VideoCodecMode.H264_BASELINE)
-                playbackProfile.videoCodec else com.xcloud.tclnative.settings.VideoCodecMode.H264,
-            microphone = false, desktopInput = DesktopInputMode.OFF
-        ) else playbackProfile
-        sessionSettings=settings
+        val savedTouchPreference = if (remote || touchChoice != null) TouchMode.AUTO else hudStore.preferredTouchMode(titleId)
+        val inputDevice = InputDeviceProfile.read(this, devicePlatform)
+        val plan = PlaybackLaunchPlan.resolve(playbackSettings, storedOptions, game, inputDevice, remote, touchChoice, savedTouchPreference)
+        val sessionOptions = plan.options
+        val settings = plan.settings
+        sessionSettings = settings
         sessionOptionsSnapshot = sessionOptions.takeUnless { remote }
-        sessionDesktopMode=if(settings.desktopInput==DesktopInputMode.NATIVE && !DesktopKeys.nativeSupported(game.supportedInputTypes)) {
+        sessionDesktopMode = plan.desktopMode
+        if (plan.nativeDesktopUnavailable) {
             Toast.makeText(this,UiText.text("Este jogo não anunciou mouse e teclado nativos. Use emulação ou controle."),Toast.LENGTH_LONG).show()
-            DesktopInputMode.OFF
-        } else settings.desktopInput
+        }
         joystickDispatch.request(false)
         immediateJoystickForSession=settings.videoMode.lowLatency
         val compatible=settings.videoMode==com.xcloud.tclnative.settings.VideoMode.COMPATIBILITY
@@ -2287,26 +2333,15 @@ open class MainActivity : Activity() {
         streamHistory.clear()
         catalogWork.pause()
         dashboard?.pauseArtwork()
-        val choice=touchChoice ?: if(!remote && hudStore.prefersVirtualTouch(titleId)) TouchMode.VIRTUAL else settings.touchMode
-        val inputDevice=InputDeviceProfile.read(this, devicePlatform)
-        val preferHybrid = !remote && sessionDesktopMode==DesktopInputMode.OFF && inputDevice.touchDevice &&
-            DeviceInputPolicy.supportsNativeTouch(game) && touchChoice==null && hudStore.prefersNativeTouchWithController(titleId)
-        val touchMode = when {
-            remote -> if (choice != TouchMode.OFF && inputDevice.touchDevice) TouchMode.VIRTUAL else TouchMode.OFF
-            sessionDesktopMode!=DesktopInputMode.OFF -> TouchMode.OFF
-            preferHybrid -> TouchMode.NATIVE
-            else -> DeviceInputPolicy.resolve(inputDevice,choice,game)
-        }
-        val official = if (!remote && inputDevice.touchDevice && sessionDesktopMode==DesktopInputMode.OFF &&
-            game.offersOfficialTouch()) OfficialTouchSession(choice==TouchMode.AUTO && !preferHybrid,
-                preserveManualLayoutOnHide = touchMode == TouchMode.NATIVE && MinecraftDungeonsTouchLayout.appliesTo(game)) else null
+        val touchMode = plan.touchMode
+        val official = if (plan.offersOfficialTouch) OfficialTouchSession(plan.startsWithOfficialTouch,
+            preserveManualLayoutOnHide = touchMode == TouchMode.NATIVE && MinecraftDungeonsTouchLayout.appliesTo(game)) else null
         currentTouchMode=TouchMode.OFF
         touchView.configure(TouchMode.OFF)
         statistics.beginSession();transmissionReady=false;latestMetrics=null;latestInput=InputMetrics()
         recoverImage=null;reloadTransmission=null
         refreshStatisticsSettings()
         playback.start(origin, signaling, prepare = {
-            nanoTest?.begin(playbackGeneration, localControllerPresent())
             officialTouch = official
             loadOfficialTouch = null
             controlPanel.visibility = View.GONE
@@ -2316,13 +2351,20 @@ open class MainActivity : Activity() {
             beginLoading(game, remote)
             hudTextView.text = "PLAY: Solicitando sessão para [$gameName]. Voltar cancela."
             hudTextView.setTextColor(Color.CYAN)
-        }) { attempt ->
+        }, onCleanupBlocked = { returnAfterSlowCleanup() }) { attempt ->
             val generation = attempt.generation
-            val firstFrame = attempt.firstFrame
+            nanoTest?.begin(generation, localControllerPresent())
+            val initialTransport = attempt.initialTransport
+            val firstFrame = initialTransport.firstFrame
             val timeline = attempt.timeline
+            timeline.configureStartup(PlaybackTimeline.StartupConfiguration(
+                androidApi = Build.VERSION.SDK_INT, television = inputDevice.television, directTouch = inputDevice.touchDevice,
+                fixedNetworkOnly = playbackNetwork.restricted, resolution = settings.resolution, codec = settings.videoCodec,
+                videoMode = settings.videoMode, presentationTargetFps = settings.displayCadence
+            ))
             tracker.timeline = timeline
             tracker.submittedFrames = { surfaceRenderer.probeVideoHealth().submittedToken }
-            var transportFailure = CompletableDeferred<Exception>()
+            var transport = initialTransport
             var maxBitrateKbps = sessionOptions.maxBitrateKbps
             val recoveryState = attempt.recovery
             transmissionRecovery=recoveryState
@@ -2364,7 +2406,7 @@ open class MainActivity : Activity() {
             controllerPath.clear()
             gyro.resetDiagnostics()
             signaling.resetStartupDiagnostics()
-            tracker.inputDetails={ "Upscaling=${settings.fsr}; output=${settings.fsrOutput}\n"+controllerPath.diagnostics()+"\n"+signaling.startupDiagnostics() }
+            tracker.inputDetails={ "Upscaling=${settings.fsr}; output=${settings.fsrOutput}\n"+controllerPath.diagnostics()+"\n"+signaling.startupDiagnostics()+"\n"+signaling.dnsDiagnostics() }
             tracker.mediaDetails=::videoDiagnostics
             try {
                 if (!allowedDataNetwork()) throw java.io.IOException(UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."))
@@ -2401,8 +2443,10 @@ open class MainActivity : Activity() {
                 val sessionTime = SessionTimeLimit()
                 if (!remote) activeSessionTime = sessionTime
                 var sessionStartedAtMs = 0L
+                fun transportIsCurrent(connection: PlaybackTransport) =
+                    generation == playbackGeneration && recoveryState.current(connection.epoch)
                 surfaceRenderer.onFirstFrameSubmitted = { submittedAtNs ->
-                    if (generation == playbackGeneration && recoveryState.current(0) && !firstFrame.isCompleted) {
+                    if (transportIsCurrent(initialTransport) && !firstFrame.isCompleted) {
                         timeline.markFirstSubmission(0, submittedAtNs)
                         surfaceRenderer.onShaderPreparation = null
                         sessionStartedAtMs = android.os.SystemClock.elapsedRealtime()
@@ -2427,19 +2471,25 @@ open class MainActivity : Activity() {
                         firstFrame.complete(Unit)
                     }
                 }
-                surfaceRenderer.onRenderError = { error -> transportFailure.complete(RenderFailureException(error)) }
+                surfaceRenderer.onRenderError = { error ->
+                    if (transportIsCurrent(initialTransport)) initialTransport.failure.complete(RenderFailureException(error))
+                }
                 val avcTrial = if (settings.tryAlternateDecoder && settings.videoMode == VideoMode.ADAPTIVE)
                     org.webrtc.AvcDecoderTrial() else null
                 // Capability discovery and native factory initialization must not block the menu/UI.
-                suspend fun buildRtc(): XCloudWebRtcClient {
-                    val token=recoveryState.epoch
-                    val failure=transportFailure
+                suspend fun buildRtc(connection: PlaybackTransport): XCloudWebRtcClient {
+                    val token = connection.epoch
                     val resolution=sessionSettings?.resolution ?: settings.resolution
-                    fun current()=generation==playbackGeneration && recoveryState.current(token)
-                    return attempt.createPeer { XCloudWebRtcClient(this@MainActivity, playbackEgl,
+                    fun current() = transportIsCurrent(connection)
+                    return attempt.createPeer {
+                        val fixedOnly = playbackNetwork.restricted
+                        if (fixedOnly && currentFixedNetwork() == null) throw FixedNetworkUnavailableException()
+                        XCloudWebRtcClient(this@MainActivity, playbackEgl,
                     onVideoTrackReady = { track ->
-                        runOnUiThread {
-                            if (current()) surfaceRenderer.attachVideoTrack(track) { deliveredAt ->
+                        playbackScope.launch {
+                            surfaceRenderer.attachVideoTrack(track, current = {
+                                current() && allowedDataNetwork() && recoveryState.phase != TransmissionRecoveryState.Phase.WAITING_RETRY
+                            }) { deliveredAt ->
                                 if (current()) timeline.mark(token, PlaybackStage.FIRST_TRACK_FRAME, deliveredAt)
                             }
                         }
@@ -2447,7 +2497,7 @@ open class MainActivity : Activity() {
                     onConnectionStateChanged = { state -> runOnUiThread {
                         if (current()) {
                             if (state.contains("FAILED") || state.contains("CLOSED") || state.startsWith("CHANNELS:") || state.startsWith("VIDEO_CODEC:")) {
-                                failure.complete(java.io.IOException(state))
+                                connection.failure.complete(java.io.IOException(state))
                             }
                             if (!firstFrame.isCompleted) hudTextView.text = state
                         }
@@ -2476,8 +2526,10 @@ open class MainActivity : Activity() {
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
                     trySkipAudioSamples=settings.trySkipAudioSamples,
-                    networkMode=sessionOptions.networkMode,
-                    onServerDisconnect={ notice -> runOnUiThread { if(current()) failure.complete(XboxServerDisconnectException(notice)) } },
+                    networkMode=sessionOptions.networkMode,fixedNetworkOnly=fixedOnly,
+                    onServerDisconnect = { notice -> runOnUiThread {
+                        if (current()) connection.failure.complete(XboxServerDisconnectException(notice))
+                    } },
                     remotePlay=remote,
                     onTitleFocusChanged={ focused -> runOnUiThread { if(current()) guideTouchControls.onTitleFocusChanged(focused) } },
                     onGameTimeChanged={ time -> runOnUiThread {
@@ -2495,7 +2547,7 @@ open class MainActivity : Activity() {
                     } }
                     ) }
                 }
-                var rtc=buildRtc()
+                var rtc=buildRtc(initialTransport)
                 if (!activityVisible) rtc.setAudioForeground(false)
                 val appVersion=packageManager.getPackageInfo(packageName,0).versionName ?: "n/d"
                 tracker.inputDetails = {
@@ -2541,7 +2593,7 @@ open class MainActivity : Activity() {
                 connected.getOrThrow()
                 if (touchMode == TouchMode.NATIVE) rtc.setNativeTouchEnabled(true)
                 if (!firstFrame.isCompleted) queuePanel.updateProgress("VIDEO:")
-                attempt.awaitFirstFrame(transportFailure)
+                initialTransport.awaitFirstFrame()
                 sessionTime.startFromSessionState(signaling.sessionTimeLimitSeconds(),sessionStartedAtMs)
                 if (!remote && activityVisible && transmissionReady && gameplayInputEnabled()) {
                     sessionStartNotice.show(sessionTime.remainingSeconds(android.os.SystemClock.elapsedRealtime()))
@@ -2608,23 +2660,24 @@ open class MainActivity : Activity() {
                                 attempt.releaseTransport()
                                 surfaceRenderer.rebuildSurface()
                                 timeline.mark(token, PlaybackStage.RENDERER_READY)
-                                transportFailure=CompletableDeferred()
-                                val failure=transportFailure
-                                val frame=CompletableDeferred<Unit>()
+                                val replacement = PlaybackTransport(token)
+                                transport = replacement
                                 surfaceRenderer.onFirstFrameSubmitted={ submittedAtNs ->
-                                    if (generation == playbackGeneration && recoveryState.current(token)) {
+                                    if (transportIsCurrent(replacement)) {
                                         timeline.markFirstSubmission(token, submittedAtNs)
-                                        frame.complete(Unit)
+                                        replacement.firstFrame.complete(Unit)
                                     }
                                 }
-                                surfaceRenderer.onRenderError={ if(generation==playbackGeneration && recoveryState.current(token)) failure.complete(RenderFailureException(it)) }
-                                rtc = buildRtc()
+                                surfaceRenderer.onRenderError = { error ->
+                                    if (transportIsCurrent(replacement)) replacement.failure.complete(RenderFailureException(error))
+                                }
+                                rtc = buildRtc(replacement)
                                 rtc.setAudioForeground(activityVisible)
                                 surfaceRenderer.displayDimensions()?.let(rtc::updateDisplayDimensions)
                                 signaling.reconnectExistingSession(rtc,microphone=settings.microphone,
                                     onStage={ timeline.mark(token, it) }).getOrThrow()
                                 rtc.setNativeTouchEnabled(savedTouch==TouchMode.NATIVE)
-                                awaitTransmissionFrame(frame,failure)
+                                replacement.awaitFirstFrame()
                                 true
                             } ?: false
                             if(!completed) throw java.io.IOException("RECONNECT_TIMEOUT: tempo limite aguardando transmissão")
@@ -2690,9 +2743,10 @@ open class MainActivity : Activity() {
                             delay(250)
                             continue
                         }
-                        val token=recoveryState.epoch
-                        val failure=withTimeoutOrNull(1000) { transportFailure.await() }
-                        if(recoveryState.phase!=TransmissionRecoveryState.Phase.ACTIVE || !recoveryState.current(token)) continue
+                        val connection = transport
+                        val token = connection.epoch
+                        val failure = withTimeoutOrNull(1000) { connection.failure.await() }
+                        if(recoveryState.phase!=TransmissionRecoveryState.Phase.ACTIVE || !transportIsCurrent(connection)) continue
                         if(failure!=null) {
                             if(recoveryState.interrupted(token,failure)) {
                                 if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) {
@@ -2761,15 +2815,15 @@ open class MainActivity : Activity() {
                                         recovery.retry(android.os.SystemClock.elapsedRealtime())
                                         playbackScope.launch {
                                             if (recoveryState.phase != TransmissionRecoveryState.Phase.ACTIVE) return@launch
-                                            val epoch = recoveryState.epoch
+                                            val connection = transport
                                             try {
                                                 if (surfaceRenderer.probeVideoHealth().deliveredRecently) surfaceRenderer.rebuildSurface()
-                                                if (recoveryState.current(epoch) && recoveryState.phase == TransmissionRecoveryState.Phase.ACTIVE)
+                                                if (transportIsCurrent(connection) && recoveryState.phase == TransmissionRecoveryState.Phase.ACTIVE)
                                                     rtc.recoverVideoDecoder()
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
                                             } catch (error: Exception) {
-                                                if (recoveryState.current(epoch)) transportFailure.complete(RenderFailureException(error))
+                                                if (transportIsCurrent(connection)) connection.failure.complete(RenderFailureException(error))
                                             }
                                         }
                                     }, ConsoleAction(UiText.text("Recarregar transmissão — experimental")) { showTransmissionRecovery() },
@@ -2792,9 +2846,10 @@ open class MainActivity : Activity() {
                         error.serviceCode.equals("CloudHoursExhausted", ignoreCase=true)
                     val catalogPlaytime = if(noCloudHours) dashboard?.cloudPlaytimeDiagnostics() else null
                     val details = (if(noCloudHours) UiText.text("O Xbox informou que as horas de jogo na nuvem acabaram.")+"\n\n" else "")+
-                        (error.message ?: UiText.text("Falha na sessão"))+
+                        (if (error is FixedNetworkUnavailableException) UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar.")
+                        else error.message ?: UiText.text("Falha na sessão"))+
                         (catalogPlaytime?.let { "\nCATALOG_PLAYTIME/$it" } ?: "")+
-                        if(!firstFrame.isCompleted) "\nUpscaling=${settings.fsr}; output=${settings.fsrOutput}\n${signaling.startupDiagnostics()}\n${controllerPath.diagnostics()}" else ""
+                        if(!firstFrame.isCompleted) "\nUpscaling=${settings.fsr}; output=${settings.fsrOutput}\n${signaling.startupDiagnostics()}\n${signaling.dnsDiagnostics()}\n${controllerPath.diagnostics()}" else ""
                     hudTextView.text = details
                     hudTextView.setTextColor(Color.RED)
                     if (remote) remoteError = details else showCopyableErrorDialog(gameName, details)
@@ -2802,6 +2857,10 @@ open class MainActivity : Activity() {
             } finally {
                 // Always release the local decoder and server session together.
                 withContext(NonCancellable) {
+                    val returnTimer = mainScope.launch {
+                        delay(PlaybackCoordinator.CLEANUP_WAIT_MS)
+                        if (generation == playbackGeneration) returnAfterSlowCleanup()
+                    }
                     if (nanoTest != null) {
                         if (localControllerPresent()) nanoTest.noteLocalController()
                         nanoTest.finish()
@@ -2825,7 +2884,7 @@ open class MainActivity : Activity() {
                         val version = packageManager.getPackageInfo(packageName,0).versionName ?: "n/d"
                         val summary = "xCLOUD $version\nSTARTUP/NO_VIDEO; input=${touchMode.name}; failure=${startupFailure ?: "NONE"}\n"+
                             "$startupInput\nREQUESTED_PROFILE/${settings.resolution.name}; os=${settings.resolution.osName}; codec=${settings.videoCodec.name}; mode=${settings.videoMode.name}"
-                        val details = signaling.startupDiagnostics()+"\n"+surfaceRenderer.memoryDiagnostics()+"\n"+
+                        val details = signaling.startupDiagnostics()+"\n"+signaling.dnsDiagnostics()+"\n"+surfaceRenderer.memoryDiagnostics()+"\n"+
                             (rtc?.inputDiagnostics() ?: "")
                         summary to details
                     }.getOrNull() else null
@@ -2854,6 +2913,8 @@ open class MainActivity : Activity() {
                         attempt.release()
                     } catch (error: Exception) {
                         android.util.Log.w("xCloudMedia", "SESSION_RELEASE/${error.javaClass.simpleName}")
+                    } finally {
+                        returnTimer.cancel()
                     }
                     if (startupDetails != null && reportTracker === tracker) runCatching {
                         val snapshot = timeline.snapshot()
@@ -3002,12 +3063,34 @@ open class MainActivity : Activity() {
         statsView.visibility = View.GONE
         hudTextView.visibility = View.GONE
         catalogReturnJob=mainScope.launch {
-            closing?.join()
+            val released = withTimeoutOrNull(PlaybackCoordinator.CLEANUP_WAIT_MS) {
+                closing?.join()
+                true
+            } == true
             if(generation==playbackGeneration && transitionPanel.exiting) {
-                reportTracker?.let { finishSessionReport(it) }
-                restoreDashboard()
+                if (released) {
+                    reportTracker?.let { finishSessionReport(it) }
+                    restoreDashboard()
+                } else returnAfterSlowCleanup()
             }
         }
+    }
+
+    private fun returnAfterSlowCleanup() {
+        android.util.Log.w("xCloudMedia", "SESSION_RELEASE_WAIT_EXPIRED")
+        playback.cancel()
+        activeGame = null
+        transmissionReady = false
+        recoverImage = null
+        reloadTransmission = null
+        transmissionRecovery = null
+        restrictCurrentTransport = null
+        holdingForFixedNetwork = false
+        if (reportTracker?.timeline == null) reportTracker = null
+        finishLoading()
+        if (activityVisible) Toast.makeText(this, UiText.text(
+            "A liberação do vídeo está demorando. Tente abrir o jogo novamente em instantes."), Toast.LENGTH_LONG).show()
+        restoreDashboard(reopenRemote = false)
     }
 
     private fun hideSessionTimeNotice() {
@@ -3123,10 +3206,11 @@ open class MainActivity : Activity() {
             settings.gyroNativeTouch || primary!=null,settings.gyroSource,controllerId,invertY=settings.gyroInvertY)
     }
 
-    private fun refreshControllerGyro() {
+    private fun refreshControllerGyro(rebind: Boolean = false) {
         val settings=sessionSettings ?: return
         if(settings.gyroMode==GyroMode.OFF || !gameplayInputEnabled() || guideTouchControls.active) return
         if(settings.gyroSource!=GyroSource.CONTROLLER && currentTouchMode!=TouchMode.NATIVE) return
+        if (rebind && settings.gyroSource == GyroSource.CONTROLLER) gyro.stop()
         resumeGyro(settings)
         publishGamepad(0)
     }

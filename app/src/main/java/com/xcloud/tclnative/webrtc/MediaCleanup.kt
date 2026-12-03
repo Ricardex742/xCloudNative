@@ -21,6 +21,10 @@ internal class MediaCleanup(private val clockMs: () -> Long = { System.nanoTime(
     }
 
     fun completedSteps(): List<Step> = steps.toList()
+    fun append(other: MediaCleanup) {
+        steps.addAll(other.steps)
+        other.failure?.let(::record)
+    }
     fun diagnostics() = steps.joinToString(" ") {
         "${it.name}=${it.durationMs}ms" + if (it.failed) "/FAILED" else ""
     }

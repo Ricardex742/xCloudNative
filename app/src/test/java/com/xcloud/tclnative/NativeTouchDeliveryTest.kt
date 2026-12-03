@@ -44,7 +44,7 @@ class NativeTouchDeliveryTest {
             buffer.add(listOf(down));buffer.add(listOf(down.copy(type=2,pressure=0f)))
         }
         val packets=LinkedBlockingQueue<ByteArray>()
-        val pump=RealtimeInputPump({0},{ packets.offer(it);true },{fail("Input send failed")},
+        val pump=RealtimeInputPump({0},{ packets.offer(it.readInputPacket());true },{fail("Input send failed")},
             initialGamepads=emptySet(),touch=buffer,initialTouchDimensions=TouchInputDimensions(1920,1080))
         try {
             pump.start()

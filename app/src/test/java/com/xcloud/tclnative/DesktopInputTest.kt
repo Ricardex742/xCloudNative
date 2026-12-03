@@ -41,7 +41,7 @@ class DesktopInputTest {
         buffer.mouse(NativeMouse(2,3,buttons=1));buffer.mouse(NativeMouse(4,-1,buttons=1));buffer.mouse(NativeMouse(buttons=0))
         assertEquals(listOf(NativeMouse(6,2,buttons=1),NativeMouse()),buffer.next().second)
         val sent=CopyOnWriteArrayList<ByteArray>();val latch=CountDownLatch(1)
-        val pump=RealtimeInputPump({0},{ sent.add(it);latch.countDown();true },{fail("input failed")},initialGamepads=emptySet(),desktop=buffer)
+        val pump=RealtimeInputPump({0},{ sent.add(it.readInputPacket());latch.countDown();true },{fail("input failed")},initialGamepads=emptySet(),desktop=buffer)
         pump.desktopKey(NativeKey(65,true));pump.start()
         assertTrue(latch.await(2,TimeUnit.SECONDS));pump.close()
         assertEquals(64,ByteBuffer.wrap(sent.first()).order(ByteOrder.LITTLE_ENDIAN).short.toInt())

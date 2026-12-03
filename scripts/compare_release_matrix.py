@@ -11,6 +11,7 @@ from release_validation import ABIS, MATRIX, is_hash, read_json, require, sha256
 
 DEVICE_FIELDS = ("model", "firmware", "abi", "api", "ramMiB")
 STREAM_FIELDS = ("codecProfile", "width", "height", "displayHz")
+RECEIVED_FPS_TOLERANCE = 1.0
 
 
 def conditions_hash(target):
@@ -82,7 +83,7 @@ def start_results(plan, plan_sha, fixture):
         definition = fixture["targets"][name]
         return {
             "apkSha256": apk, "conditionsSha256": conditions_hash(plan["targets"][name]),
-            "decoder": None, "observedStream": dict.fromkeys(STREAM_FIELDS),
+            "decoder": None, "observedStream": {**dict.fromkeys(STREAM_FIELDS), "receivedFps": [None] * fixture["pairedRuns"]},
             "pairedRunSeconds": [None] * fixture["pairedRuns"],
             "longSessionSeconds": None, "lifecycleCycles": None,
             "checks": dict.fromkeys(fixture["checks"] + definition["checks"]),
@@ -123,6 +124,13 @@ def observed_stream(row):
     return codec.strip().lower(), width, height, round(hz, 2)
 
 
+def observed_frame_rates(row, paired_runs):
+    rates = row["observedStream"].get("receivedFps")
+    if not isinstance(rates, list) or len(rates) != paired_runs or not all(number(rate) and rate > 0 for rate in rates):
+        return None
+    return rates
+
+
 def evaluate(plan, plan_sha, observed, fixture):
     require(observed["schema"] == 1 and observed["planSha256"] == plan_sha,
             "Os resultados pertencem a outro plano ou as condições foram alteradas.")
@@ -156,6 +164,15 @@ def evaluate(plan, plan_sha, observed, fixture):
             comparable_stream = old_stream is not None and old_stream == new_stream
             if not comparable_stream:
                 pending.append("observedStream/notComparable")
+            else:
+                old_fps = observed_frame_rates(base, fixture["pairedRuns"])
+                new_fps = observed_frame_rates(candidate, fixture["pairedRuns"])
+                if old_fps is None or new_fps is None:
+                    pending.append("observedStream/receivedFpsMissing")
+                    comparable_stream = False
+                elif not all(abs(old - new) <= RECEIVED_FPS_TOLERANCE for old, new in zip(old_fps, new_fps, strict=True)):
+                    pending.append("observedStream/receivedFpsMismatch")
+                    comparable_stream = False
             for key in fixture["checks"] + definition["checks"]:
                 old, new = base["checks"].get(key), candidate["checks"].get(key)
                 if new == "fail":

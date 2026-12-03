@@ -2,18 +2,6 @@ package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.net.CloudHttpException
-import kotlinx.coroutines.*
-import kotlinx.coroutines.selects.select
-import java.io.IOException
-
-/** A missing replacement frame is a retryable failure, not cancellation of the held Xbox session. */
-suspend fun awaitTransmissionFrame(frame: Deferred<Unit>,failure: Deferred<Exception>,timeoutMs: Long=20_000) {
-    val presented=withTimeoutOrNull(timeoutMs) {
-        select<Unit> { failure.onAwait { throw it };frame.onAwait { } }
-        true
-    } ?: false
-    if(!presented) throw IOException("RECONNECT_FRAME_TIMEOUT: nenhum quadro na transmissão recarregada")
-}
 
 /** Old native callbacks cannot terminate a new transport; the cloud allocation has a separate lifetime. */
 class TransmissionRecoveryState {
