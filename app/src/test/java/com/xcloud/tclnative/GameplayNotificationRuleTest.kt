@@ -3,10 +3,8 @@ package com.xcloud.tclnative
 import android.app.AutomaticZenRule
 import android.app.NotificationManager
 import android.content.ComponentName
-import android.content.Context
 import android.service.notification.Condition
 import android.service.notification.ZenPolicy
-import androidx.test.core.app.ApplicationProvider
 import com.xcloud.tclnative.settings.GameplayNotificationConditionProvider
 import com.xcloud.tclnative.settings.GameplayNotificationRule
 import org.junit.Assert.assertEquals
@@ -15,13 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 34])
 class GameplayNotificationRuleTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context = RuntimeEnvironment.getApplication()
     private val manager = context.getSystemService(NotificationManager::class.java)!!
     private val setting = GameplayNotificationRule(context)
 
