@@ -10,12 +10,12 @@
 
 ## Telas do aplicativo
 
-A galeria reúne capturas reais dos menus, das filas e de partidas, além de telas de demonstração. O QR Code é ilustrativo.
+A galeria reúne capturas dos menus nativos, da fila e de partidas. As telas de diagnóstico usam dados de demonstração. O QR Code é ilustrativo.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/transition-startup.png" alt="Abertura — Restauração da sessão com a identidade do aplicativo." /><br /><strong>Abertura</strong> — Restauração da sessão com a identidade do aplicativo.</td>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="Configurações por categoria — Vídeo, imagem, aparência, rede, controles, áudio, diagnósticos e conta." /><br /><strong>Configurações por categoria</strong> — Vídeo, imagem, aparência, rede, controles, áudio, diagnósticos e conta.</td>
+    <td width="50%"><img src="docs/screenshots/settings-tabs.png" alt="Configurações com as abas Geral, Vídeo, Rede, Controles e Áudio." /><br /><strong>Configurações</strong> — Abas fixas com navegação por toque e controle.</td>
   </tr>
 </table>
 
@@ -31,15 +31,17 @@ A galeria reúne capturas reais dos menus, das filas e de partidas, além de tel
 - Catálogos oficiais com nomes, capas e identificação das edições.
 - Segure uma capa ou pressione **A** sobre ela para abrir os detalhes. A tela usa arte desfocada do jogo ao fundo e reúne editora, ano, descrição, classificação brasileira, avisos de conteúdo e capturas quando disponíveis. O rodapé reúne jogo na nuvem, opções da partida, loja, favoritos e o ícone de seta para criar um atalho. Um toque curto na capa inicia o jogo diretamente.
 - **Conquistas** mostra a lista do jogo e o Gamerscore no cartão de detalhes. Selecione uma linha para expandir a descrição, o progresso e a porcentagem de jogadores que desbloquearam a conquista, quando o Xbox informa esses dados.
+- **Controles neste jogo** mostra o suporte informado pelo Xbox para controle físico, toque e mouse e teclado. A tela indica se há um controle conectado e abre os ajustes de entrada.
 - **Amigos jogando agora** mostra na ficha do jogo o gamertag e a foto de perfil dos amigos que o Xbox informa estarem online naquele título.
 - **Melhor DNS para a sessão** compara o resolvedor do sistema e Cloudflare, Google, Quad9, AdGuard e OpenDNS ao conectar à nuvem. A opção fica em **Opções das partidas** e vale para a resolução do servidor de sinalização.
 - Ao iniciar uma partida na nuvem, um aviso confirma o início. Quando o Xbox informa o prazo, o aviso mostra o tempo restante e o menu da partida mantém uma contagem atualizada enquanto está aberto.
 - Selos de Game Pass e Xbox Series X|S conforme a inclusão e otimização informadas pelo catálogo.
 - Pesquisa por nome, tolerando diferenças de acentos, pontuação e marcas.
+- Navegação **A–Z** e filtro por gênero nas galerias. **Jogar com toque** reúne os jogos que anunciam toque ou têm layout oficial identificado.
 - Em **Pesquisa › Jogos**, filtro experimental por **Adquiridos**, **Não adquiridos** ou **Propriedade não confirmada**, usando as licenças da conta. O filtro se aplica ao catálogo disponível no app; acesso por assinatura não comprova propriedade. Consultas incompletas ou indisponíveis ficam sem confirmação.
 - Informações detalhadas e avisos do catálogo em **Configurações › Biblioteca e conta › Informações do catálogo**.
 - Navegação por controle ou toque e cache de imagens do catálogo.
-- **Amigos**, acessível no primeiro nível de **Configurações**, no guia Series X|S e no menu da partida: lista a presença informada pelo Xbox e a atividade atual, com atualização manual. A consulta respeita a privacidade da conta e para ao fechar o painel. Quando o jogo é identificado no catálogo, **Abrir jogo na nuvem** inicia sua própria sessão; entrar na mesma partida do amigo ainda não está disponível.
+- **Amigos** fica em **Geral › Conta e amigos**, no guia Series X|S e no menu da partida. Mostra avatar, presença e atividade informados pelo Xbox, com atualização manual. Quando o jogo é identificado no catálogo, **Abrir jogo na nuvem** inicia uma sessão própria.
 
 <table>
   <tr>
@@ -49,6 +51,10 @@ A galeria reúne capturas reais dos menus, das filas e de partidas, além de tel
   <tr>
     <td width="50%"><img src="docs/screenshots/catalog-all-games.jpg" alt="Biblioteca do xCLOUD com a aba Todos os jogos selecionada." /><br /><strong>Biblioteca</strong> — Todos os jogos, com capas, selos e categorias.</td>
     <td width="50%"><img src="docs/screenshots/search.png" alt="Pesquisa — Busca por nome usando o teclado." /><br /><strong>Pesquisa</strong> — Busca por nome usando o teclado.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/game-details.png" alt="Ficha de jogo com capa, informações e ações do catálogo." /><br /><strong>Ficha do jogo</strong> — Detalhes, conquistas e atalhos.</td>
+    <td width="50%"><img src="docs/screenshots/title-controls.png" alt="Painel Controles neste jogo com os tipos de entrada disponíveis." /><br /><strong>Controles neste jogo</strong> — Consulte o suporte a entradas antes de abrir a partida.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/friends.png" alt="Menu de amigos com presença e atividade de demonstração." /><br /><strong>Amigos</strong> — Presença e atividade, com atualização manual.</td>
@@ -197,6 +203,10 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Recuperação de vídeo por solicitação de quadro-chave, decoder e superfície de exibição. O diagnóstico preserva o estado de input anterior à substituição da transmissão e identifica o canal encerrado.
 - Reconexão manual da transmissão na mesma sessão Xbox. Sessões confirmadas como encerradas pelo serviço orientam o retorno ao catálogo; a reconexão não cria uma nova partida ou fila.
 - Menu da partida com ajustes e desconexão para retornar ao catálogo.
+- **Salvar sessão** retorna ao catálogo e permite retomar a partida enquanto o Xbox a mantiver aberta. Em celulares compatíveis, **Miniplayer** abre o vídeo na janela flutuante do Android e restaura a imagem à proporção escolhida ao voltar à tela cheia.
+- **Ocultar notificações durante o jogo** fica em **Configurações › Geral** no Android 10 ou superior. Com acesso ao Não Perturbe, silencia notificações comuns e oculta seus banners enquanto a partida estiver em tela cheia. As mensagens ficam na central de notificações e a regra permite chamadas, alarmes e áudio do jogo.
+
+![Painel Ocultar notificações durante o jogo, com controle de ativação e autorização do Não Perturbe](docs/screenshots/gameplay-notifications.png)
 
 <table>
   <tr>
@@ -236,14 +246,13 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Ajustes de nitidez, saturação, brilho e contraste durante a partida.
 - **AMD FSR 1.0.2 experimental**, com ampliação EASU e nitidez RCAS, RCAS adaptativo ou USM por luminância; em resolução nativa, aplica somente o realce escolhido.
 - Saída do FSR em **Automático, 1440p ou 4K experimental**, com proteção para retorno à escala padrão.
-- **SGSR 1 experimental** como alternativa de ampliação e realce numa passagem.
-- **Reconstrução adaptativa xCloud experimental**, com níveis Automático, Leve, Equilibrado e Qualidade, intensidade ajustável e realce na resolução atual. O caminho espacial próprio usa uma passagem; efeitos adicionais podem acrescentar processamento.
-- Comparação dos métodos com imagem **original, tratada ou dividida no mesmo quadro**, preservando cores e enquadramento. A comparação suspende a geração de quadros até a próxima partida. O automático da reconstrução aumenta o nível após cadência estável e reduz a carga quando necessário.
+- **Perfil de imagem** em **Vídeo** oferece **Imagem original**, **Perfil leve** e **AMD FSR 1.0.2**. Os ajustes avançados ficam disponíveis para personalização. O perfil FSR usa ampliação e nitidez e evita a etapa de FSR quando a intensidade está em 0%.
+- Compare **imagem original, tratada ou dividida no mesmo quadro**. A comparação suspende a geração de quadros até a próxima partida.
 - Tratamento opcional com **RCAS adaptativo ou USM na luminância**, limite de halos e proteção contra ruído.
 - **Debanding com dithering**, limpeza seletiva de compressão, reconstrução de cor nas bordas e antialiasing ajustáveis.
 - **Estabilização temporal** com alinhamento por movimento estimado da imagem em fontes de até 1080p, busca local como alternativa, descarte de histórico em mudanças de geometria e rejeição de mudanças de cena. A geração de quadros suspende esse histórico temporal durante a sessão.
 - **Reconstrução neural experimental** na luminância, com buffers half-float verificados e fonte de até 1080p; disponibilidade efetiva mostrada no diagnóstico.
-- Configuração central em **Vídeo e conexão › Perfil de imagem** com **Imagem original**, **Perfil leve** de nitidez em uma passagem e **Reconstrução xCloud** experimental com detalhe e histórico temporal. Intensidade e comparação ficam na mesma tela. **Vídeo e conexão › Avançado › Avançado — métodos e filtros** preserva os controles individuais e os ajustes personalizados; os perfis não mudam o codec nem a resolução solicitada. Filtros desligados são retirados do shader compilado.
+- **Vídeo › Ajustes avançados** reúne os controles de tratamento, fluidez e codec. Os filtros de imagem atuam no vídeo recebido. Filtros desativados são retirados do shader compilado.
 - Proteção progressiva reduz efeitos e saída quando os desenhos ficam abaixo da cadência recebida, preservando as preferências salvas e registrando os cortes da partida.
 - **Geração de quadros experimental de 30 para até 60 quadros enviados/s**, com estimativa de movimento a partir da imagem e suspensão por custo ou atraso excessivo. O diagnóstico mostra o estado efetivo, o total gerado, os envios e os desenhos por segundo; essas medidas não são FPS físicos da tela nem do jogo. Ativar somente a geração dispensa as etapas neutras do laboratório de imagem.
 - Preferência por uma taxa de atualização compatível com a apresentação do vídeo.
@@ -269,7 +278,9 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Perfis por controle com zonas mortas, sensibilidade, curvas dos analógicos, inversão, gatilhos e remapeamento.
 - Coop local com até quatro controles, quando aceito pelo jogo e pela sessão.
 - Mouse e teclado nativos nos jogos compatíveis ou emulação de controle.
-- Giroscópio opcional para mira, com sensibilidade e ativação por LT, LB ou contínua.
+- Giroscópio opcional para mira, com sensibilidade, inversão vertical e ativação por LT, LB ou contínua. Selecione o aparelho ou um controle com sensor reconhecido pelo Android 12 ou superior. **Testar giroscópio** mostra amostras e a resposta do analógico.
+- **Teste do Xbox Nano** guia a verificação experimental do Cloud Connect. O vínculo com a conta e o Wi-Fi é feito nos aplicativos oficiais do Xbox.
+- O **Guia Xbox**, nas sessões compatíveis, oferece botões de toque para navegação pelo guia.
 - Opção experimental de giroscópio junto ao toque nativo Xbox.
 - Vibração nos dispositivos compatíveis, teste USB/XInput opcional e vibração do celular no toque.
 - **USB direto — experimental:** leitura de botões, analógicos e gatilhos Xbox 360/XInput no próprio app, com navegação, perfis e vibração na mesma conexão. Requer Android 8 ou posterior e autorização USB; começa desativado. Inclui painel de teste e captura curta de pacotes para diagnóstico. A compatibilidade depende do protocolo do receptor.
@@ -288,11 +299,16 @@ Pesquisa e configurações acompanham a identidade de cada console:
     <td width="50%"><img src="docs/screenshots/rumble-settings.png" alt="Vibração — Opções para o controle e para o celular." /><br /><strong>Vibração</strong> — Opções para o controle e para o celular.</td>
     <td width="50%"><img src="docs/screenshots/native-touch-gyro.png" alt="Giroscópio com toque nativo — Ativação experimental quando há sensor." /><br /><strong>Giroscópio com toque nativo</strong> — Ativação experimental quando há sensor.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/xbox-guide-touch.png" alt="Botões virtuais para navegar no Guia Xbox." /><br /><strong>Guia Xbox</strong> — Comandos de navegação por toque.</td>
+    <td width="50%"><img src="docs/screenshots/nano-cloud-connect.png" alt="Painel experimental Teste do Xbox Nano para o Cloud Connect." /><br /><strong>Xbox Nano</strong> — Instruções para verificar o controle na sessão.</td>
+  </tr>
 </table>
 
 ## Touch nativo
 
 - Toque nativo Xbox nos jogos que anunciam suporte no catálogo, incluindo **Fortnite**.
+- Quando a sessão disponibiliza layouts oficiais, use o editor para ajustar posições e tamanhos. A seleção manual permite escolher entre os layouts oferecidos para a partida.
 - Os toques são enviados ao jogo, que apresenta seus próprios botões e gestos, sem o HUD virtual do aplicativo.
 - Se a sessão continuar sem os metadados necessários ao toque, o app oferece aguardar ou usar seu HUD virtual na mesma partida; a troca depende da escolha do usuário.
 - Abrir os ajustes do HUD preserva o modo de toque atual. Em uma sessão iniciada com toque nativo, é possível usar o HUD temporariamente para menus e voltar ao toque nativo pelo mesmo painel.
@@ -369,17 +385,28 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Rede e preferências
 
-- Seis categorias principais: **Vídeo e conexão**, **Controles e toque**, **Áudio e microfone**, **Aparência e temas**, **Conta e amigos** e **Ajuda e diagnóstico**. Resolução, modo de vídeo, proporção, perfil de imagem e preferências da sessão ficam reunidos; codec, métodos de imagem e opções de rede ficam em Avançado.
+- Abas fixas **Geral**, **Vídeo**, **Rede**, **Controles** e **Áudio**. A aba Geral dá acesso a aparência, conta e diagnóstico.
 - **X no canto superior** fecha os ajustes e retorna ao jogo ou catálogo. **Voltar/B** sobe um nível, preservando as escolhas; encerrar a partida é uma ação separada e pede confirmação.
 - Na pesquisa, **segurar X do controle** limpa o campo; o botão visível de limpar continua disponível.
 - Teto de bitrate solicitado em Automático ou entre 1 e 50 Mbps, salvo por jogo.
+- **Vídeo › Perfil da transmissão** oferece **Balanceado**, **Economia de dados**, **Priorizar latência**, **Priorizar qualidade** e **Personalizado**. Escolha o padrão ou ajuste um jogo. No perfil personalizado, resolução, proporção, quadros, bitrate e adaptação à conexão têm controles próprios.
 - Escolha entre as regiões oferecidas à conta.
-- **Bypass de região experimental**, opcional e desativado por padrão, disponível antes do login e em **Vídeo e conexão › Avançado**. Oferece Brasil, Estados Unidos, Japão, Coreia do Sul e Polônia como referência no login do xCloud. Não é VPN e não altera o IP real; o acesso continua sujeito à resposta do Xbox. A escolha é salva e vale ao reconectar a conta ou reabrir o app, sem apagar o login Microsoft.
-- **Este jogo / Padrão das partidas** na aba **Vídeo e conexão › Rede e sessão** para bitrate, região e idioma do jogo. Cada campo indica se herda o padrão ou usa um valor personalizado, e pode voltar a herdar individualmente. Configurações completas já salvas continuam preservadas.
+- **Bypass de região experimental**, opcional e desativado por padrão, disponível antes do login e em **Rede › Rede avançada**. Oferece Brasil, Estados Unidos, Japão, Coreia do Sul e Polônia como referência no login do xCloud. O acesso depende da resposta do Xbox.
+- **Este jogo / Padrão das partidas** indica a origem dos ajustes de transmissão, região e idioma do jogo. Cada campo pode voltar a herdar o padrão individualmente.
 - Idioma solicitado ao jogo configurável por partida, incluindo **Chinês simplificado (`zh-CN`)**. A escolha é independente do idioma da interface e vale na próxima sessão; o jogo pode usar suas próprias configurações.
 - Modo automático IPv4/IPv6 e opções de preferência por uma família de rede.
+- **Testar conexão** funciona no catálogo e na partida. Fora da partida, mede a resposta HTTPS da região e baixa uma amostra de referência por cerca de 10 segundos. Na partida, usa leituras do WebRTC, incluindo bitrate, RTT e perda de pacotes.
+- **Comparar regiões** mostra a referência HTTPS e, quando houver amostras recentes, o RTT observado nas partidas por região.
+- **Uso de dados** mostra o total da sessão e permite configurar um aviso. **Só Wi-Fi ou cabo** restringe a transmissão a essas conexões e oferece retomada quando a rede voltar e o Xbox ainda mantiver a sessão aberta.
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/transmission-profile.png" alt="Perfil da transmissão com opções de imagem e rede." /><br /><strong>Perfil da transmissão</strong> — Ajustes globais ou por jogo.</td>
+    <td width="50%"><img src="docs/screenshots/network-analysis.png" alt="Painel nativo mostrando o teste de rede em andamento." /><br /><strong>Teste de rede</strong> — Acompanhe a análise por etapas.</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/session-data.png" width="70%" alt="Painel Uso de dados com consumo da sessão, política de rede e avisos." /><br /><strong>Uso de dados</strong> — Acompanhe o tráfego da partida e defina um aviso.</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/network-settings.png" alt="Rede e sessão — Família de rede e opções por jogo." /><br /><strong>Rede e sessão</strong> — Família de rede e opções por jogo.</td>
     <td width="50%"><img src="docs/screenshots/ip-preference.png" alt="IPv4 e IPv6 — Automático e preferências por família de rede." /><br /><strong>IPv4 e IPv6</strong> — Automático e preferências por família de rede.</td>
@@ -399,6 +426,7 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 - Resolução e codec recebidos, FPS decodificados e bitrate.
 - RTT, jitter, perda de pacotes, buffer, descartes e tempo de decodificação.
 - **Painel de atalhos da partida** com ícones e nomes para controle virtual, estatísticas, áudio, vídeo, amigos e configurações. O acesso no celular tem área de toque de pelo menos 48 dp e permanece disponível com o HUD oculto ou toque nativo.
+- **Ordenar menu** permite arrastar uma ação pelo toque ou usar o direcional com o controle. **Editar atalhos** configura as até quatro ações fixadas na barra da partida.
 - **Botão Xbox — experimental** envia um pressionamento e uma soltura pelo canal de controle. A abertura do guia e os recursos sociais disponíveis dependem da sessão Xbox.
 - Estatísticas durante a partida com ativação manual pelo atalho ou INFO/F10, alternando diretamente entre mostrar e ocultar. Segure o atalho de estatísticas para abrir a personalização diretamente.
 - **Estatísticas personalizáveis:** escolha individual de FPS do vídeo, ping/RTT, bitrate, resolução recebida, codec, decodificação, jitter, perda, buffer, descartes, agendador de input e tempo restante de nuvem (incluindo ilimitado). O padrão mostra apenas FPS, ping e bitrate; o modo completo continua disponível.
@@ -406,12 +434,18 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 - **Recuperar imagem** pelo menu da partida: recria a exibição e solicita a recuperação do decodificador sem encerrar a sessão Xbox.
 - **Recarregar transmissão — experimental:** tenta reconstruir áudio, vídeo e controles na mesma sessão Xbox, mantendo sua manutenção ativa e sem solicitar outra partida ou nova fila. A reconexão depende da sessão ainda estar disponível e da resposta do serviço. O microfone retorna mudo; uma tentativa malsucedida oferece nova tentativa e saída explícita.
 - Resumo local pós-partida com médias, picos, pausas observadas e recuperações.
+- **Histórico de diagnósticos** guarda até dez partidas com vídeo. A **Linha do tempo da sessão** permite alternar entre as métricas registradas, consultar mínimo, média e máximo e localizar eventos de rede, imagem e reconexão.
+- **Início da partida** mostra o tempo até a primeira imagem, as etapas de conexão e o tempo de preparo dos filtros. A opção **Exportar diagnóstico** também está disponível para tentativas de abertura sem vídeo que tenham dados registrados.
 - Motivo do encerramento em destaque, quando identificado.
 - Diagnóstico do HUD com idade dos toques, opções do layout e último controle identificado.
 - Perfil de áudio solicitado e última amostra de codec, jitter, buffer WebRTC, alvo e perdas do áudio, separados das métricas de vídeo. Esses valores não medem o atraso dos alto-falantes nem o sincronismo completo.
 - Último diagnóstico salvo no aparelho e exibição automática opcional.
 
 <table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/session-timeline.png" alt="Gráfico de RTT e eventos na linha do tempo da sessão demonstrativa." /><br /><strong>Linha do tempo</strong> — Variação da métrica escolhida ao longo da sessão.</td>
+    <td width="50%"><img src="docs/screenshots/startup-timing.png" alt="Medição demonstrativa das etapas até a primeira imagem da partida." /><br /><strong>Início da partida</strong> — Etapas e exportação do diagnóstico.</td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/session-report.png" alt="Resumo pós-partida — Métricas de rede e vídeo com dados de demonstração." /><br /><strong>Resumo pós-partida</strong> — Métricas de rede e vídeo com dados de demonstração.</td>
     <td width="50%"><img src="docs/screenshots/diagnostic-settings.png" alt="Preferências do diagnóstico — Abertura automática e consulta ao último resumo." /><br /><strong>Preferências do diagnóstico</strong> — Abertura automática e consulta ao último resumo.</td>
