@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"Rétablir l’image"</string>
     <string name="ui_8d38ffa3ca351fc9">"Rétablir la diffusion"</string>
     <string name="ui_0ecfd766440d94b9">"Récupération de l’image demandée."</string>
-    <string name="ui_862b956c3eb13331">"Récupération manuelle : image {0} | rechargements {1} | réussis {2} | échecs {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"Récupération du flux : image {0} | rechargements {1} | réussis {2} | échecs {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"Résolution reçue"</string>
     <string name="ui_ae9f4b2807bc344b">"Rétablir les valeurs par défaut"</string>
     <string name="ui_1b21ec7d77e8d9b1">"Sélectionnez au moins un indicateur."</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"Autoriser l’accès au mode Ne pas déranger"</string>
     <string name="ui_631205572827d2f7">"Activer"</string>
     <string name="ui_b67176d5e678b343">"Vérifiez l’accès au mode Ne pas déranger dans les paramètres Android."</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"Étalonnage incomplet. Gardez le capteur immobile et réessayez."</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"Étalonnage en cours… gardez le capteur immobile."</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"Étalonnage enregistré pour ce capteur."</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"Mode de compatibilité activé pour le prochain lancement de ce jeu."</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"Reconnexion à la partie…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"Tentative de rétablissement du son, de la vidéo et des commandes dans la session Xbox en cours."</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"Impossible de lancer le jeu"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"Catalogue"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"Raccourci"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"Dernière étape terminée"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"Aucune étape terminée"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"Copier le diagnostic"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"Utiliser la compatibilité au prochain lancement"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"Surface vidéo préparée"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Session Xbox créée"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"File d’attente confirmée par Xbox"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Session Xbox prête à la connexion"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"Offre média envoyée à Xbox"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"Réponse média Xbox appliquée"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"Le mode automatique utilise le capteur de la manette si disponible, puis celui de l’appareil au besoin. Le capteur de la manette nécessite Android 12 ou ultérieur et un appareil compatible."</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"Inverser l’axe horizontal : {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"Sensibilité verticale"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"Sensibilité horizontale"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0} : {1} %"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"Étalonner au repos"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"Source active : {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"En attente des mesures du capteur…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Authentification de la session acceptée par Xbox"</string>
 </resources>

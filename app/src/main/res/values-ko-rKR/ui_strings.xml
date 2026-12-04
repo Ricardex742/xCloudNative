@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"영상 복구"</string>
     <string name="ui_8d38ffa3ca351fc9">"스트리밍 복구"</string>
     <string name="ui_0ecfd766440d94b9">"영상 복구를 요청했습니다."</string>
-    <string name="ui_862b956c3eb13331">"수동 복구: 영상 {0} | 다시 불러오기 {1} | 완료 {2} | 실패 {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"스트림 복구: 영상 {0} | 다시 불러오기 {1} | 완료 {2} | 실패 {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"수신 해상도"</string>
     <string name="ui_ae9f4b2807bc344b">"기본값 복원"</string>
     <string name="ui_1b21ec7d77e8d9b1">"표시 항목을 하나 이상 선택하세요."</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"방해 금지 모드 액세스 허용"</string>
     <string name="ui_631205572827d2f7">"사용"</string>
     <string name="ui_b67176d5e678b343">"Android 설정에서 방해 금지 모드 액세스를 확인하세요."</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"보정이 완료되지 않았습니다. 센서를 고정한 후 다시 시도하세요."</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"보정 중… 센서를 움직이지 마세요."</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"이 센서의 보정을 저장했습니다."</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"이 게임을 다음에 실행할 때 호환 모드를 사용합니다."</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"게임에 다시 연결하는 중…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"현재 Xbox 세션의 오디오, 비디오 및 조작을 복원하는 중입니다."</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"게임을 실행할 수 없습니다"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"카탈로그"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"바로가기"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"마지막으로 완료된 단계"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"완료된 단계 없음"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"진단 복사"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"다음 실행 시 호환 모드 사용"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"비디오 표면 준비 완료"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Xbox 세션 생성 완료"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"Xbox 대기열 확인 완료"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Xbox 세션 연결 준비 완료"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"Xbox에 미디어 제안 전송 완료"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"Xbox 미디어 응답 적용 완료"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"자동 모드는 컨트롤러 센서를 우선 사용하고 필요하면 기기 센서를 사용합니다. 컨트롤러 센서는 Android 12 이상과 호환 기기가 필요합니다."</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"가로 축 반전: {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"세로 감도"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"가로 감도"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}: {1}%"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"정지 상태에서 보정"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"활성 소스: {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"센서 데이터 대기 중…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Xbox가 세션 인증을 수락했습니다"</string>
 </resources>

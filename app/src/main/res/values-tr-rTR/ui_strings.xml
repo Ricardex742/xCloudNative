@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"Görüntüyü kurtar"</string>
     <string name="ui_8d38ffa3ca351fc9">"Yayını kurtar"</string>
     <string name="ui_0ecfd766440d94b9">"Görüntü kurtarma istendi."</string>
-    <string name="ui_862b956c3eb13331">"Elle kurtarma: görüntü {0} | yeniden yükleme {1} | tamamlanan {2} | başarısız {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"Yayın kurtarma: görüntü {0} | yeniden yükleme {1} | tamamlanan {2} | başarısız {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"Alınan çözünürlük"</string>
     <string name="ui_ae9f4b2807bc344b">"Varsayılanları geri yükle"</string>
     <string name="ui_1b21ec7d77e8d9b1">"En az bir gösterge seçin."</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"Rahatsız Etmeyin erişimine izin ver"</string>
     <string name="ui_631205572827d2f7">"Etkinleştir"</string>
     <string name="ui_b67176d5e678b343">"Android ayarlarında Rahatsız Etmeyin erişimini kontrol edin."</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"Kalibrasyon tamamlanmadı. Sensörü sabit tutup tekrar deneyin."</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"Kalibre ediliyor… sensörü sabit tutun."</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"Kalibrasyon bu sensör için kaydedildi."</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"Bu oyunun bir sonraki açılışı için uyumluluk etkinleştirildi."</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"Oyuna yeniden bağlanılıyor…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"Mevcut Xbox oturumunda ses, görüntü ve kontroller geri yüklenmeye çalışılıyor."</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"Oyun açılamadı"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"Katalog"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"Kısayol"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"Son tamamlanan adım"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"Tamamlanan adım yok"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"Tanı verilerini kopyala"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"Sonraki açılışta uyumluluğu kullan"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"Video yüzeyi hazır"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Xbox oturumu oluşturuldu"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"Xbox sırası onaylandı"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Xbox oturumu bağlantıya hazır"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"Medya teklifi Xbox'a gönderildi"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"Xbox medya yanıtı uygulandı"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"Otomatik mod, kullanılabiliyorsa kontrolcü sensörünü, gerekirse cihaz sensörünü kullanır. Kontrolcü sensörü Android 12 veya üzeri ve cihaz desteği gerektirir."</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"Yatay ekseni ters çevir: {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"Dikey hassasiyet"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"Yatay hassasiyet"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}: %{1}"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"Sabitken kalibre et"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"Etkin kaynak: {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"Sensör verileri bekleniyor…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Xbox oturum kimlik doğrulamasını kabul etti"</string>
 </resources>

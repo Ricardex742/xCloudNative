@@ -55,7 +55,7 @@ internal fun settingsMenu(context: Context, title: String, glyph: ConsoleGlyph, 
     setOnCancelListener { back() }
     show()
 }
-enum class ConsolePanelPurpose { GENERAL, SEARCH, SETTINGS_HOME, SETTINGS_LIST, GUIDE, CONTROL_CENTER, PROFILE, GAME_SESSION, NETWORK_STATS, REMOTE_PLAY, GAME_DETAILS }
+enum class ConsolePanelPurpose { GENERAL, SEARCH, SETTINGS_HOME, SETTINGS_LIST, GUIDE, CONTROL_CENTER, PROFILE, GAME_SESSION, NETWORK_STATS, REMOTE_PLAY, GAME_DETAILS, RECONNECT }
 
 /** Shared native panels for search, account menus and messages. No platform alert buttons/rows. */
 class ConsoleDialog(context: Context, private val heading: String,private val purpose: ConsolePanelPurpose=ConsolePanelPurpose.GENERAL) : Dialog(context, R.style.ConsoleDialog) {
@@ -67,13 +67,14 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     private val compactNetwork=purpose==ConsolePanelPurpose.NETWORK_STATS
     private val remotePlayPage=purpose==ConsolePanelPurpose.REMOTE_PLAY
     private val gameDetails=purpose==ConsolePanelPurpose.GAME_DETAILS
-    private val settingsList=purpose==ConsolePanelPurpose.SETTINGS_LIST
+    private val reconnect=purpose==ConsolePanelPurpose.RECONNECT
+    private val settingsList=purpose==ConsolePanelPurpose.SETTINGS_LIST || reconnect
     private var settingsHeading: TextView? = null
     private var settingsGlyph: ConsoleGlyph? = null
     internal val gameDetailsStyle by lazy { GameDetailsStyle(DashboardTheme.palette) }
     private val playingBehindPanel get() = (activity as? MainActivity)?.hasPlaybackBehindPanels() == true
     private val edgeToEdge get() = fullScreen || compactNetwork || playingBehindPanel
-    private val fullScreen=remotePlayPage || gameDetails || skin.scene.playStation && !sessionSidebar && !compactNetwork && purpose !in listOf(ConsolePanelPurpose.GUIDE,ConsolePanelPurpose.CONTROL_CENTER) && !(purpose==ConsolePanelPurpose.PROFILE && skin.scene==ConsoleScene.PS5)
+    private val fullScreen=remotePlayPage || gameDetails || skin.scene.playStation && !sessionSidebar && !compactNetwork && !reconnect && purpose !in listOf(ConsolePanelPurpose.GUIDE,ConsolePanelPurpose.CONTROL_CENTER) && !(purpose==ConsolePanelPurpose.PROFILE && skin.scene==ConsoleScene.PS5)
     private val networkCutout=Rect()
     private val screenWidth = activity?.window?.decorView?.width?.takeIf { it > 0 }
         ?: context.resources.displayMetrics.widthPixels
@@ -171,7 +172,9 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         private val focusHistory=java.util.WeakHashMap<Context,MutableMap<String,String>>()
         private val visiblePanels=mutableListOf<java.lang.ref.WeakReference<ConsoleDialog>>()
     }
+    internal var closeCancels = false
     private fun closePanels() {
+        if (closeCancels) { cancel(); return }
         if (remotePlayPage || gameDetails) { dismiss(); return }
         // Some previews keep their parent open. X closes the entire owned panel group;
         // dismiss never invokes the back/cancel callback or a destructive action.
@@ -619,7 +622,8 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
                 setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT)
             } else {
                 setGravity(Gravity.CENTER)
-                setLayout((screenWidth*(if(skin.enabled) .90f else .82f)).roundToInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+                val maxWidth = (screenWidth*(if(skin.enabled) .90f else .82f)).roundToInt()
+                setLayout(if (reconnect) minOf(px(680), maxWidth) else maxWidth, WindowManager.LayoutParams.WRAP_CONTENT)
             }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             ImmersiveWindow.apply(this, edgeToEdge)

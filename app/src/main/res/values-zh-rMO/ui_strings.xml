@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"恢復畫面"</string>
     <string name="ui_8d38ffa3ca351fc9">"恢復串流"</string>
     <string name="ui_0ecfd766440d94b9">"已請求恢復畫面。"</string>
-    <string name="ui_862b956c3eb13331">"手動恢復：畫面 {0} | 重載 {1} | 成功 {2} | 失敗 {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"串流恢復：畫面 {0} | 重載 {1} | 成功 {2} | 失敗 {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"接收分辨率"</string>
     <string name="ui_ae9f4b2807bc344b">"恢復默認設定"</string>
     <string name="ui_1b21ec7d77e8d9b1">"請至少選擇一個指標。"</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"允許存取勿擾模式"</string>
     <string name="ui_631205572827d2f7">"啟用"</string>
     <string name="ui_b67176d5e678b343">"請到 Android 設定確認勿擾模式的存取權限。"</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"校正未完成。請保持感測器靜止後再試。"</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"正在校正……請保持感測器靜止。"</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"此感測器的校正已儲存。"</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"已為此遊戲的下次啟動啟用相容模式。"</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"正在重新連線至遊戲……"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"正在嘗試恢復目前 Xbox 工作階段的音訊、視訊與控制。"</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"無法啟動遊戲"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"目錄"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"捷徑"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"最後完成的步驟"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"尚未完成任何步驟"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"複製診斷"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"下次啟動時使用相容模式"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"視訊顯示介面已準備就緒"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Xbox 工作階段已建立"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"Xbox 已確認佇列"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Xbox 工作階段已可連線"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"媒體提議已送至 Xbox"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"已套用 Xbox 媒體回應"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"自動模式優先使用控制器感測器，必要時改用裝置感測器。控制器感測器需要 Android 12 以上版本及裝置支援。"</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"反轉水平軸：{0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"垂直靈敏度"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"水平靈敏度"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}：{1}%"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"靜止校正"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"目前來源：{0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"正在等待感測器資料……"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Xbox 已接受工作階段驗證"</string>
 </resources>

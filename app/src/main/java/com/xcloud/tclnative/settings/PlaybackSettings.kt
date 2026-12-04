@@ -80,7 +80,9 @@ data class PlaybackSettings(
     val tryIdleGamepadCadence: Boolean = false,
     val trySkipAudioSamples: Boolean = false,
     val gyroInvertY: Boolean = false,
-    val presentationRate: PresentationRate = PresentationRate.AUTO
+    val presentationRate: PresentationRate = PresentationRate.AUTO,
+    val gyroSensitivityY: Int = gyroSensitivity,
+    val gyroInvertX: Boolean = false
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -187,7 +189,9 @@ class PlaybackSettingsStore(context: Context,
             tryMotionFence=prefs.getBoolean("try_motion_fence",false),
             tryIdleGamepadCadence=prefs.getBoolean("try_idle_gamepad_cadence",false),
             trySkipAudioSamples=prefs.getBoolean("try_skip_audio_samples",false),
-            gyroInvertY=prefs.getBoolean("gyro_invert_y",false))
+            gyroInvertY=prefs.getBoolean("gyro_invert_y",false),
+            gyroSensitivityY=prefs.getInt("gyro_sensitivity_y", prefs.getInt("gyro_sensitivity",100)).coerceIn(25,300),
+            gyroInvertX=prefs.getBoolean("gyro_invert_x",false))
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
@@ -197,7 +201,9 @@ class PlaybackSettingsStore(context: Context,
         val changes = values(edited).filter { (key, value) -> value != before[key] }
         if (changes.isNotEmpty()) {
             val firstWrite = prefs.all.keys.all { it == "game_hud_migrated" }
-            write(if (firstWrite) values(read()) + changes else changes)
+            val preservedVertical = if ("gyro_sensitivity" in changes && "gyro_sensitivity_y" !in changes &&
+                !prefs.contains("gyro_sensitivity_y")) mapOf("gyro_sensitivity_y" to read().gyroSensitivityY) else emptyMap()
+            write((if (firstWrite) values(read()) else preservedVertical) + changes)
         }
         read()
     }
@@ -242,6 +248,8 @@ class PlaybackSettingsStore(context: Context,
         "gyro_mode" to settings.gyroMode.name,
         "gyro_sensitivity" to settings.gyroSensitivity.coerceIn(25,300),
         "gyro_invert_y" to settings.gyroInvertY,
+        "gyro_sensitivity_y" to settings.gyroSensitivityY.coerceIn(25,300),
+        "gyro_invert_x" to settings.gyroInvertX,
         "microphone" to settings.microphone,
         "audio_gain" to settings.audioGain.coerceIn(0,300),
         "touch_rumble" to settings.touchRumble,

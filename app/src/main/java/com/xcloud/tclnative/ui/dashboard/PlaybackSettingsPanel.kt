@@ -6,6 +6,7 @@ import android.content.Context
 import android.hardware.input.InputManager
 import android.os.Build
 import android.view.Surface
+import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -70,7 +71,8 @@ class PlaybackSettingsPanel(
     private val nanoCloudConnect: ((() -> Unit) -> Unit)? = null,
     private val sessionHistory: (() -> Unit)? = null,
     private val sessionData: ((() -> Unit) -> Unit)? = null,
-    private val startupTiming: (() -> Unit)? = null
+    private val startupTiming: (() -> Unit)? = null,
+    private val gyroControllerId: () -> Int? = { null }
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -696,24 +698,37 @@ class PlaybackSettingsPanel(
         return settingsMenu(context,UiText.text("Configurações › {0}",UiText.nested(UiText.text("Controles › Giroscópio"))),ConsoleGlyph.GYROSCOPE,listOf(
             ConsoleAction(UiText.text("Modo: {0}",UiText.nested(value.gyroMode.label))) { chooseGyro() },
             settingAction(ConsoleGlyph.CONTROLLER,UiText.text("Fonte do giroscópio: {0}", UiText.nested(value.gyroSource.label))) {
-                choices(UiText.text("Fonte do giroscópio"),UiText.text("O sensor do controle exige Android 12 ou superior e suporte do controle."),
+                choices(UiText.text("Fonte do giroscópio"),
+                    UiText.text("O modo Automático usa o sensor do controle quando disponível e recorre ao aparelho se necessário. O controle exige Android 12 ou superior e suporte do dispositivo."),
                     GyroSource.entries.map { it.label to (it==value.gyroSource) },{ showGyro() }) {
                     save(value,value.copy(gyroSource=GyroSource.entries[it])) { showGyro() }
                 }
             },
-            settingAction(ConsoleGlyph.SLIDERS,UiText.text("Sensibilidade: {0}%",UiText.nested(value.gyroSensitivity))) {
-                val levels=listOf(25,50,75,100,125,150,200,250,300)
-                choices(UiText.text("Sensibilidade do giroscópio"),gyroApplyLabel(),levels.map { "$it%" to (it==value.gyroSensitivity) }) {
-                    save(value,value.copy(gyroSensitivity=levels[it])) { showGyro() }
-                }
+            settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Testar giroscópio")) { showGyroTest(value) },
+            gyroSensitivityAction(value, vertical = false),
+            gyroSensitivityAction(value, vertical = true),
+            settingAction(ConsoleGlyph.GYROSCOPE,UiText.text("Inverter eixo horizontal: {0}",
+                UiText.nested(if(value.gyroInvertX) UiText.text("Ativado") else UiText.text("Desativado")))) {
+                save(value,value.copy(gyroInvertX=!value.gyroInvertX)) { showGyro() }
             },
             settingAction(ConsoleGlyph.GYROSCOPE,UiText.text("Inverter eixo vertical: {0}",
                 UiText.nested(if(value.gyroInvertY) UiText.text("Ativado") else UiText.text("Desativado")))) {
                 save(value,value.copy(gyroInvertY=!value.gyroInvertY)) { showGyro() }
             },
-            settingAction(ConsoleGlyph.TOUCH,UiText.text("Toque nativo Xbox: {0}",UiText.nested(if(value.gyroNativeTouch) UiText.text("Ativado — experimental") else UiText.text("Desativado")))) { chooseNativeGyro() },
-            settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Testar giroscópio")) { showGyroTest(value) }
+            settingAction(ConsoleGlyph.TOUCH,UiText.text("Toque nativo Xbox: {0}",UiText.nested(if(value.gyroNativeTouch) UiText.text("Ativado — experimental") else UiText.text("Desativado")))) { chooseNativeGyro() }
         ),back=onBack)
+    }
+
+    private fun gyroSensitivityAction(value: PlaybackSettings, vertical: Boolean): ConsoleAction {
+        val current = if (vertical) value.gyroSensitivityY else value.gyroSensitivity
+        val label = if (vertical) UiText.text("Sensibilidade vertical") else UiText.text("Sensibilidade horizontal")
+        return settingAction(ConsoleGlyph.SLIDERS, UiText.text("{0}: {1}%", UiText.nested(label), UiText.nested(current))) {
+            val levels = listOf(25,50,75,100,125,150,200,250,300)
+            choices(label, gyroApplyLabel(), levels.map { "$it%" to (it == current) }, { showGyro() }) { selected ->
+                val next = if (vertical) value.copy(gyroSensitivityY = levels[selected]) else value.copy(gyroSensitivity = levels[selected])
+                save(value, next) { showGyro() }
+            }
+        }
     }
 
     private fun gyroApplyLabel() = if (liveGyro) UiText.text("Aplica ao retomar a partida.") else UiText.text("Vale na próxima partida.")
@@ -721,32 +736,47 @@ class PlaybackSettingsPanel(
     private fun showGyroTest(settings: PlaybackSettings) {
         val dialog = settingsDialog(UiText.text("Testar giroscópio"))
         dialog.body.addView(dialog.text(UiText.text("Mova o aparelho ou controle selecionado para testar o sensor e o analógico direito."),20))
+        val source = dialog.text("", 22, true)
+        dialog.body.addView(source)
         val sample = dialog.text("",20,color=DashboardTheme.muted)
         dialog.body.addView(sample)
+        val calibration = dialog.text("",19,color=DashboardTheme.muted)
+        dialog.body.addView(calibration)
+        val preview = GyroController(context,{ dialog.window?.decorView?.display?.rotation ?: Surface.ROTATION_0 }) {}
+        val calibrate = dialog.addPersistentAction(UiText.text("Calibrar em repouso")) { preview.calibrate() }
+        calibrate.isEnabled = false
         dialog.addAction(UiText.text("Voltar")) { showGyro() }
         dialog.setOnCancelListener { showGyro() }
 
-        val preview = GyroController(context,{ dialog.window?.decorView?.display?.rotation ?: Surface.ROTATION_0 }) {}
         lateinit var poll: Runnable
         poll = Runnable {
             if (sample.hasWindowFocus()) {
                 val stick = preview.apply(GamepadState())
-                sample.text = preview.status + "\n" + UiText.text("Amostras: {0} • Analógico direito X: {1} / Y: {2}",
+                source.text = UiText.text("Fonte ativa: {0}", UiText.nested(
+                    preview.effectiveSource?.takeIf { preview.receivingSamples }?.label ?: UiText.text("Indisponível")))
+                val status = if (preview.listening && !preview.receivingSamples) UiText.text("Aguardando amostras do sensor…") else preview.status
+                sample.text = status + "\n" + UiText.text("Amostras: {0} • Analógico direito X: {1} / Y: {2}",
                     UiText.nested(preview.samplesReceived),UiText.nested(String.format(Locale.US,"%.2f",stick.rightX)),
                     UiText.nested(String.format(Locale.US,"%.2f",stick.rightY)))
-                if (preview.listening) sample.postDelayed(poll,100)
+                calibrate.isEnabled = preview.receivingSamples
+                calibration.text = preview.calibrationStatus.orEmpty()
+                calibration.visibility = if (preview.calibrationStatus == null) View.GONE else View.VISIBLE
+                sample.postDelayed(poll,100)
             }
         }
         fun refreshSensor() {
             if (!sample.hasWindowFocus()) return
             sample.removeCallbacks(poll)
-            preview.start(GyroMode.ALWAYS,settings.gyroSensitivity,nativeTouch=false,source=settings.gyroSource,invertY=settings.gyroInvertY)
+            preview.stop()
+            preview.resetDiagnostics()
+            preview.start(GyroMode.ALWAYS,settings.gyroSensitivity,nativeTouch=false,source=settings.gyroSource,
+                controllerId=gyroControllerId(),invertY=settings.gyroInvertY,sensitivityY=settings.gyroSensitivityY,invertX=settings.gyroInvertX)
             sample.post(poll)
         }
         val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
             if (focused) refreshSensor() else { sample.removeCallbacks(poll); preview.stop() }
         }
-        val inputs = if(settings.gyroSource==GyroSource.CONTROLLER) context.getSystemService(InputManager::class.java) else null
+        val inputs = if(settings.gyroSource!=GyroSource.DEVICE) context.getSystemService(InputManager::class.java) else null
         val devices = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) = refreshSensor()
             override fun onInputDeviceRemoved(deviceId: Int) = refreshSensor()

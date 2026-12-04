@@ -20,7 +20,7 @@ object GyroAim {
         GyroMode.OFF -> false;GyroMode.ALWAYS -> true;GyroMode.LT -> base.leftTrigger>.1f;GyroMode.LB -> base.buttons and 4096!=0
     }
     fun axes(x: Float,y: Float,rotation: Int,sensitivity: Int,z: Float=0f,
-             source: GyroSource=GyroSource.DEVICE): Pair<Float,Float> {
+             source: GyroSource=GyroSource.DEVICE,sensitivityY: Int=sensitivity): Pair<Float,Float> {
         if(!x.isFinite() || !y.isFinite() || !z.isFinite()) return 0f to 0f
         val gain=.80f * sensitivity.coerceIn(25,300)/100f
         val yaw=if(source==GyroSource.CONTROLLER) -z-y*.65f else when(rotation) {
@@ -35,7 +35,7 @@ object GyroAim {
             Surface.ROTATION_180 -> x
             else -> -x
         }
-        return aim(yaw,gain) to aim(pitch,gain)
+        return aim(yaw,gain) to aim(pitch,.80f * sensitivityY.coerceIn(25,300)/100f)
     }
     private fun aim(axis: Float,gain: Float) =
         if(kotlin.math.abs(axis)<.025f) 0f else (axis*gain).coerceIn(-1f,1f)
@@ -62,18 +62,32 @@ internal fun controllerMotionNodes(devices: List<InputDevice>, controllerId: Int
 }
 
 class GyroController(context: Context,private val rotation: () -> Int,private val changed: () -> Unit): SensorEventListener {
-    private data class Registration(val manager: SensorManager, val sensor: Sensor, val deviceId: Int? = null)
-    private data class Request(val mode: GyroMode, val sensitivity: Int, val source: GyroSource, val controllerId: Int?)
+    private data class Registration(val manager: SensorManager, val sensor: Sensor,
+                                    val deviceId: Int?, val calibrationKey: String) {
+        val source get() = if (deviceId == null) GyroSource.DEVICE else GyroSource.CONTROLLER
+    }
+    private data class Request(val mode: GyroMode, val sensitivity: Int, val source: GyroSource,
+                               val controllerId: Int?, val sensitivityY: Int, val invertX: Boolean, val invertY: Boolean)
+
+    private val calibrations = GyroCalibrationStore(context)
+    private var measuredBias = GyroReading.ZERO
+    private var calibration: GyroCalibration? = null
+    private val calibrationTimeout = Runnable {
+        calibration = null
+        calibrationStatus = UiText.text("Calibração incompleta. Mantenha o sensor imóvel e tente novamente.")
+    }
+    var calibrationStatus: String? = null
+        private set
+    val effectiveSource get() = registration?.source
+    var receivingSamples = false
+        private set
 
     private val deviceManager=context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private var registration: Registration? = null
     private var request: Request? = null
     private var attempts = 0
     private var retries = 0L
-    private var source=GyroSource.DEVICE
     private var mode=GyroMode.OFF
-    private var sensitivity=100
-    private var invertY=false
     private var axes=0f to 0f
     var samplesReceived=0L
         private set
@@ -91,17 +105,18 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     var status=UiText.text("Giroscópio: desligado")
         private set
     fun resetDiagnostics() { samplesReceived=0;motionSamples=0;lastSensorNode=null;retries=0 }
-    fun diagnostics() = "$status | GYROSCOPE/SOURCE=${source.name}; SAMPLES=$samplesReceived; MOTION=$motionSamples; SENSOR_NODE=${lastSensorNode ?: "n/d"}; INVERT_Y=$invertY; RETRIES=$retries"
+    fun diagnostics() = "$status | GYROSCOPE/SOURCE=${effectiveSource?.name ?: "n/d"}; REQUESTED=${request?.source?.name ?: "n/d"}; SAMPLES=$samplesReceived; MOTION=$motionSamples; SENSOR_NODE=${lastSensorNode ?: "n/d"}; INVERT_Y=${request?.invertY}; RETRIES=$retries"
     val listening get() = registration!=null
     fun start(mode: GyroMode,sensitivity: Int,nativeTouch: Boolean,allowNativeTouch: Boolean=false,
-              source: GyroSource=GyroSource.DEVICE,controllerId: Int?=null,invertY: Boolean=false) {
-        this.invertY=invertY
+              source: GyroSource=GyroSource.DEVICE,controllerId: Int?=null,invertY: Boolean=false,
+              sensitivityY: Int=sensitivity,invertX: Boolean=false) {
         val next = if (mode == GyroMode.OFF || nativeTouch && !allowNativeTouch) null
-            else Request(mode, sensitivity, source, controllerId)
-        if (next != null && request == next) return
+            else Request(mode, sensitivity, source, controllerId, sensitivityY, invertX, invertY)
+        if (next != null && request?.copy(invertX = invertX, invertY = invertY) == next) {
+            request = next
+            return
+        }
         stop()
-        this.sensitivity=sensitivity
-        this.source=source
         if(mode==GyroMode.OFF) return
         if(nativeTouch && !allowNativeTouch) { status=UiText.text("Giroscópio: teste com toque nativo desativado");return }
         request = next
@@ -110,42 +125,75 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
 
     private fun register(request: Request) {
         attempts++
-        val next = findSensor(request.source, request.controllerId)
-        status = if (next == null) {
-            if (request.source == GyroSource.CONTROLLER) UiText.text("Giroscópio: sensor do controle indisponível")
-            else UiText.text("Giroscópio: aparelho sem sensor")
-        } else if (runCatching { next.manager.registerListener(this,next.sensor,10_000,handler) }.getOrDefault(false)) {
-            mode = request.mode
-            registration = next
-            lastSensorNode = next.deviceId
-            UiText.join(UiText.text("Giroscópio: {0}",UiText.nested(mode.label))," • ${next.sensor.name}")
-        } else UiText.text("Giroscópio: registro recusado pelo Android")
-        // A driver can accept a listener before it starts delivering sensor events.
-        if (attempts < 3 && (next != null || request.source == GyroSource.CONTROLLER && Build.VERSION.SDK_INT >= 31)) {
+        val tryController = request.source == GyroSource.CONTROLLER || request.source == GyroSource.AUTO && attempts < 3
+        val controller = if (tryController) findSensor(GyroSource.CONTROLLER, request.controllerId) else null
+        val device = if (request.source != GyroSource.CONTROLLER) findSensor(GyroSource.DEVICE, null) else null
+        val candidates = listOfNotNull(controller, device)
+        val active = candidates.firstOrNull { next ->
+            runCatching { next.manager.registerListener(this, next.sensor, 10_000, handler) }.getOrDefault(false)
+        }
+        status = when {
+            active != null -> {
+                mode = request.mode
+                registration = active
+                lastSensorNode = active.deviceId
+                measuredBias = calibrations.read(active.calibrationKey)
+                UiText.join(UiText.text("Giroscópio: {0}", UiText.nested(mode.label)), " • ${active.sensor.name}")
+            }
+            candidates.isNotEmpty() -> UiText.text("Giroscópio: registro recusado pelo Android")
+            request.source == GyroSource.CONTROLLER -> UiText.text("Giroscópio: sensor do controle indisponível")
+            else -> UiText.text("Giroscópio: aparelho sem sensor")
+        }
+        // Some drivers register a listener successfully before they deliver their first event.
+        val mayAppear = request.source != GyroSource.DEVICE && Build.VERSION.SDK_INT >= 31
+        if (attempts < 3 && (candidates.isNotEmpty() || mayAppear)) {
             handler.postDelayed(retry, if (attempts == 1) 500 else 1_000)
         }
     }
+
+    fun calibrate() {
+        if (!receivingSamples) return
+        calibration = GyroCalibration()
+        calibrationStatus = UiText.text("Calibrando… mantenha o sensor imóvel.")
+        handler.removeCallbacks(calibrationTimeout)
+        handler.postDelayed(calibrationTimeout, 5_000)
+        updateAxes(0f to 0f)
+    }
+
     fun apply(base: GamepadState): GamepadState {
         if(!GyroAim.active(mode,base)) return base
         val magnitude=hypot(axes.first,axes.second).coerceAtMost(1f)
         if(magnitude==0f) return base
         // Counter a small in-game stick dead zone without adding movement at rest.
         val scale=1f + .08f * (1f - magnitude) / magnitude
-        val pitch=if(invertY) -axes.second else axes.second
-        return base.copy(rightX=(base.rightX+axes.first*scale).coerceIn(-1f,1f),
+        val yaw = if (request?.invertX == true) -axes.first else axes.first
+        val pitch = if (request?.invertY == true) -axes.second else axes.second
+        return base.copy(rightX=(base.rightX+yaw*scale).coerceIn(-1f,1f),
             rightY=(base.rightY+pitch*scale).coerceIn(-1f,1f))
     }
     override fun onSensorChanged(event: SensorEvent) {
-        val sensor=registration?.sensor ?: return
-        if(mode==GyroMode.OFF || event.sensor!==sensor || event.values.size<3) return
+        val active = registration ?: return
+        val config = request ?: return
+        val sensor = active.sensor
+        if (mode == GyroMode.OFF || event.sensor !== sensor || event.values.size < 3) return
+        val values = event.values
+        val raw = GyroReading(values[0], values[1], values[2])
+        val reading = if (sensor.type == Sensor.TYPE_GYROSCOPE_UNCALIBRATED && values.size >= 6)
+            raw - GyroReading(values[3], values[4], values[5]) else raw
+        if (!reading.finite) return
         handler.removeCallbacks(retry)
+        receivingSamples = true
         samplesReceived++
-        val values=event.values
-        val biased=sensor.type==Sensor.TYPE_GYROSCOPE_UNCALIBRATED && values.size>=6
-        val x=values[0] - if(biased) values[3] else 0f
-        val y=values[1] - if(biased) values[4] else 0f
-        val z=values[2] - if(biased) values[5] else 0f
-        val next=GyroAim.axes(x,y,rotation(),sensitivity,z,source)
+        calibration?.let { capture ->
+            val bias = capture.add(reading, event.timestamp) ?: return
+            calibrations.write(active.calibrationKey, bias)
+            measuredBias = bias
+            calibration = null
+            handler.removeCallbacks(calibrationTimeout)
+            calibrationStatus = UiText.text("Calibração salva para este sensor.")
+        }
+        val motion = reading - measuredBias
+        val next = GyroAim.axes(motion.x, motion.y, rotation(), config.sensitivity, motion.z, active.source, config.sensitivityY)
         if(next.first!=0f || next.second!=0f) motionSamples++
         fun smooth(last: Float, value: Float) = if(last * value <= 0f) value else last + (value - last) * .4f
         updateAxes(smooth(axes.first,next.first) to smooth(axes.second,next.second))
@@ -171,19 +219,26 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
         registration = null
         previous?.let { runCatching { it.manager.unregisterListener(this, it.sensor) } }
         handler.removeCallbacks(expire)
+        handler.removeCallbacks(calibrationTimeout)
+        receivingSamples = false
+        calibration = null
+        calibrationStatus = null
         mode=GyroMode.OFF
         axes=0f to 0f
     }
     private fun findSensor(source: GyroSource,controllerId: Int?): Registration? {
-        fun find(manager: SensorManager?,deviceId: Int? = null): Registration? = manager?.let {
+        fun find(manager: SensorManager?, device: InputDevice? = null): Registration? = manager?.let {
             (it.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: it.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED))
-                ?.let { sensor -> Registration(manager, sensor, deviceId) }
+                ?.let { sensor ->
+                    val descriptor = device?.descriptor ?: "device"
+                    Registration(manager, sensor, device?.id, "$descriptor/${sensor.type}/${sensor.name}")
+                }
         }
         if(source==GyroSource.DEVICE) return find(deviceManager)
         if(Build.VERSION.SDK_INT<31) return null
         val devices=InputDevice.getDeviceIds().asSequence().mapNotNull(InputDevice::getDevice).toList()
         return controllerMotionNodes(devices,controllerId).firstNotNullOfOrNull { device ->
-            runCatching { find(device.sensorManager, device.id) }.getOrNull()
+            runCatching { find(device.sensorManager, device) }.getOrNull()
         }
     }
 }

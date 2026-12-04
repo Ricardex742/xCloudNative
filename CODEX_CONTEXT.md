@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Rodada 1 de estabilidade após a v0.50.0
+
+- A branch `feat/round-1-stability` parte de `v0.50.0`. O painel de abertura usa os marcos de `PlaybackTimeline`, registra a origem de lançamento e permite copiar ou exportar JSON sem credenciais nem mensagens brutas do serviço. A negociação sinaliza a falha antes de aguardar a limpeza da alocação.
+- Uma falha transitória de ICE ou de canal pode iniciar uma tentativa automática por sessão. A tentativa reutiliza a alocação Xbox e passa pela recarga de transporte existente. Cancelamento, retorno manual e estados terminais continuam separados. Para um erro identificado de codec ou renderização, a compatibilidade aplica H.264 Baseline em 720p na próxima abertura do mesmo jogo.
+- O giroscópio permite fixar a fonte ou usar seleção automática, ajustar ambos os eixos e calibrar em repouso. A calibração fica no aparelho e é associada ao sensor. A tela de teste acompanha reconexões do controle e só anuncia a fonte ativa após a primeira amostra.
+- A rodada é validada com testes JVM, sinalização simulada e capturas nativas. A abertura do título no Xbox Cloud Gaming e a troca de controles com sensores físicos precisam de verificação em jogo. Nenhum novo APK do aplicativo foi empacotado nesta rodada.
+
 ## Guia adicional de temas e compilação
 
 Leia também `CODEX_THEME_BUILD_CONTEXT.md`. Ele documenta a arquitetura nativa dos Xbox, os limites dos protótipos PS4/PS5, a integração HTML posterior, a restauração da base e o processo de build/assinatura. O adiamento abaixo descreve o escopo da entrega original de navegação; consulte o pedido atual do usuário antes de iniciar outro trabalho de temas.
@@ -18,7 +25,7 @@ O usuário prefere execução autônoma, comunicação em português e conclusõ
 
 - Cliente Android nativo de Xbox Cloud Gaming, Kotlin, Activity/Views nativas, WebRTC M137. Android mínimo API 24; compatibilidade Android 10 e TV é importante.
 - Repositório: `Ricardex742/xCloudNative`.
-- Última release pública confirmada no histórico desta conversa: **v0.38.0**. README deve listar recursos atuais, sem comparação obrigatória com 0.36.0 e sem histórico de testes pessoais.
+- Última release pública confirmada: **v0.50.0**. O README descreve os recursos atuais do aplicativo.
 - Esta implementação está na branch `feat/quick-settings-navigation`, baseada em `fix/primary-controller-startup-order` (`2482b45e35c5c89acf70d274e0544c1b8a1ffb05`). Inclui, portanto, a correção experimental de ordem dos controles descrita abaixo.
 - Versão no código desta branch **0.40.16-network-indicator**, versionCode **111**, usando a identidade de atualização existente.
 - Não presumir que a branch foi publicada ou que há release nova: conferir `git status`, remotos e releases no ambiente atual.

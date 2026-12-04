@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"映像を復旧"</string>
     <string name="ui_8d38ffa3ca351fc9">"配信を復旧"</string>
     <string name="ui_0ecfd766440d94b9">"映像の復旧を要求しました。"</string>
-    <string name="ui_862b956c3eb13331">"手動復旧: 映像 {0} | 再読み込み {1} | 完了 {2} | 失敗 {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"ストリームの復旧: 映像 {0} | 再読み込み {1} | 完了 {2} | 失敗 {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"受信解像度"</string>
     <string name="ui_ae9f4b2807bc344b">"初期設定に戻す"</string>
     <string name="ui_1b21ec7d77e8d9b1">"表示項目を少なくとも 1 つ選択してください。"</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"サイレント モードへのアクセスを許可"</string>
     <string name="ui_631205572827d2f7">"有効にする"</string>
     <string name="ui_b67176d5e678b343">"Android の設定でサイレント モードへのアクセスを確認してください。"</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"調整が完了しませんでした。センサーを動かさずにもう一度お試しください。"</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"調整中…センサーを動かさないでください。"</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"このセンサーの調整を保存しました。"</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"このゲームの次回起動時に互換モードを使用します。"</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"ゲームに再接続中…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"現在の Xbox セッションの音声、映像、操作を復旧しています。"</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"ゲームを起動できませんでした"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"カタログ"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"ショートカット"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"最後に完了した手順"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"完了した手順はありません"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"診断をコピー"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"次回起動時に互換モードを使う"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"映像サーフェスを準備済み"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Xbox セッションを作成済み"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"Xbox の待機列を確認済み"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Xbox セッションの接続準備完了"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"メディアオファーを Xbox に送信済み"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"Xbox のメディア応答を適用済み"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"自動ではコントローラーのセンサーを優先し、必要に応じて端末のセンサーを使用します。コントローラーのセンサーには Android 12 以降と対応端末が必要です。"</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"水平軸の反転: {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"垂直感度"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"水平感度"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}: {1}%"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"静止状態で調整"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"使用中のセンサー: {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"センサーデータを待機中…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Xbox がセッション認証を受け付けました"</string>
 </resources>

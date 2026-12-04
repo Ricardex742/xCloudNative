@@ -118,6 +118,48 @@ class SessionControlsUiTest {
         gyro.stop()
         controller.pause().stop().destroy()
     }
+    @Test fun automaticGyroUsesPhoneFallbackAndPersistsStableRestCalibration() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val manager = activity.getSystemService(SensorManager::class.java)
+        val sensor = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
+        shadowOf(manager).addSensor(sensor)
+        val gyro = GyroController(activity, { 0 }, {})
+        val restored = GyroController(activity, { 0 }, {})
+        try {
+            gyro.start(GyroMode.ALWAYS, 100, nativeTouch = false, source = com.xcloud.tclnative.settings.GyroSource.AUTO)
+            assertEquals(com.xcloud.tclnative.settings.GyroSource.DEVICE, gyro.effectiveSource)
+            val event = ShadowSensorManager.createSensorEvent(3).apply { this.sensor = sensor; values[1] = -.08f }
+            gyro.onSensorChanged(event)
+            assertTrue(gyro.receivingSamples)
+            gyro.calibrate()
+            event.values[1] = .4f
+            gyro.onSensorChanged(event)
+            assertTrue(gyro.calibrationStatus.orEmpty().contains("Calibrando"))
+            event.values[1] = -.08f
+            repeat(26) { sample ->
+                event.timestamp = (sample + 1) * 20_000_000L
+                gyro.onSensorChanged(event)
+            }
+            assertTrue(gyro.calibrationStatus.orEmpty().contains("Calibração salva"))
+            gyro.stop()
+            restored.start(GyroMode.ALWAYS, 100, nativeTouch = false, source = com.xcloud.tclnative.settings.GyroSource.AUTO,
+                invertX = true, sensitivityY = 200)
+            restored.onSensorChanged(event)
+            assertEquals(GamepadState(), restored.apply(GamepadState()))
+            event.values[1] = -.4f
+            event.values[0] = -.2f
+            restored.onSensorChanged(event)
+            val stick = restored.apply(GamepadState())
+            assertTrue(stick.rightX < 0f)
+            assertTrue(stick.rightY > -stick.rightX)
+        } finally {
+            gyro.stop()
+            restored.stop()
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun gyroRebindsWhenRegistrationProducesNoSamplesAndStopsRetryingWhenInputReturns() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val manager = controller.get().getSystemService(SensorManager::class.java)

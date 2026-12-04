@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"Recuperar imagen"</string>
     <string name="ui_8d38ffa3ca351fc9">"Recuperar transmisión"</string>
     <string name="ui_0ecfd766440d94b9">"Se solicitó recuperar la imagen."</string>
-    <string name="ui_862b956c3eb13331">"Recuperación manual: imagen {0} | recargas {1} | completadas {2} | fallidas {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1">"Recuperación de la transmisión: imagen {0} | recargas {1} | completadas {2} | fallidas {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"Resolución recibida"</string>
     <string name="ui_ae9f4b2807bc344b">"Restaurar valores predeterminados"</string>
     <string name="ui_1b21ec7d77e8d9b1">"Selecciona al menos un indicador."</string>
@@ -1552,4 +1552,32 @@
     <string name="ui_f672beef8cfb7ef8">"Permitir el acceso a No molestar"</string>
     <string name="ui_631205572827d2f7">"Activar"</string>
     <string name="ui_b67176d5e678b343">"Comprueba el acceso a No molestar en los ajustes de Android."</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false">"Calibración incompleta. Mantén el sensor inmóvil y vuelve a intentarlo."</string>
+    <string name="ui_72a69665fab6dc08" formatted="false">"Calibrando… mantén el sensor inmóvil."</string>
+    <string name="ui_7b7a833006489ee7" formatted="false">"Calibración guardada para este sensor."</string>
+    <string name="ui_5962c4acab74243a" formatted="false">"Compatibilidad activada para el próximo inicio de este juego."</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false">"Reconectando a la partida…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false">"Intentando restablecer el audio, el vídeo y los controles en la sesión actual de Xbox."</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false">"No se pudo abrir el juego"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false">"Catálogo"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false">"Acceso directo"</string>
+    <string name="ui_9188ee6108aee079" formatted="false">"Último paso completado"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false">"Ningún paso completado"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false">"Copiar diagnóstico"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false">"Usar compatibilidad en el próximo inicio"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false">"Superficie de vídeo preparada"</string>
+    <string name="ui_4766960042d2706d" formatted="false">"Sesión de Xbox creada"</string>
+    <string name="ui_85a16732b91e724e" formatted="false">"Cola confirmada por Xbox"</string>
+    <string name="ui_98a5539279d36d14" formatted="false">"Sesión de Xbox lista para la conexión"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false">"Oferta multimedia enviada a Xbox"</string>
+    <string name="ui_5599d28eb9046392" formatted="false">"Respuesta multimedia de Xbox aplicada"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false">"El modo automático usa el sensor del mando si está disponible y, en su defecto, el del dispositivo. El sensor del mando requiere Android 12 o posterior y compatibilidad del dispositivo."</string>
+    <string name="ui_96895ef25c7d8559" formatted="false">"Invertir eje horizontal: {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false">"Sensibilidad vertical"</string>
+    <string name="ui_e07899332bff89fa" formatted="false">"Sensibilidad horizontal"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}: {1} %"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false">"Calibrar en reposo"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false">"Fuente activa: {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false">"Esperando lecturas del sensor…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false">"Xbox aceptó la autenticación de la sesión"</string>
 </resources>

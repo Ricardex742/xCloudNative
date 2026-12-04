@@ -3,6 +3,8 @@ package com.xcloud.tclnative.diagnostics
 import com.xcloud.tclnative.i18n.UiText
 
 import com.xcloud.tclnative.webrtc.XboxServerDisconnectException
+import com.xcloud.tclnative.auth.AuthenticationRequiredException
+import com.xcloud.tclnative.net.FixedNetworkUnavailableException
 import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.CloudRequestException
 import java.io.EOFException
@@ -22,7 +24,9 @@ enum class FailureStage(private val sourceLabel: String) {
     val label: String get()=UiText.text(sourceLabel)
 }
 enum class FailureKind(private val sourceLabel: String) {
-    SESSION_ENDED("Sessão Xbox encerrada"), HTTP("resposta HTTP de erro"), TIMEOUT("tempo limite excedido"), DNS("falha ao localizar o servidor"),
+    SESSION_ENDED("Sessão Xbox encerrada"), SESSION_REJECTED("Falha na sessão"),
+    AUTHENTICATION("Autenticação necessária. Entre novamente pelo QR Code."),
+    FIXED_NETWORK("Conecte-se ao Wi-Fi ou Ethernet para jogar."), HTTP("resposta HTTP de erro"), TIMEOUT("tempo limite excedido"), DNS("falha ao localizar o servidor"),
     TLS("falha na conexão segura"), CONNECTION("falha na conexão de rede"),
     ICE_FAILED("a conexão ICE falhou"), ICE_CLOSED("a conexão ICE foi fechada"),
     CHANNEL_CLOSED("o canal de controles foi fechado"), CONTROL_SEND("falha no envio de controles/configuração"),
@@ -59,6 +63,7 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
             val http=chain.filterIsInstance<CloudHttpException>().firstOrNull()
             val request=chain.filterIsInstance<CloudRequestException>().firstOrNull()
             val rendering=chain.any { it is RenderFailureException }
+            val stateRejection = chain.filterIsInstance<SessionStateRejectedException>().firstOrNull()
             val message=error.message.orEmpty()
             val prefix=when {
                 server!=null -> "SESSION_STATE"
@@ -79,7 +84,10 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
                 else -> if(http!=null || request!=null) FailureStage.NETWORK else FailureStage.UNKNOWN
             }
             val kind=when {
-                server!=null -> FailureKind.SESSION_ENDED
+                server!=null || stateRejection?.closed == true -> FailureKind.SESSION_ENDED
+                stateRejection!=null -> FailureKind.SESSION_REJECTED
+                chain.any { it is AuthenticationRequiredException } -> FailureKind.AUTHENTICATION
+                chain.any { it is FixedNetworkUnavailableException } -> FailureKind.FIXED_NETWORK
                 http!=null -> FailureKind.HTTP
                 prefix=="RECONNECT_TIMEOUT" -> FailureKind.TIMEOUT
                 rendering -> FailureKind.RENDERER
@@ -97,7 +105,7 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
                 chain.any { it is IOException } -> FailureKind.IO
                 else -> FailureKind.UNCLASSIFIED
             }
-            return SessionFailure(stage,kind,http?.status,server?.notice?.reason?.wire ?: http?.serviceCode,
+            return SessionFailure(stage,kind,http?.status,server?.notice?.reason?.wire ?: http?.serviceCode ?: stateRejection?.serviceCode,
                 chain.last().javaClass.simpleName.takeIf { it.matches(Regex("[A-Za-z_$][A-Za-z0-9_$]{0,63}")) },
                 setOf("input","control","message").firstOrNull { message=="CHANNELS: $it fechado" })
         }
@@ -106,3 +114,10 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
 
 /** Preserve the rendering origin without retaining its platform error message in a report. */
 class RenderFailureException(cause: Exception): IOException("RENDERER: falha na apresentação local",cause)
+
+/** A terminal state returned by the provisioning endpoint, without the response body. */
+internal class SessionStateRejectedException(state: String, val serviceCode: String?) : IOException(
+    "SESSION_STATE: $state" + (serviceCode?.let { " — $it" } ?: "")
+) {
+    val closed = state in setOf("Ended", "Cancelled", "Closed")
+}

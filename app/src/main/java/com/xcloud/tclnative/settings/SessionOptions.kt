@@ -18,7 +18,7 @@ enum class DesktopInputMode(private val sourceLabel: String) { OFF("Desativado")
     val label: String get()=UiText.text(sourceLabel)
 }
 enum class GyroSource(private val sourceLabel: String) {
-    DEVICE("Aparelho"), CONTROLLER("Controle físico");
+    AUTO("Automático"), DEVICE("Aparelho"), CONTROLLER("Controle físico");
     val label get() = UiText.text(sourceLabel)
 }
 

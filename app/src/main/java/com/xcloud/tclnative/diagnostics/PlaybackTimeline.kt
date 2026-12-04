@@ -7,11 +7,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class PlaybackOrigin { CATALOG, SHORTCUT, REMOTE_PLAY }
-enum class PlaybackStage {
-    RENDERER_READY, PLAY_REQUEST, QUEUE_CONFIRMED, PROVISIONED, OFFER_POSTED, ANSWER_APPLIED,
-    TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION,
-    SESSION_STATE_DNS_RETRY, SESSION_STATE_DNS_RECOVERED
+enum class PlaybackStage(internal val completedMilestone: Boolean = true) {
+    RENDERER_READY, PLAY_REQUEST(false), ALLOCATION_CREATED, QUEUE_CONFIRMED, CONNECT_CONFIRMED, PROVISIONED,
+    OFFER_POSTED, ANSWER_APPLIED, TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION,
+    SESSION_STATE_DNS_RETRY(false), SESSION_STATE_DNS_RECOVERED(false)
 }
+
+internal fun Map<PlaybackStage, Long>.lastCompletedStage(atMs: Long = Long.MAX_VALUE): PlaybackStage? = entries
+    .filter { it.key.completedMilestone && it.value <= atMs }
+    .maxWithOrNull(compareBy({ it.value }, { it.key.ordinal }))?.key
 
 /** One monotonic clock for each local playback attempt. Only the initial and latest transports are retained. */
 class PlaybackTimeline internal constructor(
@@ -236,8 +240,7 @@ class PlaybackTimeline internal constructor(
         if (epoch != null && epoch != current.epoch) return false
         if (kind !in current.incidents) {
             val elapsed = (clockMs() - start).coerceAtLeast(current.startedAtMs)
-            val lastAt = current.stages.values.filter { it <= elapsed }.maxOrNull()
-            val lastStage = current.stages.entries.lastOrNull { it.value == lastAt }?.key
+            val lastStage = current.stages.lastCompletedStage(elapsed)
             current.incidents[kind] = Incident(kind, elapsed, lastStage, failure)
         }
         return true

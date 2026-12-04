@@ -7,6 +7,7 @@ import com.xcloud.tclnative.auth.RemotePlaySession
 import com.xcloud.tclnative.auth.StreamingAuthorization
 import com.xcloud.tclnative.auth.XCloudSession
 import com.xcloud.tclnative.diagnostics.PlaybackStage
+import com.xcloud.tclnative.diagnostics.SessionStateRejectedException
 import com.xcloud.tclnative.settings.SessionOptions
 import com.xcloud.tclnative.settings.SessionDnsPreference
 import kotlinx.coroutines.sync.Mutex
@@ -47,6 +48,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -425,6 +427,7 @@ class XCloudSignalingClient(
                                 "CONSOLE_CONNECT: login sem credencial de transferência. Entre novamente pelo QR Code.")
                             sessionRequest(allocation, "$path/connect", "CONSOLE_CONNECT", "POST", JSONObject().put("userToken", token))
                             connectSentAt = clockMs()
+                            onStage(PlaybackStage.CONNECT_CONFIRMED)
                         }
                         onProgress("PROVISIONING: Aguardando confirmação da sessão Xbox (${elapsed}s). Voltar cancela.")
                     }
@@ -470,7 +473,7 @@ class XCloudSignalingClient(
                     "Failed", "Error", "Ended", "Cancelled", "Closed" -> {
                         val code = state.optJSONObject("errorDetails")?.optString("code")
                             ?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) }
-                        throw IOException(UiText.join("SESSION_STATE: $name",(code?.let { UiText.text(" — código {0}",UiText.nested(it)) } ?: "")))
+                        throw SessionStateRejectedException(name, code)
                     }
                     else -> throw IOException("SESSION_STATE: estado não reconhecido")
                 }
@@ -537,23 +540,24 @@ class XCloudSignalingClient(
         titleId: String, peer: StreamingPeer, onQueueStatus: (QueueStatus?) -> Unit = {},
         resolution: StreamResolution = StreamResolution.HD_1080_HQ, nativeTouch: Boolean=false,
         options: SessionOptions=SessionOptions(),microphone: Boolean=false,
-        onStage: (PlaybackStage) -> Unit = {}, onProgress: (String) -> Unit
+        onStage: (PlaybackStage) -> Unit = {}, onFailure: suspend (Exception) -> Unit = {}, onProgress: (String) -> Unit
     ): Result<String> {
         check(!remotePlay)
-        return startSession(titleId, "", peer, onQueueStatus, resolution, options, microphone, onStage, onProgress)
+        return startSession(titleId, "", peer, onQueueStatus, resolution, options, microphone, onStage, onFailure, onProgress)
     }
 
     internal suspend fun startRemotePlay(console: RemoteConsole, peer: StreamingPeer, resolution: StreamResolution,
                                          options: SessionOptions, onStage: (PlaybackStage) -> Unit,
-                                         onProgress: (String) -> Unit): Result<String> {
+                                         onProgress: (String) -> Unit,
+                                         onFailure: suspend (Exception) -> Unit = {}): Result<String> {
         check(remotePlay && console.canConnect)
-        return startSession("", console.serverId, peer, {}, resolution, options, false, onStage, onProgress)
+        return startSession("", console.serverId, peer, {}, resolution, options, false, onStage, onFailure, onProgress)
     }
 
     private suspend fun startSession(
         titleId: String, serverId: String, peer: StreamingPeer, onQueueStatus: (QueueStatus?) -> Unit,
         resolution: StreamResolution, options: SessionOptions, microphone: Boolean,
-        onStage: (PlaybackStage) -> Unit, onProgress: (String) -> Unit
+        onStage: (PlaybackStage) -> Unit, onFailure: suspend (Exception) -> Unit, onProgress: (String) -> Unit
     ): Result<String> = withContext(Dispatchers.IO) {
         val selected = cloudSession?.regions?.firstOrNull { it.name == options.region && options.region.isNotEmpty() }
         val region = selected?.name ?: if (options.region.isBlank()) UiText.text("Automático")
@@ -617,6 +621,7 @@ class XCloudSignalingClient(
                 if (remotePlay) withContext(NonCancellable) { allocate() } else allocate()
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            onStage(PlaybackStage.ALLOCATION_CREATED)
             awaitProvisioned(allocation, titleId, onQueueStatus, onProgress, onStage)
 
             onProgress("SDP: Sessão provisionada. Negociando vídeo nativo...")
@@ -627,11 +632,14 @@ class XCloudSignalingClient(
             Result.success(ready)
         } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            Result.failure(IOException("TRANSPORT: tempo limite na negociação WebRTC/canais de controle."))
+            val failure = InterruptedIOException("TRANSPORT: tempo limite na negociação WebRTC/canais de controle.")
+            onFailure(failure)
+            Result.failure(failure)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             if (error is CloudHttpException && cloudSessionRejected(error)) refreshAfterCloudDisconnect()
+            onFailure(error)
             Result.failure(error)
         } finally {
             if (!connected) owned?.let { allocation ->

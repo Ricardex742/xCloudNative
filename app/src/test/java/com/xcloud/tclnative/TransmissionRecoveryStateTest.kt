@@ -7,6 +7,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TransmissionRecoveryStateTest {
+    @Test fun oneAutomaticReconnectIsConsumedForTheEntireXboxSession() {
+        val state = TransmissionRecoveryState()
+        assertNull(state.begin(automatic = true))
+        val failure = java.io.IOException("TRANSPORT: ICE FAILED")
+        assertTrue(state.interrupted(0, failure))
+        val token = requireNotNull(state.begin(automatic = true))
+        assertTrue(state.connected(token))
+        assertTrue(state.interrupted(token, failure))
+        assertNull(state.begin(automatic = true))
+        assertNotNull(state.begin())
+    }
+
+    @Test fun codecAndTerminalErrorsDoNotStartAutomaticReconnect() {
+        val state = TransmissionRecoveryState()
+        assertTrue(state.interrupted(0, java.io.IOException("VIDEO_CODEC: falha no decoder")))
+        assertNull(state.begin(automatic = true))
+        val token = requireNotNull(state.begin())
+        assertTrue(state.connected(token))
+        assertTrue(state.interrupted(token, com.xcloud.tclnative.net.CloudHttpException("KEEPALIVE", 410, null, null)))
+        assertNull(state.begin(automatic = true))
+        assertNull(state.begin())
+    }
+
+    @Test fun cancellingAutomaticReconnectLeavesTheCurrentAllocationManuallyRetryable() {
+        val state = TransmissionRecoveryState()
+        assertTrue(state.interrupted(0, java.io.IOException("CHANNELS: input fechado")))
+        val token = requireNotNull(state.begin(automatic = true))
+        state.failed(token)
+        assertFalse(state.connected(token))
+        assertNull(state.begin(automatic = true))
+        assertNotNull(state.begin())
+    }
+
     @Test fun expiredXboxAllocationCannotBeRetriedAndOtherHttpErrorsRemainRetryable() {
         for(stage in listOf("KEEPALIVE","RECONNECT_KEEPALIVE")) {
             val state=TransmissionRecoveryState();val token=state.begin()!!

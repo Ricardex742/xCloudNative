@@ -160,7 +160,12 @@ class SignalingTest {
     @Test fun permanentStateDnsFailureExhaustsTheRetryBudgetAndReleasesTheAllocation() = runBlocking {
         val attempts = AtomicInteger()
         val client = signalingWithStateDnsFailures(10, attempts)
-        val error = client.startAndConnectWebRtcSession("real-id", peer) {}.exceptionOrNull()
+        var notified: Exception? = null
+        val error = client.startAndConnectWebRtcSession("real-id", peer, onFailure = {
+            assertFalse(requests.any { it.method == "DELETE" })
+            notified = it
+        }) {}.exceptionOrNull()
+        assertSame(error, notified)
         assertTrue(error?.cause is UnknownHostException)
         assertEquals(3, attempts.get())
         assertEquals(1, requests.count { it.path == "/session/connect" })
@@ -433,7 +438,8 @@ class SignalingTest {
         rejectTransport = true
         val stages = mutableListOf<PlaybackStage>()
         assertTrue(signaling().startAndConnectWebRtcSession("real-id", peer, onStage={ stages.add(it) }) {}.isFailure)
-        assertEquals(listOf(PlaybackStage.PLAY_REQUEST, PlaybackStage.QUEUE_CONFIRMED, PlaybackStage.PROVISIONED,
+        assertEquals(listOf(PlaybackStage.PLAY_REQUEST, PlaybackStage.ALLOCATION_CREATED, PlaybackStage.QUEUE_CONFIRMED,
+            PlaybackStage.CONNECT_CONFIRMED, PlaybackStage.PROVISIONED,
             PlaybackStage.OFFER_POSTED, PlaybackStage.ANSWER_APPLIED), stages)
         assertEquals(1, requests.count { it.method == "DELETE" })
     }
@@ -743,6 +749,10 @@ class SignalingTest {
         failedState = true
         val failure = signaling().startAndConnectWebRtcSession("real-id", peer) {}.exceptionOrNull()!!
         assertTrue(failure.message!!.contains("NoCapacity"))
+        val diagnostic = com.xcloud.tclnative.diagnostics.SessionFailure.from(failure)
+        assertEquals("SESSION_STATE/SESSION_REJECTED", diagnostic.code)
+        assertEquals("NoCapacity", diagnostic.serviceCode)
+        assertFalse(diagnostic.shareableJson().toString().contains("NoCapacity"))
         assertEquals(0L, now)
         assertFalse(events.contains("offer"))
         assertEquals(1, requests.count { it.method == "DELETE" })

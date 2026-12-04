@@ -222,8 +222,16 @@ class RendererStartupFailureTest {
                 assertEquals(View.GONE,queue.visibility)
                 val dialog=ShadowDialog.getLatestDialog() as ConsoleDialog
                 val text=all(dialog.panel).filterIsInstance<TextView>().joinToString("\n") { it.text }
-                assertTrue(text,text.contains("RENDERER:"));assertTrue(text,text.contains("Upscaling=$mode"))
-                assertTrue(text,text.contains("NOT_STARTED"))
+                assertTrue(text,text.contains("RENDERER/RENDERER"))
+                assertTrue(text,text.contains("Nenhuma etapa concluída"))
+                assertTrue(text,text.contains("Catálogo"))
+                val buttons = all(dialog.panel).filterIsInstance<TextView>()
+                buttons.single { it.text.toString().equals("Copiar diagnóstico", ignoreCase = true) }.performClick()
+                val clip = activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+                val payload = clip.getItemAt(0).text.toString()
+                assertTrue(payload.contains("RENDERER"))
+                assertFalse(payload.contains("synthetic renderer rejection"))
+                assertFalse(payload.contains("test-token"))
                 val saved=com.xcloud.tclnative.diagnostics.StartupDiagnosticsStore(activity).read()!!
                 assertEquals(game.name,saved.game)
                 assertTrue(saved.text,saved.text.contains("STARTUP/NO_VIDEO"))
