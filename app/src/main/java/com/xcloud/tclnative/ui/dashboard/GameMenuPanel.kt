@@ -32,7 +32,11 @@ object GameMenuPanel {
              nativeTouch: (() -> Unit)?=null,xbox: (() -> Unit)?=null,
              bitrate: (() -> Unit)?=null,network: (() -> Unit)?=null,networkWarningsEnabled: Boolean=false,
              networkDetails: (() -> Unit)?=null, saveSession: (() -> Unit)?=null,
-             gyro: (() -> Unit)?=null, miniPlayer: (() -> Unit)? = null): List<GameMenuShortcut> = listOfNotNull(
+             gyro: (() -> Unit)?=null, miniPlayer: (() -> Unit)? = null, orientation: (() -> Unit)? = null,
+             capture: (() -> Unit)? = null, recording: ConsoleAction? = null): List<GameMenuShortcut> = listOfNotNull(
+            orientation?.let { GameMenuShortcut(ORIENTATION, ConsoleGlyph.DISPLAY, ConsoleAction(ORIENTATION.label, it)) },
+            capture?.let { GameMenuShortcut(CAPTURE, ConsoleGlyph.IMAGE, ConsoleAction(CAPTURE.label, it)) },
+            recording?.let { GameMenuShortcut(RECORD, ConsoleGlyph.VIDEO, it, it.label) },
             miniPlayer?.let { GameMenuShortcut(MINI_PLAYER, ConsoleGlyph.DISPLAY, ConsoleAction(MINI_PLAYER.label, it)) },
             saveSession?.let { GameMenuShortcut(SAVE_SESSION,ConsoleGlyph.RECENT,ConsoleAction(SAVE_SESSION.label,it)) },
             image?.let { GameMenuShortcut(IMAGE,ConsoleGlyph.IMAGE,ConsoleAction(UiText.text("Imagem e tela"),it)) },

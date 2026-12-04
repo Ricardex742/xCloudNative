@@ -83,6 +83,52 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     private fun stopWatchingDisplay() { if(watchingDisplay) { displayManager.unregisterDisplayListener(displayListener);watchingDisplay=false } }
     private var currentTrack: VideoTrack? = null
+    @Volatile internal var recordingSink: VideoSink? = null
+    private val originalFrame = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.channels.Channel<org.webrtc.VideoFrame>?>()
+
+    internal suspend fun captureOriginal(): android.graphics.Bitmap {
+        val shared = eglBase.eglBaseContext
+        val request = kotlinx.coroutines.channels.Channel<org.webrtc.VideoFrame>(1, onUndeliveredElement = { it.release() })
+        check(originalFrame.compareAndSet(null, request)) { "CAPTURE_BUSY" }
+        var held: org.webrtc.VideoFrame? = null
+        var captured: android.graphics.Bitmap? = null
+        try {
+            kotlinx.coroutines.withTimeout(2000) { held = request.receive() }
+            val frame = checkNotNull(held)
+            withContext(Dispatchers.Default + NonCancellable) {
+                captured = com.xcloud.tclnative.capture.originalVideoBitmap(shared, frame)
+            }
+            return checkNotNull(captured)
+        } catch (error: Exception) {
+            captured?.recycle()
+            throw error
+        } finally {
+            originalFrame.compareAndSet(request, null)
+            request.cancel()
+            held?.release()
+        }
+    }
+
+    internal suspend fun capturePresented(): android.graphics.Bitmap {
+        val view = checkNotNull(renderer) { "CAPTURE_NO_SURFACE" }
+        check(view.holder.surface.isValid && view.width > 0 && view.height > 0)
+        val size = com.xcloud.tclnative.capture.CaptureSize.fit(view.width, view.height, 4096, 4096)
+        val bitmap = android.graphics.Bitmap.createBitmap(size.width, size.height, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val status = withContext(NonCancellable) {
+                kotlinx.coroutines.suspendCancellableCoroutine<Int> { done ->
+                    android.view.PixelCopy.request(view, bitmap,
+                        { result -> done.resumeWith(Result.success(result)) },
+                        android.os.Handler(android.os.Looper.getMainLooper()))
+                }
+            }
+            check(status == android.view.PixelCopy.SUCCESS) { "CAPTURE_SURFACE/$status" }
+            return bitmap
+        } catch (failure: Exception) {
+            bitmap.recycle()
+            throw failure
+        }
+    }
     private var renderer: OutputSurfaceViewRenderer? = null
     private val rendererChanges = Mutex()
     private var aspectDrawer: AspectVideoDrawer? = null
@@ -250,18 +296,28 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         aspectDrawer?.brightness=this.brightness;aspectDrawer?.contrast=this.contrast
     }
     fun touchCoordinates(x: Float,y: Float): Pair<Float,Float>? = VideoScalingPolicy.touchCoordinates(
-        width,height,videoWidth,videoHeight,aspect,x,y)
+        width,height,videoWidth,videoHeight,outputAspect,x,y)
     fun displayDimensions(): ClientDisplayDimensions? {
         if (width <= 0 || height <= 0) return null
-        val viewport = VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,aspect)
+        val viewport = VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         val metrics = resources.displayMetrics
         return ClientDisplayDimensions.fromPixels(width,height,viewport.width,viewport.height,
             metrics.xdpi,metrics.ydpi,metrics.densityDpi.toFloat())
     }
+    internal val decodedCaptureSize get() = com.xcloud.tclnative.capture.CaptureSize(videoWidth, videoHeight)
+    internal val sourceAspect get() = videoWidth.toFloat() / videoHeight.coerceAtLeast(1)
+    private val outputAspect get() = if (portraitOutput) VideoAspect.ORIGINAL else aspect
+    internal var portraitOutput = false
+        set(value) {
+            if (field == value) return
+            field = value
+            aspectDrawer?.stretch = outputAspect.stretch
+            updateVideoLayout()
+        }
     var aspect = VideoAspect.RATIO_16_9
         set(value) {
             field=value
-            aspectDrawer?.stretch=value.stretch
+            aspectDrawer?.stretch=outputAspect.stretch
             updateVideoLayout()
         }
     var nativeUpscaling = true
@@ -291,7 +347,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         frameRateHintRequested = false
         val id = generation
-        val drawer=AspectVideoDrawer(aspect.stretch,{ org.webrtc.Fsr1Drawer(context) },onFsrFailure={ reason ->
+        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context) },onFsrFailure={ reason ->
             post { if(!released && generation==id) fallbackFsr(reason) }
         },treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
@@ -383,7 +439,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val view = renderer ?: return
-        val viewport = VideoScalingPolicy.viewport(measuredWidth, measuredHeight, videoWidth, videoHeight, aspect)
+        val viewport = VideoScalingPolicy.viewport(measuredWidth, measuredHeight, videoWidth, videoHeight, outputAspect)
         val params = view.layoutParams as LayoutParams
         if (params.width == viewport.width && params.height == viewport.height) return
 
@@ -402,7 +458,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun updateVideoLayout() {
         renderer?.let { view ->
-            val viewport = VideoScalingPolicy.viewport(width, height, videoWidth, videoHeight, aspect)
+            val viewport = VideoScalingPolicy.viewport(width, height, videoWidth, videoHeight, outputAspect)
             if (view.width != viewport.width || view.height != viewport.height) requestLayout()
         }
         updateVideoGeometry()
@@ -423,7 +479,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val tv = platform.television
         val activity=context as? android.app.Activity
         val fullScreen=activity?.let { !it.isInMultiWindowMode && !it.isInPictureInPictureMode } ?: true
-        val viewport=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,aspect)
+        val viewport=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         largeMobileSurface = SurfaceMemoryBudget.applyLimit(width, height, tv)
         val constrained = constrainOptionalEffects
         constrainedTvSurface = tv && (SurfaceMemoryBudget.applyLimit(width, height, tv, constrained) ||
@@ -556,6 +612,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
                 if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
+                originalFrame.getAndSet(null)?.let { request ->
+                    frame.retain()
+                    if (!request.trySend(frame).isSuccess) frame.release()
+                }
+                recordingSink?.onFrame(frame)
                 (motion ?: paced ?: delivery).onFrame(frame)
             }
         }
@@ -600,6 +661,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private suspend fun clearSessionLocked() {
         cancelBufferVerification();fsrPerformance.reset()
         fsrRequested=false
+        originalFrame.getAndSet(null)?.cancel()
+        recordingSink = null
         onFirstFrameSubmitted = null
         onShaderPreparation = null
         onRenderError = null
@@ -666,7 +729,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val mode = display?.mode
         val output = mode?.let { "${it.physicalWidth}x${it.physicalHeight}@${kotlin.math.round(it.refreshRate).toInt()} Hz" } ?: "n/d"
         val layout=renderer?.let { "${it.width}x${it.height}" } ?: "n/d"
-        val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,aspect)
+        val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         val minimalSupport=if(android.os.Build.VERSION.SDK_INT>=30) runCatching { display?.isMinimalPostProcessingSupported }.getOrNull() else null
         val minimalLabel=when(minimalSupport) { true -> UiText.text("sim");false -> UiText.text("não");null -> "n/d" }
         return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics()

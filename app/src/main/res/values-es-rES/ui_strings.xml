@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"Guardar una copia"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"Por retransmisión"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"Última ruta de vídeo observada"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"No se pudo guardar la captura."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"Con este perfil de audio, solo se graba el vídeo en MP4."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"Detener grabación"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"Grabación guardada."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"Grabación de la partida"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"Imagen guardada."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"No se pudo grabar la partida."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"Graba el vídeo original y el audio de la sesión en MP4, hasta 720p y 30 FPS."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Orientación de la partida"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"La grabación se guardó sin audio."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"En modo vertical, el vídeo mantiene su proporción original y los controles aparecen debajo."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"Grabando %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"Iniciar grabación"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"Imagen procesada"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"Capturar imagen"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"Horizontal"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"Vertical"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"Elige la imagen original o la imagen mostrada con el procesamiento actual."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"No se pudo capturar la imagen."</string>
 </resources>

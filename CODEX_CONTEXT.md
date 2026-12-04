@@ -16,6 +16,13 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - O diagnóstico guarda por console o tipo da última rota de vídeo observada, o RTT quando disponível e o horário. A classificação usa o par selecionado pelo WebRTC e os prefixos da rede ativa para reconhecer uma conexão local. Endereços e identificadores de rede não são gravados.
 - **Conectar em espera** usa a autorização e a sessão Home já existentes. A reação do HDMI-CEC, o áudio de grupo nos dois sentidos e a transferência de HUD entre aparelhos físicos precisam de validação com Xbox, TV e Android reais.
 
+## Rodada 3 de captura e modo retrato
+
+- A branch `feat/round-3` parte da rodada 2. **Capturar imagem** salva em PNG um quadro original decodificado ou o vídeo exibido com o tratamento atual. A imagem contém somente o vídeo. Android 10 ou superior usa `Pictures/xCLOUD`. As versões anteriores usam o seletor de arquivos.
+- **Gravação da partida** usa um encoder H.264 de hardware em até 720p e 30 FPS, com AAC quando há PCM disponível no fluxo de reprodução WebRTC. A gravação usa a imagem original e finaliza ao sair da partida, ao entrar no miniplayer ou ao recarregar a transmissão. O MP4 é salvo em `Movies/xCLOUD` ou pelo seletor de arquivos.
+- **Orientação da partida** alterna entre retrato e paisagem no celular ou tablet. Retrato mantém a proporção original do vídeo e coloca o HUD abaixo. As duas orientações guardam posições e versões anteriores por jogo e compartilham a biblioteca. Sair do miniplayer reaplica a orientação da partida.
+- O encoder, a sincronização de áudio, a fluidez durante gravação e as transições com PiP ainda precisam de validação em aparelhos físicos.
+
 ## Guia adicional de temas e compilação
 
 Leia também `CODEX_THEME_BUILD_CONTEXT.md`. Ele documenta a arquitetura nativa dos Xbox, os limites dos protótipos PS4/PS5, a integração HTML posterior, a restauração da base e o processo de build/assinatura. O adiamento abaixo descreve o escopo da entrega original de navegação; consulte o pedido atual do usuário antes de iniciar outro trabalho de temas.

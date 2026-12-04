@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"Enregistrer une copie"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"Via un relais"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"Dernier trajet vidéo observé"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"Impossible de sauvegarder la capture."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"Ce profil audio enregistre uniquement la vidéo en MP4."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"Arrêter l’enregistrement"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"Enregistrement sauvegardé."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"Enregistrement de la partie"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"Image sauvegardée."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"Impossible d’enregistrer la partie."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"Enregistre la vidéo originale et le son de la session en MP4, jusqu’à 720p et 30 i/s."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Orientation en jeu"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"L’enregistrement a été sauvegardé sans son."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"En mode portrait, la vidéo garde ses proportions d’origine et les commandes sont placées en dessous."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"Enregistrement %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"Démarrer l’enregistrement"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"Image traitée"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"Capturer une image"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"Paysage"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"Portrait"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"Choisissez l’image originale ou celle affichée avec le traitement actuel."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"Impossible de capturer l’image."</string>
 </resources>

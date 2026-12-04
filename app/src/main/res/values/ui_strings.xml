@@ -1621,4 +1621,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"Salvar uma cópia"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"Via retransmissão"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"Última rota de vídeo observada"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"Não foi possível salvar a captura."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"Grava apenas o vídeo neste perfil de áudio, em MP4."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"Parar gravação"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"Gravação salva."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"Gravação da partida"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"Imagem salva."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"Não foi possível gravar a partida."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"Grava o vídeo original e o áudio da sessão em MP4, em até 720p e 30 FPS."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Orientação da partida"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"A gravação foi salva sem áudio."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"No modo retrato, o vídeo mantém a proporção original e os controles ficam abaixo."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"Gravando %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"Iniciar gravação"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"Imagem com tratamento"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"Capturar imagem"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"Paisagem"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"Retrato"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"Escolha a imagem original ou a imagem exibida com o tratamento atual."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"Não foi possível capturar a imagem."</string>
 </resources>

@@ -56,6 +56,18 @@ class PlaybackSettingsTest {
         assertEquals(VideoAspect.RATIO_16_10, edited.aspect)
         assertTrue(edited.nativeUpscaling)
     }
+
+    @Test fun portraitIsOptionalAndPersistsWithoutChangingTheLandscapeAspect() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = PlaybackSettingsStore(context)
+        val before = store.read().copy(aspect = VideoAspect.RATIO_16_10)
+        store.save(before)
+        assertFalse(store.read().portraitPlayback)
+        store.update(before, before.copy(portraitPlayback = true))
+        val after = PlaybackSettingsStore(context).read()
+        assertTrue(after.portraitPlayback)
+        assertEquals(VideoAspect.RATIO_16_10, after.aspect)
+    }
     @Test fun performanceTrialsAreOptInAndIgnoredByCompatibility() {
         val store = PlaybackSettingsStore(RuntimeEnvironment.getApplication())
         val base = store.read()

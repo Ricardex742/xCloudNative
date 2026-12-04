@@ -82,7 +82,8 @@ data class PlaybackSettings(
     val gyroInvertY: Boolean = false,
     val presentationRate: PresentationRate = PresentationRate.AUTO,
     val gyroSensitivityY: Int = gyroSensitivity,
-    val gyroInvertX: Boolean = false
+    val gyroInvertX: Boolean = false,
+    val portraitPlayback: Boolean = false
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -191,7 +192,8 @@ class PlaybackSettingsStore(context: Context,
             trySkipAudioSamples=prefs.getBoolean("try_skip_audio_samples",false),
             gyroInvertY=prefs.getBoolean("gyro_invert_y",false),
             gyroSensitivityY=prefs.getInt("gyro_sensitivity_y", prefs.getInt("gyro_sensitivity",100)).coerceIn(25,300),
-            gyroInvertX=prefs.getBoolean("gyro_invert_x",false))
+            gyroInvertX=prefs.getBoolean("gyro_invert_x",false),
+            portraitPlayback=prefs.getBoolean("portrait_playback", false))
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
@@ -250,6 +252,7 @@ class PlaybackSettingsStore(context: Context,
         "gyro_invert_y" to settings.gyroInvertY,
         "gyro_sensitivity_y" to settings.gyroSensitivityY.coerceIn(25,300),
         "gyro_invert_x" to settings.gyroInvertX,
+        "portrait_playback" to settings.portraitPlayback,
         "microphone" to settings.microphone,
         "audio_gain" to settings.audioGain.coerceIn(0,300),
         "touch_rumble" to settings.touchRumble,

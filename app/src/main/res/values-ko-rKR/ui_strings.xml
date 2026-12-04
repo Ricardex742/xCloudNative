@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"사본 저장"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"릴레이 사용"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"마지막으로 확인한 영상 경로"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"캡처를 저장할 수 없습니다."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"이 오디오 프로필은 영상만 MP4로 녹화합니다."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"녹화 중지"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"녹화를 저장했습니다."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"게임 녹화"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"이미지를 저장했습니다."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"게임을 녹화할 수 없습니다."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"원본 영상과 세션 오디오를 최대 720p, 30 FPS의 MP4로 녹화합니다."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"게임 화면 방향"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"오디오 없이 녹화를 저장했습니다."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"세로 모드에서는 영상의 원래 비율이 유지되고 조작 버튼이 아래에 표시됩니다."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"녹화 중 %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"녹화 시작"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"처리된 이미지"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"이미지 캡처"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"가로"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"세로"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"원본 이미지 또는 현재 영상 처리가 적용된 이미지를 선택하세요."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"이미지를 캡처할 수 없습니다."</string>
 </resources>

@@ -14,6 +14,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class GameHudStoreTest {
+    @Test fun portraitAndLandscapeUseIndependentLayoutsAndShareTheLibrary() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val landscape = GameHudStore(context)
+        val portrait = landscape.portraitVersion()
+        val game = "portrait-game"
+        val original = HudSettings(preset = HudPreset.CALL_OF_DUTY,
+            placements = mapOf("fire" to HudPlacement(.8f, .5f)))
+        landscape.save(game, original, preferLocalHud = true)
+        assertEquals(HudSettings(), portrait.read(game))
+        assertFalse(portrait.prefersVirtualTouch(game))
+        val shared = landscape.duplicate(landscape.currentCopy(game, "Portable layout"))
+        assertEquals(shared, portrait.copies().single())
+
+        val portraitOriginal = HudSettings(preset = HudPreset.GAMEPAD, opacity = 75)
+        portrait.save(game, portraitOriginal)
+        portrait.applyCopy(game, shared)
+        assertEquals(original, GameHudStore(context).portraitVersion().read(game))
+        assertTrue(portrait.prefersVirtualTouch(game))
+        assertFalse(landscape.hasPrevious(game))
+        assertEquals(portraitOriginal, portrait.restorePrevious(game))
+        assertEquals(original, landscape.read(game))
+        assertEquals(portraitOriginal, portrait.read(game))
+    }
+
     @Test fun aPortableHudKeepsCommandsAndTheTargetCanUndoItsApplication() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val sender = GameHudStore(context)

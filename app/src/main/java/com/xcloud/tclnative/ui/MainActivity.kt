@@ -1,6 +1,11 @@
 package com.xcloud.tclnative.ui
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.capture.GameRecording
+import com.xcloud.tclnative.capture.captureFile
+import com.xcloud.tclnative.capture.captureMime
+import com.xcloud.tclnative.capture.copyCapture
+import com.xcloud.tclnative.capture.publishCapture
 
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.webrtc.*
@@ -8,6 +13,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
+import android.content.pm.ActivityInfo
 import android.util.Rational
 import android.net.Network
 import android.content.ClipData
@@ -56,6 +62,7 @@ import com.xcloud.tclnative.net.PlaybackNetwork
 import com.xcloud.tclnative.net.RemoteRouteObservation
 import com.xcloud.tclnative.net.summarizeLiveNetwork
 import com.xcloud.tclnative.ui.dashboard.GameLoadingView
+import com.xcloud.tclnative.ui.dashboard.GameMediaPanel
 import com.xcloud.tclnative.ui.dashboard.AppControllerWindows
 import com.xcloud.tclnative.ui.dashboard.GameMenuPanel
 import com.xcloud.tclnative.ui.dashboard.GameShortcutBar
@@ -239,6 +246,18 @@ open class MainActivity : Activity() {
     private lateinit var guideTouchControls: GuideTouchControls
     private var currentTouchMode=TouchMode.OFF
     private val hudStore by lazy { com.xcloud.tclnative.touch.GameHudStore(this) }
+    private val portraitHudStore by lazy { hudStore.portraitVersion() }
+    private val activeHudStore get() = if (portraitLayout != null) portraitHudStore else hudStore
+    private var portraitLayout: PortraitPlaybackLayout? = null
+    private var gamePresentationActive = false
+    private var portraitPip = false
+    private var gameRecording: GameRecording? = null
+    private var recordingAudioClient: XCloudWebRtcClient? = null
+    private var recordingClosed: CompletableDeferred<Unit>? = null
+    private var screenshotJob: Job? = null
+    private lateinit var recordingIndicator: android.widget.Chronometer
+    private val captureDocuments = ArrayDeque<File>()
+    private var captureDocumentInFlight: File? = null
     private var preferredControllerId: Int?=null
     private val devicePlatform by lazy { DevicePlatform.read(this) }
     private val televisionInput get() = devicePlatform.television
@@ -330,6 +349,7 @@ open class MainActivity : Activity() {
         const val REQUEST_DIAGNOSTIC_EXPORT=4103
         const val REQUEST_HUD_EXPORT=4104
         const val REQUEST_HUD_IMPORT=4105
+        const val REQUEST_CAPTURE_EXPORT=4106
     }
     private var gameMenuDialog: Dialog? = null
     private var displayCutout=android.graphics.Rect()
@@ -341,6 +361,10 @@ open class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         pendingDiagnosticExport = savedInstanceState?.getString("diagnostic_export")
         pendingHudExport = savedInstanceState?.getString("hud_export")
+        fun restoredCapture(name: String?): File? = name?.takeIf { it.matches(Regex("xCLOUD-[0-9]+\\.(mp4|png)")) }
+            ?.let { File(cacheDir, "game-capture/" + it).takeIf(File::isFile) }
+        captureDocumentInFlight = restoredCapture(savedInstanceState?.getString("capture_document"))
+        savedInstanceState?.getStringArrayList("capture_queue").orEmpty().mapNotNull(::restoredCapture).forEach(captureDocuments::addLast)
         AndroidControllerMonitor.clear()
         volumeControlStream=android.media.AudioManager.STREAM_MUSIC
         pendingLaunch = PendingGameLaunch(savedInstanceState?.getString("pending_game"))
@@ -436,6 +460,7 @@ open class MainActivity : Activity() {
         ImmersiveWindow.observeCutout(rootLayout) { cutout ->
             if(displayCutout!=cutout) {
                 displayCutout=cutout
+                if (::touchView.isInitialized) updatePortraitLayout()
                 (gameMenuDialog as? GameShortcutBar)?.setCutout(cutout)
                 if (::guideTouchControls.isInitialized) guideTouchControls.setCutout(cutout)
                 networkIndicator.setCutout(cutout, if (::guideTouchControls.isInitialized && guideTouchControls.active)
@@ -468,22 +493,27 @@ open class MainActivity : Activity() {
                     publishGamepad(0, temporary = officialWithNative, preserveButtonEdges = officialWithNative)
             },
             onPointers={ events -> if(transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) webrtcClient?.sendPointers(events) },
-            coordinates=surfaceRenderer::touchCoordinates,
+            coordinates={ x, y -> surfaceRenderer.touchCoordinates(x - surfaceRenderer.left, y - surfaceRenderer.top) },
             onMenu={ showTouchGameMenu() })
         surfaceRenderer.onDisplayDimensionsChanged = { webrtcClient?.updateDisplayDimensions(it) }
-        surfaceRenderer.onVideoAspectChanged = touchView::releaseVideoContacts
+        surfaceRenderer.onVideoAspectChanged = {
+            touchView.releaseVideoContacts()
+            if (portraitLayout != null) rootLayout.post(::updatePortraitLayout)
+        }
         touchView.onHudSaved={ settings, complete ->
             val game=activeGame
+            val store = activeHudStore
             if (game == null) complete(false)
-            else persistHud({ hudStore.save(game.titleId, settings, preferLocalHud = true) }) { complete(it != null) }
+            else persistHud({ store.save(game.titleId, settings, preferLocalHud = true) }) { complete(it != null) }
         }
         touchView.onReadOfficialHud = { layout ->
-            activeGame?.let { hudStore.readOfficial(it.titleId, layout) }.orEmpty()
+            activeGame?.let { activeHudStore.readOfficial(it.titleId, layout) }.orEmpty()
         }
         touchView.onOfficialHudSaved = { layout, positions, complete ->
             val game = activeGame
+            val store = activeHudStore
             if (game == null) complete(false)
-            else persistHud({ hudStore.saveOfficial(game.titleId, layout, positions) }) { complete(it != null) }
+            else persistHud({ store.saveOfficial(game.titleId, layout, positions) }) { complete(it != null) }
         }
         touchView.onBindingRequested={ id,action ->
             com.xcloud.tclnative.ui.dashboard.HudActionDialogs.action(this,action) { chosen ->
@@ -494,6 +524,23 @@ open class MainActivity : Activity() {
             com.xcloud.tclnative.ui.dashboard.HudActionDialogs.gestures(this,gestures) { touchView.setEditedGestures(id,it) }
         }
         rootLayout.addView(touchView,FrameLayout.LayoutParams(-1,-1))
+        recordingIndicator = android.widget.Chronometer(this).apply {
+            format = UiText.text("Gravando %s")
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(134, 31, 39))
+            val padding = (resources.displayMetrics.density * 9).toInt()
+            setPadding(padding, padding / 2, padding, padding / 2)
+            visibility = View.GONE
+        }
+        rootLayout.addView(recordingIndicator, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT))
+        ImmersiveWindow.observeCutout(recordingIndicator) { cutout ->
+            val params = recordingIndicator.layoutParams as FrameLayout.LayoutParams
+            val margin = (4 * resources.displayMetrics.density).toInt()
+            params.topMargin = cutout.top + margin
+            params.rightMargin = cutout.right + margin
+            recordingIndicator.layoutParams = params
+        }
         guideTouchControls = GuideTouchControls(this,
             onButtonsChanged = { if (gameplayInputEnabled()) publishGamepad(0, temporary = true) },
             onClose = { hideGuideTouchControls(); resumeAuxiliaryInput() })
@@ -519,6 +566,9 @@ open class MainActivity : Activity() {
         rootLayout.addView(networkIndicator)
         transitionPanel=SessionTransitionView(this)
         rootLayout.addView(transitionPanel,FrameLayout.LayoutParams(-1,-1))
+        rootLayout.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) updatePortraitLayout()
+        }
         setContentView(rootLayout)
         dataSettings = sessionDataStore.read()
         observingDataNetwork = runCatching {
@@ -558,6 +608,8 @@ open class MainActivity : Activity() {
         outState.putLong("pending_home_channel",pendingHomeChannel ?: -1)
         outState.putString("diagnostic_export", pendingDiagnosticExport)
         outState.putString("hud_export", pendingHudExport)
+        outState.putString("capture_document", captureDocumentInFlight?.name)
+        outState.putStringArrayList("capture_queue", ArrayList(captureDocuments.map { it.name }))
         super.onSaveInstanceState(outState)
     }
 
@@ -602,7 +654,7 @@ open class MainActivity : Activity() {
 
     private fun configureVideoOutput(settings: PlaybackSettings, playing: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 30) window.setPreferMinimalPostProcessing(settings.videoMode.lowLatency)
-        if (!playing || !activityVisible || isInMultiWindowMode || isInPictureInPictureMode || !settings.matchDisplayMode) {
+        if (!playing || !activityVisible || isInMultiWindowMode || isInPictureInPictureMode || portraitLayout != null || !settings.matchDisplayMode) {
             restoreVideoOutput()
             return
         }
@@ -624,7 +676,10 @@ open class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::rootLayout.isInitialized) rootLayout.requestApplyInsets()
+        if (::rootLayout.isInitialized) {
+            rootLayout.requestApplyInsets()
+            updatePortraitLayout()
+        }
         updateWindowedDisplay(isInMultiWindowMode || isInPictureInPictureMode)
     }
 
@@ -634,11 +689,60 @@ open class MainActivity : Activity() {
         updateWindowedDisplay(isInMultiWindowMode || isInPictureInPictureMode)
     }
 
+    private fun supportsPortraitPlayback() = !devicePlatform.television &&
+        InputDeviceProfile.read(this, devicePlatform).touchDevice
+
+    private fun setGamePresentation(active: Boolean) {
+        gamePresentationActive = active
+        if (!portraitPip && !isInPictureInPictureMode && !isInMultiWindowMode) {
+            val desired = if (active && playbackSettings.portraitPlayback && supportsPortraitPlayback())
+                ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+            if (requestedOrientation != desired) requestedOrientation = desired
+        }
+        updatePortraitLayout()
+    }
+
+    private fun updatePortraitLayout() {
+        if (!::touchView.isInitialized) return
+        val next = if (gamePresentationActive && playbackSettings.portraitPlayback && supportsPortraitPlayback() &&
+            !portraitPip && !isInPictureInPictureMode) PortraitPlaybackLayout.resolve(
+                rootLayout.width, rootLayout.height, displayCutout, surfaceRenderer.sourceAspect
+            ) else null
+        if (next == portraitLayout) return
+        val switched = (next == null) != (portraitLayout == null)
+        if (switched) {
+            hudLibraryPanel?.close()
+            hudLibraryPanel = null
+        }
+        touchView.releaseInputs()
+        portraitLayout = next
+        surfaceRenderer.portraitOutput = next != null
+        val video = next?.video
+        surfaceRenderer.layoutParams = FrameLayout.LayoutParams(video?.width() ?: -1, video?.height() ?: -1,
+            Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = video?.left ?: 0
+            topMargin = video?.top ?: 0
+        }
+        touchView.setHudRegion(next?.controls, if (switched) activeGame?.let { activeHudStore.read(it.titleId) } else null)
+        if (switched) refreshPlayingDisplay()
+    }
+
+    private fun showPlaybackOrientation(back: () -> Unit) {
+        val value = settingsStore.read()
+        GameMediaPanel.orientation(this, value.portraitPlayback, { portrait ->
+            playbackSettings = settingsStore.update(value, value.copy(portraitPlayback = portrait))
+            setGamePresentation(gamePresentationActive)
+        }, back)
+    }
+
     private fun updateWindowedDisplay(windowed: Boolean) {
         val wasWindowed = displaySuspendedForWindow
         displaySuspendedForWindow = windowed
         if (windowed) restoreVideoOutput()
-        else if (wasWindowed) refreshPlayingDisplay()
+        else if (wasWindowed) {
+            setGamePresentation(gamePresentationActive)
+            refreshPlayingDisplay()
+        }
         else if (::surfaceRenderer.isInitialized) validateVideoOutput()
     }
 
@@ -1466,6 +1570,10 @@ open class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == REQUEST_CAPTURE_EXPORT) {
+            completeCaptureDocument(if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
         if (requestCode == REQUEST_HUD_EXPORT || requestCode == REQUEST_HUD_IMPORT) {
             completeHudDocument(requestCode, if (resultCode == RESULT_OK) data?.data else null)
             return
@@ -1638,6 +1746,11 @@ open class MainActivity : Activity() {
             saveSession=if(active && transmissionReady && currentSession!=null && reload!=null) ({ confirmSaveSession(back) }) else null,
             controllerProfiles=if(active) ({ showControllerProfiles(back) }) else null,
             miniPlayer=if (active && transmissionReady && supportsMiniPlayer()) ({ openMiniPlayer() }) else null,
+            orientation = if (active && supportsPortraitPlayback()) ({ showPlaybackOrientation(back) }) else null,
+            capture = if (canCaptureGame()) ({ showImageCapture(back) }) else null,
+            recording = if (canCaptureGame() || gameRecording != null) ConsoleAction(
+                if (gameRecording == null) UiText.text("Gravação da partida") else UiText.text("Parar gravação")
+            ) { showRecordingOptions(back) } else null,
             mouse=if(!active || sessionDesktopMode==DesktopInputMode.OFF) null else ({
                 auxiliaryHandler.post { setDesktopCapture(!desktopCaptured) }
             })).let { items ->
@@ -1775,6 +1888,158 @@ open class MainActivity : Activity() {
         }
     }
 
+    private fun canCaptureGame() = transmissionReady && !sessionSaved && activityVisible &&
+        !portraitPip && !isInPictureInPictureMode && transmissionRecovery?.phase == TransmissionRecoveryState.Phase.ACTIVE
+
+    private fun showImageCapture(back: () -> Unit) {
+        if (!canCaptureGame()) return
+        GameMediaPanel.image(this, ::takeGameImage, back)
+    }
+
+    private fun takeGameImage(original: Boolean) {
+        if (!canCaptureGame() || screenshotJob?.isActive == true) return
+        screenshotJob = mainScope.launch {
+            var file: File? = null
+            try {
+                val bitmap = if (original) surfaceRenderer.captureOriginal() else surfaceRenderer.capturePresented()
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = captureFile(this@MainActivity, video = false)
+                        file = output
+                        output.outputStream().use {
+                            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                                throw java.io.IOException("CAPTURE_PNG")
+                        }
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+                saveGameCapture(checkNotNull(file))
+                file = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                captureFailed(UiText.text("Não foi possível capturar a imagem."))
+            } finally {
+                file?.delete()
+            }
+        }
+    }
+
+    private fun showRecordingOptions(back: () -> Unit) {
+        if (gameRecording != null) {
+            stopGameRecording()
+            return
+        }
+        if (!canCaptureGame()) return
+        GameMediaPanel.recording(this, webrtcClient?.canRecordPlayout == true, ::startGameRecording, back)
+    }
+
+    private fun startGameRecording() {
+        if (!canCaptureGame() || gameRecording != null) return
+        val audioClient = webrtcClient ?: return
+        val sharedContext = surfaceRenderer.eglBase.eglBaseContext
+        val stopped = CompletableDeferred<Unit>()
+        val file = try {
+            captureFile(this, video = true)
+        } catch (_: Exception) {
+            captureFailed(UiText.text("Não foi possível gravar a partida."))
+            return
+        }
+        recordingClosed = stopped
+        val audioEnabled = audioClient.canRecordPlayout
+        val recording = GameRecording(file, sharedContext, surfaceRenderer.decodedCaptureSize, audioEnabled) { result ->
+            stopped.complete(Unit)
+            runOnUiThread {
+                clearRecordingSources()
+                gameRecording = null
+                result.onSuccess {
+                    val savedMessage = if (!it.audio && audioEnabled)
+                        UiText.text("A gravação foi salva sem áudio.") else UiText.text("Gravação salva.")
+                    saveGameCapture(it.file, savedMessage)
+                }.onFailure {
+                    captureFailed(UiText.text("Não foi possível gravar a partida."))
+                }
+            }
+        }
+        gameRecording = recording
+        recordingAudioClient = audioClient
+        audioClient.onRecordPlayout = recording::audio
+        surfaceRenderer.recordingSink = recording
+        recordingIndicator.base = android.os.SystemClock.elapsedRealtime()
+        recordingIndicator.visibility = View.VISIBLE
+        recordingIndicator.start()
+    }
+
+    private fun clearRecordingSources() {
+        if (::surfaceRenderer.isInitialized) surfaceRenderer.recordingSink = null
+        recordingAudioClient?.onRecordPlayout = null
+        recordingAudioClient = null
+        if (::recordingIndicator.isInitialized) {
+            recordingIndicator.stop()
+            recordingIndicator.visibility = View.GONE
+        }
+    }
+
+    private fun stopGameRecording() {
+        val recording = gameRecording ?: return
+        clearRecordingSources()
+        recording.stop()
+    }
+
+    private fun saveGameCapture(file: File, message: String = UiText.text("Imagem salva.")) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val app = applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                val saved = runCatching { publishCapture(app, file) }.isSuccess
+                file.delete()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(app, if (saved) message else UiText.text("Não foi possível salvar a captura."), Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else if (isDestroyed || isFinishing) {
+            file.delete()
+        } else {
+            captureDocuments.addLast(file)
+            offerCaptureDocument()
+        }
+    }
+
+    private fun offerCaptureDocument() {
+        if (!activityVisible || portraitPip || isInPictureInPictureMode || isFinishing || captureDocumentInFlight != null) return
+        val file = captureDocuments.removeFirstOrNull() ?: return
+        val request = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(captureMime(file)).putExtra(Intent.EXTRA_TITLE, file.name)
+        captureDocumentInFlight = file
+        try {
+            startActivityForResult(request, REQUEST_CAPTURE_EXPORT)
+        } catch (_: android.content.ActivityNotFoundException) {
+            captureDocumentInFlight = null
+            file.delete()
+            captureFailed(UiText.text("Não foi possível salvar a captura."))
+        }
+    }
+
+    private fun completeCaptureDocument(uri: Uri?) {
+        val file = captureDocumentInFlight ?: return
+        captureDocumentInFlight = null
+        val app = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (uri != null) copyCapture(app, file, uri)
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) { captureFailed(UiText.text("Não foi possível salvar a captura.")) }
+            } finally {
+                file.delete()
+            }
+        }
+        offerCaptureDocument()
+    }
+
+    private fun captureFailed(message: String) {
+        if (activityVisible && !isDestroyed && !isFinishing) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
     private fun supportsMiniPlayer(): Boolean = Build.VERSION.SDK_INT >= 26 && !devicePlatform.television &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
@@ -1794,9 +2059,12 @@ open class MainActivity : Activity() {
     @android.annotation.TargetApi(26)
     override fun onPictureInPictureModeChanged(inMiniPlayer: Boolean, configuration: Configuration) {
         super.onPictureInPictureModeChanged(inMiniPlayer, configuration)
+        portraitPip = inMiniPlayer
+        if (inMiniPlayer) updatePortraitLayout() else setGamePresentation(gamePresentationActive)
         syncGameplayNotificationCondition(inMiniPlayer)
         if (!::touchView.isInitialized) return
         if (inMiniPlayer) {
+            stopGameRecording()
             miniPlayerSession = true
             closeGameTools()
             val recoveryDialog = videoRecoveryDialog as? com.xcloud.tclnative.ui.dashboard.ConsoleDialog
@@ -1893,7 +2161,7 @@ open class MainActivity : Activity() {
         }
         if(currentTouchMode!=TouchMode.VIRTUAL) {
             resetController(); currentTouchMode=TouchMode.VIRTUAL
-            touchView.configure(TouchMode.VIRTUAL,game,hudStore.read(game.titleId))
+            touchView.configure(TouchMode.VIRTUAL,game,activeHudStore.read(game.titleId))
             rumble.enabled=playbackSettings.rumble
             resumeAuxiliaryInput()
         }
@@ -1953,7 +2221,7 @@ open class MainActivity : Activity() {
         // Release only the app's virtual pad; a real controller keeps its source and slot.
         if(controllers.sourceFor(0)==null) client.removeGamepad(0)
         currentTouchMode=TouchMode.NATIVE
-        touchView.configure(TouchMode.NATIVE,game,hudStore.read(game.titleId))
+        touchView.configure(TouchMode.NATIVE,game,activeHudStore.read(game.titleId))
         rumble.enabled=playbackSettings.rumble
         resumeAuxiliaryInput();return true
     }
@@ -1965,7 +2233,7 @@ open class MainActivity : Activity() {
     private fun showSessionInput(back: () -> Unit) {
         val game = activeGame ?: return
         if (!supportsSessionNativeTouch()) return
-        val preference = hudStore.preferredTouchMode(game.titleId)
+        val preference = activeHudStore.preferredTouchMode(game.titleId)
         val preferred = preference == TouchMode.NATIVE
         val virtualPreferred = preference == TouchMode.VIRTUAL
         val nativeActive = currentTouchMode==TouchMode.NATIVE
@@ -2003,7 +2271,7 @@ open class MainActivity : Activity() {
     private fun showGameHudSettings(onBack: () -> Unit=::showGameMenu) {
         val game=activeGame ?: return
         val playbackAttempt = playbackGeneration
-        com.xcloud.tclnative.ui.dashboard.GameHudPanel(this,game,hudStore,
+        com.xcloud.tclnative.ui.dashboard.GameHudPanel(this,game,activeHudStore,
             changed={ touchView.applyHud(it) },edit={ if(enableGameHud()) touchView.beginEditing() },
             hide=::hideGameHud,
             page={ if(enableGameHud()) touchView.showPage(it) },
@@ -2026,7 +2294,7 @@ open class MainActivity : Activity() {
         hudLibraryPanel?.close()
         lateinit var panel: GameHudLibraryPanel
         fun current() = hudLibraryPanel === panel && activeGame === game && playbackGeneration == generation
-        panel = GameHudLibraryPanel(this, game, hudStore, touchView.width.toFloat() / touchView.height.coerceAtLeast(1),
+        panel = GameHudLibraryPanel(this, game, activeHudStore, touchView.hudAspect,
             write = { operation, completed ->
                 if (current()) persistHud({ operation(); true }) { saved ->
                     if (current() && activityVisible) completed(saved == true)
@@ -2158,6 +2426,8 @@ open class MainActivity : Activity() {
         if (!activityVisible || sessionSaved || !transmissionReady || reloadTransmission == null ||
             transmissionRecovery?.phase != TransmissionRecoveryState.Phase.ACTIVE) return
         sessionSaved = true
+        stopGameRecording()
+        setGamePresentation(false)
         hideSessionTimeNotice()
         closeGameTools()
         videoRecoveryDialog?.dismiss()
@@ -2220,6 +2490,7 @@ open class MainActivity : Activity() {
         videoVisibilityEpoch++
         playbackSettings = configured
         sessionSettings = settings.withGyroSettings(configured)
+        setGamePresentation(true)
         applyLiveVideo(video)
         surfaceRenderer.nativeUpscaling = video.nativeUpscaling
         configureVideoOutput(settings.copy(nativeUpscaling = video.nativeUpscaling, fsr = video.fsr,
@@ -2230,7 +2501,7 @@ open class MainActivity : Activity() {
             return
         }
         applySavedResolution()
-        touchView.configure(currentTouchMode, game, hudStore.read(game.titleId))
+        touchView.configure(currentTouchMode, game, activeHudStore.read(game.titleId))
         officialTouch?.let(::applyOfficialTouch)
         webrtcClient?.let { client ->
             client.setAudioForeground(true)
@@ -2305,6 +2576,7 @@ open class MainActivity : Activity() {
     }
 
     private fun restoreDashboard(reopenRemote: Boolean = true) {
+        setGamePresentation(false)
         hideSessionTimeNotice()
         joystickDispatch.request(false)
         restoreVideoOutput()
@@ -2341,6 +2613,8 @@ open class MainActivity : Activity() {
         }
     }
     private fun showCatalogReturn(game: GameTitle?,wasPlaying: Boolean) {
+        stopGameRecording()
+        setGamePresentation(false)
         startupArtJob?.cancel(); startupArtJob=null
         closeGameTools()
         networkQuality.reset()
@@ -2438,6 +2712,8 @@ open class MainActivity : Activity() {
             Toast.makeText(this, UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."), Toast.LENGTH_LONG).show()
             return
         }
+        stopGameRecording()
+        setGamePresentation(false)
         dataNoticeShown = false
         holdingForFixedNetwork = false
         fixedNetworkReturnShown = false
@@ -2461,7 +2737,8 @@ open class MainActivity : Activity() {
         activeGame = game
         microphoneJob?.cancel();pendingMicrophoneGeneration=null
         val storedOptions = currentSession?.let { sessionOptionsStore(it).read(if (remote) null else titleId) } ?: SessionOptions()
-        val savedTouchPreference = if (remote || touchChoice != null) TouchMode.AUTO else hudStore.preferredTouchMode(titleId)
+        val launchHudStore = if (playbackSettings.portraitPlayback && supportsPortraitPlayback()) portraitHudStore else hudStore
+        val savedTouchPreference = if (remote || touchChoice != null) TouchMode.AUTO else launchHudStore.preferredTouchMode(titleId)
         val inputDevice = InputDeviceProfile.read(this, devicePlatform)
         val compatibilityKey = remote to (remoteConsole?.serverId ?: titleId)
         val playbackBase = if (nextCompatibilityTitle == compatibilityKey) {
@@ -2559,6 +2836,7 @@ open class MainActivity : Activity() {
                 currentTouchMode = TouchMode.OFF
                 touchView.configure(TouchMode.OFF, game.takeUnless { sessionSaved })
                 transmissionReady = false
+                stopGameRecording()
                 renderStatistics()
                 playbackScope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try { attempt.releaseTransport() }
@@ -2637,7 +2915,7 @@ open class MainActivity : Activity() {
                         finishLoading(forPlayback = true)
                         updateJoystickDispatch()
                         currentTouchMode=touchMode
-                        touchView.configure(touchMode,game,hudStore.read(titleId))
+                        touchView.configure(touchMode,game,activeHudStore.read(titleId))
                         if(touchMode==TouchMode.NATIVE) webrtcClient?.setNativeTouchEnabled(true)
                         resumeAuxiliaryInput()
                         hudTextView.visibility = View.GONE
@@ -2645,6 +2923,7 @@ open class MainActivity : Activity() {
                         hudTextView.text = UiText.text("Vídeo nativo ativo [{0}]",UiText.nested(gameName))
                         hudTextView.setTextColor(Color.GREEN)
                         transmissionReady=true;renderStatistics();resynchronizeUsbInput()
+                        setGamePresentation(true)
                         if (nanoTest != null) {
                             nanoTest.noteVideo()
                             if (localControllerPresent()) nanoTest.noteLocalController()
@@ -2830,6 +3109,7 @@ open class MainActivity : Activity() {
                         return false
                     }
                     val token = recoveryState.begin(automatic) ?: return false
+                    stopGameRecording()
                     sessionCompatibility = null
                     holdingForFixedNetwork = false
                     tracker.beginTransport()
@@ -2879,7 +3159,7 @@ open class MainActivity : Activity() {
                             if(generation==playbackGeneration && recoveryState.connected(token)) {
                                 tracker.noteHealth(android.os.SystemClock.elapsedRealtime(), HealthEventKind.RECONNECTED)
                                 recovery.retry(android.os.SystemClock.elapsedRealtime());recovering=false
-                                currentTouchMode=savedTouch;touchView.configure(savedTouch,game,hudStore.read(titleId))
+                                currentTouchMode=savedTouch;touchView.configure(savedTouch,game,activeHudStore.read(titleId))
                                 pendingRecoveryTouch=null
                                 applySavedResolution()
                                 rumble.enabled=settings.rumble
@@ -2973,6 +3253,7 @@ open class MainActivity : Activity() {
                         if(recoveryState.phase!=TransmissionRecoveryState.Phase.ACTIVE || !transportIsCurrent(connection)) continue
                         if(failure!=null) {
                             if(recoveryState.interrupted(token,failure)) {
+                                stopGameRecording()
                                 sessionCompatibility = compatibilityAction(compatibilityKey.takeIf { canOfferCompatibility }, SessionFailure.from(failure))
                                 if (recoveryState.phase == TransmissionRecoveryState.Phase.SESSION_ENDED) {
                                     signaling.refreshAfterCloudDisconnect()
@@ -3814,8 +4095,10 @@ open class MainActivity : Activity() {
         super.onResume()
         resumedForGameplayNotifications = true
         syncGameplayNotificationCondition()
+        offerCaptureDocument()
         if (!isInPictureInPictureMode) {
             miniPlayerSession = false
+            setGamePresentation(gamePresentationActive)
             updateDataNetwork()
             if ((!holdingForFixedNetwork || !allowedDataNetwork()) &&
                 transmissionRecovery?.phase in setOf(TransmissionRecoveryState.Phase.WAITING_RETRY,
@@ -3846,6 +4129,7 @@ open class MainActivity : Activity() {
     }
     override fun onStop() {
         activityVisible = false
+        stopGameRecording()
         if (miniPlayerSession && !isChangingConfigurations && activeGame != null) {
             miniPlayerSession = false
             cancelPlayback()
@@ -3869,6 +4153,8 @@ open class MainActivity : Activity() {
 
     override fun onDestroy() {
         activityVisible = false
+        stopGameRecording()
+        val closingRecording = recordingClosed
         if (observingDataNetwork) runCatching { connectivity?.unregisterNetworkCallback(dataNetworkCallback) }
         hideSessionTimeNotice()
         remotePlayPanel?.let { panel -> remotePlayPanel = null; panel.dialog.dismiss() }
@@ -3901,6 +4187,7 @@ open class MainActivity : Activity() {
         // releases the track and transport first, while keeping the shared EGL context alive.
         CoroutineScope(Dispatchers.Main.immediate).launch {
             activityJobs.join()
+            withTimeoutOrNull(2500L) { closingRecording?.await() }
             val cleanup = com.xcloud.tclnative.webrtc.MediaCleanup()
             cleanup.step("shared-egl") { surfaceRenderer.release() }
             android.util.Log.i("xCloudMedia", "ACTIVITY_RELEASE/ ${cleanup.diagnostics()}")

@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"保存副本"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"通过中继"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"最近观测到的视频路径"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"无法保存捕获内容。"</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"此音频配置仅以 MP4 录制视频。"</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"停止录制"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"已保存录制。"</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"录制游戏"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"已保存图像。"</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"无法录制游戏。"</string>
+    <string name="ui_6103acf451e42652" formatted="false">"以 MP4 录制原始视频和会话音频，最高 720p、30 FPS。"</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"游戏画面方向"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"已保存不含音频的录制。"</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"在竖屏模式下，视频保持原始宽高比，控制按钮显示在下方。"</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"录制中 %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"开始录制"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"处理后的图像"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"截取图像"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"横屏"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"竖屏"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"选择原始图像或应用当前处理效果的显示图像。"</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"无法截取图像。"</string>
 </resources>

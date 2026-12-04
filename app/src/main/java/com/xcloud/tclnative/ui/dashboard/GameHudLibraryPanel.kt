@@ -155,7 +155,7 @@ private class HudPreviewView(context: Context, private val preset: HudPreset, pr
     private val skin = HudSkin()
     private var model: VirtualGamepad? = null
     private var modelWidth = 0
-    private val previewAspect = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(1.3f, 2.8f) ?: (16f / 9f)
+    private val previewAspect = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(.5f, 2.8f) ?: (16f / 9f)
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val maxHeight = (resources.displayMetrics.heightPixels * .34f).roundToInt()

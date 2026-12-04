@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -34,6 +35,26 @@ class GameTouchView(context: Context,
     var configuration=HudSettings()
         private set
     private var model=VirtualGamepad(1,1)
+    private var hudRegion: Rect? = null
+    private val hudWidth get() = (hudRegion?.width() ?: width).coerceAtLeast(1)
+    private val hudHeight get() = (hudRegion?.height() ?: height).coerceAtLeast(1)
+    private val hudLeft get() = hudRegion?.left ?: 0
+    private val hudTop get() = hudRegion?.top ?: 0
+    internal val hudAspect get() = hudWidth.toFloat() / hudHeight
+
+    internal fun setHudRegion(region: Rect?, settings: HudSettings?) {
+        if (hudRegion == region && settings == null) return
+        if (settings != null) {
+            if (isEditing) closeEditor()
+            configuration = settings
+            officialPositions = officialLayout?.id?.let(onReadOfficialHud) ?: emptyMap()
+        }
+        releaseInputs()
+        hudRegion = region
+        rebuild(if (settings == null) preset else configuration.preset ?: automatic)
+        scheduleAutoHide()
+        invalidate()
+    }
     private var officialLayout: OfficialTouchLayout? = null
     private var officialPressMs = 0L
     private var officialPositions: Map<String, HudPlacement> = emptyMap()
@@ -202,7 +223,7 @@ class GameTouchView(context: Context,
     }
     fun showPage(page: HudPreset) { releaseInputs(); model.setPage(page);scheduleAutoHide(); invalidate() }
     private fun officialControls() = displayedOfficialLayout?.controls?.let { supplied ->
-            val adjusted = adjustOfficialLayout?.invoke(supplied, width, height) ?: supplied
+            val adjusted = adjustOfficialLayout?.invoke(supplied, hudWidth, hudHeight) ?: supplied
             val positions = officialEdit?.positions ?: officialPositions
             if (positions.isEmpty()) adjusted else adjusted.map { element ->
                 val edit = positions[element.id]
@@ -212,10 +233,10 @@ class GameTouchView(context: Context,
     }
     private fun rebuild(page: HudPreset=preset) {
         val controls = officialControls()
-        model=VirtualGamepad(width.coerceAtLeast(1),height.coerceAtLeast(1),
+        model=VirtualGamepad(hudWidth,hudHeight,
             if (controls == null) page else HudPreset.GAMEPAD,
             if (controls == null) configuration else HudSettings(),
-            controls, officialPressMs)
+            controls, officialPressMs, hudLeft, hudTop)
     }
     internal fun installOfficialControls(layout: OfficialTouchLayout?) {
         if (officialLayout == layout || isEditing && officialEdit == null && layout != null) return
@@ -309,7 +330,7 @@ class GameTouchView(context: Context,
     private fun placement(control: TouchControl,change: (HudPlacement) -> HudPlacement) {
         val edit = officialEdit
         val positions = edit?.positions ?: configuration.placements
-        val old = positions[control.id] ?: HudPlacement(control.x/width,control.y/height)
+        val old = positions[control.id] ?: HudPlacement((control.x - hudLeft) / hudWidth, (control.y - hudTop) / hudHeight)
         val updated = positions + (control.id to change(old))
         if (edit != null) edit.positions = updated else configuration=configuration.copy(placements=updated)
         rebuild(); invalidate()
@@ -547,8 +568,8 @@ class GameTouchView(context: Context,
                 val control=model.controls.firstOrNull { it.id==selected }
                 if(i>=0 && control!=null) placement(control) {
                     val official = officialEdit != null
-                    it.copy(x=((event.getX(i)-dragX)/width).coerceIn(.025f,.975f),
-                        y=((event.getY(i)-dragY)/height).coerceIn(if (official) .025f else .14f, if (official) .975f else .88f))
+                    it.copy(x=((event.getX(i)-dragX-hudLeft)/hudWidth).coerceIn(.025f,.975f),
+                        y=((event.getY(i)-dragY-hudTop)/hudHeight).coerceIn(if (official) .025f else .14f, if (official) .975f else .88f))
                 }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP -> if(id==editPointer) {

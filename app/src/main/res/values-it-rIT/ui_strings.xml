@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"Salva una copia"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"Tramite relay"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"Ultimo percorso video osservato"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"Impossibile salvare la cattura."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"Con questo profilo audio si registra solo il video in formato MP4."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"Interrompi registrazione"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"Registrazione salvata."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"Registrazione della partita"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"Immagine salvata."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"Impossibile registrare la partita."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"Registra il video originale e l’audio della sessione in formato MP4, fino a 720p e 30 FPS."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Orientamento di gioco"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"Registrazione salvata senza audio."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"In modalità verticale il video mantiene le proporzioni originali e i comandi si trovano sotto."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"Registrazione %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"Avvia registrazione"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"Immagine elaborata"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"Cattura immagine"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"Orizzontale"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"Verticale"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"Scegli l’immagine originale o quella mostrata con l’elaborazione attuale."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"Impossibile catturare l’immagine."</string>
 </resources>

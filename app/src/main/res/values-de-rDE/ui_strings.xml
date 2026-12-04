@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"Kopie speichern"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"Über Relay"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"Zuletzt beobachtete Videoroute"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"Die Aufnahme konnte nicht gespeichert werden."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"Mit diesem Audioprofil wird nur das Video als MP4 aufgezeichnet."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"Aufnahme beenden"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"Aufnahme gespeichert."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"Spielaufzeichnung"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"Bild gespeichert."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"Das Spiel konnte nicht aufgenommen werden."</string>
+    <string name="ui_6103acf451e42652" formatted="false">"Zeichnet das Originalvideo und den Sitzungston als MP4 mit bis zu 720p und 30 FPS auf."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Ausrichtung im Spiel"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"Aufnahme ohne Ton gespeichert."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"Im Hochformat behält das Video sein ursprüngliches Seitenverhältnis, die Steuerung befindet sich darunter."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"Aufnahme %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"Aufnahme starten"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"Verarbeitetes Bild"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"Bild aufnehmen"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"Querformat"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"Hochformat"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"Wähle das Originalbild oder das angezeigte Bild mit der aktuellen Bildverarbeitung."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"Das Bild konnte nicht aufgenommen werden."</string>
 </resources>

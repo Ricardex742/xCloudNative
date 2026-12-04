@@ -18,7 +18,8 @@ data class TouchControl(val label: String,val x: Float,val y: Float,val radius: 
 /** No game-state inference: context pages are switched explicitly, gestures combine simultaneous inputs. */
 class VirtualGamepad(private val width: Int,private val height: Int,
                      preset: HudPreset=HudPreset.GAMEPAD,private val settings: HudSettings=HudSettings(),
-                     private var official: List<HudElement>?=null, private val officialPressMs: Long = 0) {
+                     private var official: List<HudElement>?=null, private val officialPressMs: Long = 0,
+                     private val left: Int = 0, private val top: Int = 0) {
     private data class Contact(var control: TouchControl,var x: Float,var y: Float,var time: Long,
                                val startX: Float=x,val startY: Float=y,
                                var lookX: Float=0f,var lookY: Float=0f,var lookAt: Long=Long.MIN_VALUE,
@@ -34,7 +35,8 @@ class VirtualGamepad(private val width: Int,private val height: Int,
     private fun layout(preset: HudPreset)=(official ?: GameHud.elements(preset,settings)).map { element ->
         val custom=if(official==null) settings.placements[element.id] else null
         val scale = if (official == null) settings.scale.coerceIn(75,150) / 100f else 1f
-        val r=(height*element.radius*scale*(custom?.scale ?: 1f))
+        val reference = if (width < height && official == null) width * .8f else minOf(width, height).toFloat()
+        val r=(reference*element.radius*scale*(custom?.scale ?: 1f))
             .coerceAtLeast(1f).coerceAtMost(if(element.id=="football-mode") minOf(width/3.6f,height*.45f) else minOf(width,height)*.45f)
         val paddingX=if(element.id=="football-mode") r*1.8f else r
         val binding=custom?.binding ?: element.binding
@@ -44,8 +46,8 @@ class VirtualGamepad(private val width: Int,private val height: Int,
             if(action!=null && element.action!=null) gesture.copy(action=HudAction((gesture.action.keys-element.action.keys)+action.keys))
             else gesture
         }
-        TouchControl(element.label,((custom?.x ?: element.x)*width).coerceIn(paddingX,width-paddingX),
-            ((custom?.y ?: element.y)*height).coerceIn(r,height-r),r,element.kind,action?.buttons ?: 0,
+        TouchControl(element.label,left + ((custom?.x ?: element.x)*width).coerceIn(paddingX,width-paddingX),
+            top + ((custom?.y ?: element.y)*height).coerceIn(r,height-r),r,element.kind,action?.buttons ?: 0,
             element.id,binding,element.icon,element.shape,element.dragLook,element.page,action,gestures,element.stickAxis,
             element.officialAppearance,element.axisActionThreshold,element.relativeStick,element.toggle)
     }
@@ -59,6 +61,7 @@ class VirtualGamepad(private val width: Int,private val height: Int,
         }
     }
     fun hit(x: Float,y: Float, includeDisabled: Boolean = false): TouchControl? {
+        if (x < left || y < top || x > left + width || y > top + height) return null
         var closest: TouchControl?=null;var distance=Float.POSITIVE_INFINITY
         var touchpad: TouchControl?=null
         // A large overlapping button must not steal a tap on another button's center.
@@ -72,7 +75,7 @@ class VirtualGamepad(private val width: Int,private val height: Int,
             val squared=(x-c.x)*(x-c.x)+(y-c.y)*(y-c.y)
             if(squared<distance) { closest=c;distance=squared }
         }
-        return closest ?: touchpad ?: controls.firstOrNull { it.kind==TouchKind.CAMERA && x>=width*.36f && x<=width*.985f && y>=height*.18f && y<=height*.95f }
+        return closest ?: touchpad ?: controls.firstOrNull { it.kind==TouchKind.CAMERA && x>=left+width*.36f && x<=left+width*.985f && y>=top+height*.18f && y<=top+height*.95f }
     }
     fun down(id: Int,x: Float,y: Float,now: Long=System.nanoTime()/1_000_000,receivedAt: Long=now): TouchControl? {
         val control=hit(x,y) ?: return null

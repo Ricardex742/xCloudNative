@@ -18,8 +18,11 @@ import java.util.UUID
 internal data class HudCopy(val name: String, val settings: HudSettings, val id: String? = null)
 
 /** Each title owns its layout on this device, independently of refreshable login grants. */
-class GameHudStore(private val context: Context) {
-    private val writes = Mutex()
+class GameHudStore private constructor(private val context: Context, private val portrait: Boolean,
+                                       private val writes: Mutex) {
+    constructor(context: Context) : this(context, false, Mutex())
+
+    internal fun portraitVersion() = GameHudStore(context, true, writes)
     private val library by lazy { context.getSharedPreferences("hud_library", Context.MODE_PRIVATE) }
 
     internal suspend fun <T> persist(write: () -> T): T =
@@ -33,23 +36,26 @@ class GameHudStore(private val context: Context) {
         return keys.takeIf { it.isNotEmpty() }?.let(::HudAction)
     }
     private fun encode(action: HudAction)=JSONArray(action.keys.map { it.name })
-    private fun prefs(id: String)=context.getSharedPreferences("hud_"+GameLibrary.accountKey(id.uppercase(Locale.ROOT)),Context.MODE_PRIVATE)
+    private fun prefs(id: String, vertical: Boolean = portrait) = context.getSharedPreferences(
+        "hud_" + GameLibrary.accountKey(id.uppercase(Locale.ROOT)) + if (vertical) "_portrait" else "", Context.MODE_PRIVATE
+    )
     fun prefersNativeTouchWithController(id: String) = preferredTouchMode(id) == TouchMode.NATIVE
     fun prefersVirtualTouch(id: String) = preferredTouchMode(id) == TouchMode.VIRTUAL
     internal fun preferredTouchMode(id: String): TouchMode {
-        val prefs = prefs(id)
+        val preference = prefs(id, false)
         return when {
-            prefs.getBoolean("native_touch_with_controller", false) -> TouchMode.NATIVE
-            prefs.getBoolean("prefer_virtual_touch", false) || prefs.getBoolean(REMEMBER_LOCAL_HUD, false) -> TouchMode.VIRTUAL
+            preference.getBoolean("native_touch_with_controller", false) -> TouchMode.NATIVE
+            preference.getBoolean("prefer_virtual_touch", false) || prefs(id).getBoolean(REMEMBER_LOCAL_HUD, false) -> TouchMode.VIRTUAL
             else -> TouchMode.AUTO
         }
     }
     fun setTouchPreference(id: String, mode: TouchMode) {
-        prefs(id).edit()
+        prefs(id, false).edit()
             .putBoolean("native_touch_with_controller", mode==TouchMode.NATIVE)
             .putBoolean("prefer_virtual_touch", mode==TouchMode.VIRTUAL)
             .remove(REMEMBER_LOCAL_HUD)
             .apply()
+        prefs(id, true).edit().remove(REMEMBER_LOCAL_HUD).apply()
     }
     fun read(id: String): HudSettings {
         val prefs = prefs(id)

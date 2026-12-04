@@ -113,6 +113,8 @@ class XCloudWebRtcClient(
     private val mainHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val audioDevice: JavaAudioDeviceModule
     private val playbackSamples = AudioSamplePolicy.keepPeakCallback(trySkipAudioSamples && !compatibility, outputGain)
+    internal val canRecordPlayout get() = playbackSamples && !closed.get()
+    @Volatile internal var onRecordPlayout: ((JavaAudioDeviceModule.AudioSamples) -> Unit)? = null
     private val peakGuard=AudioPeakGuard().apply { set(outputGain) }
     private var micSource: AudioSource?=null
     private var micTrack: AudioTrack?=null
@@ -280,6 +282,7 @@ class XCloudWebRtcClient(
         val audio=AudioPlaybackPolicy.configure(JavaAudioDeviceModule.builder(context.applicationContext), audioMode)
             .apply {
                 if (playbackSamples) setPlaybackSamplesReadyCallback { samples ->
+                    if (!closed.get() && !playbackSuppressed) onRecordPlayout?.invoke(samples)
                     if(!closed.get() && peakGuard.requested > 100 && !playbackSuppressed && audioSession.gain > 0 &&
                         peakGuard.observe(samples.data,samples.audioFormat,android.os.SystemClock.elapsedRealtime()))
                         mainHandler.post { applyAudioGain() }

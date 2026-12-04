@@ -10,7 +10,7 @@ internal enum class GameShortcutId(private val source: String) {
     REMAPPING("Perfis de controle"), MOUSE_CAPTURE("Mouse e teclado"), STATISTICS("Estatísticas"),
     STATISTICS_LAYOUT("Escolher indicadores"), DIAGNOSTICS("Diagnóstico da partida"),
     RECOVERY("Recuperar imagem"), XBOX("Botão Xbox — experimental"), SAVE_SESSION("Salvar sessão"),
-    NANO_TEST("Teste do Xbox Nano"), MINI_PLAYER("Miniplayer");
+    NANO_TEST("Teste do Xbox Nano"), MINI_PLAYER("Miniplayer"), ORIENTATION("Orientação da partida"), CAPTURE("Capturar imagem"), RECORD("Gravação da partida");
 
     val label get() = UiText.text(source)
 }

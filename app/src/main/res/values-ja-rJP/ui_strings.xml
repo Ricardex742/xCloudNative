@@ -1619,4 +1619,23 @@
     <string name="ui_3709fd1e8e7f4b78" formatted="false">"コピーを保存"</string>
     <string name="ui_b59ea0818221fcfc" formatted="false">"リレー経由"</string>
     <string name="ui_9ccd91bddb461622" formatted="false">"最後に確認した映像経路"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false">"キャプチャーを保存できませんでした。"</string>
+    <string name="ui_15c822f7e7843e42" formatted="false">"この音声プロファイルでは、映像のみをMP4に録画します。"</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false">"録画を停止"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false">"録画を保存しました。"</string>
+    <string name="ui_363168dae1fd33ff" formatted="false">"ゲーム録画"</string>
+    <string name="ui_56819efc289aeafd" formatted="false">"画像を保存しました。"</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false">"ゲームを録画できませんでした。"</string>
+    <string name="ui_6103acf451e42652" formatted="false">"元の映像とセッション音声を最大720p、30 FPSのMP4で録画します。"</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"プレイ画面の向き"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false">"音声なしで録画を保存しました。"</string>
+    <string name="ui_7d6daee60fda989a" formatted="false">"縦向きでは、映像は元の縦横比を保ち、操作ボタンは下に表示されます。"</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false">"録画中 %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false">"録画を開始"</string>
+    <string name="ui_c303ff950b27a092" formatted="false">"処理後の画像"</string>
+    <string name="ui_c3946a576018787c" formatted="false">"画像を撮影"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false">"横向き"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false">"縦向き"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false">"元の画像か、現在の処理を適用した表示画像を選択してください。"</string>
+    <string name="ui_fd48c145fda6419d" formatted="false">"画像を撮影できませんでした。"</string>
 </resources>
