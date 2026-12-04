@@ -21,6 +21,8 @@ import com.xcloud.tclnative.settings.UiTheme
 import kotlin.math.roundToInt
 
 /** A visual badge inside the card. The parent remains its sole focus and touch target. */
+// The dashboard constructs this view with its own avatar loader.
+@android.annotation.SuppressLint("ViewConstructor")
 internal class HomePresenceBadge(context: Context, private val posters: PosterLoader) : LinearLayout(context) {
     private val images = mutableListOf<FixedArtworkView>()
     private var visibleFriends = emptyList<XboxFriend>()

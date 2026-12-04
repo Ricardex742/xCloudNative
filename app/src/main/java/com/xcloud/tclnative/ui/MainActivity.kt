@@ -533,12 +533,13 @@ open class MainActivity : Activity() {
             setPadding(padding, padding / 2, padding, padding / 2)
             visibility = View.GONE
         }
-        rootLayout.addView(recordingIndicator, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT))
+        rootLayout.addView(recordingIndicator, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         ImmersiveWindow.observeCutout(recordingIndicator) { cutout ->
             val params = recordingIndicator.layoutParams as FrameLayout.LayoutParams
             val margin = (4 * resources.displayMetrics.density).toInt()
             params.topMargin = cutout.top + margin
-            params.rightMargin = cutout.right + margin
+            val endInset = if (rootLayout.layoutDirection == View.LAYOUT_DIRECTION_RTL) cutout.left else cutout.right
+            params.marginEnd = endInset + margin
             recordingIndicator.layoutParams = params
         }
         guideTouchControls = GuideTouchControls(this,
@@ -718,8 +719,10 @@ open class MainActivity : Activity() {
         portraitLayout = next
         surfaceRenderer.portraitOutput = next != null
         val video = next?.video
+        // Viewport coordinates are physical pixels, including in right-to-left layouts.
+        val left = if (rootLayout.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.END else Gravity.START
         surfaceRenderer.layoutParams = FrameLayout.LayoutParams(video?.width() ?: -1, video?.height() ?: -1,
-            Gravity.TOP or Gravity.LEFT).apply {
+            Gravity.TOP or left).apply {
             leftMargin = video?.left ?: 0
             topMargin = video?.top ?: 0
         }

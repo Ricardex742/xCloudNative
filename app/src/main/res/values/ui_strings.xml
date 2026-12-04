@@ -1036,7 +1036,7 @@
     <string name="ui_53fd3168df9e541a">"Recuperar imagem"</string>
     <string name="ui_8d38ffa3ca351fc9">"Recuperar transmissão"</string>
     <string name="ui_0ecfd766440d94b9">"Recuperação de imagem solicitada."</string>
-    <string name="ui_3fa1e1e109d76dc1">"Recuperação da transmissão: imagem {0} | recargas {1} | concluídas {2} | falhas {3}"</string>
+    <string name="ui_3fa1e1e109d76dc1" tools:ignore="UnusedResources">"Recuperação da transmissão: imagem {0} | recargas {1} | concluídas {2} | falhas {3}"</string>
     <string name="ui_2c4ddc02eb5473ea">"Resolução recebida"</string>
     <string name="ui_ae9f4b2807bc344b">"Restaurar padrão"</string>
     <string name="ui_1b21ec7d77e8d9b1">"Selecione pelo menos um indicador."</string>
@@ -1554,104 +1554,104 @@
     <string name="ui_f672beef8cfb7ef8" tools:ignore="UnusedResources">"Autorizar acesso ao Não Perturbe"</string>
     <string name="ui_631205572827d2f7" tools:ignore="UnusedResources">"Ativar"</string>
     <string name="ui_b67176d5e678b343" tools:ignore="UnusedResources">"Confira o acesso ao Não Perturbe nas configurações do Android."</string>
-    <string name="ui_29b3a2f372dda6c8" formatted="false">"Calibração incompleta. Mantenha o sensor imóvel e tente novamente."</string>
-    <string name="ui_72a69665fab6dc08" formatted="false">"Calibrando… mantenha o sensor imóvel."</string>
-    <string name="ui_7b7a833006489ee7" formatted="false">"Calibração salva para este sensor."</string>
-    <string name="ui_5962c4acab74243a" formatted="false">"Compatibilidade ativada para a próxima abertura deste jogo."</string>
-    <string name="ui_35a1f569e77a9fd6" formatted="false">"Reconectando à partida…"</string>
-    <string name="ui_9dd98695fa8cb913" formatted="false">"Tentando restabelecer áudio, vídeo e controles na sessão Xbox atual."</string>
-    <string name="ui_9503f90ea3e7b835" formatted="false">"Falha ao abrir o jogo"</string>
-    <string name="ui_dc7ababc44cc9635" formatted="false">"Catálogo"</string>
-    <string name="ui_5b7fe96fe5dd9742" formatted="false">"Atalho"</string>
-    <string name="ui_9188ee6108aee079" formatted="false">"Última etapa concluída"</string>
-    <string name="ui_d8cf7dbd1e60e466" formatted="false">"Nenhuma etapa concluída"</string>
-    <string name="ui_cff2372bebc52c51" formatted="false">"Copiar diagnóstico"</string>
-    <string name="ui_b41cc6e29bb144ed" formatted="false">"Usar compatibilidade na próxima abertura"</string>
-    <string name="ui_499e94bae6e57c72" formatted="false">"Superfície de vídeo preparada"</string>
-    <string name="ui_4766960042d2706d" formatted="false">"Sessão criada pelo Xbox"</string>
-    <string name="ui_85a16732b91e724e" formatted="false">"Fila confirmada pelo Xbox"</string>
-    <string name="ui_98a5539279d36d14" formatted="false">"Sessão provisionada pelo Xbox"</string>
-    <string name="ui_1afc9551d13a9ac0" formatted="false">"Oferta de mídia enviada ao Xbox"</string>
-    <string name="ui_5599d28eb9046392" formatted="false">"Resposta de mídia do Xbox aplicada"</string>
-    <string name="ui_808dcfa857a8d36b" formatted="false">"O modo Automático usa o sensor do controle quando disponível e recorre ao aparelho se necessário. O controle exige Android 12 ou superior e suporte do dispositivo."</string>
-    <string name="ui_96895ef25c7d8559" formatted="false">"Inverter eixo horizontal: {0}"</string>
-    <string name="ui_0f282a59d9fbe137" formatted="false">"Sensibilidade vertical"</string>
-    <string name="ui_e07899332bff89fa" formatted="false">"Sensibilidade horizontal"</string>
-    <string name="ui_3a0fe4a0e2664266" formatted="false">"{0}: {1}%"</string>
-    <string name="ui_a4c6b9f8a1937c59" formatted="false">"Calibrar em repouso"</string>
-    <string name="ui_263cc0c1a03ec025" formatted="false">"Fonte ativa: {0}"</string>
-    <string name="ui_69e2e6c28708a0bf" formatted="false">"Aguardando amostras do sensor…"</string>
-    <string name="ui_36c56470227a08ea" formatted="false">"Autenticação da sessão aceita pelo Xbox"</string>
-    <string name="ui_86f47d1f0c8cb009" formatted="false">"A conexão em espera pode acionar a TV se o HDMI-CEC estiver ativo."</string>
-    <string name="ui_b9e5996bdcb21349" formatted="false">"Aplicar neste jogo"</string>
-    <string name="ui_b0c4916256ed1bc5" formatted="false">"As opções valem na próxima conexão."</string>
-    <string name="ui_b8a380cb057f274e" formatted="false">"Biblioteca de HUDs"</string>
-    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Controles compactos"</string>
-    <string name="ui_b9b217c794984831" formatted="false">"Com HDMI-CEC ativo, confira se o Xbox liga a TV ou troca a entrada ao conectar."</string>
-    <string name="ui_1f7cdb191def9953" formatted="false">"Conectar em espera"</string>
-    <string name="ui_06fd8ede57a07432" formatted="false">"Conecte-se ao console para medir a rota de vídeo."</string>
-    <string name="ui_4278330821fa4787" formatted="false">"Diagnóstico de conexão"</string>
-    <string name="ui_03611e673dafcc5a" formatted="false">"Direta na rede local"</string>
-    <string name="ui_0c16d24ef0e49f48" formatted="false">"Direta por endereço público"</string>
-    <string name="ui_1b19f02d51009f5f" formatted="false">"Duplicar HUD"</string>
-    <string name="ui_f4a206405af2d885" formatted="false">"Duplicar HUD atual"</string>
-    <string name="ui_411841d73fc3c0cf" formatted="false">"Exportar HUD"</string>
-    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Pedais grandes"</string>
-    <string name="ui_5984dd1eddd3aa75" formatted="false">"Galeria do xCLOUD"</string>
-    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Guarda uma cópia do layout deste jogo."</string>
-    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD copiado para a área de transferência."</string>
-    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Ajuste para ação"</string>
-    <string name="ui_84fb6315ca240856" formatted="false">"Importar HUD"</string>
-    <string name="ui_327a38dadcad916b" formatted="false">"Meus HUDs"</string>
-    <string name="ui_2eb6db3b403310f5" formatted="false">"Microfone no Remote Play — experimental"</string>
-    <string name="ui_89bbb417aa1df051" formatted="false">"Não foi possível acessar o arquivo de HUD."</string>
-    <string name="ui_33c74ff7ca6566b0" formatted="false">"O arquivo não contém um HUD xCLOUD compatível."</string>
-    <string name="ui_2bbb69370f7e596b" formatted="false">"O microfone começa mudo. Você pode ativá-lo na partida quando o Xbox oferecer o canal de voz."</string>
-    <string name="ui_ba0252e252b2c838" formatted="false">"Perfil do console"</string>
-    <string name="ui_f8373cacc46579c8" formatted="false">"Ping (RTT): {0} ms"</string>
-    <string name="ui_3b10b2bb6c91683f" formatted="false">"Prévia do HUD"</string>
-    <string name="ui_56c5990c9fbaa3f3" formatted="false">"Rede deste aparelho"</string>
-    <string name="ui_a3037dc71a43fa40" formatted="false">"Remover"</string>
-    <string name="ui_f687382a9c9b0575" formatted="false">"Remover da biblioteca"</string>
-    <string name="ui_742773f345e2d7fc" formatted="false">"Resolução"</string>
-    <string name="ui_3f57e93b891372b5" formatted="false">"Resolução: {0} • Bitrate: {1}"</string>
-    <string name="ui_7623bc6be1ce7abe" formatted="false">"Restaurar layout anterior"</string>
-    <string name="ui_80d661025911af83" formatted="false">"Rota não identificada"</string>
-    <string name="ui_e4e87ab9321eadb6" formatted="false">"Rota privada, rede local não confirmada"</string>
-    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Salvar uma cópia"</string>
-    <string name="ui_b59ea0818221fcfc" formatted="false">"Via retransmissão"</string>
-    <string name="ui_9ccd91bddb461622" formatted="false">"Última rota de vídeo observada"</string>
-    <string name="ui_0559953cc42d7e6d" formatted="false">"Não foi possível salvar a captura."</string>
-    <string name="ui_15c822f7e7843e42" formatted="false">"Grava apenas o vídeo neste perfil de áudio, em MP4."</string>
-    <string name="ui_1db73f8cb4a78184" formatted="false">"Parar gravação"</string>
-    <string name="ui_3190f3f6cca23055" formatted="false">"Gravação salva."</string>
-    <string name="ui_363168dae1fd33ff" formatted="false">"Gravação da partida"</string>
-    <string name="ui_56819efc289aeafd" formatted="false">"Imagem salva."</string>
-    <string name="ui_5f0e5a3b94e1a221" formatted="false">"Não foi possível gravar a partida."</string>
-    <string name="ui_6103acf451e42652" formatted="false">"Grava o vídeo original e o áudio da sessão em MP4, em até 720p e 30 FPS."</string>
-    <string name="ui_6ddc474a7cd5a8b8" formatted="false">"Orientação da partida"</string>
-    <string name="ui_71d5b121bc56b12f" formatted="false">"A gravação foi salva sem áudio."</string>
-    <string name="ui_7d6daee60fda989a" formatted="false">"No modo retrato, o vídeo mantém a proporção original e os controles ficam abaixo."</string>
-    <string name="ui_89a3bc0d52fd016e" formatted="false">"Gravando %s"</string>
-    <string name="ui_b90cda493d97f0b9" formatted="false">"Iniciar gravação"</string>
-    <string name="ui_c303ff950b27a092" formatted="false">"Imagem com tratamento"</string>
-    <string name="ui_c3946a576018787c" formatted="false">"Capturar imagem"</string>
-    <string name="ui_d88a305edb3baa51" formatted="false">"Paisagem"</string>
-    <string name="ui_dd9b43ac3a921c53" formatted="false">"Retrato"</string>
-    <string name="ui_e88cdd0aac7509c4" formatted="false">"Escolha a imagem original ou a imagem exibida com o tratamento atual."</string>
-    <string name="ui_fd48c145fda6419d" formatted="false">"Não foi possível capturar a imagem."</string>
-    <string name="ui_5e5a5ee710e4badc" formatted="false">"Verificar atualização"</string>
-    <string name="ui_3ed5443e9c29be6b" formatted="false">"Consultando o GitHub…"</string>
-    <string name="ui_d7aaa614ddea13b6" formatted="false">"Versão instalada: {0}"</string>
-    <string name="ui_b4707bce61f9a48c" formatted="false">"Baixar APK oficial"</string>
-    <string name="ui_3d416090a778b9fd" formatted="false">"Você já está com a versão mais recente."</string>
-    <string name="ui_ce2fa695dd631200" formatted="false">"A nova versão ainda está sem APK oficial."</string>
-    <string name="ui_6b425a3287d562b9" formatted="false">"Atualização disponível: {0}"</string>
-    <string name="ui_55bb7c71655bff4f" formatted="false">"Não foi possível verificar a atualização."</string>
-    <string name="ui_04d525de7d464099" formatted="false">"Link do APK copiado."</string>
-    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → até 120 FPS — teste"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"Aguardando conteúdo estável a 60 FPS"</string>
-    <string name="ui_a07668990c9326a1" formatted="false">"Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."</string>
-    <string name="ui_175923a9a6556d68" formatted="false">"Jogando agora"</string>
-    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amigos jogando agora: {1}"</string>
+    <string name="ui_29b3a2f372dda6c8" formatted="false" tools:ignore="UnusedResources">"Calibração incompleta. Mantenha o sensor imóvel e tente novamente."</string>
+    <string name="ui_72a69665fab6dc08" formatted="false" tools:ignore="UnusedResources">"Calibrando… mantenha o sensor imóvel."</string>
+    <string name="ui_7b7a833006489ee7" formatted="false" tools:ignore="UnusedResources">"Calibração salva para este sensor."</string>
+    <string name="ui_5962c4acab74243a" formatted="false" tools:ignore="UnusedResources">"Compatibilidade ativada para a próxima abertura deste jogo."</string>
+    <string name="ui_35a1f569e77a9fd6" formatted="false" tools:ignore="UnusedResources">"Reconectando à partida…"</string>
+    <string name="ui_9dd98695fa8cb913" formatted="false" tools:ignore="UnusedResources">"Tentando restabelecer áudio, vídeo e controles na sessão Xbox atual."</string>
+    <string name="ui_9503f90ea3e7b835" formatted="false" tools:ignore="UnusedResources">"Falha ao abrir o jogo"</string>
+    <string name="ui_dc7ababc44cc9635" formatted="false" tools:ignore="UnusedResources">"Catálogo"</string>
+    <string name="ui_5b7fe96fe5dd9742" formatted="false" tools:ignore="UnusedResources">"Atalho"</string>
+    <string name="ui_9188ee6108aee079" formatted="false" tools:ignore="UnusedResources">"Última etapa concluída"</string>
+    <string name="ui_d8cf7dbd1e60e466" formatted="false" tools:ignore="UnusedResources">"Nenhuma etapa concluída"</string>
+    <string name="ui_cff2372bebc52c51" formatted="false" tools:ignore="UnusedResources">"Copiar diagnóstico"</string>
+    <string name="ui_b41cc6e29bb144ed" formatted="false" tools:ignore="UnusedResources">"Usar compatibilidade na próxima abertura"</string>
+    <string name="ui_499e94bae6e57c72" formatted="false" tools:ignore="UnusedResources">"Superfície de vídeo preparada"</string>
+    <string name="ui_4766960042d2706d" formatted="false" tools:ignore="UnusedResources">"Sessão criada pelo Xbox"</string>
+    <string name="ui_85a16732b91e724e" formatted="false" tools:ignore="UnusedResources">"Fila confirmada pelo Xbox"</string>
+    <string name="ui_98a5539279d36d14" formatted="false" tools:ignore="UnusedResources">"Sessão provisionada pelo Xbox"</string>
+    <string name="ui_1afc9551d13a9ac0" formatted="false" tools:ignore="UnusedResources">"Oferta de mídia enviada ao Xbox"</string>
+    <string name="ui_5599d28eb9046392" formatted="false" tools:ignore="UnusedResources">"Resposta de mídia do Xbox aplicada"</string>
+    <string name="ui_808dcfa857a8d36b" formatted="false" tools:ignore="UnusedResources">"O modo Automático usa o sensor do controle quando disponível e recorre ao aparelho se necessário. O controle exige Android 12 ou superior e suporte do dispositivo."</string>
+    <string name="ui_96895ef25c7d8559" formatted="false" tools:ignore="UnusedResources">"Inverter eixo horizontal: {0}"</string>
+    <string name="ui_0f282a59d9fbe137" formatted="false" tools:ignore="UnusedResources">"Sensibilidade vertical"</string>
+    <string name="ui_e07899332bff89fa" formatted="false" tools:ignore="UnusedResources">"Sensibilidade horizontal"</string>
+    <string name="ui_3a0fe4a0e2664266" formatted="false" tools:ignore="UnusedResources">"{0}: {1}%"</string>
+    <string name="ui_a4c6b9f8a1937c59" formatted="false" tools:ignore="UnusedResources">"Calibrar em repouso"</string>
+    <string name="ui_263cc0c1a03ec025" formatted="false" tools:ignore="UnusedResources">"Fonte ativa: {0}"</string>
+    <string name="ui_69e2e6c28708a0bf" formatted="false" tools:ignore="UnusedResources">"Aguardando amostras do sensor…"</string>
+    <string name="ui_36c56470227a08ea" formatted="false" tools:ignore="UnusedResources">"Autenticação da sessão aceita pelo Xbox"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false" tools:ignore="UnusedResources">"A conexão em espera pode acionar a TV se o HDMI-CEC estiver ativo."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false" tools:ignore="UnusedResources">"Aplicar neste jogo"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false" tools:ignore="UnusedResources">"As opções valem na próxima conexão."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false" tools:ignore="UnusedResources">"Biblioteca de HUDs"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false" tools:ignore="UnusedResources">"Call of Duty · Controles compactos"</string>
+    <string name="ui_b9b217c794984831" formatted="false" tools:ignore="UnusedResources">"Com HDMI-CEC ativo, confira se o Xbox liga a TV ou troca a entrada ao conectar."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false" tools:ignore="UnusedResources">"Conectar em espera"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false" tools:ignore="UnusedResources">"Conecte-se ao console para medir a rota de vídeo."</string>
+    <string name="ui_4278330821fa4787" formatted="false" tools:ignore="UnusedResources">"Diagnóstico de conexão"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false" tools:ignore="UnusedResources">"Direta na rede local"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false" tools:ignore="UnusedResources">"Direta por endereço público"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false" tools:ignore="UnusedResources">"Duplicar HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false" tools:ignore="UnusedResources">"Duplicar HUD atual"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false" tools:ignore="UnusedResources">"Exportar HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false" tools:ignore="UnusedResources">"Forza · Pedais grandes"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false" tools:ignore="UnusedResources">"Galeria do xCLOUD"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false" tools:ignore="UnusedResources">"Guarda uma cópia do layout deste jogo."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false" tools:ignore="UnusedResources">"HUD copiado para a área de transferência."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false" tools:ignore="UnusedResources">"Hades · Ajuste para ação"</string>
+    <string name="ui_84fb6315ca240856" formatted="false" tools:ignore="UnusedResources">"Importar HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false" tools:ignore="UnusedResources">"Meus HUDs"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false" tools:ignore="UnusedResources">"Microfone no Remote Play — experimental"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false" tools:ignore="UnusedResources">"Não foi possível acessar o arquivo de HUD."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false" tools:ignore="UnusedResources">"O arquivo não contém um HUD xCLOUD compatível."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false" tools:ignore="UnusedResources">"O microfone começa mudo. Você pode ativá-lo na partida quando o Xbox oferecer o canal de voz."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false" tools:ignore="UnusedResources">"Perfil do console"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false" tools:ignore="UnusedResources">"Ping (RTT): {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false" tools:ignore="UnusedResources">"Prévia do HUD"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false" tools:ignore="UnusedResources">"Rede deste aparelho"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false" tools:ignore="UnusedResources">"Remover"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false" tools:ignore="UnusedResources">"Remover da biblioteca"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false" tools:ignore="UnusedResources">"Resolução"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false" tools:ignore="UnusedResources">"Resolução: {0} • Bitrate: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false" tools:ignore="UnusedResources">"Restaurar layout anterior"</string>
+    <string name="ui_80d661025911af83" formatted="false" tools:ignore="UnusedResources">"Rota não identificada"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false" tools:ignore="UnusedResources">"Rota privada, rede local não confirmada"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false" tools:ignore="UnusedResources">"Salvar uma cópia"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false" tools:ignore="UnusedResources">"Via retransmissão"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false" tools:ignore="UnusedResources">"Última rota de vídeo observada"</string>
+    <string name="ui_0559953cc42d7e6d" formatted="false" tools:ignore="UnusedResources">"Não foi possível salvar a captura."</string>
+    <string name="ui_15c822f7e7843e42" formatted="false" tools:ignore="UnusedResources">"Grava apenas o vídeo neste perfil de áudio, em MP4."</string>
+    <string name="ui_1db73f8cb4a78184" formatted="false" tools:ignore="UnusedResources">"Parar gravação"</string>
+    <string name="ui_3190f3f6cca23055" formatted="false" tools:ignore="UnusedResources">"Gravação salva."</string>
+    <string name="ui_363168dae1fd33ff" formatted="false" tools:ignore="UnusedResources">"Gravação da partida"</string>
+    <string name="ui_56819efc289aeafd" formatted="false" tools:ignore="UnusedResources">"Imagem salva."</string>
+    <string name="ui_5f0e5a3b94e1a221" formatted="false" tools:ignore="UnusedResources">"Não foi possível gravar a partida."</string>
+    <string name="ui_6103acf451e42652" formatted="false" tools:ignore="UnusedResources">"Grava o vídeo original e o áudio da sessão em MP4, em até 720p e 30 FPS."</string>
+    <string name="ui_6ddc474a7cd5a8b8" formatted="false" tools:ignore="UnusedResources">"Orientação da partida"</string>
+    <string name="ui_71d5b121bc56b12f" formatted="false" tools:ignore="UnusedResources">"A gravação foi salva sem áudio."</string>
+    <string name="ui_7d6daee60fda989a" formatted="false" tools:ignore="UnusedResources">"No modo retrato, o vídeo mantém a proporção original e os controles ficam abaixo."</string>
+    <string name="ui_89a3bc0d52fd016e" formatted="false" tools:ignore="UnusedResources">"Gravando %s"</string>
+    <string name="ui_b90cda493d97f0b9" formatted="false" tools:ignore="UnusedResources">"Iniciar gravação"</string>
+    <string name="ui_c303ff950b27a092" formatted="false" tools:ignore="UnusedResources">"Imagem com tratamento"</string>
+    <string name="ui_c3946a576018787c" formatted="false" tools:ignore="UnusedResources">"Capturar imagem"</string>
+    <string name="ui_d88a305edb3baa51" formatted="false" tools:ignore="UnusedResources">"Paisagem"</string>
+    <string name="ui_dd9b43ac3a921c53" formatted="false" tools:ignore="UnusedResources">"Retrato"</string>
+    <string name="ui_e88cdd0aac7509c4" formatted="false" tools:ignore="UnusedResources">"Escolha a imagem original ou a imagem exibida com o tratamento atual."</string>
+    <string name="ui_fd48c145fda6419d" formatted="false" tools:ignore="UnusedResources">"Não foi possível capturar a imagem."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false" tools:ignore="UnusedResources">"Verificar atualização"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false" tools:ignore="UnusedResources">"Consultando o GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false" tools:ignore="UnusedResources">"Versão instalada: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false" tools:ignore="UnusedResources">"Baixar APK oficial"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false" tools:ignore="UnusedResources">"Você já está com a versão mais recente."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false" tools:ignore="UnusedResources">"A nova versão ainda está sem APK oficial."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false" tools:ignore="UnusedResources">"Atualização disponível: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false" tools:ignore="UnusedResources">"Não foi possível verificar a atualização."</string>
+    <string name="ui_04d525de7d464099" formatted="false" tools:ignore="UnusedResources">"Link do APK copiado."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false" tools:ignore="UnusedResources">"60 → até 120 FPS — teste"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false" tools:ignore="UnusedResources">"Aguardando conteúdo estável a 60 FPS"</string>
+    <string name="ui_a07668990c9326a1" formatted="false" tools:ignore="UnusedResources">"Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."</string>
+    <string name="ui_175923a9a6556d68" formatted="false" tools:ignore="UnusedResources">"Jogando agora"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false" tools:ignore="UnusedResources">"{0} · Amigos jogando agora: {1}"</string>
 </resources>

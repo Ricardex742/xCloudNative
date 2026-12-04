@@ -150,9 +150,12 @@ internal class GameHudLibraryPanel(
     }
 }
 
+// The HUD preview is constructed with the selected preset by the library panel.
+@android.annotation.SuppressLint("ViewConstructor")
 private class HudPreviewView(context: Context, private val preset: HudPreset, private val settings: HudSettings,
                              private val aspect: Float) : View(context) {
     private val skin = HudSkin()
+    private val neutralState = GamepadState()
     private var model: VirtualGamepad? = null
     private var modelWidth = 0
     private val previewAspect = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(.5f, 2.8f) ?: (16f / 9f)
@@ -171,12 +174,11 @@ private class HudPreviewView(context: Context, private val preset: HudPreset, pr
 
     override fun onDraw(canvas: Canvas) {
         val pad = model ?: return
-        val state = GamepadState()
         val save = canvas.save()
         canvas.translate((width - modelWidth) / 2f, 0f)
         pad.controls.forEach { control ->
             if (control.kind != TouchKind.CAMERA) {
-                skin.draw(canvas, control, preset, state, false, false, settings.opacity, false, null)
+                skin.draw(canvas, control, preset, neutralState, false, false, settings.opacity, false, null)
             }
         }
         canvas.restoreToCount(save)

@@ -390,6 +390,9 @@ private class RecordingWriter(private val file: File, sharedContext: EglBase.Con
 
         private fun findEncoder(width: Int, height: Int): Encoder {
             val mime = MediaFormat.MIMETYPE_VIDEO_AVC
+            val baseline = MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
+            val profiles = if (Build.VERSION.SDK_INT >= 27)
+                listOf(baseline, MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline) else listOf(baseline)
             val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { codec ->
                 codec.isEncoder && mime in codec.supportedTypes && if (Build.VERSION.SDK_INT >= 29) codec.isHardwareAccelerated
                     else !codec.name.startsWith("OMX.google.") && !codec.name.startsWith("c2.android.")
@@ -399,8 +402,7 @@ private class RecordingWriter(private val file: File, sharedContext: EglBase.Con
                 for (codec in candidates) {
                     val caps = codec.getCapabilitiesForType(mime)
                     if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) continue
-                    val profile = listOf(MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline,
-                        MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline).firstOrNull { candidate ->
+                    val profile = profiles.firstOrNull { candidate ->
                         caps.profileLevels.any { it.profile == candidate }
                     } ?: continue
                     val video = caps.videoCapabilities
