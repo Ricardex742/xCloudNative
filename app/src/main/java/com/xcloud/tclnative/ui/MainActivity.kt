@@ -53,6 +53,7 @@ import com.xcloud.tclnative.net.NetworkAnalysis
 import com.xcloud.tclnative.net.NetworkAnalysisStage
 import com.xcloud.tclnative.net.FixedNetworkUnavailableException
 import com.xcloud.tclnative.net.PlaybackNetwork
+import com.xcloud.tclnative.net.RemoteRouteObservation
 import com.xcloud.tclnative.net.summarizeLiveNetwork
 import com.xcloud.tclnative.ui.dashboard.GameLoadingView
 import com.xcloud.tclnative.ui.dashboard.AppControllerWindows
@@ -60,6 +61,8 @@ import com.xcloud.tclnative.ui.dashboard.GameMenuPanel
 import com.xcloud.tclnative.ui.dashboard.GameShortcutBar
 import com.xcloud.tclnative.ui.dashboard.GameShortcutEditor
 import com.xcloud.tclnative.ui.dashboard.GameNetworkPanel
+import com.xcloud.tclnative.ui.dashboard.GameHudLibraryPanel
+import com.xcloud.tclnative.touch.MAX_DOCUMENT_BYTES
 import com.xcloud.tclnative.ui.dashboard.NetworkAnalysisPanel
 import com.xcloud.tclnative.ui.dashboard.RegionComparisonPanel
 import com.xcloud.tclnative.ui.dashboard.SessionDataPanel
@@ -295,6 +298,9 @@ open class MainActivity : Activity() {
     private val startupReportStore by lazy { StartupDiagnosticsStore(applicationContext) }
     private var lastSessionReport: SessionReport?=null
     private var pendingDiagnosticExport: String?=null
+    private var hudLibraryPanel: GameHudLibraryPanel? = null
+    private var pendingHudExport: String? = null
+    private var pendingHudImport: ((String) -> Unit)? = null
     private var startupFailureDialog: Dialog? = null
     private var nextCompatibilityTitle: Pair<Boolean, String>? = null
     private var postSessionDialog: Dialog?=null
@@ -322,6 +328,8 @@ open class MainActivity : Activity() {
         const val REQUEST_HOME_CHANNEL=4101
         const val REQUEST_SHORTCUT_INSTALL_PERMISSION=4102
         const val REQUEST_DIAGNOSTIC_EXPORT=4103
+        const val REQUEST_HUD_EXPORT=4104
+        const val REQUEST_HUD_IMPORT=4105
     }
     private var gameMenuDialog: Dialog? = null
     private var displayCutout=android.graphics.Rect()
@@ -332,6 +340,7 @@ open class MainActivity : Activity() {
         com.xcloud.tclnative.ui.dashboard.DashboardTheme.install(this)
         super.onCreate(savedInstanceState)
         pendingDiagnosticExport = savedInstanceState?.getString("diagnostic_export")
+        pendingHudExport = savedInstanceState?.getString("hud_export")
         AndroidControllerMonitor.clear()
         volumeControlStream=android.media.AudioManager.STREAM_MUSIC
         pendingLaunch = PendingGameLaunch(savedInstanceState?.getString("pending_game"))
@@ -548,6 +557,7 @@ open class MainActivity : Activity() {
         outState.putString("pending_shortcut_apk",pendingShortcutApk?.name)
         outState.putLong("pending_home_channel",pendingHomeChannel ?: -1)
         outState.putString("diagnostic_export", pendingDiagnosticExport)
+        outState.putString("hud_export", pendingHudExport)
         super.onSaveInstanceState(outState)
     }
 
@@ -972,6 +982,8 @@ open class MainActivity : Activity() {
                         playbackNetwork = playbackNetwork)
                     val consoles = client.fetchRemoteConsoles()
                     if (remotePlayPanel !== panel) return@launch
+                    val profiles = RemotePlayProfileStore(this@MainActivity, session.accountId)
+                    panel.profiles = profiles
                     panel.showConsoles(consoles, selectedId, ::refresh) { console ->
                         if (remotePlayPanel !== panel || !activityVisible || activeGame != null) return@showConsoles
                         connecting = true
@@ -979,7 +991,7 @@ open class MainActivity : Activity() {
                         remotePlayReturn = { showRemotePlay(console.serverId, onBack) }
                         // This display-only label never enters the catalog or per-title settings.
                         val display = GameTitle("remote-play", console.name)
-                        launchPlayback(client, display, PlaybackOrigin.REMOTE_PLAY, remoteConsole = console)
+                        launchPlayback(client, display, PlaybackOrigin.REMOTE_PLAY, remoteConsole = console, remoteProfiles = profiles)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1454,6 +1466,10 @@ open class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == REQUEST_HUD_EXPORT || requestCode == REQUEST_HUD_IMPORT) {
+            completeHudDocument(requestCode, if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
         if (requestCode == REQUEST_DIAGNOSTIC_EXPORT) {
             val payload = pendingDiagnosticExport
             pendingDiagnosticExport = null
@@ -1810,6 +1826,9 @@ open class MainActivity : Activity() {
     }
 
     private fun closeGameTools() {
+        hudLibraryPanel?.close()
+        hudLibraryPanel = null
+        pendingHudImport = null
         hideGuideTouchControls()
         shortcutEditor?.close(); shortcutEditor = null
         networkPanel?.dialog?.dismiss(); networkPanel = null
@@ -1993,12 +2012,102 @@ open class MainActivity : Activity() {
             nativeTouch=if(currentTouchMode==TouchMode.NATIVE || webrtcClient?.canUseNativeTouch()!=true) null else ({ enableNativeTouch() }),
             officialTouch=officialTouch?.let { ::useOfficialTouch },back=onBack,
             editOfficial = if (touchView.canEditOfficialHud) touchView::beginOfficialEditing else null,
+            library = { back -> showHudLibrary(game, back) },
             writeHud = { operation, complete ->
                 persistHud(operation) { settings ->
                     if (activityVisible && activeGame === game && hasPlaybackBehindPanels() &&
                         playbackAttempt == playbackGeneration) complete(settings)
                 }
             }).show()
+    }
+
+    private fun showHudLibrary(game: GameTitle, back: () -> Unit) {
+        val generation = playbackGeneration
+        hudLibraryPanel?.close()
+        lateinit var panel: GameHudLibraryPanel
+        fun current() = hudLibraryPanel === panel && activeGame === game && playbackGeneration == generation
+        panel = GameHudLibraryPanel(this, game, hudStore, touchView.width.toFloat() / touchView.height.coerceAtLeast(1),
+            write = { operation, completed ->
+                if (current()) persistHud({ operation(); true }) { saved ->
+                    if (current() && activityVisible) completed(saved == true)
+                }
+            },
+            applied = { settings ->
+                if (current() && enableGameHud()) touchView.applyHud(settings)
+            },
+            importFile = ::importHudDocument,
+            exportFile = ::exportHudDocument,
+            back = {
+                if (current()) {
+                    hudLibraryPanel = null
+                    panel.close()
+                    back()
+                }
+            })
+        hudLibraryPanel = panel
+        panel.show()
+    }
+
+    private fun exportHudDocument(payload: String) {
+        if (pendingHudExport != null || pendingHudImport != null) return
+        val request = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "xcloud-hud.json")
+        pendingHudExport = payload
+        try {
+            startActivityForResult(request, REQUEST_HUD_EXPORT)
+        } catch (_: android.content.ActivityNotFoundException) {
+            pendingHudExport = null
+            val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+            clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Exportar HUD"), payload))
+            Toast.makeText(this, UiText.text("HUD copiado para a área de transferência."), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun importHudDocument(ready: (String) -> Unit) {
+        if (pendingHudExport != null || pendingHudImport != null) return
+        val request = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        pendingHudImport = ready
+        try {
+            startActivityForResult(request, REQUEST_HUD_IMPORT)
+        } catch (_: android.content.ActivityNotFoundException) {
+            pendingHudImport = null
+            val clipboard = getSystemService(ClipboardManager::class.java)
+            ready(clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
+        }
+    }
+
+    private fun completeHudDocument(request: Int, uri: Uri?) {
+        val export = if (request == REQUEST_HUD_EXPORT) pendingHudExport.also { pendingHudExport = null } else null
+        val import = if (request == REQUEST_HUD_IMPORT) pendingHudImport.also { pendingHudImport = null } else null
+        if (uri == null || export == null && import == null) return
+        mainScope.launch {
+            try {
+                val content = withContext(Dispatchers.IO) {
+                    if (export != null) {
+                        val stream = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
+                        stream.bufferedWriter(Charsets.UTF_8).use { it.write(export) }
+                        ""
+                    } else {
+                        val stream = contentResolver.openInputStream(uri) ?: throw java.io.IOException()
+                        stream.use {
+                            val buffer = ByteArray(MAX_DOCUMENT_BYTES + 1)
+                            var size = 0
+                            while (size < buffer.size) {
+                                val read = it.read(buffer, size, buffer.size - size)
+                                if (read <= 0) break
+                                size += read
+                            }
+                            if (size > MAX_DOCUMENT_BYTES) "" else String(buffer, 0, size, Charsets.UTF_8)
+                        }
+                    }
+                }
+                import?.invoke(content)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, UiText.text("Não foi possível acessar o arquivo de HUD."), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun <T : Any> persistHud(write: () -> T, complete: (T?) -> Unit) {
@@ -2323,7 +2432,8 @@ open class MainActivity : Activity() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun launchPlayback(signaling: XCloudSignalingClient, game: GameTitle, origin: PlaybackOrigin,
-                               touchChoice: TouchMode? = null, remoteConsole: RemoteConsole? = null) {
+                               touchChoice: TouchMode? = null, remoteConsole: RemoteConsole? = null,
+                               remoteProfiles: RemotePlayProfileStore? = null) {
         if (!allowedDataNetwork()) {
             Toast.makeText(this, UiText.text("Conecte-se ao Wi-Fi ou Ethernet para jogar."), Toast.LENGTH_LONG).show()
             return
@@ -2358,11 +2468,13 @@ open class MainActivity : Activity() {
             nextCompatibilityTitle = null
             playbackSettings.copy(videoMode = VideoMode.COMPATIBILITY, videoCodec = VideoCodecMode.H264_BASELINE)
         } else playbackSettings
-        val plan = PlaybackLaunchPlan.resolve(playbackBase, storedOptions, game, inputDevice, remote, touchChoice, savedTouchPreference)
+        val consoleProfile = remoteConsole?.let { remoteProfiles?.read(it.serverId) } ?: RemotePlayProfile()
+        val plan = PlaybackLaunchPlan.resolve(playbackBase, storedOptions, game, inputDevice, remote,
+            touchChoice, savedTouchPreference, consoleProfile)
         val sessionOptions = plan.options
         val settings = plan.settings
         sessionSettings = settings
-        sessionOptionsSnapshot = sessionOptions.takeUnless { remote }
+        sessionOptionsSnapshot = sessionOptions
         sessionDesktopMode = plan.desktopMode
         if (plan.nativeDesktopUnavailable) {
             Toast.makeText(this,UiText.text("Este jogo não anunciou mouse e teclado nativos. Use emulação ou controle."),Toast.LENGTH_LONG).show()
@@ -2416,6 +2528,7 @@ open class MainActivity : Activity() {
             tracker.submittedFrames = { surfaceRenderer.probeVideoHealth().submittedToken }
             var transport = initialTransport
             var maxBitrateKbps = sessionOptions.maxBitrateKbps
+            var lastRemoteRoute: RemoteRouteObservation? = null
             val recoveryState = attempt.recovery
             transmissionRecovery=recoveryState
             val playbackScope=this
@@ -2580,6 +2693,12 @@ open class MainActivity : Activity() {
                                 if (current()) {
                                     if (!compatible) surfaceRenderer.observeFsrPerformance(now, metrics,
                                         firstFrame.isCompleted && activityVisible && gameplayInputEnabled())
+                                    if (remoteConsole != null && remoteProfiles != null) {
+                                        webrtcClient?.remoteRouteObservation()?.let { observed ->
+                                            if (lastRemoteRoute?.route != observed.route) remoteProfiles.saveRoute(remoteConsole.serverId, observed)
+                                            lastRemoteRoute = observed
+                                        }
+                                    }
                                     latestMetrics = metrics
                                     latestInput = input
                                     if (transmissionReady && activityVisible) networkQuality.observe(metrics)
@@ -2656,7 +2775,7 @@ open class MainActivity : Activity() {
                     withContext(Dispatchers.Main.immediate) { reportStartupFailure(error) }
                 }
                 val connected = if (remoteConsole != null) signaling.startRemotePlay(remoteConsole, rtc, settings.resolution,
-                    sessionOptions, startupStage, startupProgress, startupError)
+                    sessionOptions, startupStage, startupProgress, startupError, microphone = settings.microphone)
                 else signaling.startAndConnectWebRtcSession(titleId, rtc, resolution = settings.resolution,
                     nativeTouch=touchMode==TouchMode.NATIVE,options=sessionOptions,microphone=settings.microphone,
                     onStage=startupStage,onFailure=startupError,onQueueStatus = { status -> runOnUiThread {
@@ -2984,6 +3103,7 @@ open class MainActivity : Activity() {
                         pendingResumeResolution=null
                         sessionCompatibility = null
                     }
+                    if (remoteConsole != null) lastRemoteRoute?.let { remoteProfiles?.saveRoute(remoteConsole.serverId, it) }
                     val rtc = attempt.peer
                     val startupDetails = if (!firstFrame.isCompleted) runCatching {
                         val version = packageManager.getPackageInfo(packageName,0).versionName ?: "n/d"

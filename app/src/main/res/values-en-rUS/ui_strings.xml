@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"Active source: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"Waiting for sensor readings…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox accepted session authentication"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"Connecting in standby can turn on the TV when HDMI-CEC is enabled."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"Apply to this game"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"These options apply on the next connection."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"HUD library"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Compact controls"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"With HDMI-CEC enabled, check whether Xbox turns on the TV or switches its input when you connect."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"Connect in standby"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"Connect to the console to measure the video route."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"Connection diagnostics"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"Direct on the local network"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"Direct via a public address"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"Duplicate HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"Duplicate current HUD"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"Export HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Large pedals"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"xCLOUD gallery"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Saves a copy of this game's layout."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD copied to clipboard."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Action layout"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"Import HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"My HUDs"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Remote Play microphone (experimental)"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"Couldn't access the HUD file."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"The file doesn't contain a compatible xCLOUD HUD."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"The microphone starts muted. You can unmute it in-game when Xbox offers a voice channel."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"Console profile"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Ping (RTT): {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"HUD preview"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"This device's network"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"Remove"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"Remove from library"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"Resolution"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"Resolution: {0} • Bitrate: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"Restore previous layout"</string>
+    <string name="ui_80d661025911af83" formatted="false">"Route unknown"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"Private route, local network unconfirmed"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Save a copy"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"Via relay"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"Last observed video route"</string>
 </resources>

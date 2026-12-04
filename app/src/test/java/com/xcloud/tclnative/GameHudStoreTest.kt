@@ -14,6 +14,49 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class GameHudStoreTest {
+    @Test fun aPortableHudKeepsCommandsAndTheTargetCanUndoItsApplication() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val sender = GameHudStore(context)
+        val custom = HudSettings(preset = HudPreset.CALL_OF_DUTY, aimAndFire = true,
+            placements = mapOf("fire" to HudPlacement(.92f, .68f, action = HudAction(HudBinding.LT, HudBinding.RT))))
+        sender.save("cod-sender", custom)
+        val share = sender.export(sender.currentCopy("cod-sender", "COD"))
+        val recipient = GameHudStore(context)
+        val old = HudSettings(preset = HudPreset.GAMEPAD, opacity = 80)
+        recipient.save("cod-recipient", old)
+        val imported = requireNotNull(recipient.import(share))
+        assertEquals(custom, imported.settings)
+        assertEquals(old, recipient.read("cod-recipient"))
+        val saved = recipient.duplicate(imported)
+        assertEquals(saved, recipient.copies().single())
+
+        recipient.applyCopy("cod-recipient", saved)
+        assertEquals(custom, recipient.read("cod-recipient"))
+        assertTrue(recipient.prefersVirtualTouch("cod-recipient"))
+        val resized = com.xcloud.tclnative.webrtc.VirtualGamepad(2200, 1000, HudPreset.CALL_OF_DUTY, imported.settings)
+        val fire = resized.controls.single { it.id == "fire" }
+        val left = resized.controls.single { it.id == "move" }
+        assertTrue(fire.x + fire.radius <= 2200f)
+        resized.down(1, left.x, left.y, 0)
+        resized.move(1, left.x + left.radius / 2, left.y, 16)
+        resized.down(2, fire.x, fire.y, 17)
+        val state = resized.state(18)
+        assertTrue(state.leftX > 0f)
+        assertTrue(state.rightTrigger > 0f)
+        assertEquals(old, recipient.restorePrevious("cod-recipient"))
+        assertFalse(recipient.prefersVirtualTouch("cod-recipient"))
+        assertFalse(recipient.hasPrevious("cod-recipient"))
+    }
+
+    @Test fun unrelatedAndOversizedFilesCannotBecomeHudLayouts() {
+        val store = GameHudStore(org.robolectric.RuntimeEnvironment.getApplication())
+        val exported = store.export(HudCopy("Demo", HudSettings(preset = HudPreset.GAMEPAD)))
+        assertNull(store.import("{\"format\":\"xcloud-hud\",\"version\":1}"))
+        assertNull(store.import(exported.replace("GAMEPAD", "INVALID")))
+        assertNull(store.import(exported + " ".repeat(MAX_DOCUMENT_BYTES)))
+        assertNull(store.import(exported.replace("xcloud-hud", "other")))
+    }
+
     @Test fun savingTheLocalEditorRemembersTheHudButAnExplicitNativeChoiceStillWins() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val store = GameHudStore(context)

@@ -1582,4 +1582,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"Fonte ativa: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"Aguardando amostras do sensor…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Autenticação da sessão aceita pelo Xbox"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"A conexão em espera pode acionar a TV se o HDMI-CEC estiver ativo."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"Aplicar neste jogo"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"As opções valem na próxima conexão."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"Biblioteca de HUDs"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Controles compactos"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"Com HDMI-CEC ativo, confira se o Xbox liga a TV ou troca a entrada ao conectar."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"Conectar em espera"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"Conecte-se ao console para medir a rota de vídeo."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"Diagnóstico de conexão"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"Direta na rede local"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"Direta por endereço público"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"Duplicar HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"Duplicar HUD atual"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"Exportar HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Pedais grandes"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"Galeria do xCLOUD"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Guarda uma cópia do layout deste jogo."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD copiado para a área de transferência."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Ajuste para ação"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"Importar HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"Meus HUDs"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Microfone no Remote Play — experimental"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"Não foi possível acessar o arquivo de HUD."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"O arquivo não contém um HUD xCLOUD compatível."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"O microfone começa mudo. Você pode ativá-lo na partida quando o Xbox oferecer o canal de voz."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"Perfil do console"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Ping (RTT): {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"Prévia do HUD"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"Rede deste aparelho"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"Remover"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"Remover da biblioteca"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"Resolução"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"Resolução: {0} • Bitrate: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"Restaurar layout anterior"</string>
+    <string name="ui_80d661025911af83" formatted="false">"Rota não identificada"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"Rota privada, rede local não confirmada"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Salvar uma cópia"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"Via retransmissão"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"Última rota de vídeo observada"</string>
 </resources>

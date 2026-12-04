@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.net.activeRemotePrefixes
 
 import android.content.Context
 import android.util.Log
@@ -106,7 +107,8 @@ class XCloudWebRtcClient(
     private val codecTrace=CodecNegotiationTrace(effectiveCodec)
     private val decoderFactory: ExperimentalVideoDecoderFactory
     fun codecDiagnostics(): String = codecTrace.diagnostics()+"\n"+UiText.text("Capacidade local do teste: {0}",UiText.nested(decoderFactory.diagnostics()))+UiText.text("\nBitrate máximo solicitado: ")+(if(maxBitrateKbps==0) UiText.text("Automático") else "${maxBitrateKbps/1000.0} Mbps") + "\n" + decoderRecovery.diagnostics() + (avcTrial?.let { "\n${it.diagnostics()}" } ?: "")
-    private val networkRoutes=NetworkRouteMonitor(ipPreference)
+    private val networkRoutes = NetworkRouteMonitor(ipPreference, if (remotePlay) ({ activeRemotePrefixes(appContext) }) else null)
+    internal fun remoteRouteObservation() = networkRoutes.remoteObservation()
     fun iceDiagnostics(): String = iceReports.joinToString("\n").ifBlank { UiText.text("ICE local: aguardando coleta") }+"\n"+networkRoutes.diagnostics()
     private val mainHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val audioDevice: JavaAudioDeviceModule

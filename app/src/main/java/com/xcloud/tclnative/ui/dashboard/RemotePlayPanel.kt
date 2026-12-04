@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import com.xcloud.tclnative.R
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.signaling.RemoteConsole
+import com.xcloud.tclnative.settings.RemotePlayProfileStore
 import kotlin.math.roundToInt
 
 internal class RemotePlayPanel(private val context: Context, private val openPage: (String) -> Unit) {
@@ -32,12 +33,19 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
     }
     private var reload: (() -> Unit)? = null
     private var setupPage: ConsoleDialog? = null
+    var profiles: RemotePlayProfileStore? = null
+    private var profilePanel: RemotePlayProfilePanel? = null
 
     init {
         dialog.body.addView(description, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dialog.px(14) })
         dialog.body.addView(content, LinearLayout.LayoutParams(-1, -2))
         dialog.focusFirst(dialog.addAction(UiText.text("Voltar")) {})
-        dialog.addCleanup { setupPage?.dismiss(); setupPage = null }
+        dialog.addCleanup {
+            setupPage?.dismiss()
+            setupPage = null
+            profilePanel?.close()
+            profilePanel = null
+        }
     }
 
     fun loading() {
@@ -98,21 +106,50 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
         details.addView(name, LinearLayout.LayoutParams(-1, -2))
         details.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dialog.px(10); bottomMargin = dialog.px(16) })
         details.addView(action, LinearLayout.LayoutParams(-1, -2))
+        fun updateStatus() {
+            val profile = profiles?.read(selected.serverId)
+            val guidance = when {
+                !selected.canConnect -> UiText.text("Ligue o Xbox e confira os recursos remotos.")
+                selected.powerState == RemoteConsole.PowerState.STANDBY ->
+                    UiText.text("A conexão em espera pode acionar a TV se o HDMI-CEC estiver ativo.")
+                else -> UiText.text("Abra a tela do seu Xbox.")
+            }
+            status.text = UiText.join(selected.powerState.label, "\n", guidance, profile?.let {
+                "\n" + UiText.text("Resolução: {0} • Bitrate: {1}", UiText.nested(it.resolution.label),
+                    UiText.nested(SessionOptionsPanel.bitrateLabel(it.maxBitrateKbps)))
+            }.orEmpty())
+        }
+        val profileAction = profiles?.let { store ->
+            dialog.keyButton(UiText.text("Perfil do console")) {
+                profilePanel?.close()
+                profilePanel = RemotePlayProfilePanel(context, selected, store, ::updateStatus).also { it.show() }
+            }.apply { id = View.generateViewId(); minimumHeight = minTouch }
+                .also { details.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dialog.px(8) }) }
+        }
+        profiles?.let { store ->
+            val test = dialog.keyButton(UiText.text("Diagnóstico de conexão")) {
+                profilePanel?.close()
+                profilePanel = RemotePlayProfilePanel(context, selected, store, ::updateStatus).also { it.diagnostics() }
+            }.apply { id = View.generateViewId(); minimumHeight = minTouch }
+            details.addView(test, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dialog.px(8) })
+        }
         val selectedMarker = ConsoleIconDrawable(ConsoleGlyph.CONTROLLER, dialog.px(22).coerceAtLeast(1),
             ColorStateList.valueOf(DashboardTheme.accent))
         val rows = mutableListOf<android.widget.TextView>()
         fun select(console: RemoteConsole) {
             selected = console
             name.text = console.name
-            status.text = if (console.canConnect) UiText.join(console.powerState.label, "\n", UiText.text("Abra a tela do seu Xbox.")) else
-                UiText.join(console.powerState.label, "\n", UiText.text("Ligue o Xbox e confira os recursos remotos."))
+            updateStatus()
+            action.text = if (console.powerState == RemoteConsole.PowerState.STANDBY)
+                UiText.text("Conectar em espera") else UiText.text("Conectar")
             action.visibility = if (console.canConnect) View.VISIBLE else View.GONE
             rows.forEachIndexed { i, row ->
                 row.isSelected = consoles[i] == console
                 row.setCompoundDrawablesWithIntrinsicBounds(null, null, selectedMarker.takeIf { row.isSelected }, null)
-                row.nextFocusRightId = if (action.visibility == View.VISIBLE) action.id else View.NO_ID
+                row.nextFocusRightId = if (action.visibility == View.VISIBLE) action.id else profileAction?.id ?: View.NO_ID
             }
             action.nextFocusLeftId = rows[consoles.indexOf(console)].id
+            profileAction?.nextFocusLeftId = action.nextFocusLeftId
         }
         consoles.forEach { console ->
             val label = UiText.join(console.name, "\n", listOfNotNull(console.model, console.powerState.label).joinToString(" • "))

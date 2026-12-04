@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"Etkin kaynak: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"Sensör verileri bekleniyor…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox oturum kimlik doğrulamasını kabul etti"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"HDMI-CEC açıksa bekleme modunda bağlanmak televizyonu açabilir."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"Bu oyuna uygula"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"Seçenekler sonraki bağlantıda uygulanır."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"HUD kütüphanesi"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Kompakt kontroller"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"HDMI-CEC açıkken bağlandığınızda Xbox'ın televizyonu açıp açmadığını veya girişi değiştirip değiştirmediğini kontrol edin."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"Bekleme modunda bağlan"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"Video rotasını ölçmek için konsola bağlanın."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"Bağlantı tanısı"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"Yerel ağda doğrudan"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"Genel adres üzerinden doğrudan"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"HUD'u çoğalt"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"Mevcut HUD'u çoğalt"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"HUD'u dışa aktar"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Büyük pedallar"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"xCLOUD galerisi"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Bu oyunun düzeninin bir kopyasını kaydeder."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD panoya kopyalandı."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Aksiyon düzeni"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"HUD'u içe aktar"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"HUD'larım"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Remote Play mikrofonu (deneysel)"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"HUD dosyasına erişilemedi."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"Dosyada uyumlu bir xCLOUD HUD'u yok."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"Mikrofon kapalı başlar. Xbox ses kanalı sunuyorsa oyun sırasında açabilirsiniz."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"Konsol profili"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Ping (RTT): {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"HUD önizlemesi"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"Bu cihazın ağı"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"Kaldır"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"Kütüphaneden kaldır"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"Çözünürlük"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"Çözünürlük: {0} • Bit hızı: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"Önceki düzeni geri yükle"</string>
+    <string name="ui_80d661025911af83" formatted="false">"Rota belirlenemedi"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"Özel rota, yerel ağ doğrulanmadı"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Bir kopya kaydet"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"Aktarıcı üzerinden"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"Son gözlenen video rotası"</string>
 </resources>

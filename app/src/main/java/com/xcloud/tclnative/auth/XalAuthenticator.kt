@@ -43,7 +43,8 @@ sealed interface StreamingAuthorization {
 class RemotePlaySession internal constructor(
     override val gssvToken: String,
     override val baseUri: String,
-    internal val credentialGeneration: Long
+    internal val credentialGeneration: Long,
+    internal val accountId: String = ""
 ) : StreamingAuthorization
 
 data class XCloudSession(
@@ -342,7 +343,8 @@ class XalAuthenticator(
         val token = home.optString("gsToken").takeIf { it.isNotBlank() && it != "null" }
             ?: throw java.io.IOException("REMOTE_PLAY_AUTH: credencial ausente")
         credentials.requireCurrent(grant.generation)
-        return RemotePlaySession(token, uri.toString().trimEnd('/'), grant.generation)
+        val hash = grant.user.getJSONObject("DisplayClaims").getJSONArray("xui").getJSONObject(0).getString("uhs")
+        return RemotePlaySession(token, uri.toString().trimEnd('/'), grant.generation, hash)
     }
 
     private class StreamingGrant(val user: JSONObject, val xsts: JSONObject, val generation: Long)

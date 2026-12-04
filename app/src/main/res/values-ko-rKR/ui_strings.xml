@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"활성 소스: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"센서 데이터 대기 중…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox가 세션 인증을 수락했습니다"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"HDMI-CEC가 켜져 있으면 대기 중 연결 시 TV가 켜질 수 있습니다."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"이 게임에 적용"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"옵션은 다음 연결부터 적용됩니다."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"HUD 라이브러리"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · 간결한 조작"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"HDMI-CEC가 켜져 있을 때 연결 시 Xbox가 TV를 켜거나 입력을 바꾸는지 확인하세요."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"대기 중 연결"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"콘솔에 연결하여 영상 경로를 측정하세요."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"연결 진단"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"로컬 네트워크에서 직접 연결"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"공인 주소로 직접 연결"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"HUD 복제"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"현재 HUD 복제"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"HUD 내보내기"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · 큰 페달"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"xCLOUD 갤러리"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"이 게임의 레이아웃 사본을 저장합니다."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD를 클립보드에 복사했습니다."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · 액션 레이아웃"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"HUD 가져오기"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"내 HUD"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Remote Play 마이크(실험적)"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"HUD 파일에 액세스할 수 없습니다."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"파일에 호환되는 xCLOUD HUD가 없습니다."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"마이크는 음소거 상태로 시작합니다. Xbox가 음성 채널을 제공하면 게임 중에 켤 수 있습니다."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"콘솔 프로필"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"핑(RTT): {0}ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"HUD 미리 보기"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"이 기기의 네트워크"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"제거"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"라이브러리에서 제거"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"해상도"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"해상도: {0} • 비트레이트: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"이전 레이아웃 복원"</string>
+    <string name="ui_80d661025911af83" formatted="false">"경로 미확인"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"사설 경로, 로컬 네트워크 미확인"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"사본 저장"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"릴레이 사용"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"마지막으로 확인한 영상 경로"</string>
 </resources>

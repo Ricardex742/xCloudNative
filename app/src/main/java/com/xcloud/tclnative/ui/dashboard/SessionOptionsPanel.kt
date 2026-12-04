@@ -30,8 +30,8 @@ class SessionOptionsPanel(private val context: Context,private val store: Sessio
     private var selectedGame=gameId
     private var returnTo: () -> Unit={ show() }
     companion object {
-        private val bitrateOptions = listOf(0,1000,2000,3000,5000,6000,8000,10000,12000,15000,20000,30000,50000)
-        private fun bitrateLabel(kbps: Int) = if(kbps==0) UiText.text("Automático") else "${kbps/1000.0} Mbps"
+        internal val bitrateOptions = listOf(0,1000,2000,3000,5000,6000,8000,10000,12000,15000,20000,30000,50000)
+        internal fun bitrateLabel(kbps: Int) = if(kbps==0) UiText.text("Automático") else "${kbps/1000.0} Mbps"
 
         internal fun liveBitrate(context: Context,current: Int,back: () -> Unit,reload: (Int) -> Unit): ConsoleDialog {
             val notice=UiText.text("Alterar o bitrate recarrega a transmissão da partida atual. O Xbox decide o bitrate recebido.")

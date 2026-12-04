@@ -9,6 +9,13 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - O giroscópio permite fixar a fonte ou usar seleção automática, ajustar ambos os eixos e calibrar em repouso. A calibração fica no aparelho e é associada ao sensor. A tela de teste acompanha reconexões do controle e só anuncia a fonte ativa após a primeira amostra.
 - A rodada é validada com testes JVM, sinalização simulada e capturas nativas. A abertura do título no Xbox Cloud Gaming e a troca de controles com sensores físicos precisam de verificação em jogo. Nenhum novo APK do aplicativo foi empacotado nesta rodada.
 
+## Rodada 2 de HUD e Remote Play
+
+- A branch `feat/round-2` parte da rodada 1. **HUD › Biblioteca de HUDs** duplica o layout virtual do jogo, oferece uma galeria de layouts do aplicativo e usa o seletor de arquivos Android para importar e exportar JSON versionado. A prévia usa a geometria e o desenho do HUD em jogo. Aplicar grava uma cópia anterior por título, disponível para restauração.
+- **Reprodução remota › Perfil do console** guarda resolução, teto de bitrate e opção de microfone por console e conta. A sessão usa o fluxo Home existente. Quando habilitado, o microfone começa mudo e depende de o Xbox confirmar o canal de voz antes da ativação manual.
+- O diagnóstico guarda por console o tipo da última rota de vídeo observada, o RTT quando disponível e o horário. A classificação usa o par selecionado pelo WebRTC e os prefixos da rede ativa para reconhecer uma conexão local. Endereços e identificadores de rede não são gravados.
+- **Conectar em espera** usa a autorização e a sessão Home já existentes. A reação do HDMI-CEC, o áudio de grupo nos dois sentidos e a transferência de HUD entre aparelhos físicos precisam de validação com Xbox, TV e Android reais.
+
 ## Guia adicional de temas e compilação
 
 Leia também `CODEX_THEME_BUILD_CONTEXT.md`. Ele documenta a arquitetura nativa dos Xbox, os limites dos protótipos PS4/PS5, a integração HTML posterior, a restauração da base e o processo de build/assinatura. O adiamento abaixo descreve o escopo da entrega original de navegação; consulte o pedido atual do usuário antes de iniciar outro trabalho de temas.

@@ -38,6 +38,52 @@ import java.util.zip.ZipOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class GameHudUiTest {
+    @Test fun importedLayoutShowsAPreviewAndAppliesOnlyAfterConfirmation() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        com.xcloud.tclnative.i18n.UiText.apply(activity, com.xcloud.tclnative.i18n.AppLanguage.PORTUGUESE)
+        DashboardTheme.apply(activity, com.xcloud.tclnative.settings.UiTheme.SERIES_PURPLE)
+        val title = GameTitle("round2-demo", "Call of Duty")
+        val store = GameHudStore(activity)
+        val initial = HudSettings(preset = HudPreset.GAMEPAD)
+        store.save(title.titleId, initial)
+        val imported = HudSettings(preset = HudPreset.CALL_OF_DUTY,
+            placements = mapOf("fire" to HudPlacement(.9f, .62f)))
+        val document = store.export(HudCopy("Call of Duty · Dois polegares", imported))
+        var applied: HudSettings? = null
+        val panel = GameHudLibraryPanel(activity, title, store, 16f / 9f,
+            write = { operation, done -> operation(); done(true) }, applied = { applied = it },
+            importFile = { ready -> ready(document) }, exportFile = {}, back = {})
+        fun textViews(view: View): Sequence<TextView> = sequence {
+            if (view is TextView) yield(view)
+            if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(textViews(view.getChildAt(i)))
+        }
+        fun button(dialog: ConsoleDialog, label: String) = textViews(dialog.panel)
+            .single { it.text.toString().equals(label, ignoreCase = true) }
+        try {
+            button(panel.show(), "Importar HUD").performClick()
+            val preview = ShadowDialog.getLatestDialog() as ConsoleDialog
+            assertEquals(initial, store.read(title.titleId))
+            assertNull(applied)
+            layout(preview.panel, 1080, 600)
+            val bitmap = Bitmap.createBitmap(preview.panel.width, preview.panel.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            preview.panel.draw(canvas)
+            File("build/reports/themes/round2-hud-preview.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            canvas.setBitmap(null)
+            bitmap.recycle()
+            button(preview, "Aplicar neste jogo").performClick()
+            assertEquals(imported, applied)
+            assertEquals(imported, store.read(title.titleId))
+            assertTrue(store.hasPrevious(title.titleId))
+        } finally {
+            panel.close()
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun editorWaitsForConfirmationAndIgnoresCompletionForAnOldDraft() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()

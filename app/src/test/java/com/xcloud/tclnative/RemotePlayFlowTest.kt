@@ -44,9 +44,10 @@ class RemotePlayFlowTest {
         override suspend fun awaitReady() {}
     }
     private fun MockWebServer.reply(body: String, code: Int = 200) = enqueue(MockResponse().setResponseCode(code).setBody(body))
-    private fun MockWebServer.answer() {
+    private fun MockWebServer.answer(chatStream: Int = 0) {
         reply("", 204)
-        reply(JSONObject().put("exchangeResponse", JSONObject().put("sdp", "v=0\r\nanswer").put("input", 8).toString()).toString())
+        reply(JSONObject().put("exchangeResponse", JSONObject().put("sdp", "v=0\r\nanswer").put("input", 8)
+            .put("chatStream", chatStream).toString()).toString())
         reply("", 204)
         reply("""{"exchangeResponse":[{"candidate":"candidate:remote 1 UDP 1 192.0.2.2 9002 typ host","sdpMid":"0","sdpMLineIndex":0}]}""")
     }
@@ -58,6 +59,38 @@ class RemotePlayFlowTest {
         return XalAuthenticator(tokens, http, AuthEndpoints(userAuthUrl = url("/xbl").toString(),
             xstsAuthorizeUrl = url("/xsts").toString(), remotePlayLoginUrl = url("/home-login").toString()),
             regionBypass = { RegionBypass.entries.first { it != RegionBypass.OFF } })
+    }
+
+    @Test fun standbyOffersChatOnlyWhenRequestedAndUsesTheExistingHomePlayEndpoint() = runBlocking {
+        for (supported in listOf(false, true)) MockWebServer().use { server ->
+            server.start()
+            val console = com.xcloud.tclnative.signaling.RemoteConsole.parse(
+                """{"results":[{"serverId":"standby-1","powerState":"ConnectedStandby"}]}"""
+            ).single()
+            assertTrue(console.canConnect)
+            val client = XCloudSignalingClient(RemotePlaySession("home-token", server.url("/").toString(), 1L),
+                http, transferTokenProvider = { "transfer" })
+            var chatAvailable: Boolean? = null
+            val observingPeer = object : StreamingPeer by peer {
+                override fun configureChat(supported: Boolean) { chatAvailable = supported }
+            }
+            server.reply("""{"sessionPath":"$path"}""", 202)
+            server.reply("""{"state":"ReadyToConnect"}""")
+            server.reply("", 204)
+            server.reply("""{"state":"Provisioned"}""")
+            server.answer(if (supported) 1 else 0)
+            server.reply("", 204)
+            client.startRemotePlay(console, observingPeer, StreamResolution.HD_720, SessionOptions(), {}, {},
+                microphone = true).getOrThrow()
+            client.stop()
+            assertEquals(supported, chatAvailable)
+            val requests = List(server.requestCount) { server.takeRequest(1, TimeUnit.SECONDS)!! }
+            val play = requests.single { it.path == "/v5/sessions/home/play" }
+            assertEquals("standby-1", JSONObject(play.body.readUtf8()).getString("serverId"))
+            val sdp = requests.single { it.method == "POST" && it.path == "$path/sdp" }
+            assertTrue(JSONObject(sdp.body.readUtf8()).getJSONObject("configuration").has("chatStream"))
+            assertTrue(requests.none { it.path.orEmpty().contains("wake") })
+        }
     }
 
     @Test fun homeAuthorizationDiscoveryPlaybackReconnectAndStopUseOnlyTheConsoleSession() = runBlocking {

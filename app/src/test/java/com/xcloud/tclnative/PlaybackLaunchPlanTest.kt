@@ -6,6 +6,8 @@ import com.xcloud.tclnative.settings.PlaybackLaunchPlan
 import com.xcloud.tclnative.settings.PlaybackSettings
 import com.xcloud.tclnative.settings.PresentationPacing
 import com.xcloud.tclnative.settings.PresentationRate
+import com.xcloud.tclnative.settings.RemotePlayProfile
+import com.xcloud.tclnative.settings.RemoteResolution
 import com.xcloud.tclnative.settings.SessionOptions
 import com.xcloud.tclnative.settings.StreamNetworkMode
 import com.xcloud.tclnative.settings.TouchMode
@@ -42,6 +44,23 @@ class PlaybackLaunchPlanTest {
         assertEquals(VideoCodecMode.H264_BASELINE, baseline.settings.videoCodec)
         assertEquals(StreamResolution.HD_720, baseline.settings.resolution)
         assertEquals(TouchMode.OFF, baseline.touchMode)
+    }
+
+    @Test fun remoteOverridesAreScopedToTheSelectedConsoleAndSurviveResume() {
+        val base = PlaybackSettings(resolution = StreamResolution.HD_1080)
+        val options = SessionOptions(locale = "ja-JP", region = "BrazilSouth", maxBitrateKbps = 15000)
+        val console = RemotePlayProfile(RemoteResolution.HD, 6000, microphone = true)
+        val remote = PlaybackLaunchPlan.resolve(base, options, game, phone, remote = true, remoteProfile = console)
+        val cloud = PlaybackLaunchPlan.resolve(base, options, game, phone, remote = false, remoteProfile = console)
+        assertEquals(6000, remote.options.maxBitrateKbps)
+        assertEquals("ja-JP", remote.options.locale)
+        assertTrue(remote.options.region.isEmpty())
+        assertEquals(StreamResolution.HD_720, remote.settings.resolution)
+        assertTrue(remote.settings.microphone)
+        assertEquals(StreamResolution.HD_720,
+            PlaybackLaunchPlan.resumedVideo(base, remote.settings, remote.options, remote = true).resolution)
+        assertEquals(options, cloud.options)
+        assertFalse(cloud.settings.microphone)
     }
 
     @Test fun explicitTouchChoiceWinsOverBothSavedHudModes() {

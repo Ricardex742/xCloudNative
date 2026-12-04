@@ -13,7 +13,10 @@ import com.xcloud.tclnative.catalog.GameLibrary
 import com.xcloud.tclnative.catalog.XboxProfile
 import com.xcloud.tclnative.i18n.AppLanguage
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.net.RemoteMediaRoute
+import com.xcloud.tclnative.net.RemoteRouteObservation
 import com.xcloud.tclnative.settings.UiTheme
+import com.xcloud.tclnative.settings.RemotePlayProfileStore
 import com.xcloud.tclnative.signaling.GameTitle
 import com.xcloud.tclnative.signaling.RemoteConsole
 import com.xcloud.tclnative.ui.dashboard.DashboardTheme
@@ -56,6 +59,49 @@ class RemotePlayUiTest {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         bitmap.recycle()
+    }
+
+    @Test fun standbyConnectAndProfileAreReachableFromTheConsoleSelection() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        UiText.apply(activity, AppLanguage.PORTUGUESE)
+        DashboardTheme.apply(activity, UiTheme.SERIES_PURPLE)
+        val profile = RemotePlayProfileStore(activity, "standby-ui")
+        val console = RemoteConsole.parse("""{"results":[
+            {"serverId":"standby","deviceName":"Meu Xbox","powerState":"ConnectedStandby"}]}""").single()
+        profile.saveRoute(console.serverId, RemoteRouteObservation(RemoteMediaRoute.LAN, 18.5,
+            java.time.Instant.parse("2026-12-04T18:21:00Z").toEpochMilli()))
+        val panel = RemotePlayPanel(activity) {}.apply { profiles = profile }
+        var connected: RemoteConsole? = null
+        fun button(dialog: ConsoleDialog, label: String) =
+            children(dialog.panel).filterIsInstance<TextView>().single { it.text.toString() == label }
+        try {
+            panel.dialog.show()
+            panel.showConsoles(listOf(console), null, {}) { connected = it }
+            layout(panel.dialog.panel)
+            snapshot(panel.dialog.panel, "round2-console")
+            button(panel.dialog, "Perfil do console").performClick()
+            val settings = ShadowDialog.getLatestDialog() as ConsoleDialog
+            layout(settings.panel, 1050, 530)
+            snapshot(settings.panel, "round2-profile")
+            assertTrue(children(settings.panel).filterIsInstance<TextView>().any { it.text.toString().startsWith("Resolução") })
+            settings.dismiss()
+            button(panel.dialog, "Diagnóstico de conexão").performClick()
+            val diagnosis = ShadowDialog.getLatestDialog() as ConsoleDialog
+            layout(diagnosis.panel, 1050, 530)
+            snapshot(diagnosis.panel, "round2-diagnosis")
+            val diagnostics = children(diagnosis.panel).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(diagnostics.any { it.contains("HDMI-CEC") })
+            assertTrue("Direta na rede local" in diagnostics)
+            assertTrue(diagnostics.any { it.contains("18,5 ms") })
+            diagnosis.dismiss()
+            assertNull(connected)
+            button(panel.dialog, "Conectar em espera").performClick()
+            assertEquals(console, connected)
+        } finally {
+            panel.dialog.dismiss()
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun serviceMenuSupportsControllerFocusAndExplicitConnect() {

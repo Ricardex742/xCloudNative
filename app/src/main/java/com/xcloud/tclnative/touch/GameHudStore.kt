@@ -13,10 +13,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.Locale
+import java.util.UUID
+
+internal data class HudCopy(val name: String, val settings: HudSettings, val id: String? = null)
 
 /** Each title owns its layout on this device, independently of refreshable login grants. */
 class GameHudStore(private val context: Context) {
     private val writes = Mutex()
+    private val library by lazy { context.getSharedPreferences("hud_library", Context.MODE_PRIVATE) }
 
     internal suspend fun <T> persist(write: () -> T): T =
         writes.withLock { withContext(Dispatchers.IO) { write() } }
@@ -95,6 +99,10 @@ class GameHudStore(private val context: Context) {
             discard?.invoke()
             return HudSettings()
         }
+        decodeLayout(data)
+    } catch(_: Exception) { HudSettings() } }
+
+    private fun decodeLayout(data: JSONObject): HudSettings {
         val positions=data.optJSONObject("controls") ?: JSONObject()
         val overrides=positions.keys().asSequence().take(64).mapNotNull { key ->
             val item=positions.optJSONObject(key) ?: return@mapNotNull null
@@ -109,7 +117,7 @@ class GameHudStore(private val context: Context) {
             key to position.copy(binding = HudBinding.entries.firstOrNull { it.name == item.optString("binding") },
                 action = action(item.optJSONArray("keys")), gestures = gestures)
         }.toMap()
-        HudSettings(HudPreset.entries.firstOrNull { it.name==data.optString("preset") },
+        return HudSettings(HudPreset.entries.firstOrNull { it.name==data.optString("preset") },
             data.optInt("opacity",62).coerceIn(20,100),data.optInt("scale",100).coerceIn(75,150),
             data.optInt("sensitivity",100).coerceIn(40,1200),overrides,
             data.optInt("lookDeadzone",12).coerceIn(0,35),
@@ -117,7 +125,7 @@ class GameHudStore(private val context: Context) {
             data.optBoolean("aimAndFire",false),data.optBoolean("sprintGesture",true),
             HudAutoHide.entries.firstOrNull { it.name==data.optString("autoHide") } ?: HudAutoHide.OFF,
             codDpad=data.optBoolean("codDpad",false))
-    } catch(_: Exception) { HudSettings() } }
+    }
     private fun encodeLayout(settings: HudSettings): String {
         val controls=JSONObject()
         settings.placements.forEach { (key,value) ->
@@ -136,6 +144,74 @@ class GameHudStore(private val context: Context) {
             .put("aimAndFire",settings.aimAndFire).put("sprintGesture",settings.sprintGesture)
             .put("autoHide",settings.autoHide.name).put("codDpad",settings.codDpad)
         return data.toString()
+    }
+
+    internal fun currentCopy(id: String, name: String): HudCopy {
+        val settings = read(id)
+        val effectivePreset = settings.preset?.family ?: GameHud.automatic(id, name)
+        return HudCopy(name.trim().take(MAX_NAME), settings.copy(preset = effectivePreset))
+    }
+
+    internal fun export(copy: HudCopy): String = JSONObject().put("format", "xcloud-hud")
+        .put("version", 1).put("name", copy.name).put("layout", JSONObject(encodeLayout(copy.settings))).toString()
+
+    internal fun import(raw: String): HudCopy? {
+        if (raw.isBlank() || raw.length > MAX_DOCUMENT_BYTES) return null
+        return runCatching {
+            val document = JSONObject(raw)
+            if (document.optString("format") != "xcloud-hud" || document.optInt("version") != 1) return null
+            val layout = document.getJSONObject("layout")
+            val preset = HudPreset.entries.firstOrNull { it.name == layout.optString("preset") && it.family == it }
+                ?: return null
+            if (layout.optInt("version") != 3) return null
+            val controls = layout.getJSONObject("controls")
+            if (controls.length() > 64 || controls.keys().asSequence().any { key ->
+                    val item = controls.optJSONObject(key)
+                    key.length !in 1..72 || item == null || readPosition(item) == null
+                }) return null
+            val name = document.getString("name").filterNot(Char::isISOControl).trim().take(MAX_NAME)
+            if (name.isBlank()) return null
+            HudCopy(name, decodeLayout(layout).copy(preset = preset))
+        }.getOrNull()
+    }
+
+    internal fun copies(): List<HudCopy> = library.all.mapNotNull { (key, value) ->
+        import(value as? String ?: return@mapNotNull null)?.copy(id = key)
+    }.sortedWith(compareBy({ it.name.lowercase(Locale.ROOT) }, { it.id }))
+
+    internal fun duplicate(copy: HudCopy): HudCopy {
+        val names = copies().map { it.name }.toSet()
+        val base = copy.name.take(MAX_NAME - 6)
+        val name = if (copy.name !in names) copy.name else generateSequence(2) { it + 1 }
+            .map { "$base ($it)" }.first { it !in names }
+        val id = UUID.randomUUID().toString()
+        val saved = copy.copy(name = name, id = id)
+        commit(library.edit().putString(id, export(saved)))
+        return saved
+    }
+
+    internal fun deleteCopy(id: String) = commit(library.edit().remove(id))
+
+    internal fun hasPrevious(id: String) = prefs(id).contains(PREVIOUS_LAYOUT)
+
+    internal fun applyCopy(id: String, copy: HudCopy): HudSettings {
+        val prefs = prefs(id)
+        val previous = read(id)
+        val edit = prefs.edit().putString(PREVIOUS_LAYOUT, encodeLayout(previous))
+            .putBoolean(PREVIOUS_LOCAL_HUD, prefs.getBoolean(REMEMBER_LOCAL_HUD, false))
+            .putString("layout", encodeLayout(copy.settings))
+        if (!prefersNativeTouchWithController(id)) edit.putBoolean(REMEMBER_LOCAL_HUD, true)
+        commit(edit)
+        return copy.settings
+    }
+
+    internal fun restorePrevious(id: String): HudSettings {
+        val prefs = prefs(id)
+        val previous = prefs.getString(PREVIOUS_LAYOUT, null) ?: return read(id)
+        commit(prefs.edit().putString("layout", previous)
+            .putBoolean(REMEMBER_LOCAL_HUD, prefs.getBoolean(PREVIOUS_LOCAL_HUD, false))
+            .remove(PREVIOUS_LAYOUT).remove(PREVIOUS_LOCAL_HUD))
+        return readLayout(previous)
     }
     fun save(id: String, settings: HudSettings, resetPresets: Boolean = false, preferLocalHud: Boolean = false) {
         val prefs = prefs(id)
@@ -167,5 +243,10 @@ class GameHudStore(private val context: Context) {
 
     private companion object {
         const val REMEMBER_LOCAL_HUD = "remember_local_hud"
+        const val PREVIOUS_LAYOUT = "previous_shared_layout"
+        const val PREVIOUS_LOCAL_HUD = "previous_shared_layout_preference"
+        const val MAX_NAME = 64
     }
 }
+
+internal const val MAX_DOCUMENT_BYTES = 64 * 1024

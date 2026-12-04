@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"使用中のセンサー: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"センサーデータを待機中…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox がセッション認証を受け付けました"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"HDMI-CEC が有効な場合、待機中の接続でテレビがオンになることがあります。"</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"このゲームに適用"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"設定は次回の接続時に適用されます。"</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"HUD ライブラリ"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · コンパクト操作"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"HDMI-CEC が有効な状態で、接続時に Xbox がテレビをオンにするか入力を切り替えるか確認してください。"</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"待機中に接続"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"本体に接続して映像経路を測定します。"</string>
+    <string name="ui_4278330821fa4787" formatted="false">"接続診断"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"ローカルネットワークで直接接続"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"パブリックアドレスで直接接続"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"HUD を複製"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"現在の HUD を複製"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"HUD を書き出す"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · 大きなペダル"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"xCLOUD ギャラリー"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"このゲームのレイアウトのコピーを保存します。"</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD をクリップボードにコピーしました。"</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · アクション用レイアウト"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"HUD を読み込む"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"マイ HUD"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"リモートプレイのマイク（試験運用）"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"HUD ファイルにアクセスできませんでした。"</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"ファイルに対応する xCLOUD HUD がありません。"</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"マイクは最初ミュートされています。Xbox が音声チャネルを提供している場合、ゲーム中にオンにできます。"</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"本体プロファイル"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Ping（RTT）: {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"HUD プレビュー"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"この端末のネットワーク"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"削除"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"ライブラリから削除"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"解像度"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"解像度: {0} • ビットレート: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"前のレイアウトを復元"</string>
+    <string name="ui_80d661025911af83" formatted="false">"経路は不明"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"プライベート経路（ローカルネットワーク未確認）"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"コピーを保存"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"リレー経由"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"最後に確認した映像経路"</string>
 </resources>

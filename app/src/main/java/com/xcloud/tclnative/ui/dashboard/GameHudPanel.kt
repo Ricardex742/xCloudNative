@@ -13,6 +13,7 @@ class GameHudPanel(private val context: Context,private val game: GameTitle,priv
                    private val activate: (() -> Unit)?=null,private val nativeTouch: (() -> Unit)?=null,
                    private val officialTouch: (() -> Unit)?=null,private val editOfficial: (() -> Unit)? = null,
                    private val back: () -> Unit={},
+                   private val library: ((() -> Unit) -> Unit)? = null,
                    private val writeHud: (() -> HudSettings, (HudSettings?) -> Unit) -> Unit) {
     fun show(): ConsoleDialog {
         val settings=store.read(game.titleId)
@@ -24,6 +25,9 @@ class GameHudPanel(private val context: Context,private val game: GameTitle,priv
             ConsoleAction(UiText.text("Tamanho dos controles: {0}%",UiText.nested(settings.scale))) { chooseValue(UiText.text("Tamanho dos controles"),listOf(75,90,100,115,130,150),settings.scale) { save(settings.copy(scale=it)) } },
             ConsoleAction(UiText.text("Opacidade: {0}%",UiText.nested(settings.opacity))) { chooseValue(UiText.text("Opacidade"),listOf(25,40,55,62,75,90,100),settings.opacity) { save(settings.copy(opacity=it)) } }
         )
+        library?.let { open ->
+            actions.add(1, settingAction(ConsoleGlyph.TOUCH, UiText.text("Biblioteca de HUDs")) { open { show() } })
+        }
         activate?.let { actions.add(0,ConsoleAction(UiText.text("Usar controles na tela"),it)) }
         nativeTouch?.let { actions.add(0,ConsoleAction(com.xcloud.tclnative.settings.TouchMode.NATIVE.label,it)) }
         editOfficial?.let { actions.add(0, ConsoleAction(UiText.text("Editar HUD oficial"), it)) }

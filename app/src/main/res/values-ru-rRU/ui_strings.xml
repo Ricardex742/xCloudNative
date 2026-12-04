@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"Активный источник: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"Ожидание данных датчика…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox приняла аутентификацию сеанса"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"При включённом HDMI-CEC подключение из режима ожидания может включить телевизор."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"Применить к этой игре"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"Параметры применятся при следующем подключении."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"Библиотека HUD"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Компактное управление"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"При включённом HDMI-CEC проверьте, включает ли Xbox телевизор или меняет вход при подключении."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"Подключить из режима ожидания"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"Подключитесь к консоли, чтобы измерить маршрут видео."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"Диагностика подключения"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"Напрямую в локальной сети"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"Напрямую через публичный адрес"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"Дублировать HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"Дублировать текущий HUD"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"Экспорт HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Большие педали"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"Галерея xCLOUD"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Сохраняет копию раскладки для этой игры."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD скопирован в буфер обмена."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Раскладка для экшена"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"Импорт HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"Мои HUD"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Микрофон в Remote Play (экспериментальный)"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"Не удалось открыть файл HUD."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"В файле нет совместимого HUD xCLOUD."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"Микрофон изначально отключён. Его можно включить в игре, если Xbox предоставит голосовой канал."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"Профиль консоли"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Пинг (RTT): {0} мс"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"Предпросмотр HUD"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"Сеть этого устройства"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"Удалить"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"Удалить из библиотеки"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"Разрешение"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"Разрешение: {0} • Битрейт: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"Восстановить предыдущую раскладку"</string>
+    <string name="ui_80d661025911af83" formatted="false">"Маршрут неизвестен"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"Частный маршрут, локальная сеть не подтверждена"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Сохранить копию"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"Через ретранслятор"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"Последний наблюдавшийся маршрут видео"</string>
 </resources>

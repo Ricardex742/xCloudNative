@@ -21,14 +21,15 @@ internal data class PlaybackLaunchPlan(
             device: InputDeviceProfile,
             remote: Boolean,
             touchChoice: TouchMode? = null,
-            savedTouch: TouchMode = TouchMode.AUTO
+            savedTouch: TouchMode = TouchMode.AUTO,
+            remoteProfile: RemotePlayProfile = RemotePlayProfile()
         ): PlaybackLaunchPlan {
-            val options = if (remote) SessionOptions(locale = storedOptions.locale) else storedOptions
+            val options = if (remote) remoteProfile.options(storedOptions.locale) else storedOptions
             val profile = options.playback(base)
             val settings = if (remote) profile.copy(
                 resolution = remoteResolution(profile.resolution),
                 videoCodec = if (profile.videoCodec == VideoCodecMode.H264_BASELINE) profile.videoCodec else VideoCodecMode.H264,
-                microphone = false,
+                microphone = remoteProfile.microphone,
                 desktopInput = DesktopInputMode.OFF
             ) else profile
             val nativeDesktopUnavailable = settings.desktopInput == DesktopInputMode.NATIVE &&

@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"当前来源：{0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"正在等待传感器数据……"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Xbox 已接受会话验证"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"启用 HDMI-CEC 时，连接待机中的主机可能会打开电视。"</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"应用于此游戏"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"选项将在下次连接时生效。"</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"HUD 库"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · 紧凑控件"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"启用 HDMI-CEC 时，请检查连接时 Xbox 是否打开电视或切换输入。"</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"连接待机主机"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"连接主机以测量视频路径。"</string>
+    <string name="ui_4278330821fa4787" formatted="false">"连接诊断"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"本地网络直连"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"通过公网地址直连"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"复制 HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"复制当前 HUD"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"导出 HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · 大踏板"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"xCLOUD 图库"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"保存此游戏布局的副本。"</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD 已复制到剪贴板。"</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · 动作布局"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"导入 HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"我的 HUD"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"远程畅玩麦克风（实验性）"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"无法访问 HUD 文件。"</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"文件不包含兼容的 xCLOUD HUD。"</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"麦克风初始静音。如果 Xbox 提供语音频道，可在游戏中启用。"</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"主机配置"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"延迟（RTT）：{0} 毫秒"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"HUD 预览"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"此设备的网络"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"移除"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"从库中移除"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"分辨率"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"分辨率：{0} • 比特率：{1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"恢复之前的布局"</string>
+    <string name="ui_80d661025911af83" formatted="false">"路径未识别"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"私有路径，未确认是本地网络"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"保存副本"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"通过中继"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"最近观测到的视频路径"</string>
 </resources>

@@ -1580,4 +1580,43 @@
     <string name="ui_263cc0c1a03ec025" formatted="false">"Sorgente attiva: {0}"</string>
     <string name="ui_69e2e6c28708a0bf" formatted="false">"In attesa dei dati del sensore…"</string>
     <string name="ui_36c56470227a08ea" formatted="false">"Autenticazione della sessione accettata da Xbox"</string>
+    <string name="ui_86f47d1f0c8cb009" formatted="false">"La connessione in standby può accendere la TV se HDMI-CEC è attivo."</string>
+    <string name="ui_b9e5996bdcb21349" formatted="false">"Applica a questo gioco"</string>
+    <string name="ui_b0c4916256ed1bc5" formatted="false">"Le opzioni si applicano alla prossima connessione."</string>
+    <string name="ui_b8a380cb057f274e" formatted="false">"Libreria HUD"</string>
+    <string name="ui_b2ab9425f9d668f2" formatted="false">"Call of Duty · Comandi compatti"</string>
+    <string name="ui_b9b217c794984831" formatted="false">"Con HDMI-CEC attivo, verifica se Xbox accende la TV o cambia ingresso quando ti connetti."</string>
+    <string name="ui_1f7cdb191def9953" formatted="false">"Connetti in standby"</string>
+    <string name="ui_06fd8ede57a07432" formatted="false">"Connettiti alla console per misurare il percorso video."</string>
+    <string name="ui_4278330821fa4787" formatted="false">"Diagnostica connessione"</string>
+    <string name="ui_03611e673dafcc5a" formatted="false">"Diretta sulla rete locale"</string>
+    <string name="ui_0c16d24ef0e49f48" formatted="false">"Diretta tramite indirizzo pubblico"</string>
+    <string name="ui_1b19f02d51009f5f" formatted="false">"Duplica HUD"</string>
+    <string name="ui_f4a206405af2d885" formatted="false">"Duplica HUD attuale"</string>
+    <string name="ui_411841d73fc3c0cf" formatted="false">"Esporta HUD"</string>
+    <string name="ui_55e88896d5d4885c" formatted="false">"Forza · Pedali grandi"</string>
+    <string name="ui_5984dd1eddd3aa75" formatted="false">"Galleria xCLOUD"</string>
+    <string name="ui_c39dbe7dd19ce8d5" formatted="false">"Salva una copia del layout di questo gioco."</string>
+    <string name="ui_634f44d495ad5cc6" formatted="false">"HUD copiato negli appunti."</string>
+    <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Layout azione"</string>
+    <string name="ui_84fb6315ca240856" formatted="false">"Importa HUD"</string>
+    <string name="ui_327a38dadcad916b" formatted="false">"I miei HUD"</string>
+    <string name="ui_2eb6db3b403310f5" formatted="false">"Microfono in Remote Play (sperimentale)"</string>
+    <string name="ui_89bbb417aa1df051" formatted="false">"Impossibile accedere al file HUD."</string>
+    <string name="ui_33c74ff7ca6566b0" formatted="false">"Il file non contiene un HUD xCLOUD compatibile."</string>
+    <string name="ui_2bbb69370f7e596b" formatted="false">"Il microfono è inizialmente disattivato. Puoi attivarlo in gioco se Xbox offre un canale vocale."</string>
+    <string name="ui_ba0252e252b2c838" formatted="false">"Profilo console"</string>
+    <string name="ui_f8373cacc46579c8" formatted="false">"Ping (RTT): {0} ms"</string>
+    <string name="ui_3b10b2bb6c91683f" formatted="false">"Anteprima HUD"</string>
+    <string name="ui_56c5990c9fbaa3f3" formatted="false">"Rete di questo dispositivo"</string>
+    <string name="ui_a3037dc71a43fa40" formatted="false">"Rimuovi"</string>
+    <string name="ui_f687382a9c9b0575" formatted="false">"Rimuovi dalla libreria"</string>
+    <string name="ui_742773f345e2d7fc" formatted="false">"Risoluzione"</string>
+    <string name="ui_3f57e93b891372b5" formatted="false">"Risoluzione: {0} • Bitrate: {1}"</string>
+    <string name="ui_7623bc6be1ce7abe" formatted="false">"Ripristina layout precedente"</string>
+    <string name="ui_80d661025911af83" formatted="false">"Percorso sconosciuto"</string>
+    <string name="ui_e4e87ab9321eadb6" formatted="false">"Percorso privato, rete locale non confermata"</string>
+    <string name="ui_3709fd1e8e7f4b78" formatted="false">"Salva una copia"</string>
+    <string name="ui_b59ea0818221fcfc" formatted="false">"Tramite relay"</string>
+    <string name="ui_9ccd91bddb461622" formatted="false">"Ultimo percorso video osservato"</string>
 </resources>

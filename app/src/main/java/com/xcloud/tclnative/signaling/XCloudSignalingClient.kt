@@ -549,9 +549,10 @@ class XCloudSignalingClient(
     internal suspend fun startRemotePlay(console: RemoteConsole, peer: StreamingPeer, resolution: StreamResolution,
                                          options: SessionOptions, onStage: (PlaybackStage) -> Unit,
                                          onProgress: (String) -> Unit,
-                                         onFailure: suspend (Exception) -> Unit = {}): Result<String> {
+                                         onFailure: suspend (Exception) -> Unit = {},
+                                         microphone: Boolean = false): Result<String> {
         check(remotePlay && console.canConnect)
-        return startSession("", console.serverId, peer, {}, resolution, options, false, onStage, onFailure, onProgress)
+        return startSession("", console.serverId, peer, {}, resolution, options, microphone, onStage, onFailure, onProgress)
     }
 
     private suspend fun startSession(
