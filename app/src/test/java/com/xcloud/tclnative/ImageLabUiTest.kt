@@ -43,6 +43,8 @@ class ImageLabUiTest {
             assertEquals(ImageSupersampling.X150,store.read().imageLab.supersampling)
             click("Geração de quadros:");click("experimental")
             assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
+            click("Geração de quadros:");click("60 → até 120")
+            assertEquals(ExperimentalFrameGeneration.TRIAL_60_TO_120, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Reconstrução neural:");assertTrue(store.read().imageLab.neural)
             val d=latest();val v=d.window!!.decorView
             v.measure(View.MeasureSpec.makeMeasureSpec(d.window!!.attributes.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(648,View.MeasureSpec.AT_MOST))

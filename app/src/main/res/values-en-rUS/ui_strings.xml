@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Portrait"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Choose the original image or the image displayed with your current processing."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Could not capture the image."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Check for updates"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Checking GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Installed version: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Download official APK"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"You have the latest version."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"The official APK for the new version is pending."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Update available: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Could not check for an update."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"APK link copied."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → up to 120 FPS — trial"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Waiting for stable 60 FPS content"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Applies to the next session. The 30 → 60 mode accepts 30 FPS content, including duplicate frames in 60 FPS streams. The 60 → 120 trial requires distinct frames at 60 FPS, a display running at 120 Hz or higher, and automatic presentation. Both require GLES 3 and support frames up to 2.5 MP. Frame generation can add latency and artifacts."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Playing now"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Friends playing now: {1}"</string>
 </resources>

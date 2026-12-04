@@ -445,6 +445,9 @@ class PlaybackSettingsPanel(
     fun showDiagnostics(): ConsoleDialog {
         val value=store.read()
         return category(SettingsPage.DIAGNOSTICS,UiText.text("Ajuda e diagnóstico"),listOfNotNull(
+            if (allowAccountChanges) settingAction(ConsoleGlyph.REFRESH, UiText.text("Verificar atualização")) {
+                AppUpdatePanel(context).show { showDiagnostics() }
+            } else null,
             recovery?.let { settingAction(ConsoleGlyph.REFRESH,UiText.text("Recuperar / recarregar transmissão"),it) },
             currentDiagnostics?.let { settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Diagnóstico da partida"),it) },
             startupTiming?.let { settingAction(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida"), it) },

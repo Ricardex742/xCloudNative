@@ -57,6 +57,56 @@ class MotionFrameSinkTest {
     private fun push(sink: MotionFrameSink,timestamp: Long): Buffer {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
+
+    @Test fun highRefreshTrialOnlyInterpolatesDistinctSixtyFpsFrames() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock, sourceFps = 60)
+        assertEquals(FrameGenerationPhase.WAITING_60, sink.snapshot().phase)
+        val interval = 16_666_667L
+        val first = 1_000_000_000L
+        repeat(24) { index ->
+            backend.signature = 30 + index / 2 * 5
+            push(sink, first + index * interval)
+            clock.flush()
+            clock.advance(interval)
+        }
+        assertEquals(0L, sink.snapshot().generated)
+        repeat(120) { index ->
+            backend.signature = 30 + index % 2 * 12
+            val buffer = push(sink, first + (index + 24) * interval)
+            clock.flush()
+            clock.advance(interval)
+            assertEquals(0, buffer.refs)
+        }
+        assertEquals(144 + 115, seen.size)
+        assertTrue(seen.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(seen.contains(first + 100 * interval - interval / 2))
+        assertTrue(seen.contains(first + 100 * interval))
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun aLateHighRefreshFrameKeepsTheRealFrameWithoutWaitingForTheMidpoint() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock, sourceFps = 60)
+        val timestamps = (0 until 10).map { 1_000_000_000L + it * 16_666_667L }
+        backend.costNs = 8_000_000L
+        timestamps.forEachIndexed { index, timestamp ->
+            backend.signature = 32 + index % 2 * 10
+            push(sink, timestamp)
+            clock.flush()
+            clock.advance(8_666_667L)
+        }
+        assertEquals(timestamps, seen)
+        assertEquals(0L, sink.snapshot().generated)
+        assertEquals(FrameGenerationPhase.LATE, sink.snapshot().phase)
+        sink.close()
+        clock.flush()
+    }
     @Test fun effectiveStatusAndRatesCountSubmissionsAndDrawsSeparatelyAndClearStaleRates() {
         val clock=Clock();val backend=Backend(clock);var draws=0L
         val sink=MotionFrameSink(VideoSink { draws++ },{backend},clock)

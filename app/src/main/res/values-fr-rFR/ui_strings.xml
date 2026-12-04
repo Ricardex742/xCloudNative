@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Portrait"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Choisissez l’image originale ou celle affichée avec le traitement actuel."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Impossible de capturer l’image."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Rechercher une mise à jour"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Consultation de GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Version installée : {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Télécharger l’APK officiel"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"Vous avez la dernière version."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"L’APK officiel de la nouvelle version est en attente."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Mise à jour disponible : {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Impossible de rechercher une mise à jour."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"Lien de l’APK copié."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → jusqu’à 120 i/s — test"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"En attente de contenu stable à 60 i/s"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"S’applique à la prochaine partie. Le mode 30 → 60 accepte le contenu à 30 i/s, y compris les images dupliquées dans un flux à 60 i/s. Le test 60 → 120 exige des images distinctes à 60 i/s, un écran fonctionnant à 120 Hz ou plus et une présentation automatique. Les deux modes requièrent GLES 3 et acceptent jusqu’à 2,5 Mpx par image. La génération peut ajouter du retard et des artefacts."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"En train de jouer"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amis en train de jouer : {1}"</string>
 </resources>

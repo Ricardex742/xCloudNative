@@ -13,7 +13,11 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         HudProtection.AUTO->UiText.text("Automático — textos e bordas")
         HudProtection.CORNERS->UiText.text("Quatro cantos — HUDs")
     }
-    private fun generation(v: ExperimentalFrameGeneration)=if(v==ExperimentalFrameGeneration.OFF)UiText.text("Desativado")else UiText.text("30 → até 60 FPS — experimental")
+    private fun generation(v: ExperimentalFrameGeneration) = when (v) {
+        ExperimentalFrameGeneration.OFF -> UiText.text("Desativado")
+        ExperimentalFrameGeneration.AUTO_30_TO_60 -> UiText.text("30 → até 60 FPS — experimental")
+        ExperimentalFrameGeneration.TRIAL_60_TO_120 -> UiText.text("60 → até 120 FPS — teste")
+    }
     private fun scale(v: ImageSupersampling)=if(v==ImageSupersampling.OFF)UiText.text("Desativado")else String.format(UiText.locale,"%.2f×",v.scale)
     private fun save(base: PlaybackSettings, lab: ImageLabSettings) {
         changed(store.update(base,base.copy(imageLab=lab.bounded())))
@@ -43,7 +47,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
                         ImageSupersampling.entries.map {scale(it) to (it==lab.supersampling)}){save(base,lab.copy(supersampling=ImageSupersampling.entries[it]))}
                 }
                 if(!live) addMenuItem(UiText.text("Geração de quadros: {0}",UiText.nested(generation(lab.frameGeneration)))){
-                    choose(UiText.text("Geração de quadros"),UiText.text("Aplica na próxima partida. Interpola conteúdo estável a 30 FPS para até 60 submissões/s; também procura duplicatas alternadas em streams a 60. Requer GLES 3 e memória disponível, até 2,5 MP. Acrescenta espera e pode gerar artefatos. Cortes, dúvidas, sobrecarga e comparação preservam os quadros originais. Não altera o FPS do jogo nem garante 60 Hz físicos."),
+                    choose(UiText.text("Geração de quadros"),UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."),
                         ExperimentalFrameGeneration.entries.map {generation(it) to (it==lab.frameGeneration)}){save(base,lab.copy(frameGeneration=ExperimentalFrameGeneration.entries[it]))}
                 }
                 addMenuItem(UiText.text("Comparação: {0}",UiText.nested(lab.comparison.label))){

@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Hochformat"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Wähle das Originalbild oder das angezeigte Bild mit der aktuellen Bildverarbeitung."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Das Bild konnte nicht aufgenommen werden."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Nach Updates suchen"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"GitHub wird abgefragt…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Installierte Version: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Offizielle APK herunterladen"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"Du hast die neueste Version."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"Die offizielle APK für die neue Version steht noch aus."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Update verfügbar: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Die Suche nach einem Update ist fehlgeschlagen."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"APK-Link kopiert."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → bis zu 120 FPS — Test"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Warte auf stabile Inhalte mit 60 FPS"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Gilt für die nächste Sitzung. Der Modus 30 → 60 verarbeitet Inhalte mit 30 FPS, auch mit doppelten Bildern in 60-FPS-Streams. Der Test 60 → 120 benötigt unterschiedliche Bilder bei 60 FPS, ein Display mit mindestens 120 Hz und automatische Präsentation. Beide benötigen GLES 3 und unterstützen bis zu 2,5 MP pro Bild. Die Generierung kann Verzögerungen und Artefakte verursachen."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Spielen gerade"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Diese Freunde spielen gerade: {1}"</string>
 </resources>

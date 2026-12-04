@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Vertical"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Elige la imagen original o la imagen mostrada con el procesamiento actual."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"No se pudo capturar la imagen."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Buscar actualizaciones"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Consultando GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Versión instalada: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Descargar APK oficial"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"Ya tienes la versión más reciente."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"El APK oficial de la nueva versión aún está pendiente."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Actualización disponible: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"No se pudo buscar la actualización."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"Enlace del APK copiado."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → hasta 120 FPS — prueba"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Esperando contenido estable a 60 FPS"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Se aplica en la próxima partida. El modo 30 → 60 admite contenido a 30 FPS, incluso fotogramas duplicados en transmisiones a 60. La prueba 60 → 120 requiere fotogramas distintos a 60 FPS, una pantalla a 120 Hz o más y presentación automática. Ambos requieren GLES 3 y admiten hasta 2,5 MP por fotograma. La generación puede introducir latencia y artefactos."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Jugando ahora"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amigos jugando ahora: {1}"</string>
 </resources>

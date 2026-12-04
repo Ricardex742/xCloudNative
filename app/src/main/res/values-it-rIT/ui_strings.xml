@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Verticale"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Scegli l’immagine originale o quella mostrata con l’elaborazione attuale."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Impossibile catturare l’immagine."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Verifica aggiornamenti"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Ricerca su GitHub in corso…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Versione installata: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Scarica APK ufficiale"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"Hai già la versione più recente."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"L’APK ufficiale della nuova versione è ancora in attesa."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Aggiornamento disponibile: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Impossibile verificare la presenza di aggiornamenti."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"Link dell’APK copiato."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → fino a 120 FPS — prova"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"In attesa di contenuti stabili a 60 FPS"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Si applica dalla prossima partita. La modalità 30 → 60 accetta contenuti a 30 FPS, inclusi i fotogrammi duplicati nei flussi a 60. La prova 60 → 120 richiede fotogrammi distinti a 60 FPS, uno schermo a 120 Hz o più e presentazione automatica. Entrambe richiedono GLES 3 e supportano fino a 2,5 MP per fotogramma. La generazione può introdurre ritardo e artefatti."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Stanno giocando"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amici che stanno giocando: {1}"</string>
 </resources>

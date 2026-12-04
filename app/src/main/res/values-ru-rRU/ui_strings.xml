@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Портретная"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Выберите исходное изображение или изображение с текущей обработкой."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Не удалось сделать снимок."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Проверить обновления"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Проверка на GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Установленная версия: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Скачать официальный APK"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"У вас установлена последняя версия."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"Официальный APK новой версии ещё не опубликован."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Доступно обновление: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Не удалось проверить обновления."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"Ссылка на APK скопирована."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → до 120 кадров/с — тест"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Ожидание стабильного видео 60 кадров/с"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Применяется со следующей игры. Режим 30 → 60 принимает видео с 30 кадрами/с, включая повторяющиеся кадры в потоке с 60 кадрами/с. Для теста 60 → 120 нужны разные кадры при 60 кадрах/с, дисплей от 120 Гц и автоматический показ. Оба режима требуют GLES 3 и поддерживают до 2,5 Мп на кадр. Генерация может добавлять задержку и артефакты."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Играют сейчас"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Друзья, которые играют сейчас: {1}"</string>
 </resources>

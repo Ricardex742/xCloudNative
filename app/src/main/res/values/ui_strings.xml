@@ -1640,4 +1640,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Retrato"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Escolha a imagem original ou a imagem exibida com o tratamento atual."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Não foi possível capturar a imagem."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Verificar atualização"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"Consultando o GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Versão instalada: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Baixar APK oficial"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"Você já está com a versão mais recente."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"A nova versão ainda está sem APK oficial."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Atualização disponível: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Não foi possível verificar a atualização."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"Link do APK copiado."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → até 120 FPS — teste"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Aguardando conteúdo estável a 60 FPS"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Jogando agora"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amigos jogando agora: {1}"</string>
 </resources>

@@ -1,7 +1,7 @@
 package com.xcloud.tclnative.renderer
 
 /** Content rate is separate from RTP/decoder FPS. Ambiguity always keeps the real frame. */
-class ContentFrameCadence {
+class ContentFrameCadence(private val sourceFps: Int = 30) {
     enum class Action { PASS, DUPLICATE, INTERPOLATE, RESET }
     data class Decision(val action: Action,val intervalNs: Long=0,val difference: Double=0.0,
                         val uniqueFastFrame: Boolean=false)
@@ -24,6 +24,10 @@ class ContentFrameCadence {
         if(difference>45){
             contentTimestamp=timestampNs;alternations=0;nativeRun=0;duplicateCadence=false;previousDuplicate=null
             return Decision(Action.RESET,difference=difference)
+        }
+        if (sourceFps == 60) {
+            nativeRun = if (delta in FAST_INTERVAL_NS && difference > 3.0) nativeRun + 1 else 0
+            return Decision(if (nativeRun >= 5) Action.INTERPOLATE else Action.PASS, delta, difference)
         }
         if(delta in 31_000_000L..39_000_000L){
             duplicateCadence=false;alternations=0;previousDuplicate=null;nativeRun++

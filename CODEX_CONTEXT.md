@@ -23,6 +23,13 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - **Orientação da partida** alterna entre retrato e paisagem no celular ou tablet. Retrato mantém a proporção original do vídeo e coloca o HUD abaixo. As duas orientações guardam posições e versões anteriores por jogo e compartilham a biblioteca. Sair do miniplayer reaplica a orientação da partida.
 - O encoder, a sincronização de áudio, a fluidez durante gravação e as transições com PiP ainda precisam de validação em aparelhos físicos.
 
+## Rodada 4 de atualização, geração de quadros e presença na inicial
+
+- A branch `feat/round-4` parte da rodada 3. **Configurações › Ajuda e diagnóstico › Verificar atualização** consulta a release estável do GitHub. A comparação é numérica. O botão abre o endereço oficial do APK quando o arquivo correspondente à release está publicado. A instalação fica com o Android.
+- O **Laboratório de imagem** tem um teste opt-in de 60 → até 120 FPS. Ele exige apresentação automática, tela operando a pelo menos 120 Hz, GLES 3 e cadência estável de quadros distintos. Usa o interpolador atual com prazo menor. Economia de energia, aquecimento, queda de cadência de desenho, tela em modo incompatível e comparação podem suspender o processamento. Os testes locais verificam ordem e prazo de submissão. Fluidez, atraso e temperatura precisam de medição em aparelho físico.
+- O cliente usa o decoder de hardware pelo WebRTC e já inclui fallback por software. Em **Avançado**, o decoder H.264 alternativo pode testar outro componente de hardware em modo Adaptativo. Antes de integrar outro motor, comparar esses caminhos em TV e TV Box no mesmo jogo, rede e resolução. Registrar o primeiro quadro, a estabilidade, o componente efetivo e a recuperação após congelamento.
+- Em **Voltar a jogar**, o cartão selecionado usa a presença do Xbox para exibir quem está online no jogo correspondente. A inicial e a ficha reaproveitam a consulta recente pelo ID do título. O painel da inicial encerra a consulta ao perder foco ou sair da seção. A presença fica em memória no catálogo da conta.
+
 ## Guia adicional de temas e compilação
 
 Leia também `CODEX_THEME_BUILD_CONTEXT.md`. Ele documenta a arquitetura nativa dos Xbox, os limites dos protótipos PS4/PS5, a integração HTML posterior, a restauração da base e o processo de build/assinatura. O adiamento abaixo descreve o escopo da entrega original de navegação; consulte o pedido atual do usuário antes de iniciar outro trabalho de temas.

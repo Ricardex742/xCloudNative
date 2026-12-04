@@ -26,8 +26,11 @@ import com.xcloud.tclnative.catalog.XboxFriend
 import com.xcloud.tclnative.catalog.XboxGameProgress
 import com.xcloud.tclnative.catalog.XboxProfile
 import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.settings.UiTheme
 import com.xcloud.tclnative.ui.dashboard.GameDashboardView
 import com.xcloud.tclnative.ui.dashboard.DashboardTheme
+import com.xcloud.tclnative.ui.dashboard.ArtworkBackend
+import com.xcloud.tclnative.ui.dashboard.ArtworkRequest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +40,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowViewRootImpl
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -48,6 +54,88 @@ import java.util.concurrent.atomic.AtomicReference
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class DashboardTest {
+    @Test fun homeShowsMatchingOnlineFriendsOnlyOnTheSelectedCardAndReusesTheSnapshot() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        DashboardTheme.apply(activity, UiTheme.SERIES_PURPLE)
+        val library = GameLibrary(activity, "home-presence-demo")
+        val artwork = ArtworkBackend.get(activity)
+        fun fixture(file: String, width: Int, height: Int): String {
+            val name = "home-presence-demo/$file"
+            val bitmap = javaClass.getResourceAsStream("/console-demo/$file")!!.use(android.graphics.BitmapFactory::decodeStream)
+            val size = artwork.policy.sizeFor(width, height)
+            val fitted = size.fit(bitmap.width, bitmap.height)
+            val resized = Bitmap.createScaledBitmap(bitmap, fitted.width, fitted.height, true)
+            if (resized !== bitmap) bitmap.recycle()
+            artwork.cache.put(ArtworkRequest.create(name, size.width, size.height), resized)
+            return name
+        }
+        val avatar = fixture("halo.jpg", 96, 96)
+        val cover = fixture("forza.jpg", 256, 320)
+        val first = games[0].copy(xboxTitleId = "0x2a", posterUrl = cover, tileUrl = cover)
+        val second = games[1].copy(xboxTitleId = "43", posterUrl = fixture("sea-of-thieves.jpg", 256, 320))
+        library.saveCloudRecent(listOf(first.titleId, second.titleId))
+        var requests = 0
+        val view = GameDashboardView(activity, library, {}, {}, {}, {}, onLoadFriends = {
+            requests++
+            if (requests > 1) emptyList() else listOf(
+                XboxFriend("7", "Corredor", FriendPresence.ONLINE, null, "42", avatar),
+                XboxFriend("8", "Piloto", FriendPresence.ONLINE, null, "42"),
+                XboxFriend("9", "Em outro jogo", FriendPresence.ONLINE, null, "43"),
+                XboxFriend("10", "Ausente", FriendPresence.AWAY, null, "42"),
+                XboxFriend("11", "Fora de linha", FriendPresence.OFFLINE, null, "42")
+            )
+        })
+        try {
+            activity.setContentView(view)
+            view.setGames(listOf(first, second))
+            layout(activity.window.decorView, 1280, 720)
+            val root = ReflectionHelpers.callInstanceMethod<Any>(activity.window.decorView, "getViewRootImpl")
+            Shadow.extract<ShadowViewRootImpl>(root).callWindowFocusChanged(true)
+            shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS)
+            layout(view, 1280, 720)
+            view.restoreFocus(refreshCatalog = false)
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+            layout(view, 1280, 720)
+            val grid = view.allViews.filterIsInstance<RecyclerView>().single()
+            val firstCard = grid.findViewHolderForAdapterPosition(0)!!.itemView
+            val secondCard = grid.findViewHolderForAdapterPosition(1)!!.itemView
+            val badge = firstCard.findViewWithTag<View>("home-friends-playing")
+            assertEquals(View.VISIBLE, badge.visibility)
+            assertTrue(badge.allViews.filterIsInstance<android.widget.ImageView>().any {
+                it.visibility == View.VISIBLE && it.drawable is androidx.core.graphics.drawable.RoundedBitmapDrawable
+            })
+            assertTrue(firstCard.contentDescription.contains("Corredor, Piloto"))
+            assertFalse(firstCard.contentDescription.contains("Ausente"))
+            assertFalse(firstCard.contentDescription.contains("Fora de linha"))
+            assertNull(secondCard.findViewWithTag<View>("home-friends-playing"))
+
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            File("build/reports/dashboard/home-friends-playing.png").apply { parentFile!!.mkdirs() }
+                .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+
+            assertTrue(secondCard.requestFocus())
+            layout(view, 1280, 720)
+            assertEquals(View.GONE, firstCard.findViewWithTag<View>("home-friends-playing").visibility)
+            assertTrue(secondCard.contentDescription.contains("Em outro jogo"))
+            assertEquals(1, requests)
+
+            shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS)
+            assertEquals(2, requests)
+            assertEquals(View.GONE, secondCard.findViewWithTag<View>("home-friends-playing").visibility)
+            view.selectTab(LibraryTab.ALL)
+            layout(view, 1280, 720)
+            shadowOf(Looper.getMainLooper()).idleFor(80, TimeUnit.SECONDS)
+            assertEquals(2, requests)
+        } finally {
+            view.close()
+            DashboardTheme.apply(activity, UiTheme.GREEN)
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun returnToPlayUsesCloudOrderKeepsCachedHistoryOnFailureAndClearsConfirmedEmpty() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val activity=controller.get()

@@ -17,6 +17,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -60,15 +61,18 @@ import com.xcloud.tclnative.catalog.FriendPresence
 import com.xcloud.tclnative.catalog.ownershipProductKey
 import com.xcloud.tclnative.signaling.GameTitle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -101,6 +105,7 @@ class GameDashboardView(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val favoriteWrites = Mutex()
     private val posters = PosterLoader(context, scope,frameBound=true)
+    private val presencePosters = PosterLoader(context, scope)
     private var gameDetails: ConsoleDialog? = null
     private val consoleBackdrop = ConsoleThemeBackdrop(context)
     private val seriesStore=SeriesPersonalizationStore(context)
@@ -184,6 +189,9 @@ class GameDashboardView(
     }
     private var selectedCard: CatalogCard? = null
     val selectedGame: GameTitle? get() = selectedCard?.playableGame()
+    private var homePresenceJob: Job? = null
+    private var homePresenceAt: Long? = null
+    private var homeFriendsByGame: Map<String, List<XboxFriend>>? = null
     private var scale = 1f
     private var carouselScale = 1f
     private var coverHeight = 1
@@ -514,6 +522,9 @@ class GameDashboardView(
         consoleBackdrop.setArtwork(null)
         shortcutSkins.forEach { it.clear() }
         artworkPaused=true
+        homePresenceAt = null
+        homeFriendsByGame = null
+        updateHomePresence()
         pendingCatalog=null; catalogFocus.cancel()
         metadataJob?.cancel(); metadataJob=null
         headerArtJob?.cancel(); posters.pause()
@@ -526,6 +537,7 @@ class GameDashboardView(
         officialGalleries.putAll(pendingGalleries); pendingGalleries.clear()
         refresh()
         posters.resume(); renderProfile()
+        updateHomePresence()
         selectedCard?.let { loadHeaderArtwork(it) }
         adapter.notifyItemRangeChanged(0,adapter.itemCount,"artwork")
     }
@@ -793,6 +805,7 @@ class GameDashboardView(
             catalogFocus.cancel()
             val browseChanged = activeTab.hasBrowseTools || tab.hasBrowseTools
             activeTab = tab; selectedCard = null
+            updateHomePresence()
             catalogGenres = emptySet()
             updateGenreButton()
             if (designScene == ConsoleScene.XBOX_SERIES) configureCardLayout()
@@ -1087,6 +1100,7 @@ class GameDashboardView(
     private fun updateSelected(game: CatalogCard?) {
         val previous = selectedCard
         selectedCard = game
+        updateHomePresence()
         if(previous?.key!=game?.key) refreshSeriesSelection()
         if (previous?.key==game?.key && previous?.name==game?.name && previous?.tileUrl==game?.tileUrl &&
             previous?.posterUrl==game?.posterUrl && previous?.product?.heroUrl==game?.product?.heroUrl &&
@@ -1116,6 +1130,46 @@ class GameDashboardView(
         headerIcon.contentDescription = UiText.text("Ícone de {0}",UiText.nested(game.name))
         // Fast D-pad navigation updates text immediately and loads art only after focus settles.
         headerArtJob=scope.launch { delay(120); if(selectedCard?.key==game.key) loadHeaderArtwork(game) }
+    }
+
+    private fun isPlayingHome() = !artworkPaused && activeTab == LibraryTab.RECENT &&
+        searchQuery.isBlank() && !playStationGrid
+
+    private fun playingFriends(title: String): List<XboxFriend>? {
+        val checked = homePresenceAt ?: return null
+        val snapshot = homeFriendsByGame ?: return null
+        return if (SystemClock.elapsedRealtime() - checked < HOME_PRESENCE_REFRESH_MS)
+            snapshot[title].orEmpty() else null
+    }
+
+    private fun updateHomePresence() {
+        for (index in 0 until grid.childCount) (grid.getChildAt(index) as? GameCard)?.bindPresence()
+        val load = onLoadFriends
+        val canCheck = !closed && isPlayingHome() && isAttachedToWindow && hasWindowFocus() &&
+            normalizeXboxTitleId(selectedGame?.xboxTitleId) != null
+        if (!canCheck || load == null) {
+            homePresenceJob?.cancel()
+            homePresenceJob = null
+            return
+        }
+        if (homePresenceJob?.isActive == true) return
+        homePresenceJob = scope.launch {
+            while (isActive) {
+                homePresenceAt?.let { delay((it + HOME_PRESENCE_REFRESH_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L)) }
+                val people = try {
+                    withTimeoutOrNull(12_000) { load() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (!isActive) break
+                homeFriendsByGame = people?.filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId != null }
+                    ?.groupBy { checkNotNull(it.xboxTitleId) }
+                homePresenceAt = SystemClock.elapsedRealtime()
+                for (index in 0 until grid.childCount) (grid.getChildAt(index) as? GameCard)?.bindPresence()
+            }
+        }
     }
     private fun loadHeaderArtwork(game: CatalogCard) {
         if(designScene.playStation) {
@@ -1226,7 +1280,7 @@ class GameDashboardView(
             initialFavorite = favorite,
             loadProgress = if (title != null && loader != null) ({ loader(title) }) else null,
             loadFriends = if (title != null && friends != null) ({
-                friends().filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId == title }
+                playingFriends(title) ?: friends().filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId == title }
             }) else null,
             onControls = controls
         ).dialog
@@ -2358,10 +2412,19 @@ class GameDashboardView(
         }
         override fun onViewAttachedToWindow(holder: CoverHolder) {
             val position=holder.bindingAdapterPosition
-            if(position!=RecyclerView.NO_POSITION) holder.card.bindArtwork(items[position])
+            if(position!=RecyclerView.NO_POSITION) {
+                holder.card.bindArtwork(items[position])
+                holder.card.bindPresence()
+            }
         }
-        override fun onViewDetachedFromWindow(holder: CoverHolder) { posters.cancel(holder.card.image) }
-        override fun onViewRecycled(holder: CoverHolder) { posters.cancel(holder.card.image) }
+        override fun onViewDetachedFromWindow(holder: CoverHolder) {
+            posters.cancel(holder.card.image)
+            holder.card.clearPresence()
+        }
+        override fun onViewRecycled(holder: CoverHolder) {
+            posters.cancel(holder.card.image)
+            holder.card.clearPresence()
+        }
     }
     private class CoverHolder(val card: GameCard) : RecyclerView.ViewHolder(card)
     private inner class GameCard(context: Context) : FrameLayout(context) {
@@ -2404,6 +2467,8 @@ class GameDashboardView(
         private val favorite = CoverMarkerView(context)
         private val purchase = CoverMarkerView(context, CoverMark.PURCHASE)
         private val touchBadge = CoverMarkerView(context, CoverMark.TOUCH)
+        private var presenceBadge: HomePresenceBadge? = null
+        private var descriptionWithoutPresence: String? = null
         var focused = false
             set(value) {
                 field=value
@@ -2590,9 +2655,10 @@ class GameDashboardView(
         fun bindFavorite(game: CatalogCard) {
             val starred=game.game?.let { library.isFavorite(it.titleId) } == true
             val list = designScene == ConsoleScene.XBOX_360 || designScene == ConsoleScene.XBOX_ORIGINAL
-            contentDescription = game.name + (if(starred) UiText.text(", favorito") else "") +
+            descriptionWithoutPresence = game.name + (if(starred) UiText.text(", favorito") else "") +
                 (if(game.purchased) UiText.text(", comprado") else "") +
                 (if(game.touchCompatible) ", ${UiText.text("Jogar com toque")}" else "")
+            bindPresence()
             favorite.visibility=if(starred) View.VISIBLE else View.GONE
             purchase.visibility = if (game.purchased) View.VISIBLE else View.GONE
             touchBadge.visibility = if (game.touchCompatible) View.VISIBLE else View.GONE
@@ -2628,6 +2694,48 @@ class GameDashboardView(
                     marginEnd = ((if (starred && !list) 33 else 4) * scale).roundToInt()
                 }
             }
+        }
+
+        fun bindPresence() {
+            val card = boundCard
+            val title = if (isPlayingHome() && card?.key == selectedCard?.key)
+                normalizeXboxTitleId(card?.playableGame()?.xboxTitleId) else null
+            val friends = title?.let(::playingFriends).orEmpty()
+            if (friends.isEmpty()) {
+                clearPresence()
+                return
+            }
+            val s = if (cardHorizontal) carouselScale else scale
+            val compact = designScene == ConsoleScene.XBOX_360 || designScene == ConsoleScene.XBOX_ORIGINAL
+            val inset = (5f * s).roundToInt().coerceAtLeast(1)
+            val clearance = when (designScene) {
+                ConsoleScene.XBOX_360_METRO -> 41
+                ConsoleScene.XBOX_360_NXE -> 38
+                ConsoleScene.XBOX_SERIES -> if (seriesGrid) 34 else 46
+                ConsoleScene.PS4, ConsoleScene.PS5, ConsoleScene.XBOX_360, ConsoleScene.XBOX_ORIGINAL -> 0
+                else -> 52
+            }
+            val bottom = (clearance * s).roundToInt() + inset
+            val badge = presenceBadge ?: HomePresenceBadge(context, presencePosters).also {
+                presenceBadge = it
+                cover.addView(it, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
+            }
+            val params = badge.layoutParams as LayoutParams
+            if (params.marginStart != inset || params.bottomMargin != bottom) {
+                params.marginStart = inset
+                params.marginEnd = inset
+                params.bottomMargin = bottom
+                badge.layoutParams = params
+            }
+            badge.bind(friends, s, compact)
+            if (cover.getChildAt(cover.childCount - 1) !== badge) cover.bringChildToFront(badge)
+            val names = friends.take(3).joinToString { it.gamertag }
+            contentDescription = UiText.text("{0} · Amigos jogando agora: {1}", UiText.nested(descriptionWithoutPresence.orEmpty()), UiText.nested(names))
+        }
+
+        fun clearPresence() {
+            presenceBadge?.bind(emptyList(), 0f, false)
+            contentDescription = descriptionWithoutPresence
         }
         fun bindArtwork(game: CatalogCard) {
             fallback.visibility=VISIBLE
@@ -2697,11 +2805,25 @@ class GameDashboardView(
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (!hasWindowFocus) searchKey.cancel()
+        updateHomePresence()
     }
-    override fun onDetachedFromWindow() { searchKey.cancel();closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false };super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        searchKey.cancel()
+        closeServiceMenu()
+        homePresenceJob?.cancel()
+        homePresenceJob = null
+        if (appearanceListening) {
+            appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
+            appearanceListening = false
+        }
+        super.onDetachedFromWindow()
+    }
     fun close() { if (!closed) {
         closed = true;searchKey.cancel();gameDetails?.dismiss();closeServiceMenu();if(appearanceListening) { appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener);appearanceListening=false }
-        consoleBackdrop.close();shortcutSkins.forEach { it.clear() };scope.cancel(); posters.close(); grid.adapter = null
+        consoleBackdrop.close();shortcutSkins.forEach { it.clear() };scope.cancel(); posters.close();presencePosters.close();grid.adapter = null
     } }
-    companion object { const val COLUMNS = 6 }
+    companion object {
+        const val COLUMNS = 6
+        private const val HOME_PRESENCE_REFRESH_MS = 60_000L
+    }
 }

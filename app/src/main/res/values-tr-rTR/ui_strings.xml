@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"Dikey"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"Özgün görüntüyü veya mevcut işlem uygulanmış görüntüyü seçin."</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"Görüntü yakalanamadı."</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"Güncellemeleri denetle"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"GitHub denetleniyor…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"Yüklü sürüm: {0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"Resmî APK’yı indir"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"En son sürümü kullanıyorsunuz."</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"Yeni sürümün resmî APK’sı henüz yayımlanmadı."</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"Güncelleme var: {0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"Güncelleme denetlenemedi."</string>
+    <string name="ui_04d525de7d464099" formatted="false">"APK bağlantısı kopyalandı."</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → en fazla 120 FPS — deneme"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"Kararlı 60 FPS içerik bekleniyor"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"Sonraki oyunda uygulanır. 30 → 60 modu, 60 FPS yayınlardaki yinelenen kareler dâhil olmak üzere 30 FPS içeriği destekler. 60 → 120 denemesi farklı 60 FPS kareler, en az 120 Hz’de çalışan ekran ve otomatik sunum gerektirir. İkisi de GLES 3 gerektirir ve kare başına 2,5 MP’ye kadar destekler. Kare üretimi gecikme ve görüntü bozulmaları ekleyebilir."</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"Şu anda oynuyor"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Şu anda oynayan arkadaşlar: {1}"</string>
 </resources>

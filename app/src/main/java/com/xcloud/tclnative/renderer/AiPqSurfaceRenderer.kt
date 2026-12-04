@@ -20,6 +20,7 @@ import com.xcloud.tclnative.settings.PresentationPacing
 import com.xcloud.tclnative.settings.ReconstructionSettings
 import com.xcloud.tclnative.settings.ImageComparison
 import com.xcloud.tclnative.settings.ImageLabSettings
+import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import com.xcloud.tclnative.webrtc.ClientDisplayDimensions
 import org.webrtc.EglBase
 import org.webrtc.RendererCommon
@@ -61,6 +62,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         override fun onDisplayRemoved(id: Int) { onOutputModesChanged?.invoke() }
         override fun onDisplayChanged(id: Int) {
             if (!released && display?.displayId == id) {
+                if (!supportsHighRefresh()) suspendHighRateGeneration()
                 updateVideoLayout()
                 onOutputModesChanged?.invoke()
             }
@@ -76,7 +78,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if(visibility!=android.view.View.VISIBLE)frameInterpolation?.setEnabled(false)
+        if (visibility != android.view.View.VISIBLE) {
+            frameInterpolation?.setEnabled(false)
+            updateHighRateHint(false)
+        }
     }
     override fun onDetachedFromWindow() {
         stopWatchingDisplay();cancelBufferVerification();super.onDetachedFromWindow()
@@ -136,6 +141,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var pacedSink: FramePacedVideoSink?=null
     private var frameInterpolation: MotionFrameSink?=null
     private var interpolationSession=false
+    private var interpolationMode = ExperimentalFrameGeneration.OFF
     private var pacingMode=PresentationPacing.OFF
     fun setPresentationPacing(mode: PresentationPacing) { pacingMode=mode }
     @Volatile private var generation = 0
@@ -171,6 +177,28 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal var presentationFps = 0
     private val eglFpsLimit get() = if (compatibility) 30 else presentationFps
     private val nominalPresentationFps get() = eglFpsLimit.takeIf { it > 0 } ?: 60
+    private var highRateHint = false
+
+    private fun supportsHighRefresh() = display?.refreshRate?.let { it.isFinite() && it >= 119f } == true
+
+    private fun canTryHighRate() = presentationFps == 0 && supportsHighRefresh() &&
+        (context as? android.app.Activity)?.let { !it.isInMultiWindowMode && !it.isInPictureInPictureMode } == true
+
+    private fun thermalLimitReached(power: android.os.PowerManager?) =
+        Build.VERSION.SDK_INT >= 29 && power != null &&
+            power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+
+    internal fun suspendHighRateGeneration() {
+        if (interpolationMode != ExperimentalFrameGeneration.TRIAL_60_TO_120) return
+        frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED)
+        updateHighRateHint(false)
+    }
+
+    private fun updateHighRateHint(enabled: Boolean) {
+        if (highRateHint == enabled) return
+        highRateHint = enabled
+        renderer?.holder?.let(::applyFrameRateHint)
+    }
 
     internal fun setFrameRateMatching(enabled: Boolean) {
         if (matchFrameRate == enabled) return
@@ -181,7 +209,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun applyFrameRateHint(holder: android.view.SurfaceHolder) {
         frameRateHintRequested = false
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
-        val rate = if (matchFrameRate) nominalPresentationFps.toFloat() else 0f
+        val rate = if (!matchFrameRate) 0f else if (highRateHint) 120f else nominalPresentationFps.toFloat()
         val type = if (matchFrameRate) android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
         val applied = runCatching { holder.surface.setFrameRate(rate, type) }.isSuccess
@@ -204,7 +232,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun setImageComparison(value: ImageComparison) {
         if(imageComparison==value)return
         imageComparison=value;aspectDrawer?.globalImageComparison=value.ordinal;fsrPerformance.reset()
-        if(value!=ImageComparison.PROCESSED)frameInterpolation?.setEnabled(false,FrameGenerationPhase.COMPARISON)
+        if (value != ImageComparison.PROCESSED) {
+            frameInterpolation?.setEnabled(false, FrameGenerationPhase.COMPARISON)
+            updateHighRateHint(false)
+        }
     }
     private fun requestedLabLevel()=when {
         !imageLab.hasImageEffects || compatibility -> 0
@@ -218,7 +249,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         imageLab=value.bounded();imageLabLevel=requestedLabLevel()
         fsrPerformance.reset();applyTreatmentBudget()
         frameInterpolation?.updateProtection(value.protection.ordinal)
-        if(!value.enabled || value.comparison!=ImageComparison.PROCESSED || value.frameGeneration==com.xcloud.tclnative.settings.ExperimentalFrameGeneration.OFF) frameInterpolation?.setEnabled(false,if(value.comparison!=ImageComparison.PROCESSED) FrameGenerationPhase.COMPARISON else FrameGenerationPhase.OFF)
+        if (!value.enabled || value.comparison != ImageComparison.PROCESSED || value.frameGeneration != interpolationMode) {
+            frameInterpolation?.setEnabled(false, if (value.comparison != ImageComparison.PROCESSED)
+                FrameGenerationPhase.COMPARISON else FrameGenerationPhase.OFF)
+            updateHighRateHint(false)
+        }
     }
     private val reconstructionController=ReconstructionController()
     private var requestedTreatment=ImageTreatmentSettings()
@@ -533,8 +568,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
         }
         frameInterpolation?.observePresentation(draws,now)
-        if((context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode==true)
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        if (power?.isPowerSaveMode == true) {
             frameInterpolation?.setEnabled(false,FrameGenerationPhase.PROTECTED)
+            updateHighRateHint(false)
+        } else if (interpolationMode == ExperimentalFrameGeneration.TRIAL_60_TO_120) {
+            if (!canTryHighRate() || thermalLimitReached(power)) suspendHighRateGeneration()
+            else if (frameInterpolation?.acceptingGeneration != true) updateHighRateHint(false)
+        }
         if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && imageLabLevel==0) || (!fsrEnabled && !treatmentBudget.image.active && imageLabLevel==0) ||
             (fsrEnabled && fsrDetailLevel==0 && aspectDrawer?.isFsrBypassed()==true && !treatmentBudget.image.active && imageLabLevel==0)) { fsrPerformance.reset();return }
         val slow=fsrPerformance.observe(now,draws,metrics,foreground && fresh,targetFps) ?: return
@@ -590,19 +631,24 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
         }
         val lab=imageLab.forDevice(constrainOptionalEffects)
-        val requestedGeneration=lab.enabled && lab.frameGeneration==com.xcloud.tclnative.settings.ExperimentalFrameGeneration.AUTO_30_TO_60 &&
+        val requestedGeneration=lab.enabled && lab.frameGeneration != ExperimentalFrameGeneration.OFF &&
             lab.comparison==ImageComparison.PROCESSED && imageComparison==ImageComparison.PROCESSED &&
             !compatibility && presentationFps != 30
         val glVersion=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-        val power=context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        val motion=if(requestedGeneration) {
+        val power=context.getSystemService(android.os.PowerManager::class.java)
+        val highRate = lab.frameGeneration == ExperimentalFrameGeneration.TRIAL_60_TO_120
+        val eligible = glVersion >= 0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode != true &&
+            (!highRate || canTryHighRate() && !thermalLimitReached(power))
+        val motion=if(requestedGeneration && eligible) {
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
             MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,lab.protection.ordinal,useFence=useFence)},scheduler,
-                eligible=glVersion>=0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode!=true)
+                sourceFps = lab.frameGeneration.sourceFps)
         }else null
         frameInterpolation=motion
-        interpolationSession=motion!=null && glVersion>=0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode!=true
+        interpolationSession = motion != null
+        interpolationMode = if (motion != null) lab.frameGeneration else ExperimentalFrameGeneration.OFF
+        updateHighRateHint(motion != null && highRate)
         applyTreatmentBudget()
         val paced=if(motion==null && pacingMode==PresentationPacing.SMOOTH && !compatibility) FramePacedVideoSink(delivery,failed={ error ->
             post { if (acceptsDelivery()) onRenderError?.invoke(error) }
@@ -625,7 +671,16 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             trackSink = sink
             currentTrack = track
             trackFirstDelivery = firstDelivery
-        } catch (e: Exception) { motion?.close();frameInterpolation=null;paced?.close();pacedSink=null;onRenderError?.invoke(e) }
+        } catch (e: Exception) {
+            motion?.close()
+            frameInterpolation = null
+            interpolationMode = ExperimentalFrameGeneration.OFF
+            interpolationSession = false
+            updateHighRateHint(false)
+            paced?.close()
+            pacedSink = null
+            onRenderError?.invoke(e)
+        }
     }
     suspend fun detachTransportTrack() = rendererChanges.withLock {
         resetPerformanceCadence()
@@ -638,6 +693,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val motion = frameInterpolation
         val paced = pacedSink
         frameInterpolation = null
+        interpolationMode = ExperimentalFrameGeneration.OFF
+        updateHighRateHint(false)
         pacedSink = null
         interpolationSession=false
         trackSink = null
@@ -691,10 +748,15 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val resumedComparison=state.phase==FrameGenerationPhase.COMPARISON && imageComparison==ImageComparison.PROCESSED && imageLab.comparison==ImageComparison.PROCESSED
             return (if(requested && (state.phase==FrameGenerationPhase.OFF || resumedComparison)) state.copy(phase=FrameGenerationPhase.NEXT_SESSION) else state).text()
         }
-        if(!imageLab.enabled || imageLab.frameGeneration==com.xcloud.tclnative.settings.ExperimentalFrameGeneration.OFF) return null
+        if(!imageLab.enabled || imageLab.frameGeneration==ExperimentalFrameGeneration.OFF) return null
         val gl=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        val highRate = imageLab.frameGeneration == ExperimentalFrameGeneration.TRIAL_60_TO_120
         return FrameGenerationSnapshot(when {
-            compatibility || constrainOptionalEffects || gl<0x30000 -> FrameGenerationPhase.UNSUPPORTED
+            compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
+                (highRate && !canTryHighRate()) ->
+                FrameGenerationPhase.UNSUPPORTED
+            power?.isPowerSaveMode == true || highRate && thermalLimitReached(power) -> FrameGenerationPhase.PROTECTED
             imageComparison!=ImageComparison.PROCESSED || imageLab.comparison!=ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
             else -> FrameGenerationPhase.NEXT_SESSION
         }).text()

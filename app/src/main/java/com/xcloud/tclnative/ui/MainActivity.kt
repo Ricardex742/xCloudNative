@@ -738,7 +738,10 @@ open class MainActivity : Activity() {
     private fun updateWindowedDisplay(windowed: Boolean) {
         val wasWindowed = displaySuspendedForWindow
         displaySuspendedForWindow = windowed
-        if (windowed) restoreVideoOutput()
+        if (windowed) {
+            if (::surfaceRenderer.isInitialized) surfaceRenderer.suspendHighRateGeneration()
+            restoreVideoOutput()
+        }
         else if (wasWindowed) {
             setGamePresentation(gamePresentationActive)
             refreshPlayingDisplay()
@@ -2064,6 +2067,7 @@ open class MainActivity : Activity() {
         syncGameplayNotificationCondition(inMiniPlayer)
         if (!::touchView.isInitialized) return
         if (inMiniPlayer) {
+            surfaceRenderer.suspendHighRateGeneration()
             stopGameRecording()
             miniPlayerSession = true
             closeGameTools()

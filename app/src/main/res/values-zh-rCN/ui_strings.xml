@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"竖屏"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"选择原始图像或应用当前处理效果的显示图像。"</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"无法截取图像。"</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"检查更新"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"正在查询 GitHub…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"已安装版本：{0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"下载官方 APK"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"你已在使用最新版本。"</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"新版本的官方 APK 尚未发布。"</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"有可用更新：{0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"无法检查更新。"</string>
+    <string name="ui_04d525de7d464099" formatted="false">"已复制 APK 链接。"</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → 最高 120 FPS · 测试"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"正在等待稳定的 60 FPS 内容"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"下次开始游戏时生效。30 → 60 模式支持 30 FPS 内容，包括 60 FPS 视频流中的重复帧。60 → 120 测试需要 60 FPS 的不同画面帧、以至少 120 Hz 运行的屏幕以及自动呈现。两种模式都需要 GLES 3，支持每帧最多 250 万像素。生成帧可能增加延迟并产生画面瑕疵。"</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"正在玩"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · 正在玩此游戏的好友：{1}"</string>
 </resources>

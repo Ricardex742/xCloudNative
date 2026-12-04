@@ -1638,4 +1638,18 @@
     <string name="ui_dd9b43ac3a921c53" formatted="false">"縦向き"</string>
     <string name="ui_e88cdd0aac7509c4" formatted="false">"元の画像か、現在の処理を適用した表示画像を選択してください。"</string>
     <string name="ui_fd48c145fda6419d" formatted="false">"画像を撮影できませんでした。"</string>
+    <string name="ui_5e5a5ee710e4badc" formatted="false">"アップデートを確認"</string>
+    <string name="ui_3ed5443e9c29be6b" formatted="false">"GitHubを確認中…"</string>
+    <string name="ui_d7aaa614ddea13b6" formatted="false">"インストール済みのバージョン：{0}"</string>
+    <string name="ui_b4707bce61f9a48c" formatted="false">"公式APKをダウンロード"</string>
+    <string name="ui_3d416090a778b9fd" formatted="false">"最新版を使用しています。"</string>
+    <string name="ui_ce2fa695dd631200" formatted="false">"新バージョンの公式APKは公開待ちです。"</string>
+    <string name="ui_6b425a3287d562b9" formatted="false">"アップデートがあります：{0}"</string>
+    <string name="ui_55bb7c71655bff4f" formatted="false">"アップデートを確認できませんでした。"</string>
+    <string name="ui_04d525de7d464099" formatted="false">"APKのリンクをコピーしました。"</string>
+    <string name="ui_fb8493d341e7ece4" formatted="false">"60 → 最大120 FPS（試験）"</string>
+    <string name="ui_ea1456e8fe6da085" formatted="false">"安定した60 FPSの映像を待っています"</string>
+    <string name="ui_a07668990c9326a1" formatted="false">"次回のプレイから適用されます。30 → 60は30 FPSの映像に対応し、60 FPS配信内の重複フレームも扱えます。60 → 120の試験には、異なるフレームを含む60 FPS映像、120 Hz以上で動作する画面、自動画面表示が必要です。どちらもGLES 3が必要で、1フレームあたり最大250万画素に対応します。フレーム生成により遅延や映像の乱れが生じる場合があります。"</string>
+    <string name="ui_175923a9a6556d68" formatted="false">"プレイ中"</string>
+    <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · プレイ中のフレンド：{1}"</string>
 </resources>
