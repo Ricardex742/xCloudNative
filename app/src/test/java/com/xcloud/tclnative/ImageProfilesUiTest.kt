@@ -51,7 +51,7 @@ class ImageProfilesUiTest {
             click("Perfil de imagem:");click("Pulso de Cor")
             assertEquals(ImageProfile.PULSO_DE_COR,ImageProfiles.selected(store.read()))
             click("Intensidade:")
-            all(latest().body).filterIsInstance<TextView>().single { it.isClickable && it.text.toString()=="0%" }.performClick()
+            all(latest().body).filterIsInstance<TextView>().single { it.isClickable && it.contentDescription=="0%" }.performClick()
             val pulso=PlaybackSettingsStore(activity).read()
             assertEquals(FsrMode.PULSO_DE_COR,pulso.fsr)
             assertEquals(FsrMode.OFF,ImageProfiles.forRendering(pulso).fsr)
