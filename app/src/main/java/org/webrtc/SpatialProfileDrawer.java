@@ -52,18 +52,16 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
 
   private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     final boolean vivid;
-    final Kernel[] kernels;
+    final Kernel kernel;
     int width, height;
     float strength = 1, saturation = 1, brightness, contrast = 1;
-    private int sizeLocation, outputLocation, xLocation, yLocation, periodLocation, weightsLocation;
+    private int sizeLocation, outputLocation, xLocation, yLocation, weightsLocation;
     private int strengthLocation, vividLocation, saturationLocation, brightnessLocation, contrastLocation;
-    private Kernel uploaded;
-    int activePeriod;
     boolean checkDraw;
 
-    Parameters(boolean vivid, Kernel[] kernels) {
+    Parameters(boolean vivid, Kernel kernel) {
       this.vivid = vivid;
-      this.kernels = kernels;
+      this.kernel = kernel;
     }
 
     @Override public void onNewShader(GlShader shader) {
@@ -75,12 +73,10 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       saturationLocation = shader.getUniformLocation("saturation");
       brightnessLocation = shader.getUniformLocation("brightness");
       contrastLocation = shader.getUniformLocation("contrast");
-      if (kernels != null) {
+      if (kernel != null) {
         outputLocation = shader.getUniformLocation("output_size");
-        periodLocation = shader.getUniformLocation("period");
         weightsLocation = shader.getUniformLocation("weights[0]");
       }
-      uploaded = null;
       checkDraw = true;
     }
 
@@ -93,20 +89,12 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       GLES20.glUniform1f(saturationLocation, saturation);
       GLES20.glUniform1f(brightnessLocation, brightness);
       GLES20.glUniform1f(contrastLocation, contrast);
-      activePeriod = 0;
-      if (kernels == null) return;
-      GLES20.glUniform2f(outputLocation, vw, vh);
-      for (Kernel kernel : kernels) {
-        if (!kernel.matches(width, height, vw, vh)) continue;
-        activePeriod = kernel.period;
-        if (uploaded != kernel) {
+      if (kernel != null) {
+        GLES20.glUniform2f(outputLocation, vw, vh);
+        if (checkDraw) {
           GLES20.glUniform4fv(weightsLocation, kernel.weights.length / 4, kernel.weights, 0);
-          uploaded = kernel;
-          checkDraw = true;
         }
-        break;
       }
-      GLES20.glUniform1i(periodLocation, activePeriod);
     }
   }
 
@@ -131,8 +119,11 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private final String name;
   private Drawer drawer;
   private Parameters parameters;
+  private String shaderSource;
+  private Kernel[] availableKernels;
   private boolean adaptiveOnly;
   private int width, height, sharpness = 100, saturation = 100, brightness, contrast = 100;
+  private int previousWidth, previousHeight, previousOutputWidth, previousOutputHeight;
   private volatile int activePeriod, drawnWidth, drawnHeight;
   private volatile String failure;
 
@@ -180,7 +171,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         clearErrors();
         render(kind, texture, textures, matrix, fw, fh, x, y, w, h);
       }
-      activePeriod = parameters.activePeriod;
+      activePeriod = parameters.kernel == null ? 0 : parameters.kernel.period;
       drawnWidth = w;
       drawnHeight = h;
       return true;
@@ -194,17 +185,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
 
   private void render(ImageTreatmentPipeline.Input kind, int texture, int[] textures, float[] matrix,
       int fw, int fh, int x, int y, int w, int h) {
-    if (drawer == null) {
-      if (!adaptiveOnly) {
-        int[] limit = new int[1];
-        GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, limit, 0);
-        adaptiveOnly = limit[0] < 96;
-      }
-      parameters = new Parameters(vivid, adaptiveOnly ? null : kernels(context));
-      String source = "#define PROFILE_PHASES " + (adaptiveOnly ? 0 : 1) + "\n"
-          + TreatmentShaderDrawer.asset(context, "spatial-profile.glsl");
-      drawer = new Drawer(source, parameters);
-    }
+    prepareDrawer(w, h);
     parameters.width = width;
     parameters.height = height;
     parameters.strength = sharpness / 100f;
@@ -220,6 +201,39 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       GlUtil.checkNoGLES2Error("spatial image profile");
       parameters.checkDraw = false;
     }
+  }
+
+  private void prepareDrawer(int outputWidth, int outputHeight) {
+    if (drawer != null && previousWidth == width && previousHeight == height
+        && previousOutputWidth == outputWidth && previousOutputHeight == outputHeight) return;
+    if (shaderSource == null) {
+      shaderSource = TreatmentShaderDrawer.asset(context, "spatial-profile.glsl");
+      if (!adaptiveOnly) {
+        int[] limit = new int[1];
+        GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, limit, 0);
+        adaptiveOnly = limit[0] < 96;
+        if (!adaptiveOnly) availableKernels = kernels(context);
+      }
+    }
+    Kernel selected = null;
+    if (!adaptiveOnly && availableKernels != null) {
+      for (Kernel kernel : availableKernels) {
+        if (kernel.matches(width, height, outputWidth, outputHeight)) {
+          selected = kernel;
+          break;
+        }
+      }
+    }
+    if (drawer == null || parameters.kernel != selected) {
+      release();
+      parameters = new Parameters(vivid, selected);
+      int period = selected == null ? 0 : selected.period;
+      drawer = new Drawer("#define PROFILE_PERIOD " + period + "\n" + shaderSource, parameters);
+    }
+    previousWidth = width;
+    previousHeight = height;
+    previousOutputWidth = outputWidth;
+    previousOutputHeight = outputHeight;
   }
 
   private static void clearErrors() {

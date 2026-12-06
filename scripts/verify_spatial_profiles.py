@@ -26,7 +26,7 @@ delete_tex = gl('glDeleteTextures', None, integer, C.POINTER(uint))
 get_error = gl('glGetError', uint)
 
 
-def program(calibrated, kind='RGB'):
+def program(period, kind='RGB'):
     sampler = 'uniform sampler2D video; vec4 sample(vec2 uv){return texture2D(video,uv);}'
     extension = ''
     if kind == 'OES':
@@ -36,7 +36,7 @@ def program(calibrated, kind='RGB'):
         sampler = ('uniform sampler2D y_tex,u_tex,v_tex; vec4 sample(vec2 p){'
                    'float y=texture2D(y_tex,p).r,u=texture2D(u_tex,p).r-.5,v=texture2D(v_tex,p).r-.5;'
                    'return vec4(y+1.4*v,y-.34*u-.71*v,y+1.77*u,1.);}')
-    fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PHASES {int(calibrated)}\n{sampler}\n{SHADER}'
+    fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PERIOD {period}\n{sampler}\n{SHADER}'
     result = create_program()
     attach_shader(result, compile_source(0x8B31, VERTEX))
     attach_shader(result, compile_source(0x8B30, fragment))
@@ -82,7 +82,6 @@ def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0):
     uniform2f(loc('step_x'), 1 / iw, 0)
     uniform2f(loc('step_y'), 0, -1 / ih)
     uniform1i(loc('video'), 0)
-    uniform1i(loc('period'), period)
     if period:
         rows = TABLES[period - 2]
         weights = [v for row in rows for v in (*row, 0, 0)]
@@ -147,15 +146,17 @@ def expected_pixel(pixels, iw, ih, x, y, period):
 
 
 if __name__ == '__main__':
-    calibrated, adaptive = program(True), program(False)
-    program(True, 'YUV')
-    if b'GL_OES_EGL_image_external ' in (get_string(0x1F03) or b'') + b' ':
-        program(True, 'OES')
+    adaptive = program(0)
+    oes_available = b'GL_OES_EGL_image_external ' in (get_string(0x1F03) or b'') + b' '
     w, h = 24, 18
     pixels = bytes(value for y in range(h) for x in range(w)
                    for value in ((x * 61 + y * 19) % 256, (x * 23 + y * 71) % 256,
                                  (x * 11 + y * 8) % 256, 255))
     for period in (2, 3, 4):
+        calibrated = program(period)
+        program(period, 'YUV')
+        if oes_available:
+            program(period, 'OES')
         for weights in TABLES[period - 2]:
             assert abs(sum(weights[::2]) - 1.) < 1e-6
             assert abs(sum(weights[1::2]) - 1.) < 1e-6
