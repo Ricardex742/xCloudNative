@@ -74,7 +74,9 @@ class ImageTreatmentUiTest {
             assertEquals(0,store.read().imageTreatment.deband);assertFalse(store.read().imageTreatment.spatial);assertEquals(25,store.read().sharpness)
             (ShadowDialog.getLatestDialog() as ConsoleDialog).dismiss()
             val scale=panel.chooseFsr()
-            assertEquals(2,all(scale.body).filterIsInstance<TextView>().count { it.isClickable })
+            val methods=all(scale.body).filterIsInstance<TextView>().filter { it.isClickable }
+                .map { it.contentDescription.toString().substringBefore(",") }
+            assertEquals(listOf("Padrão do aparelho", "AMD FSR 1.0.2", "Linha Clara", "Pulso de Cor"),methods)
             click(scale,"AMD FSR 1.0.2")
             assertEquals(FsrMode.FSR1,store.read().fsr)
             (ShadowDialog.getLatestDialog() as ConsoleDialog).dismiss()
@@ -109,9 +111,9 @@ class ImageTreatmentUiTest {
                 assertEquals(settings,store.read())
                 assertEquals(mode!=FsrMode.OFF,names.any { it.contains("Saída do escalador:") })
                 assertEquals(mode==FsrMode.OFF,names.any { it.contains("Upscaling nativo:") })
-                assertTrue(names.any { it.contains("Método de nitidez:") })
+                assertEquals(!mode.spatialProfile,names.any { it.contains("Método de nitidez:") })
                 assertEquals(mode==FsrMode.FSR1,names.any { it.startsWith("Intensidade dos detalhes:") })
-                assertTrue(names.any { it.startsWith("Nitidez:") })
+                assertEquals(!mode.spatialProfile,names.any { it.startsWith("Nitidez:") })
                 assertTrue(names.any { it.contains("Filtros adicionais:") });dialog.dismiss()
             }
             store.save(original)
