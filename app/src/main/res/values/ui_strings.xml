@@ -1656,8 +1656,8 @@
     <string name="ui_8dfa0387202e3ab6" formatted="false" tools:ignore="UnusedResources">"{0} · Amigos jogando agora: {1}"</string>
     <string name="ui_a00ff58f9e7466db" formatted="false" tools:ignore="UnusedResources">"Linha Clara"</string>
     <string name="ui_f37d4d0fce845f95" formatted="false" tools:ignore="UnusedResources">"Pulso de Cor"</string>
-    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara reconstrói detalhes com prioridade para a fidelidade da imagem."</string>
-    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor realça nitidez, contraste e saturação com proteção de cores."</string>
-    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."</string>
-    <string name="ui_63aa6083e360c58c" formatted="false">"Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão."</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false" tools:ignore="UnusedResources">"Linha Clara reconstrói detalhes com prioridade para a fidelidade da imagem."</string>
+    <string name="ui_cff6558535154443" formatted="false" tools:ignore="UnusedResources">"Pulso de Cor realça nitidez, contraste e saturação com proteção de cores."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false" tools:ignore="UnusedResources">"Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false" tools:ignore="UnusedResources">"Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão."</string>
 </resources>
