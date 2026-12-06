@@ -30,15 +30,37 @@ vec3 phaseColor(vec2 output_pixel, out float detail) {
     int start = int(phase.y * n + phase.x) * 5;
     vec2 position = (output_pixel + 0.5) * (n - 1.0) / n - 0.5;
     vec2 center = floor(position + 0.501);
-    vec3 a = atPixel(center + vec2(-1.0,-1.0),position);
-    vec3 b = atPixel(center + vec2( 0.0,-1.0),position);
-    vec3 c = atPixel(center + vec2( 1.0,-1.0),position);
-    vec3 d = atPixel(center + vec2(-1.0, 0.0),position);
-    vec3 e = atPixel(center,position);
-    vec3 f = atPixel(center + vec2( 1.0, 0.0),position);
-    vec3 g = atPixel(center + vec2(-1.0, 1.0),position);
-    vec3 h = atPixel(center + vec2( 0.0, 1.0),position);
-    vec3 i = atPixel(center + vec2( 1.0, 1.0),position);
+    vec2 outerLow = center - 1.0;
+    vec2 outerHigh = center + 1.0;
+    vec2 middle = center;
+    if (period == 3) {
+        // Place the central read at the output position. Bilinear reads widen
+        // the surrounding footprint using the same number of texture samples.
+        outerLow = center - 2.0 + 0.5 * step(vec2(0.5), phase);
+        outerHigh = center + 1.5 + 0.5 * step(vec2(1.5), phase);
+        middle = position;
+    }
+    vec2 upperLeft = outerLow;
+    vec2 upperRight = vec2(outerHigh.x,outerLow.y);
+    vec2 lowerLeft = vec2(outerLow.x,outerHigh.y);
+    vec2 lowerRight = outerHigh;
+    if (period == 2) {
+        // At 2x, mirror the wider samples around the source pixel per phase.
+        vec2 direction = 1.0 - 2.0 * phase;
+        upperLeft = center + direction * vec2(-1.2224131,-1.5474837);
+        upperRight = center + direction * vec2(0.2005156,-2.3892561);
+        lowerLeft = center + direction * vec2(-0.6094265,2.0360062);
+        lowerRight = center + direction * vec2(0.2031930,2.4924853);
+    }
+    vec3 a = atPixel(upperLeft,position);
+    vec3 b = atPixel(vec2(middle.x,outerLow.y),position);
+    vec3 c = atPixel(upperRight,position);
+    vec3 d = atPixel(vec2(outerLow.x,middle.y),position);
+    vec3 e = atPixel(middle,position);
+    vec3 f = atPixel(vec2(outerHigh.x,middle.y),position);
+    vec3 g = atPixel(lowerLeft,position);
+    vec3 h = atPixel(vec2(middle.x,outerHigh.y),position);
+    vec3 i = atPixel(lowerRight,position);
     vec4 k0 = weights[start];
     vec4 k1 = weights[start + 1];
     vec4 k2 = weights[start + 2];

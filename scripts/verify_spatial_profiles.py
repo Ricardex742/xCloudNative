@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Check the shipped single-pass image profiles on the software GLES renderer."""
+import math
+
 from gles_test_context import *
 
 ASSET = root / 'app/src/main/assets/enhancement'
@@ -9,6 +11,8 @@ VERTEX = ('attribute vec2 pos; uniform mat4 tex_mat; varying highp vec2 tc; '
           'varying highp vec2 profile_uv; void main(){gl_Position=vec4(pos,0.,1.); '
           'profile_uv=vec2(pos*.5+.5);tc=(tex_mat*vec4(profile_uv,0.,1.)).xy;}')
 LUMA = (.2126, .7152, .0722)
+WIDE_2X = ((-1.2224131, -1.5474837), (0.2005156, -2.3892561),
+           (-0.6094265, 2.0360062), (0.2031930, 2.4924853))
 VERTICES = (C.c_float * 8)(-1, -1, 1, -1, -1, 1, 1, 1)
 FLIP = (C.c_float * 16)(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1)
 matrix_uniform = gl('glUniformMatrix4fv', None, integer, integer, C.c_ubyte, C.POINTER(C.c_float))
@@ -99,20 +103,46 @@ def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0):
     return b''.join(raw[y * ow * 4:(y + 1) * ow * 4] for y in range(oh - 1, -1, -1))
 
 
+def axis_locations(pixel, period):
+    source = (pixel + .5) * (period - 1) / period - .5
+    center = math.floor(source + .501)
+    if period == 3:
+        phase = pixel % period
+        return (center - (2. if phase == 0 else 1.5), source, center + (2. if phase == 2 else 1.5))
+    return (center - 1, center, center + 1)
+
+
+def bilinear_pixel(pixels, width, height, x, y):
+    x = max(0., min(width - 1., x))
+    y = max(0., min(height - 1., y))
+    sx, sy = math.floor(x), math.floor(y)
+    dx, dy = x - sx, y - sy
+    right, bottom = min(sx + 1, width - 1), min(sy + 1, height - 1)
+    tl, tr = 4 * (sy * width + sx), 4 * (sy * width + right)
+    bl, br = 4 * (bottom * width + sx), 4 * (bottom * width + right)
+    return [
+        (pixels[tl + channel] * (1. - dx) + pixels[tr + channel] * dx) * (1. - dy)
+        + (pixels[bl + channel] * (1. - dx) + pixels[br + channel] * dx) * dy
+        for channel in range(3)
+    ]
+
+
 def expected_pixel(pixels, iw, ih, x, y, period):
-    ox = ((2 * x + 1) * (period - 1)) // (period * 2)
-    oy = ((2 * y + 1) * (period - 1)) // (period * 2)
+    xs, ys = axis_locations(x, period), axis_locations(y, period)
+    sample_points = [(sx, sy) for sy in ys for sx in xs]
+    if period == 2:
+        ox, oy = xs[1], ys[1]
+        dx, dy = 1 - 2 * (x % 2), 1 - 2 * (y % 2)
+        for i, (offset_x, offset_y) in zip((0, 2, 6, 8), WIDE_2X):
+            sample_points[i] = (ox + dx * offset_x, oy + dy * offset_y)
     weights = TABLES[period - 2][(y % period) * period + x % period]
     out = [0., 0., 0.]
-    for i in range(9):
-        sx = max(0, min(iw - 1, ox + i % 3 - 1))
-        sy = max(0, min(ih - 1, oy + i // 3 - 1))
-        index = 4 * (sy * iw + sx)
-        color = pixels[index:index + 3]
-        y = sum(a * b for a, b in zip(color, LUMA))
+    for i, (sx, sy) in enumerate(sample_points):
+        color = bilinear_pixel(pixels, iw, ih, sx, sy)
+        luma = sum(a * b for a, b in zip(color, LUMA))
         weight_y, weight_c = weights[2 * i:2 * i + 2]
         for channel in range(3):
-            out[channel] += weight_c * color[channel] + y * (weight_y - weight_c)
+            out[channel] += weight_c * color[channel] + luma * (weight_y - weight_c)
     return [round(max(0., min(255., channel))) for channel in out]
 
 
@@ -126,6 +156,9 @@ if __name__ == '__main__':
                    for value in ((x * 61 + y * 19) % 256, (x * 23 + y * 71) % 256,
                                  (x * 11 + y * 8) % 256, 255))
     for period in (2, 3, 4):
+        for weights in TABLES[period - 2]:
+            assert abs(sum(weights[::2]) - 1.) < 1e-6
+            assert abs(sum(weights[1::2]) - 1.) < 1e-6
         ow, oh = w * period // (period - 1), h * period // (period - 1)
         image = draw(calibrated, pixels, w, h, ow, oh, period)
         for y in range(oh):
