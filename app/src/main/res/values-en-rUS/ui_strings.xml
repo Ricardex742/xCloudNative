@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"Applies to the next session. The 30 → 60 mode accepts 30 FPS content, including duplicate frames in 60 FPS streams. The 60 → 120 trial requires distinct frames at 60 FPS, a display running at 120 Hz or higher, and automatic presentation. Both require GLES 3 and support frames up to 2.5 MP. Frame generation can add latency and artifacts."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Playing now"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Friends playing now: {1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara reconstructs detail with an emphasis on image fidelity."</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor enhances sharpness, contrast and saturation while protecting colors."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara prioritizes fidelity. Pulso de Cor enhances detail, contrast and saturation."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"Adjusts the profile strength. At 0%, the image uses standard scaling."</string>
 </resources>

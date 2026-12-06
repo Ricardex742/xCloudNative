@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"S’applique à la prochaine partie. Le mode 30 → 60 accepte le contenu à 30 i/s, y compris les images dupliquées dans un flux à 60 i/s. Le test 60 → 120 exige des images distinctes à 60 i/s, un écran fonctionnant à 120 Hz ou plus et une présentation automatique. Les deux modes requièrent GLES 3 et acceptent jusqu’à 2,5 Mpx par image. La génération peut ajouter du retard et des artefacts."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"En train de jouer"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amis en train de jouer : {1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara reconstruit les détails en privilégiant la fidélité de l’image."</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor renforce la netteté, le contraste et la saturation tout en protégeant les couleurs."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara privilégie la fidélité. Pulso de Cor renforce les détails, le contraste et la saturation."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"Règle l’intensité du profil. À 0 %, la mise à l’échelle standard est utilisée."</string>
 </resources>

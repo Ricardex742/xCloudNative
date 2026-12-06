@@ -246,7 +246,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Ajustes de nitidez, saturação, brilho e contraste durante a partida.
 - **AMD FSR 1.0.2 experimental**, com ampliação EASU e nitidez RCAS, RCAS adaptativo ou USM por luminância; em resolução nativa, aplica somente o realce escolhido.
 - Saída do FSR em **Automático, 1440p ou 4K experimental**, com proteção para retorno à escala padrão.
-- **Perfil de imagem** em **Vídeo** oferece **Imagem original**, **Perfil leve** e **AMD FSR 1.0.2**. Os ajustes avançados ficam disponíveis para personalização. O perfil FSR usa ampliação e nitidez e evita a etapa de FSR quando a intensidade está em 0%.
+- **Perfil de imagem** em **Vídeo** oferece **Imagem original**, **Perfil leve**, **AMD FSR 1.0.2**, **Linha Clara** e **Pulso de Cor**. Linha Clara prioriza a fidelidade. Pulso de Cor usa a mesma ampliação e reforça nitidez, contraste e saturação conforme a margem disponível nas cores. Os novos perfis usam uma passagem na GPU e têm controle de intensidade. Em 0%, ou quando a proteção de fluidez corta a ampliação, o app usa a escala padrão.
 - Compare **imagem original, tratada ou dividida no mesmo quadro**. A comparação suspende a geração de quadros até a próxima partida.
 - Tratamento opcional com **RCAS adaptativo ou USM na luminância**, limite de halos e proteção contra ruído.
 - **Debanding com dithering**, limpeza seletiva de compressão, reconstrução de cor nas bordas e antialiasing ajustáveis.

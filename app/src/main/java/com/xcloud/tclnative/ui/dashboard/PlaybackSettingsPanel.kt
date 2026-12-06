@@ -173,7 +173,7 @@ class PlaybackSettingsPanel(
             val profile=ImageProfiles.selected(value)
             addSetting(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value))),
                 UiText.text("Ajusta a imagem na sua tela. Inclui a ampliação com FSR."),ConsoleGlyph.IMAGE) { chooseImageProfile { showVideo() } }
-            if(profile==ImageProfile.LIGHT || profile==ImageProfile.FSR)
+            if(profile.adjustable)
                 addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity { showVideo() } }
             addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showVideo() } }
         }
@@ -320,11 +320,13 @@ class PlaybackSettingsPanel(
     fun showImage(): ConsoleDialog = showVideo()
     private fun methodName(mode: FsrMode): String = when(mode) {
         FsrMode.OFF -> UiText.text("Padrão do aparelho")
-        FsrMode.FSR1 -> mode.label
+        else -> mode.label
     }
     private fun methodDescription(mode: FsrMode): String = when(mode) {
         FsrMode.OFF -> UiText.text("Usa a escala padrão do aparelho. A nitidez e os filtros adicionais abaixo são opcionais.")
         FsrMode.FSR1 -> UiText.text("O FSR melhora detalhes e amplia o vídeo para a tela. A qualidade automática ajusta o processamento à fluidez da partida.")
+        FsrMode.LINHA_CLARA -> UiText.text("Linha Clara reconstrói detalhes com prioridade para a fidelidade da imagem.")
+        FsrMode.PULSO_DE_COR -> UiText.text("Pulso de Cor realça nitidez, contraste e saturação com proteção de cores.")
     }
     /** A few everyday chains; saved custom combinations stay available under Advanced. */
     fun showUpscaling(onBack: (() -> Unit)? = null): ConsoleDialog {
@@ -345,7 +347,7 @@ class PlaybackSettingsPanel(
                 }
             } else {
                 addMenuItem(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value)))) { chooseImageProfile() }
-                if(profile==ImageProfile.LIGHT || profile==ImageProfile.FSR)
+                if(profile.adjustable)
                     addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity() }
                 addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) { chooseGlobalComparison() }
                 addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showUpscaling() } }
@@ -360,13 +362,15 @@ class PlaybackSettingsPanel(
     }
     private fun chooseImageProfile(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
         enter(SettingsPage.UPSCALING);val value=store.read()
-        val profiles=listOf(ImageProfile.ORIGINAL,ImageProfile.LIGHT,ImageProfile.FSR)
-        return choices(UiText.text("Perfil de imagem"),UiText.text("Original mantém a imagem recebida e os ajustes de cor. Leve acrescenta nitidez. FSR combina ampliação e nitidez adaptativa."),
+        val profiles=ImageProfile.entries.filter { it!=ImageProfile.CUSTOM }
+        return choices(UiText.text("Perfil de imagem"),UiText.text("Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."),
             profiles.map {it.label to (it==ImageProfiles.selected(value))},onReturn) { save(value,ImageProfiles.apply(value,profiles[it]),onReturn) }
     }
     private fun chooseImageIntensity(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
         enter(SettingsPage.UPSCALING);val value=store.read();val levels=listOf(0,25,50,75,100)
-        return choices(UiText.text("Intensidade"),UiText.text("Ajusta a nitidez. Em 0%, o perfil FSR usa a escala padrão."),
+        val description=if(value.fsr.spatialProfile) UiText.text("Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão.")
+            else UiText.text("Ajusta a nitidez. Em 0%, o perfil FSR usa a escala padrão.")
+        return choices(UiText.text("Intensidade"),description,
             levels.map {"$it%" to (it==ImageProfiles.intensity(value))},onReturn) {save(value,ImageProfiles.withIntensity(value,levels[it]),onReturn)}
     }
     private fun chooseGlobalComparison(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
@@ -394,9 +398,11 @@ class PlaybackSettingsPanel(
                 if(mode==FsrMode.OFF && liveVideoMode==null) {
                     addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Upscaling nativo: {0}",UiText.nested(if(value.nativeUpscaling) UiText.text("Ativado") else UiText.text("Desativado")))) { chooseUpscaling() }
                 } else if(mode!=FsrMode.OFF) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Saída do escalador: {0}",UiText.nested(value.fsrOutput.label))) { chooseFsrOutput() }
-                val amount=if(mode==FsrMode.OFF) value.sharpness else value.fsrSharpness
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Nitidez: {0}%",UiText.nested(amount))) { chooseSharpeningStrength() }
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
+                if(!mode.spatialProfile) {
+                    val amount=if(mode==FsrMode.OFF) value.sharpness else value.fsrSharpness
+                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Nitidez: {0}%",UiText.nested(amount))) { chooseSharpeningStrength() }
+                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
+                }
                 if(mode==FsrMode.FSR1) {
                     addMenuItem(ConsoleGlyph.SPEED,UiText.text("Qualidade do processamento: {0}",UiText.nested(value.reconstruction.quality.label))) { chooseReconstructionQuality() }
                     addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade dos detalhes: {0}%",UiText.nested(value.reconstruction.strength))) { chooseReconstructionStrength() }
@@ -575,7 +581,8 @@ class PlaybackSettingsPanel(
             val mode=FsrMode.entries[it]
             val treatment=if(mode==FsrMode.FSR1 && current.fsr==FsrMode.OFF && current.imageTreatment.sharpening==ImageSharpening.LEGACY)
                 current.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA) else current.imageTreatment
-            save(current,current.copy(fsr=mode,imageTreatment=treatment))
+            val strength=if(mode.spatialProfile && !current.fsr.spatialProfile) 100 else current.fsrSharpness
+            save(current,current.copy(fsr=mode,fsrSharpness=strength,imageTreatment=treatment))
         }
     }
     fun chooseFsrOutput(): ConsoleDialog {

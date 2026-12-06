@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"Se aplica en la próxima partida. El modo 30 → 60 admite contenido a 30 FPS, incluso fotogramas duplicados en transmisiones a 60. La prueba 60 → 120 requiere fotogramas distintos a 60 FPS, una pantalla a 120 Hz o más y presentación automática. Ambos requieren GLES 3 y admiten hasta 2,5 MP por fotograma. La generación puede introducir latencia y artefactos."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Jugando ahora"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amigos jugando ahora: {1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara reconstruye los detalles dando prioridad a la fidelidad de la imagen."</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor realza la nitidez, el contraste y la saturación protegiendo los colores."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara prioriza la fidelidad. Pulso de Cor realza los detalles, el contraste y la saturación."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"Ajusta la intensidad del perfil. Al 0 %, la imagen usa la escala predeterminada."</string>
 </resources>

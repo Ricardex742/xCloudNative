@@ -661,7 +661,7 @@ open class MainActivity : Activity() {
         }
         val display = window.decorView.display
         val tv4k = devicePlatform.television && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
-            (settings.nativeUpscaling || (settings.fsr == FsrMode.FSR1 && settings.videoMode != VideoMode.COMPATIBILITY))
+            (settings.nativeUpscaling || (settings.fsr != FsrMode.OFF && settings.videoMode != VideoMode.COMPATIBILITY))
         surfaceRenderer.setFrameRateMatching(playbackDisplay.apply(display, settings.displayCadence, tv4k))
         AppControllerWindows.refreshPlaybackDisplay(this)
     }

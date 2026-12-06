@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"次回のプレイから適用されます。30 → 60は30 FPSの映像に対応し、60 FPS配信内の重複フレームも扱えます。60 → 120の試験には、異なるフレームを含む60 FPS映像、120 Hz以上で動作する画面、自動画面表示が必要です。どちらもGLES 3が必要で、1フレームあたり最大250万画素に対応します。フレーム生成により遅延や映像の乱れが生じる場合があります。"</string>
     <string name="ui_175923a9a6556d68" formatted="false">"プレイ中"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · プレイ中のフレンド：{1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara は画質の忠実さを重視して細部を再構成します。"</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor は色を保護しながら、鮮明さ、コントラスト、彩度を強調します。"</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara は忠実さを優先します。Pulso de Cor は細部、コントラスト、彩度を強調します。"</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"プロファイルの強度を調整します。0% では標準の拡大縮小を使用します。"</string>
 </resources>

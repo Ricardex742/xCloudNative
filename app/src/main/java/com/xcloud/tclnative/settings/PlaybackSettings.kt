@@ -21,8 +21,11 @@ enum class VideoCodecMode(private val sourceLabel: String) {
     VP9("VP9 — experimental"), AV1("AV1 — experimental");
     val label: String get()=UiText.text(sourceLabel)
 }
-enum class FsrMode(private val sourceLabel: String) { OFF("Desativado"), FSR1("AMD FSR 1.0.2");
+/** The persisted scaler selector retains its original preference key. */
+enum class FsrMode(private val sourceLabel: String) {
+    OFF("Desativado"), FSR1("AMD FSR 1.0.2"), LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor");
     val label: String get()=UiText.text(sourceLabel)
+    val spatialProfile get() = this == LINHA_CLARA || this == PULSO_DE_COR
 }
 enum class FsrOutput(private val sourceLabel: String) {
     AUTO("Automático"), QHD_1440("1440p — 2560×1440"), UHD_4K("4K — 3840×2160 (experimental)");

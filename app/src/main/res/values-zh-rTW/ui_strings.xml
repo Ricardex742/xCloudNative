@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"下次開始遊戲時生效。30 → 60 模式支援 30 FPS 內容，包括 60 FPS 串流中的重複影格。60 → 120 測試需要 60 FPS 的不同影格、以至少 120 Hz 運作的螢幕與自動呈現。兩種模式都需要 GLES 3，支援每個影格最多 250 萬像素。生成影格可能增加延遲並產生畫面瑕疵。"</string>
     <string name="ui_175923a9a6556d68" formatted="false">"正在玩"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · 正在玩這款遊戲的好友：{1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara 優先維持影像保真度並重建細節。"</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor 在保護色彩的同時增強清晰度、對比度和飽和度。"</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara 優先保真。Pulso de Cor 增強細節、對比度和飽和度。"</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"調整設定檔強度。設為 0% 時使用標準縮放。"</string>
 </resources>

@@ -11,6 +11,7 @@ import org.webrtc.ImageShaderPreparation
 import com.xcloud.tclnative.settings.ImageSharpening
 import com.xcloud.tclnative.settings.ImageTreatmentSettings
 import com.xcloud.tclnative.settings.ImageLabSettings
+import com.xcloud.tclnative.settings.FsrMode
 
 /** Removes only EglRenderer's centered aspect crop; decoder transforms/rotation remain intact. */
 object AspectTransform {
@@ -35,6 +36,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private val delegate: RendererCommon.GlDrawer = GlRectDrawer(),
     private val treatmentFactory: (() -> ImageTreatmentPipeline)? = null,
     private val onTreatmentFailure: (String) -> Unit = {},
+    private val spatialFactory: ((FsrMode) -> FsrUpscaler)? = null,
+    private val onScaleFailure: ((FsrMode, String) -> Unit)? = null,
     private val onFsrFailure: (String) -> Unit = {}) : RendererCommon.GlDrawer {
     @Volatile var sourceAspect = 16f/9
     @Volatile var layoutAspect = 16f/9
@@ -45,6 +48,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var brightness=0
     @Volatile var contrast=100
     @Volatile var fsrEnabled=false
+    @Volatile var fsrMode=FsrMode.FSR1
     @Volatile var fsrSharpness=50
     @Volatile var fsrDetailLevel=0
     @Volatile var fsrDetailStrength=50
@@ -61,20 +65,29 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private var treatmentFailureReported=false
     @Volatile var onFsrDraw: (() -> Unit)?=null
     @Volatile private var fsr: FsrUpscaler?=null
+    private var drawerMode=FsrMode.OFF
     private var adjusted: ImageAdjustmentDrawer? = null
     private var failureReported=false
     private fun checkFailure() {
-        if(!failureReported) fsr?.failureReason()?.let { failureReported=true;onFsrFailure(it) }
+        if(!failureReported) fsr?.failureReason()?.let {
+            failureReported=true
+            if(onScaleFailure!=null) onScaleFailure.invoke(drawerMode,it) else onFsrFailure(it)
+        }
     }
     fun isFsrBypassed(): Boolean = fsr?.isBypassed()==true
     fun treatmentDiagnostics(): String = pipeline?.diagnostics() ?: "Treatment: off"
     fun effectiveNeural(): Int = pipeline?.effectiveNeural() ?: 0
     fun effectiveTemporal(): Int = pipeline?.effectiveTemporal() ?: 0
     fun fsrDiagnostics(): String = if(!fsrEnabled) UiText.text("AMD FSR 1.0.2: desligado")
-        else fsr?.diagnostics() ?: UiText.text("AMD FSR 1.0.2: solicitado; aguardando vídeo")
+        else fsr?.diagnostics() ?: if(fsrMode.spatialProfile) fsrMode.label else UiText.text("AMD FSR 1.0.2: solicitado; aguardando vídeo")
     private fun upscaler(width: Int,height: Int): FsrUpscaler? {
-        if(!fsrEnabled) { fsr?.release();fsr=null;return null }
-        return (fsr ?: fsrFactory?.invoke()?.also { fsr=it })?.also {
+        val mode=if(fsrEnabled) fsrMode else FsrMode.OFF
+        if(drawerMode!=mode) {
+            fsr?.release();fsr=null;drawerMode=mode;failureReported=false
+        }
+        if(mode==FsrMode.OFF) return null
+        if(fsr==null) fsr=if(mode.spatialProfile) spatialFactory?.invoke(mode) else fsrFactory?.invoke()
+        return fsr?.also {
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
             it.setColorAdjustments(brightness,contrast)
             it.setTreatmentFinishing(treatment.sharpening.ordinal,treatment.deband>0)

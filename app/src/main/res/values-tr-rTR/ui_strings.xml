@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"Sonraki oyunda uygulanır. 30 → 60 modu, 60 FPS yayınlardaki yinelenen kareler dâhil olmak üzere 30 FPS içeriği destekler. 60 → 120 denemesi farklı 60 FPS kareler, en az 120 Hz’de çalışan ekran ve otomatik sunum gerektirir. İkisi de GLES 3 gerektirir ve kare başına 2,5 MP’ye kadar destekler. Kare üretimi gecikme ve görüntü bozulmaları ekleyebilir."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Şu anda oynuyor"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Şu anda oynayan arkadaşlar: {1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara, görüntü doğruluğuna öncelik vererek ayrıntıları yeniden oluşturur."</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor, renkleri koruyarak keskinliği, kontrastı ve doygunluğu artırır."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara doğruluğa öncelik verir. Pulso de Cor ayrıntıları, kontrastı ve doygunluğu artırır."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"Profil gücünü ayarlar. %0 düzeyinde standart ölçekleme kullanılır."</string>
 </resources>

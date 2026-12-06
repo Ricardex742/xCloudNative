@@ -271,7 +271,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var totalRamMiB: Long? = null
     private var bufferVerification: Runnable?=null
     private val fsrEnabled get()=fsrRequested && treatmentBudget.scaling && !compatibility && fsrFailure==null
-    private val fsrDetailLevel get()=if(fsrEnabled && treatmentFailure==null && !constrainOptionalEffects &&
+    private val fsrDetailLevel get()=if(fsrMode==FsrMode.FSR1 && fsrEnabled && treatmentFailure==null && !constrainOptionalEffects &&
         reconstructionSettings.strength>0 && videoWidth.toLong()*videoHeight<=1920L*1080) reconstructionController.level else 0
     var compatibility = false
     var tryMotionFence = false
@@ -315,6 +315,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             // Never accumulate generated pictures as new temporal source evidence.
             drawer.treatment=if(interpolationSession)effective.copy(temporal=0) else effective
             drawer.motionTemporalAllowed=!constrainOptionalEffects
+            drawer.fsrMode=fsrMode
             drawer.fsrEnabled=fsrEnabled
             drawer.fsrDetailLevel=fsrDetailLevel
             drawer.fsrDetailStrength=reconstructionSettings.strength
@@ -382,9 +383,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         frameRateHintRequested = false
         val id = generation
-        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context) },onFsrFailure={ reason ->
-            post { if(!released && generation==id) fallbackFsr(reason) }
-        },treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context) },onTreatmentFailure={ reason ->
+        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context) },
+            spatialFactory={ mode -> org.webrtc.SpatialProfileDrawer(context,mode==FsrMode.PULSO_DE_COR,mode.label) },
+            onScaleFailure={ mode,reason -> post { if(!released && generation==id && fsrMode==mode) fallbackFsr(reason) } },
+            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
@@ -769,7 +771,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             UiText.text("Tratamento aplicado: {0}",UiText.nested(describe(active))),"\n",
             "Cuts: ${treatmentCuts.joinToString()}${treatmentFailure?.let { "; $it" } ?: ""}\n",
             aspectDrawer?.treatmentDiagnostics() ?: "Treatment: off","\n",
-            if(fsrRequested) "FSR detail requested=${reconstructionSettings.quality}; applied level=$fsrDetailLevel; ${reconstructionController.decision}\n" else "",
+            if(fsrMode==FsrMode.FSR1) "FSR detail requested=${reconstructionSettings.quality}; applied level=$fsrDetailLevel; ${reconstructionController.decision}\n" else "",
             pacedSink?.diagnostics() ?: "Pacing: immediate","\n",
             submissionCadence.diagnostics(),"\n",
             "Image lab requested=$imageLab | effective level=$imageLabLevel | constrainedMemory=${devicePolicy.constrainedMemory}\n",

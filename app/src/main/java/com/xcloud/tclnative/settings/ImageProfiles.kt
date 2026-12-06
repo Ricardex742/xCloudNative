@@ -4,19 +4,24 @@ import com.xcloud.tclnative.i18n.UiText
 
 /** Everyday choices describe one processing chain; advanced preferences remain readable as Custom. */
 enum class ImageProfile(private val source: String) {
-    ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"), CUSTOM("Personalizado");
+    ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"),
+    LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"), CUSTOM("Personalizado");
     val label get()=UiText.text(source)
+    val adjustable get() = this != ORIGINAL && this != CUSTOM
 }
 
 object ImageProfiles {
     fun label(value: PlaybackSettings): String = selected(value).let { profile ->
-        if(profile==ImageProfile.CUSTOM && value.fsr==FsrMode.FSR1) UiText.join(profile.label," • ",value.fsr.label)
+        if(profile==ImageProfile.CUSTOM && value.fsr!=FsrMode.OFF) UiText.join(profile.label," • ",value.fsr.label)
         else profile.label
     }
 
     fun selected(value: PlaybackSettings): ImageProfile {
         if(value.imageLab.enabled)return ImageProfile.CUSTOM
         val filters=value.imageTreatment
+        if(value.fsr.spatialProfile && !filters.active && value.sharpness==0) {
+            return if(value.fsr==FsrMode.LINHA_CLARA) ImageProfile.LINHA_CLARA else ImageProfile.PULSO_DE_COR
+        }
         if(value.fsr==FsrMode.OFF && value.sharpness==0 && !filters.active)return ImageProfile.ORIGINAL
         if(value.fsr==FsrMode.OFF && filters.sharpening==ImageSharpening.RCAS_LUMA && !filters.spatial &&
             filters.temporal==0 && filters.neural==0)return ImageProfile.LIGHT
@@ -41,19 +46,21 @@ object ImageProfiles {
             ImageProfile.LIGHT -> base.copy(sharpness=25,imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
             ImageProfile.FSR -> base.copy(fsr=FsrMode.FSR1,fsrSharpness=50,
                 imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
+            ImageProfile.LINHA_CLARA -> base.copy(fsr=FsrMode.LINHA_CLARA,fsrSharpness=100)
+            ImageProfile.PULSO_DE_COR -> base.copy(fsr=FsrMode.PULSO_DE_COR,fsrSharpness=100)
             else -> base
         }
     }
     fun intensity(value: PlaybackSettings)=when(selected(value)) {
         ImageProfile.LIGHT -> value.sharpness
-        ImageProfile.FSR -> value.fsrSharpness
+        ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.fsrSharpness
         else -> 0
     }
     fun withIntensity(value: PlaybackSettings,amount: Int): PlaybackSettings {
         val level=amount.coerceIn(0,100)
         return when(selected(value)) {
             ImageProfile.LIGHT -> value.copy(sharpness=level)
-            ImageProfile.FSR -> value.copy(fsrSharpness=level)
+            ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
             else -> value
         }
     }
@@ -72,7 +79,7 @@ object ImageProfiles {
     }
 
     internal fun forRendering(value: PlaybackSettings): PlaybackSettings =
-        if (value.fsrSharpness==0 && selected(value)==ImageProfile.FSR) {
+        if (value.fsrSharpness==0 && (value.fsr.spatialProfile || selected(value)==ImageProfile.FSR)) {
             value.copy(fsr=FsrMode.OFF,imageTreatment=value.imageTreatment.copy(sharpening=ImageSharpening.LEGACY))
         } else value
 }

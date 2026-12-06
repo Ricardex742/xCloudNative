@@ -1652,4 +1652,10 @@
     <string name="ui_a07668990c9326a1" formatted="false">"Gilt für die nächste Sitzung. Der Modus 30 → 60 verarbeitet Inhalte mit 30 FPS, auch mit doppelten Bildern in 60-FPS-Streams. Der Test 60 → 120 benötigt unterschiedliche Bilder bei 60 FPS, ein Display mit mindestens 120 Hz und automatische Präsentation. Beide benötigen GLES 3 und unterstützen bis zu 2,5 MP pro Bild. Die Generierung kann Verzögerungen und Artefakte verursachen."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Spielen gerade"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Diese Freunde spielen gerade: {1}"</string>
+    <string name="ui_a00ff58f9e7466db" formatted="false">"Linha Clara"</string>
+    <string name="ui_f37d4d0fce845f95" formatted="false">"Pulso de Cor"</string>
+    <string name="ui_b3e001bd47842f7c" formatted="false">"Linha Clara rekonstruiert Details mit Schwerpunkt auf Bildtreue."</string>
+    <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor verbessert Schärfe, Kontrast und Sättigung und schützt die Farben."</string>
+    <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara priorisiert Bildtreue. Pulso de Cor verstärkt Details, Kontrast und Sättigung."</string>
+    <string name="ui_63aa6083e360c58c" formatted="false">"Passt die Profilstärke an. Bei 0 % wird die Standardskalierung verwendet."</string>
 </resources>

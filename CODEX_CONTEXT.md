@@ -2,6 +2,11 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Perfis Linha Clara e Pulso de Cor
+
+- Os perfis usam ampliação espacial em uma passagem na GPU com filtros de nove amostras calibrados para 4:3, 3:2 e 2:1 de ampliação. Para outras proporções ou drivers que recusam o filtro calibrado, usam um ajuste adaptativo mais leve. Pulso de Cor aplica também nitidez, contraste e saturação com proteção ligada aos limites dos canais RGB.
+- O seletor reaproveita a preferência de método de imagem existente. A intensidade de 0% restaura a escala padrão e o modo Compatibilidade desativa os dois perfis. A mesma proteção de fluidez e a mesma comparação de imagem do menu se aplicam aos novos perfis. A estabilidade e a cadência em aparelhos físicos precisam de medição durante partidas.
+
 ## Rodada 1 de estabilidade após a v0.50.0
 
 - A branch `feat/round-1-stability` parte de `v0.50.0`. O painel de abertura usa os marcos de `PlaybackTimeline`, registra a origem de lançamento e permite copiar ou exportar JSON sem credenciais nem mensagens brutas do serviço. A negociação sinaliza a falha antes de aguardar a limpeza da alocação.
