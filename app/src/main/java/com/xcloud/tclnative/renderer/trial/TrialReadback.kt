@@ -17,9 +17,11 @@ internal suspend fun copySurface(view: SurfaceView, bitmap: Bitmap, owner: Handl
         }, owner)
     }
 
-internal fun marker(frame: Bitmap): Int? {
+internal fun marker(frame: Bitmap, fromBottom: Boolean = false): Int? {
+    val margin = frame.height / 32
+    val row = if (fromBottom) frame.height - 1 - margin else margin
     fun value(cell: Int): Int? {
-        val pixel = frame.getPixel((2*cell+1)*frame.width/20, frame.height/32)
+        val pixel = frame.getPixel((2*cell+1)*frame.width/20, row)
         return when ((pixel shr 8) and 255) {
             in 0..64 -> 0
             in 192..255 -> 1
@@ -41,8 +43,8 @@ internal fun surfacePsnr(frame: Bitmap, reference: Bitmap): Double {
     val a = IntArray(w)
     val b = IntArray(w)
     var squared = 0L
-    val top = frame.height / 12 // Excludes the frame ID and its compression boundary.
-    for (y in top until frame.height) {
+    val margin = frame.height / 12 // Keep the same region even when a surface inverts the marker.
+    for (y in margin until frame.height - margin) {
         frame.getPixels(a, 0, w, 0, y, w, 1)
         reference.getPixels(b, 0, w, 0, y, w, 1)
         for (x in a.indices) {
@@ -53,5 +55,5 @@ internal fun surfacePsnr(frame: Bitmap, reference: Bitmap): Double {
         }
     }
     check(squared > 0) { "Unexpected lossless readback" }
-    return 10 * log10(255.0*255*w*(frame.height-top)*3/squared)
+    return 10 * log10(255.0*255*w*(frame.height-2*margin)*3/squared)
 }

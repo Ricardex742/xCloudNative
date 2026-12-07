@@ -43,6 +43,8 @@ while time.monotonic() < deadline:
         for result in runs:
             assert result["surfacePsnr"] > 0 and result["cpuMsPerSecond"] >= 0
             assert result.get("filterApplied", True), result.get("filter")
+            if result["path"] != "FSR1":
+                assert not result["verticallyInverted"], result["path"]
             print(result)
         raise SystemExit(0)
     time.sleep(3)

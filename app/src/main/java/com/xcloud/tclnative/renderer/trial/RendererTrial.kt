@@ -94,7 +94,7 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 while (!playback.isCompleted && decoder.queuedNs.get(220) == 0L) {
                     if (copySurface(view, probe, main)) {
                         val now = System.nanoTime()
-                        val id = marker(probe)
+                        val id = marker(probe) ?: marker(probe, fromBottom = true)
                         if (id != null && id in 110..209 && id > lastFrame) {
                             val sent = decoder.queuedNs.get(id)
                             if (sent > 0 && now >= sent) {
@@ -110,13 +110,21 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 playback.await()
             }
             // The ending holds the identical quality target, while its ID still advances.
-            val shot = Bitmap.createBitmap(reference.width, reference.height, Bitmap.Config.ARGB_8888)
             check(withTimeoutOrNull(8000) {
-                while (!copySurface(view, probe, main) || (marker(probe) ?: -1) < 210) delay(50)
-                copySurface(view, shot, main) && (marker(shot) ?: -1) >= 210
+                while (!copySurface(view, probe, main) ||
+                    (marker(probe) ?: marker(probe, fromBottom = true) ?: -1) < 210) delay(50)
+                true
             } == true) { "$path did not present the reference frame (last observed ID $lastFrame)" }
-            val psnr = try { withContext(Dispatchers.Default) { surfacePsnr(shot, reference) } }
-                finally { shot.recycle() }
+            val shot = Bitmap.createBitmap(reference.width, reference.height, Bitmap.Config.ARGB_8888)
+            val copied = copySurface(view, shot, main)
+            val (psnr, inverted) = try {
+                val topId = marker(shot) ?: -1
+                val inverted = topId < 210 && (marker(shot, fromBottom = true) ?: -1) >= 210
+                check(copied && (inverted || topId >= 210)) { "$path returned a frame outside the reference interval" }
+                withContext(Dispatchers.Default) { surfacePsnr(shot, reference) } to inverted
+            } finally {
+                shot.recycle()
+            }
             return JSONObject().apply {
                 put("path", path.name)
                 put("decoder", decoder.codecName)
@@ -125,6 +133,7 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 put("ageP95ms", percentile95(ages) ?: JSONObject.NULL)
                 put("gapP95ms", percentile95(gaps) ?: JSONObject.NULL)
                 put("surfacePsnr", psnr)
+                put("verticallyInverted", inverted)
                 put("surfaceWidth", view.holder.surfaceFrame.width())
                 put("surfaceHeight", view.holder.surfaceFrame.height())
                 if (path.upscale != FsrMode.OFF) {

@@ -139,6 +139,9 @@ class RendererTrialActivity : Activity() {
                         body.addView(text(UiText.join(label(path), " · ", UiText.text("Indisponível"), "\n", it.getString("error")), 16))
                     }
                     if (matching.all { it.has("error") }) continue
+                    if (matching.any { it.optBoolean("verticallyInverted") }) {
+                        body.addView(text(UiText.join(label(path), " · ", getString(com.xcloud.tclnative.R.string.renderer_trial_inverted)), 16))
+                    }
                     body.addView(text("${label(path)}\nCPU ${mean("cpuMsPerSecond")} ms/s   ·   P95 ${mean("ageP95ms")} ms   ·   PSNR ${mean("surfacePsnr")} dB",18))
                 }
                 body.addView(text(UiText.text("P95 mede da entrada no decoder até a leitura da superfície. PSNR compara a captura com a referência antes do painel."),16))

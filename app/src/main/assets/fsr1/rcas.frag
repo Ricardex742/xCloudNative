@@ -15,7 +15,7 @@ uniform vec2 source_step_x;
 uniform vec2 source_step_y;
 #endif
 uniform vec2 input_size;
-varying highp vec2 quad_uv;
+uniform vec2 viewport_origin;
 uniform float rcas_strength;
 uniform float saturation;
 uniform int sharpening_mode;
@@ -66,7 +66,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
 }
 
 void main() {
-    vec2 p=floor(quad_uv*input_size);
+    vec2 p=floor(gl_FragCoord.xy-viewport_origin);
     vec3 e=loadPixel(p);
     vec3 color=e;
     if(rcas_strength>0.0) {
@@ -95,6 +95,6 @@ void main() {
     float luminance=dot(color,vec3(0.299,0.587,0.114));
     color=mix(vec3(luminance),color,saturation);
     if(brightness!=0.0 || contrast_adjust!=0.0) color=(color-0.5)*(1.0+contrast_adjust)+0.5+brightness;
-    if(finish_dither)color+=(fract(52.9829189*fract(dot(p+0.5,vec2(.06711056,.00583715))))-.5)/255.;
+    if(finish_dither)color+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
     gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
 }
