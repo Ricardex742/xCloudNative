@@ -83,7 +83,7 @@ class RendererTrialActivity : Activity() {
                     val trial = RendererTrial(stage, reference)
                     val order = TrialPath.entries + TrialPath.entries.reversed()
                     for ((index, path) in order.withIndex()) {
-                        status.text = "${index+1}/${order.size}  ·  ${label(path)}"
+                        status.text = getString(com.xcloud.tclnative.R.string.renderer_trial_progress, index+1, order.size, label(path))
                         val result = trial.run(path)
                         runs.put(result)
                         Log.i("RendererTrial", "PASS ${token.orEmpty()} $result")

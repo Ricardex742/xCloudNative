@@ -58,7 +58,7 @@
 
         <!-- Available to the app itself and to ADB for repeatable device comparisons. -->
         <activity android:name=".renderer.trial.RendererTrialActivity"
-            android:process=":rendererTrial" android:screenOrientation="userLandscape"
+            android:process=":rendererTrial"
             android:permission="android.permission.DUMP" android:exported="true" />
 
         <activity
