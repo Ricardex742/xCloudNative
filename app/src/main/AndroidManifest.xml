@@ -56,6 +56,11 @@
             </intent-filter>
         </service>
 
+        <!-- Available to the app itself and to ADB for repeatable device comparisons. -->
+        <activity android:name=".renderer.trial.RendererTrialActivity"
+            android:process=":rendererTrial" android:screenOrientation="userLandscape"
+            android:permission="android.permission.DUMP" android:exported="true" />
+
         <activity
             android:name=".ui.MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"

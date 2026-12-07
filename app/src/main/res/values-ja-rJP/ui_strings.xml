@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor は色を保護しながら、鮮明さ、コントラスト、彩度を強調します。"</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara は忠実さを優先します。Pulso de Cor は細部、コントラスト、彩度を強調します。"</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"プロファイルの強度を調整します。0% では標準の拡大縮小を使用します。"</string>
+    <string name="ui_f1629728fa455b8d">"レンダラーを比較"</string>
+    <string name="ui_e20a474cf94377b2">"直接出力"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"同じ1080p60の映像を各レンダラーで2回再生します。この画面を開いたままお待ちください。"</string>
+    <string name="ui_2b1563a857039f74">"P95はデコーダー入力からサーフェス読み取りまでの時間です。PSNRはパネルでの処理前に取得した画像と基準画像を比較します。"</string>
 </resources>

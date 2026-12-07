@@ -2,6 +2,10 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Protótipo de apresentação direta
+
+O Laboratório de imagem no catálogo oferece uma comparação fora da partida. O mesmo clipe AVC 1080p60 passa pelo renderer WebRTC original, por MediaCodec diretamente na SurfaceView e pelo perfil Linha Clara com superfície 1440p. Duas passagens em ordem inversa usam o mesmo decoder. A leitura de um marcador mede a idade observada do quadro até PixelCopy e o PSNR usa um quadro de referência. A medição de CPU ocorre em outro trecho, sem cópias. Os tempos não medem o painel nem a resposta do controle. A saída direta em partidas Xbox e o desempenho na TV física permanecem a validar.
+
 ## Perfis Linha Clara e Pulso de Cor
 
 - Os perfis usam ampliação espacial em uma passagem na GPU com filtros de nove amostras calibrados para 4:3, 3:2 e 2:1 de ampliação. Para outras proporções ou drivers que recusam o filtro calibrado, usam um ajuste adaptativo mais leve. Pulso de Cor aplica também nitidez, contraste e saturação com proteção ligada aos limites dos canais RGB.

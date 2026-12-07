@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor renforce la netteté, le contraste et la saturation tout en protégeant les couleurs."</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara privilégie la fidélité. Pulso de Cor renforce les détails, le contraste et la saturation."</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"Règle l’intensité du profil. À 0 %, la mise à l’échelle standard est utilisée."</string>
+    <string name="ui_f1629728fa455b8d">"Comparer les moteurs de rendu"</string>
+    <string name="ui_e20a474cf94377b2">"Sortie directe"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"Chaque moteur lit deux fois la même séquence 1080p60. Gardez cet écran ouvert."</string>
+    <string name="ui_2b1563a857039f74">"P95 mesure le délai entre l’entrée du décodeur et la lecture de la surface. Le PSNR compare la capture à la référence avant le traitement par l’écran."</string>
 </resources>

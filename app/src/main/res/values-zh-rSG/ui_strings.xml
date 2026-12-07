@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor 在保护色彩的同时增强清晰度、对比度和饱和度。"</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara 优先保真。Pulso de Cor 增强细节、对比度和饱和度。"</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"调整配置强度。设为 0% 时使用标准缩放。"</string>
+    <string name="ui_f1629728fa455b8d">"比较视频渲染器"</string>
+    <string name="ui_e20a474cf94377b2">"直接输出"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"每种渲染器都会播放两次相同的 1080p60 片段。请保持此屏幕打开。"</string>
+    <string name="ui_2b1563a857039f74">"P95 衡量从解码器输入到读取输出表面的时间。PSNR 比较面板处理前的捕获画面与参考图像。"</string>
 </resources>

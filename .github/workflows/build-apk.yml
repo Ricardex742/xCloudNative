@@ -6,6 +6,10 @@ on:
     branches: [ "main", "ci/apk-android10-3cc2595", "perf/decoder-display-latency-0.31" ]
   workflow_dispatch:
     inputs:
+      renderer_trial:
+        description: Comparar as três apresentações com o mesmo clipe nos emuladores
+        type: boolean
+        default: false
       build_type:
         description: Variante do APK (release para distribuição, debug para diagnóstico)
         type: choice
@@ -214,7 +218,15 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash scripts/smoke_device.sh "$RUNNER_TEMP/signed-apk/app-release.apk" emulator-5554 phone --repeats 3 --report "$RUNNER_TEMP/android-smoke.json"
+          script: |
+            bash scripts/smoke_device.sh "$RUNNER_TEMP/signed-apk/app-release.apk" emulator-5554 phone --repeats 3 --report "$RUNNER_TEMP/android-smoke.json"
+            if [ '${{ inputs.renderer_trial }}' = 'true' ]; then python3 scripts/renderer_trial_device.py "$RUNNER_TEMP/renderer-trial.json" --serial emulator-5554; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.renderer_trial
+        with:
+          name: renderer-trial-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/renderer-trial.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: android-smoke-api-${{ matrix.api }}

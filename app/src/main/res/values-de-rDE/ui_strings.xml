@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor verbessert Schärfe, Kontrast und Sättigung und schützt die Farben."</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara priorisiert Bildtreue. Pulso de Cor verstärkt Details, Kontrast und Sättigung."</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"Passt die Profilstärke an. Bei 0 % wird die Standardskalierung verwendet."</string>
+    <string name="ui_f1629728fa455b8d">"Video-Renderer vergleichen"</string>
+    <string name="ui_e20a474cf94377b2">"Direktausgabe"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"Jeder Renderer spielt denselben 1080p60-Clip zweimal ab. Diesen Bildschirm geöffnet lassen."</string>
+    <string name="ui_2b1563a857039f74">"P95 misst die Zeit vom Decodereingang bis zum Auslesen der Oberfläche. PSNR vergleicht das ausgelesene Bild vor der Displayverarbeitung mit der Referenz."</string>
 </resources>

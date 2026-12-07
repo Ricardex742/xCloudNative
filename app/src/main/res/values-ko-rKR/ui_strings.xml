@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor는 색상을 보호하면서 선명도, 대비와 채도를 높입니다."</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara는 충실도를 우선합니다. Pulso de Cor는 디테일, 대비와 채도를 높입니다."</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"프로필 강도를 조절합니다. 0%에서는 기본 배율을 사용합니다."</string>
+    <string name="ui_f1629728fa455b8d">"렌더러 비교"</string>
+    <string name="ui_e20a474cf94377b2">"직접 출력"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"각 렌더러에서 같은 1080p60 영상을 두 번 재생합니다. 이 화면을 열어 두세요."</string>
+    <string name="ui_2b1563a857039f74">"P95는 디코더 입력부터 표면 읽기까지의 시간입니다. PSNR은 패널 처리 전 캡처와 기준 영상을 비교합니다."</string>
 </resources>

@@ -1,0 +1,147 @@
+package com.xcloud.tclnative.renderer.trial
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.settings.AppearanceSettingsStore
+import com.xcloud.tclnative.ui.ImmersiveWindow
+import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
+import com.xcloud.tclnative.ui.dashboard.DashboardTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.webrtc.PeerConnectionFactory
+
+class RendererTrialActivity : Activity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var stage: FrameLayout
+    private lateinit var status: TextView
+    private var active: Job? = null
+    private var panel: ConsoleDialog? = null
+    private val titleText get() = UiText.text("Comparar renderizadores")
+    private val token by lazy { intent.getStringExtra("trial_id")?.takeIf { it.matches(Regex("[a-zA-Z0-9-]{1,50}")) } }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        UiText.install(this)
+        DashboardTheme.apply(this, AppearanceSettingsStore(this).read())
+        ImmersiveWindow.apply(window)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        stage = FrameLayout(this)
+        root.addView(stage, FrameLayout.LayoutParams(-1,-1))
+        status = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xCC181818.toInt())
+            setPadding(16,6,16,6)
+        }
+        root.addView(status, FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.START))
+        setContentView(root)
+        root.post {
+            if (!isFinishing && !isDestroyed) {
+                if (token != null) startTrial() else showPanel(null, null)
+            }
+        }
+    }
+
+    private fun label(path: TrialPath) = when (path) {
+        TrialPath.ORIGINAL -> UiText.text("Imagem original")
+        TrialPath.DIRECT -> UiText.text("Saída direta")
+        TrialPath.LINHA_CLARA -> "Linha Clara"
+    }
+
+    private fun startTrial() {
+        if (active?.isActive == true) return
+        active = scope.launch {
+            val runs = JSONArray()
+            val report = JSONObject().put("device", Build.MODEL).put("sdk", Build.VERSION.SDK_INT)
+                .put("clip", "1080p60-avc-v1").put("runs", runs)
+            try {
+                PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext)
+                    .createInitializationOptions())
+                val reference = withContext(Dispatchers.IO) {
+                    assets.open("renderer-trial/reference.png").use { checkNotNull(BitmapFactory.decodeStream(it)) }
+                }
+                try {
+                    val trial = RendererTrial(stage, reference)
+                    val order = TrialPath.entries + TrialPath.entries.reversed()
+                    for ((index, path) in order.withIndex()) {
+                        status.text = "${index+1}/${order.size}  ·  ${label(path)}"
+                        val result = trial.run(path)
+                        runs.put(result)
+                        Log.i("RendererTrial", "PASS ${token.orEmpty()} $result")
+                    }
+                } finally { reference.recycle() }
+                report.put("complete",true)
+                Log.i("RendererTrial", "RESULT ${token.orEmpty()} $report")
+                showPanel(report,null)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                val failure = error.javaClass.simpleName + " " + error.message.orEmpty().take(160)
+                report.put("complete", false).put("error",failure)
+                Log.w("RendererTrial", "RESULT ${token.orEmpty()} $report", error)
+                showPanel(report,failure)
+            }
+        }
+    }
+
+    private fun showPanel(report: JSONObject?, error: String?) {
+        status.text = ""
+        if (isFinishing || isDestroyed) return
+        panel = ConsoleDialog(this,titleText).apply {
+            if (report == null) {
+                body.addView(text(UiText.text("O mesmo clipe 1080p60 passa duas vezes por cada renderizador. Aguarde com a tela aberta.")))
+            } else {
+                error?.let { body.addView(text(it)) }
+                val rows = report.getJSONArray("runs")
+                for (path in TrialPath.entries) {
+                    val matching = (0 until rows.length()).map { rows.getJSONObject(it) }.filter { it.getString("path") == path.name }
+                    if (matching.isEmpty()) continue
+                    fun mean(key: String): String {
+                        val numbers = matching.filterNot { it.isNull(key) }.map { it.getDouble(key) }
+                        return if (numbers.isEmpty()) "—" else String.format(UiText.locale,"%.1f",numbers.average())
+                    }
+                    body.addView(text("${label(path)}\nCPU ${mean("cpuMsPerSecond")} ms/s   ·   P95 ${mean("ageP95ms")} ms   ·   PSNR ${mean("surfacePsnr")} dB",18))
+                }
+                body.addView(text(UiText.text("P95 mede da entrada no decoder até a leitura da superfície. PSNR compara a captura com a referência antes do painel."),16))
+                addMenuItem(UiText.text("Copiar diagnóstico")) {
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(titleText, report.toString(2)))
+                    showPanel(report,error)
+                }
+            }
+            addAction(if (report == null) UiText.text("Iniciar") else UiText.text("Testar novamente")) { startTrial() }
+            addAction(UiText.text("Voltar")) { finish() }
+            setOnCancelListener { finish() }
+            show()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (active?.isActive == true) { active?.cancel(); finish() }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        panel?.dismiss()
+        super.onDestroy()
+    }
+}

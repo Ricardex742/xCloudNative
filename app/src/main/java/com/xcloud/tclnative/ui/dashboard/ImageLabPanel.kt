@@ -30,6 +30,9 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             body.addView(text(UiText.text("Começa desativado. Ative uma opção por vez. Reconstrução e superamostragem mudam a imagem; geração de quadros pode aumentar o atraso. A proteção reduz efeitos pesados sem mudar suas escolhas salvas."),18))
             if(DevicePerformancePolicy.read(context).constrainedMemory)
                 body.addView(text(UiText.text("Pouca memória: usa reconstrução leve; neural, superamostragem e geração ficam suspensas neste aparelho."),18))
+            if (!live) addMenuItem(UiText.text("Comparar renderizadores")) {
+                context.startActivity(android.content.Intent(context, com.xcloud.tclnative.renderer.trial.RendererTrialActivity::class.java))
+            }
             addMenuItem(UiText.text("Laboratório: {0}",UiText.nested(state(lab.enabled)))) {save(base,lab.copy(enabled=!lab.enabled))}
             if(lab.enabled){
                 addMenuItem(UiText.text("Restauração residual: {0}%",UiText.nested(lab.restoration))){

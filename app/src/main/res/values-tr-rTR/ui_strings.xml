@@ -1658,4 +1658,8 @@
     <string name="ui_cff6558535154443" formatted="false">"Pulso de Cor, renkleri koruyarak keskinliği, kontrastı ve doygunluğu artırır."</string>
     <string name="ui_ec3cf6169958f0b5" formatted="false">"Linha Clara doğruluğa öncelik verir. Pulso de Cor ayrıntıları, kontrastı ve doygunluğu artırır."</string>
     <string name="ui_63aa6083e360c58c" formatted="false">"Profil gücünü ayarlar. %0 düzeyinde standart ölçekleme kullanılır."</string>
+    <string name="ui_f1629728fa455b8d">"Video işleyicilerini karşılaştır"</string>
+    <string name="ui_e20a474cf94377b2">"Doğrudan çıkış"</string>
+    <string name="ui_d4ee49ce4ce1b7c8">"Her işleyici aynı 1080p60 klibi iki kez oynatır. Bu ekranı açık tutun."</string>
+    <string name="ui_2b1563a857039f74">"P95, kod çözücü girişinden yüzeyin okunmasına kadar geçen süreyi ölçer. PSNR, ekran işlemesinden önce alınan görüntüyü referansla karşılaştırır."</string>
 </resources>
