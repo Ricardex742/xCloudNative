@@ -11,6 +11,7 @@ import com.xcloud.tclnative.renderer.AspectVideoDrawer
 import com.xcloud.tclnative.renderer.OutputSurfaceViewRenderer
 import com.xcloud.tclnative.renderer.VideoViewport
 import com.xcloud.tclnative.settings.FsrMode
+import com.xcloud.tclnative.settings.ImageSharpening
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -20,18 +21,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.webrtc.EglBase
+import org.webrtc.Fsr1Drawer
 import org.webrtc.RendererCommon
 import org.webrtc.SpatialProfileDrawer
 import org.webrtc.SurfaceTextureHelper
+import java.util.concurrent.atomic.AtomicBoolean
 
-internal enum class TrialPath { ORIGINAL, DIRECT, LINHA_CLARA }
+internal enum class TrialPath(val upscale: FsrMode = FsrMode.OFF) {
+    ORIGINAL, DIRECT, SHARP_100, LINHA_CLARA(FsrMode.LINHA_CLARA),
+    PULSO_DE_COR(FsrMode.PULSO_DE_COR), FSR1(FsrMode.FSR1)
+}
 
 internal class RendererTrial(private val stage: FrameLayout, private val reference: Bitmap) {
     private val main = Handler(Looper.getMainLooper())
 
     suspend fun run(path: TrialPath): JSONObject {
         val context = stage.context
-        val height = if (path == TrialPath.LINHA_CLARA) 1440 else 1080
+        val height = if (path.upscale == FsrMode.OFF) 1080 else 1440
         val width = height*16/9
         val video = if (path == TrialPath.DIRECT) null else OutputSurfaceViewRenderer(context)
         val view = video ?: SurfaceView(context)
@@ -40,16 +46,20 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
         var helper: SurfaceTextureHelper? = null
         var inputSurface: Surface? = null
         var drawer: AspectVideoDrawer? = null
+        val appliedUpscale = AtomicBoolean(false)
         var initialized = false
         try {
             if (video != null) {
                 val shared = EglBase.create().also { egl = it }
-                val gl = AspectVideoDrawer(false, spatialFactory = {
-                    SpatialProfileDrawer(context, false, "Linha Clara", true)
+                val gl = AspectVideoDrawer(false, fsrFactory = { Fsr1Drawer(context) }, spatialFactory = { mode ->
+                    SpatialProfileDrawer(context, mode == FsrMode.PULSO_DE_COR, mode.label, true)
                 }).apply {
-                    fsrMode = FsrMode.LINHA_CLARA
-                    fsrEnabled = path == TrialPath.LINHA_CLARA
-                    fsrSharpness = 100
+                    sharpness = if (path == TrialPath.SHARP_100) 100 else 0
+                    fsrMode = path.upscale
+                    fsrEnabled = path.upscale != FsrMode.OFF
+                    fsrSharpness = if (path == TrialPath.FSR1) 50 else 100
+                    if (path == TrialPath.FSR1) treatment = treatment.copy(sharpening = ImageSharpening.RCAS_LUMA)
+                    if (fsrEnabled) onFsrDraw = { appliedUpscale.lazySet(true) }
                 }
                 drawer = gl
                 video.init(shared.eglBaseContext, null, EglBase.CONFIG_PLAIN, gl)
@@ -117,7 +127,11 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 put("surfacePsnr", psnr)
                 put("surfaceWidth", view.holder.surfaceFrame.width())
                 put("surfaceHeight", view.holder.surfaceFrame.height())
-                if (path == TrialPath.LINHA_CLARA) put("filter", drawer?.fsrDiagnostics())
+                if (path.upscale != FsrMode.OFF) {
+                    put("filter", drawer?.fsrDiagnostics())
+                    put("filterApplied", appliedUpscale.get())
+                }
+                if (path == TrialPath.SHARP_100) put("sharpening", "LEGACY_100")
             }
         } finally {
             withContext(NonCancellable) {

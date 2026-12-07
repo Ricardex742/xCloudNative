@@ -15,7 +15,7 @@ adb = ["adb", "-s", args.serial]
 token = str(uuid.uuid4())
 activity = "com.xcloud.tclnative/.renderer.trial.RendererTrialActivity"
 subprocess.run([*adb, "shell", "am", "start", "-W", "-n", activity, "--es", "trial_id", token], check=True)
-deadline = time.monotonic() + 150
+deadline = time.monotonic() + 300
 while time.monotonic() < deadline:
     lines = subprocess.check_output([*adb, "logcat", "-d", "-s", "RendererTrial:I", "*:S"], text=True)
     marker = "RESULT " + token + " "
@@ -23,15 +23,25 @@ while time.monotonic() < deadline:
         if marker not in line:
             continue
         report = json.loads(line.split(marker, 1)[1])
+        prefix = "PASS " + token + " "
+        passes = {}
+        for entry in lines.splitlines():
+            if prefix in entry:
+                index, body = entry.split(prefix, 1)[1].split(" ", 1)
+                passes[int(index)] = json.loads(body)
+        report["runs"] = [passes[i] for i in sorted(passes)]
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         if not report["complete"]:
             raise SystemExit(report["error"])
         runs = report["runs"]
-        assert [r["path"] for r in runs] == ["ORIGINAL","DIRECT","LINHA_CLARA","LINHA_CLARA","DIRECT","ORIGINAL"]
+        paths = ["ORIGINAL", "DIRECT", "SHARP_100", "LINHA_CLARA", "PULSO_DE_COR", "FSR1"]
+        assert [r["path"] for r in runs] == paths + paths[::-1]
         assert len({r["decoder"] for r in runs}) == 1
         for result in runs:
             assert result["surfacePsnr"] > 0 and result["cpuMsPerSecond"] >= 0
+            assert result.get("filterApplied", True), result.get("filter")
             print(result)
         raise SystemExit(0)
     time.sleep(3)
+subprocess.run([*adb, "logcat", "-d", "-t", "250", "-s", "AndroidRuntime:E", "RendererTrial:I", "MediaCodec:E", "*:S"])
 raise SystemExit("Renderer comparison timed out")

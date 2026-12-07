@@ -64,7 +64,8 @@ class RendererTrialActivity : Activity() {
     private fun label(path: TrialPath) = when (path) {
         TrialPath.ORIGINAL -> UiText.text("Imagem original")
         TrialPath.DIRECT -> UiText.text("Saída direta")
-        TrialPath.LINHA_CLARA -> "Linha Clara"
+        TrialPath.SHARP_100 -> UiText.join(UiText.text("Nitidez simples"), " 100%")
+        TrialPath.LINHA_CLARA, TrialPath.PULSO_DE_COR, TrialPath.FSR1 -> path.upscale.label
     }
 
     private fun startTrial() {
@@ -86,21 +87,29 @@ class RendererTrialActivity : Activity() {
                         status.text = getString(com.xcloud.tclnative.R.string.renderer_trial_progress, index+1, order.size, label(path))
                         val result = trial.run(path)
                         runs.put(result)
-                        Log.i("RendererTrial", "PASS ${token.orEmpty()} $result")
+                        Log.i("RendererTrial", "PASS ${token.orEmpty()} $index $result")
                     }
                 } finally { reference.recycle() }
                 report.put("complete",true)
-                Log.i("RendererTrial", "RESULT ${token.orEmpty()} $report")
+                logCompletion(report)
                 showPanel(report,null)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
                 val failure = error.javaClass.simpleName + " " + error.message.orEmpty().take(160)
                 report.put("complete", false).put("error",failure)
-                Log.w("RendererTrial", "RESULT ${token.orEmpty()} $report", error)
+                Log.w("RendererTrial", failure, error)
+                logCompletion(report)
                 showPanel(report,failure)
             }
         }
+    }
+
+    // Android caps individual log entries. Keep the driver summary independent of report size.
+    private fun logCompletion(report: JSONObject) {
+        val header = JSONObject()
+        report.keys().forEach { if (it != "runs") header.put(it, report.get(it)) }
+        Log.i("RendererTrial", "RESULT ${token.orEmpty()} $header")
     }
 
     private fun showPanel(report: JSONObject?, error: String?) {
