@@ -56,9 +56,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim
+          script: bash /tmp/capture-trial.sh
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-          script: bash /tmp/capture-trial.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with:
