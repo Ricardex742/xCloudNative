@@ -18,6 +18,7 @@ import android.util.Rational
 import android.net.Network
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -354,6 +355,15 @@ open class MainActivity : Activity() {
     private var gameMenuDialog: Dialog? = null
     private var displayCutout=android.graphics.Rect()
     private var shortcutSwitchDialog: Dialog? = null
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val pressure = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        if (pressure && ::surfaceRenderer.isInitialized) {
+            surfaceRenderer.revokeTvQhdHeadroom()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.xcloud.tclnative.i18n.UiText.install(this)

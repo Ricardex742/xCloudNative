@@ -232,6 +232,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun setImageComparison(value: ImageComparison) {
         if(imageComparison==value)return
         imageComparison=value;aspectDrawer?.globalImageComparison=value.ordinal;fsrPerformance.reset()
+        if (constrainedTvSurface) updateOutputBuffer()
         if (value != ImageComparison.PROCESSED) {
             frameInterpolation?.setEnabled(false, FrameGenerationPhase.COMPARISON)
             updateHighRateHint(false)
@@ -248,6 +249,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if(imageLab==value.bounded())return
         imageLab=value.bounded();imageLabLevel=requestedLabLevel()
         fsrPerformance.reset();applyTreatmentBudget()
+        if (constrainedTvSurface) updateOutputBuffer()
         frameInterpolation?.updateProtection(value.protection.ordinal)
         if (!value.enabled || value.comparison != ImageComparison.PROCESSED || value.frameGeneration != interpolationMode) {
             frameInterpolation?.setEnabled(false, if (value.comparison != ImageComparison.PROCESSED)
@@ -266,6 +268,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var requestedBuffer: VideoViewport?=null
     private var largeMobileSurface=false
     private var constrainedTvSurface = false
+    private var tvQhdMemoryAvailable = false
+    private var preferLightTvScaling = false
     private var systemMemoryPressure = false
     private val constrainOptionalEffects get() = devicePolicy.constrainedMemory || systemMemoryPressure
     private var totalRamMiB: Long? = null
@@ -303,6 +307,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun resetTreatmentBudget() {
         imageLabLevel=requestedLabLevel()
         treatmentCuts.clear()
+        preferLightTvScaling = false
         val requested = TreatmentBudget(if (compatibility) ImageTreatmentSettings() else requestedTreatment, fsrOutput, fsrRequested)
         treatmentBudget = if (systemMemoryPressure) requested.underMemoryPressure() else requested
         if (treatmentBudget != requested) treatmentCuts.add("memory pressure")
@@ -315,6 +320,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             // Never accumulate generated pictures as new temporal source evidence.
             drawer.treatment=if(interpolationSession)effective.copy(temporal=0) else effective
             drawer.motionTemporalAllowed=!constrainOptionalEffects
+            drawer.preferLightTvScaling = preferLightTvScaling
             drawer.fsrMode=fsrMode
             drawer.fsrEnabled=fsrEnabled
             drawer.fsrDetailLevel=fsrDetailLevel
@@ -372,6 +378,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val memory = activityManager?.let { manager -> ActivityManager.MemoryInfo().also(manager::getMemoryInfo) }
         systemMemoryPressure = memory?.lowMemory == true
         totalRamMiB = memory?.totalMem?.takeIf { it > 0 }?.div(1024 * 1024)
+        tvQhdMemoryAvailable = platform.television && memory != null && !activityManager.isLowRamDevice &&
+            SurfaceMemoryBudget.hasQhdHeadroom(memory.totalMem, memory.availMem, memory.threshold, memory.lowMemory)
         fsrFailure=null;treatmentFailure=null;resetTreatmentBudget()
         videoWidth = expectedWidth; videoHeight = expectedHeight
         submittedToken.set(0)
@@ -384,7 +392,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         frameRateHintRequested = false
         val id = generation
         val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context) },
-            spatialFactory={ mode -> org.webrtc.SpatialProfileDrawer(context,mode==FsrMode.PULSO_DE_COR,mode.label) },
+            spatialFactory={ mode -> org.webrtc.SpatialProfileDrawer(context,mode==FsrMode.PULSO_DE_COR,mode.label,platform.television) },
             onScaleFailure={ mode,reason -> post { if(!released && generation==id && fsrMode==mode) fallbackFsr(reason) } },
             treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
@@ -510,6 +518,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         updateOutputBuffer()
     }
+    fun revokeTvQhdHeadroom() {
+        if (platform.television && tvQhdMemoryAvailable) {
+            tvQhdMemoryAvailable = false
+            if (constrainedTvSurface) updateOutputBuffer()
+        }
+    }
+
     private fun updateOutputBuffer() {
         val view=renderer ?: return
         val mode=display?.mode
@@ -525,7 +540,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             mode?.physicalWidth ?: 0,mode?.physicalHeight ?: 0,tv,fullScreen)?.let { selected ->
             val scale=(treatmentBudget.maxOutputHeight.toDouble()/minOf(selected.width,selected.height)).coerceAtMost(1.0)
             val limited = VideoViewport((selected.width*scale).toInt().coerceAtLeast(1),(selected.height*scale).toInt().coerceAtLeast(1))
-            if (largeMobileSurface || constrainedTvSurface) SurfaceMemoryBudget.cap(limited) else limited
+            // Only the single-pass TV path can use the QHD exception on a constrained 4K panel.
+            val allowTvQhd = constrainedTvSurface && tvQhdMemoryAvailable && fullScreen &&
+                fsrMode.spatialProfile && fsrOutput == FsrOutput.QHD_1440 &&
+                videoWidth == 1920 && videoHeight == 1080 && limited.width == 2560 && limited.height == 1440 &&
+                !treatmentBudget.image.active && !imageLab.hasImageEffects &&
+                !interpolationSession && imageComparison == ImageComparison.PROCESSED
+            if (largeMobileSurface || (constrainedTvSurface && !allowTvQhd)) SurfaceMemoryBudget.cap(limited) else limited
         } else null
         val target = upscaleTarget ?: viewport.takeIf { constrainedTvSurface }?.let(SurfaceMemoryBudget::cap)
         if(target!=requestedBuffer) { cancelBufferVerification();fsrPerformance.reset() }
@@ -593,6 +614,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             treatmentCuts.add("FSR detail level ${reconstructionController.level} ($rate draws/s)")
             applyTreatmentBudget();fsrPerformance.reset();return
         }
+        if (temporalCut == null && !preferLightTvScaling && aspectDrawer?.isCalibratedTvQhd() == true) {
+            preferLightTvScaling = true
+            treatmentCuts.add("TV QHD leve ($rate draws/s)")
+            applyTreatmentBudget()
+            fsrPerformance.reset()
+            return
+        }
         val cut=temporalCut ?: treatmentBudget.reduce(outputHeight)
         if(cut!=null) {
             treatmentBudget=cut.effective;treatmentCuts.add("${cut.stage} ($rate draws/s)")
@@ -649,6 +677,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }else null
         frameInterpolation=motion
         interpolationSession = motion != null
+        if (constrainedTvSurface) updateOutputBuffer()
         interpolationMode = if (motion != null) lab.frameGeneration else ExperimentalFrameGeneration.OFF
         updateHighRateHint(motion != null && highRate)
         applyTreatmentBudget()

@@ -8,6 +8,8 @@ import org.json.JSONException;
 
 /** Draws the calibrated spatial profiles directly from WebRTC's input textures. */
 public final class SpatialProfileDrawer implements FsrUpscaler {
+  // Numeric values are shared with the TV_QHD_MODE preprocessor switch.
+  private static final int STANDARD = 0, TV_CALIBRATED = 1, TV_LIGHT = 2;
   private static final String VERTEX =
       "attribute vec4 in_pos; attribute vec4 in_tc; uniform mat4 tex_mat; " +
       "varying highp vec2 tc; varying highp vec2 profile_uv; " +
@@ -17,15 +19,16 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     final int period;
     final float[] weights;
 
-    Kernel(int period, JSONArray values) throws JSONException {
+    Kernel(int period, JSONArray values, int rowSize) throws JSONException {
       this.period = period;
       int phases = period * period;
       if (values.length() != phases) throw new JSONException("Invalid spatial kernel phase count");
-      weights = new float[phases * 20];
+      int stride = (rowSize + 3) / 4 * 4;
+      weights = new float[phases * stride];
       for (int phase = 0; phase < phases; phase++) {
         JSONArray row = values.getJSONArray(phase);
-        if (row.length() != 18) throw new JSONException("Invalid spatial kernel sample count");
-        for (int j = 0; j < 18; j++) weights[phase * 20 + j] = (float) row.getDouble(j);
+        if (row.length() != rowSize) throw new JSONException("Invalid spatial kernel sample count");
+        for (int j = 0; j < rowSize; j++) weights[phase * stride + j] = (float) row.getDouble(j);
       }
     }
 
@@ -42,7 +45,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     try {
       JSONArray tables = new JSONArray(TreatmentShaderDrawer.asset(context, "spatial-profile-weights.json"));
       Kernel[] result = new Kernel[3];
-      for (int i = 0; i < result.length; i++) result[i] = new Kernel(i + 2, tables.getJSONArray(i));
+      for (int i = 0; i < result.length; i++) result[i] = new Kernel(i + 2, tables.getJSONArray(i), 18);
       cachedKernels = result;
       return result;
     } catch (JSONException error) {
@@ -57,6 +60,9 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     float strength = 1, saturation = 1, brightness, contrast = 1;
     private int sizeLocation, outputLocation, xLocation, yLocation, weightsLocation;
     private int strengthLocation, vividLocation, saturationLocation, brightnessLocation, contrastLocation;
+    private int lastWidth, lastHeight, lastOutputWidth, lastOutputHeight;
+    private float lastXX, lastXY, lastYX, lastYY;
+    private float lastStrength, lastSaturation, lastBrightness, lastContrast;
     boolean checkDraw;
 
     Parameters(boolean vivid, Kernel kernel) {
@@ -81,19 +87,38 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     }
 
     @Override public void onPrepareShader(GlShader shader, float[] matrix, int fw, int fh, int vw, int vh) {
-      GLES20.glUniform2f(sizeLocation, width, height);
-      GLES20.glUniform2f(xLocation, matrix[0] / width, matrix[1] / width);
-      GLES20.glUniform2f(yLocation, matrix[4] / height, matrix[5] / height);
-      GLES20.glUniform1f(strengthLocation, strength);
-      GLES20.glUniform1f(vividLocation, vivid ? 1 : 0);
-      GLES20.glUniform1f(saturationLocation, saturation);
-      GLES20.glUniform1f(brightnessLocation, brightness);
-      GLES20.glUniform1f(contrastLocation, contrast);
-      if (kernel != null) {
+      // Uniforms belong to the linked program and persist between draws, including texture rebinds.
+      if (checkDraw || width != lastWidth || height != lastHeight || matrix[0] != lastXX
+          || matrix[1] != lastXY || matrix[4] != lastYX || matrix[5] != lastYY) {
+        GLES20.glUniform2f(sizeLocation, width, height);
+        GLES20.glUniform2f(xLocation, matrix[0] / width, matrix[1] / width);
+        GLES20.glUniform2f(yLocation, matrix[4] / height, matrix[5] / height);
+        lastWidth = width;
+        lastHeight = height;
+        lastXX = matrix[0];
+        lastXY = matrix[1];
+        lastYX = matrix[4];
+        lastYY = matrix[5];
+      }
+      if (checkDraw || strength != lastStrength || saturation != lastSaturation
+          || brightness != lastBrightness || contrast != lastContrast) {
+        GLES20.glUniform1f(strengthLocation, strength);
+        GLES20.glUniform1f(saturationLocation, saturation);
+        GLES20.glUniform1f(brightnessLocation, brightness);
+        GLES20.glUniform1f(contrastLocation, contrast);
+        lastStrength = strength;
+        lastSaturation = saturation;
+        lastBrightness = brightness;
+        lastContrast = contrast;
+      }
+      if (kernel != null && (checkDraw || vw != lastOutputWidth || vh != lastOutputHeight)) {
         GLES20.glUniform2f(outputLocation, vw, vh);
-        if (checkDraw) {
-          GLES20.glUniform4fv(weightsLocation, kernel.weights.length / 4, kernel.weights, 0);
-        }
+        lastOutputWidth = vw;
+        lastOutputHeight = vh;
+      }
+      if (checkDraw) {
+        GLES20.glUniform1f(vividLocation, vivid ? 1 : 0);
+        if (kernel != null) GLES20.glUniform4fv(weightsLocation, kernel.weights.length / 4, kernel.weights, 0);
       }
     }
   }
@@ -121,17 +146,32 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private Parameters parameters;
   private String shaderSource;
   private Kernel[] availableKernels;
-  private boolean adaptiveOnly;
+  private final boolean television;
+  private boolean adaptiveOnly, tvKernelRejected, preferLightTvScaling;
+  private int fragmentUniformVectors;
+  private Kernel tvKernel;
+  private int tvMode;
+  private volatile int drawnTvMode;
   private int width, height, sharpness = 100, saturation = 100, brightness, contrast = 100;
   private int previousWidth, previousHeight, previousOutputWidth, previousOutputHeight;
   private volatile int activePeriod, drawnWidth, drawnHeight;
   private volatile String failure;
 
-  public SpatialProfileDrawer(Context context, boolean vivid, String name) {
+  public SpatialProfileDrawer(Context context, boolean vivid, String name, boolean television) {
+    this.television = television;
     this.context = context.getApplicationContext();
     this.vivid = vivid;
     this.name = name;
   }
+
+  public void setPreferLightTvScaling(boolean preferLight) {
+    if (preferLightTvScaling != preferLight) {
+      preferLightTvScaling = preferLight;
+      previousOutputWidth = 0;
+    }
+  }
+
+  public boolean isCalibratedTvQhd() { return drawnTvMode == TV_CALIBRATED; }
 
   @Override public void configure(int width, int height, int sharpness, int saturation) {
     this.width = width;
@@ -164,14 +204,16 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       try {
         render(kind, texture, textures, matrix, fw, fh, x, y, w, h);
       } catch (RuntimeException rejected) {
-        if (adaptiveOnly) throw rejected;
-        // Some GLES2 drivers cannot dynamically index a uniform array in fragment shaders.
-        adaptiveOnly = true;
+        // Some GLES2 drivers reject dynamically indexed fragment uniforms at link or draw time.
+        if (tvMode == TV_CALIBRATED) tvKernelRejected = true;
+        else if (adaptiveOnly || tvMode == TV_LIGHT) throw rejected;
+        else adaptiveOnly = true;
         release();
         clearErrors();
         render(kind, texture, textures, matrix, fw, fh, x, y, w, h);
       }
       activePeriod = parameters.kernel == null ? 0 : parameters.kernel.period;
+      drawnTvMode = tvMode;
       drawnWidth = w;
       drawnHeight = h;
       return true;
@@ -208,15 +250,28 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         && previousOutputWidth == outputWidth && previousOutputHeight == outputHeight) return;
     if (shaderSource == null) {
       shaderSource = TreatmentShaderDrawer.asset(context, "spatial-profile.glsl");
-      if (!adaptiveOnly) {
-        int[] limit = new int[1];
-        GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, limit, 0);
-        adaptiveOnly = limit[0] < 96;
-        if (!adaptiveOnly) availableKernels = kernels(context);
-      }
+      int[] limit = new int[1];
+      GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, limit, 0);
+      fragmentUniformVectors = limit[0];
+      adaptiveOnly = fragmentUniformVectors < 96;
     }
     Kernel selected = null;
-    if (!adaptiveOnly && availableKernels != null) {
+    int selectedTvMode = STANDARD;
+    if (television && width == 1920 && height == 1080 && outputWidth == 2560 && outputHeight == 1440) {
+      selectedTvMode = preferLightTvScaling || tvKernelRejected || fragmentUniformVectors < 80 ? TV_LIGHT : TV_CALIBRATED;
+      if (selectedTvMode == TV_CALIBRATED) {
+        if (tvKernel == null) {
+          try {
+            String coefficients = TreatmentShaderDrawer.asset(context, "spatial-tv-qhd.json");
+            tvKernel = new Kernel(4, new JSONArray(coefficients), 16);
+          } catch (JSONException error) {
+            throw new IllegalStateException("Invalid TV QHD spatial kernel", error);
+          }
+        }
+        selected = tvKernel;
+      }
+    } else if (!adaptiveOnly) {
+      if (availableKernels == null) availableKernels = kernels(context);
       for (Kernel kernel : availableKernels) {
         if (kernel.matches(width, height, outputWidth, outputHeight)) {
           selected = kernel;
@@ -224,11 +279,12 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         }
       }
     }
-    if (drawer == null || parameters.kernel != selected) {
+    if (drawer == null || parameters.kernel != selected || tvMode != selectedTvMode) {
       release();
+      tvMode = selectedTvMode;
       parameters = new Parameters(vivid, selected);
       int period = selected == null ? 0 : selected.period;
-      drawer = new Drawer("#define PROFILE_PERIOD " + period + "\n" + shaderSource, parameters);
+      drawer = new Drawer("#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n" + shaderSource, parameters);
     }
     previousWidth = width;
     previousHeight = height;
@@ -248,6 +304,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     if (failure != null) return name + " · " + failure;
     if (drawnWidth == 0) return name + " · aguardando vídeo";
     return String.format(Locale.US, "%s · 1 passagem · %s · %dx%d", name,
+        drawnTvMode == TV_CALIBRATED ? "TV QHD calibrado" : drawnTvMode == TV_LIGHT ? "TV QHD leve" :
         activePeriod > 0 ? activePeriod + "/" + (activePeriod - 1) + " calibrado" : "adaptativo", drawnWidth, drawnHeight);
   }
 

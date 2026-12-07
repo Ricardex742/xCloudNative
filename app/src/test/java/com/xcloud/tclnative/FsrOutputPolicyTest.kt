@@ -19,6 +19,17 @@ class FsrOutputPolicyTest {
         assertEquals(VideoViewport(1080, 1728), SurfaceMemoryBudget.cap(VideoViewport(1800, 2880)))
         assertEquals(VideoViewport(1280, 720), SurfaceMemoryBudget.cap(VideoViewport(1280, 720)))
     }
+    @Test fun explicitQhdRequiresRoomForFourSurfaceBuffersAboveTheSystemThreshold() {
+        val mib = 1024L * 1024
+        val reserve = 4L * 2560 * 1440 * 4
+        val threshold = 192 * mib
+        val total = 2 * 1024 * mib
+        assertTrue(SurfaceMemoryBudget.hasQhdHeadroom(total, threshold + reserve, threshold, false))
+        assertFalse(SurfaceMemoryBudget.hasQhdHeadroom(total, threshold + reserve - 1, threshold, false))
+        assertFalse(SurfaceMemoryBudget.hasQhdHeadroom(total, threshold + reserve, threshold, true))
+        assertFalse(SurfaceMemoryBudget.hasQhdHeadroom(1024 * mib, threshold + reserve, threshold, false))
+        assertFalse(SurfaceMemoryBudget.hasQhdHeadroom(total, reserve, 0, false))
+    }
     private fun tv(mode: FsrOutput,w: Int=1920,h: Int=1080,viewport: VideoViewport=VideoViewport(w,h),pw: Int=3840,ph: Int=2160,full: Boolean=true)=
         FsrOutputPolicy.target(mode,w,h,viewport,pw,ph,true,full)
     @Test fun tcl1080UiCanRequest1440Or4kWithoutChangingTheLayoutOrSourceVideo() {

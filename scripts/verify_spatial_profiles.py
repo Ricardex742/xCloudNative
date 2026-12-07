@@ -6,6 +6,7 @@ from gles_test_context import *
 
 ASSET = root / 'app/src/main/assets/enhancement'
 TABLES = json.loads((ASSET / 'spatial-profile-weights.json').read_text())
+TV_TAPS = json.loads((ASSET / 'spatial-tv-qhd.json').read_text())
 SHADER = (ASSET / 'spatial-profile.glsl').read_text()
 VERTEX = ('attribute vec2 pos; uniform mat4 tex_mat; varying highp vec2 tc; '
           'varying highp vec2 profile_uv; void main(){gl_Position=vec4(pos,0.,1.); '
@@ -26,7 +27,7 @@ delete_tex = gl('glDeleteTextures', None, integer, C.POINTER(uint))
 get_error = gl('glGetError', uint)
 
 
-def program(period, kind='RGB'):
+def program(period, kind='RGB', tv_mode=0):
     sampler = 'uniform sampler2D video; vec4 sample(vec2 uv){return texture2D(video,uv);}'
     extension = ''
     if kind == 'OES':
@@ -36,7 +37,7 @@ def program(period, kind='RGB'):
         sampler = ('uniform sampler2D y_tex,u_tex,v_tex; vec4 sample(vec2 p){'
                    'float y=texture2D(y_tex,p).r,u=texture2D(u_tex,p).r-.5,v=texture2D(v_tex,p).r-.5;'
                    'return vec4(y+1.4*v,y-.34*u-.71*v,y+1.77*u,1.);}')
-    fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PERIOD {period}\n{sampler}\n{SHADER}'
+    fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PERIOD {period}\n#define TV_QHD_MODE {tv_mode}\n{sampler}\n{SHADER}'
     result = create_program()
     attach_shader(result, compile_source(0x8B31, VERTEX))
     attach_shader(result, compile_source(0x8B30, fragment))
@@ -62,7 +63,7 @@ def texture(w, h, pixels=None):
     return tex.value
 
 
-def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0):
+def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0, tv_mode=0, strength=1, external=False):
     source = texture(iw, ih, pixels)
     target = texture(ow, oh)
     framebuffer = uint()
@@ -82,13 +83,24 @@ def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0):
     uniform2f(loc('step_x'), 1 / iw, 0)
     uniform2f(loc('step_y'), 0, -1 / ih)
     uniform1i(loc('video'), 0)
-    if period:
-        rows = TABLES[period - 2]
-        weights = [v for row in rows for v in (*row, 0, 0)]
+    if tv_mode == 1 or (period and tv_mode == 0):
+        weights = ([v for row in TV_TAPS for v in row] if tv_mode == 1 else
+                   [v for row in TABLES[period - 2] for v in (*row, 0, 0)])
         array_uniform(loc('weights[0]'), len(weights) // 4, (C.c_float * len(weights))(*weights))
-    for name, value in [('strength', 1), ('vivid', vivid), ('saturation', 1), ('brightness', 0), ('contrast', 1)]:
+    for name, value in [('strength', strength), ('vivid', vivid), ('saturation', 1), ('brightness', 0), ('contrast', 1)]:
         uniform1f(loc(name), value)
-    bind_texture(0x0DE1, source)
+    if external:
+        create_image = gl('eglCreateImageKHR', ptr, ptr, ptr, uint, ptr, C.POINTER(integer))
+        image = create_image(display, context, 0x30B1, ptr(source), (integer*3)(0x30BC, 0, 0x3038))
+        assert image
+        oes = uint()
+        gen_textures(1, C.byref(oes))
+        bind_texture(0x8D65, oes)
+        gl('glEGLImageTargetTexture2DOES', None, uint, ptr)(0x8D65, image)
+        for key, value in [(0x2800, 0x2601), (0x2801, 0x2601), (0x2802, 0x812F), (0x2803, 0x812F)]:
+            tex_parameter(0x8D65, key, value)
+    else:
+        bind_texture(0x0DE1, source)
     vertex_pointer(0, 2, 0x1406, 0, 0, VERTICES)
     enable_attribute(0)
     draw_arrays(5, 0, 4)
@@ -97,6 +109,9 @@ def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0):
     status = get_error()
     assert status == 0, hex(status)
     delete_fbo(1, C.byref(framebuffer))
+    if external:
+        delete_tex(1, C.byref(oes))
+        assert gl('eglDestroyImageKHR', boolean, ptr, ptr)(display, image)
     delete_tex(2, (uint * 2)(source, target))
     raw = bytes(result)
     return b''.join(raw[y * ow * 4:(y + 1) * ow * 4] for y in range(oh - 1, -1, -1))
@@ -167,6 +182,48 @@ if __name__ == '__main__':
                 i = (y * ow + x) * 4
                 expected = expected_pixel(pixels, w, h, x, y, period)
                 assert max(abs(a - b) for a, b in zip(image[i:i + 3], expected)) <= 2, (period, x, y, expected, image[i:i+3])
+    # Exercise all 16 phases, texture boundaries, both TV tiers and partial strength.
+    assert len(TV_TAPS) == 16 and all(len(row) == 16 for row in TV_TAPS)
+    for row in TV_TAPS:
+        assert abs(sum(row[2::4]) - 1.) < 1e-6 and abs(sum(row[3::4]) - 1.) < 1e-6
+    ow, oh = w * 4 // 3, h * 4 // 3
+    for mode in (1, 2):
+        pid = program(4 if mode == 1 else 0, tv_mode=mode)
+        program(4 if mode == 1 else 0, 'YUV', mode)
+        if oes_available:
+            oes_pid = program(4 if mode == 1 else 0, 'OES', mode)
+            for vivid in (0, 1):
+                rgb = draw(pid, pixels, w, h, ow, oh, 4, vivid, mode, strength=.5)
+                external = draw(oes_pid, pixels, w, h, ow, oh, 4, vivid, mode, strength=.5, external=True)
+                assert rgb == external
+        for strength in (0., .5, 1.):
+            image = draw(pid, pixels, w, h, ow, oh, 4, tv_mode=mode, strength=strength)
+            for y in range(oh):
+                for x in range(ow):
+                    sx, sy = (x + .5) * .75 - .5, (y + .5) * .75 - .5
+                    base = bilinear_pixel(pixels, w, h, sx, sy)
+                    if mode == 1:
+                        row = TV_TAPS[(y % 4) * 4 + x % 4]
+                        out = [0., 0., 0.]
+                        for k in range(0, 16, 4):
+                            dx, dy, wy, wc = row[k:k+4]
+                            color = bilinear_pixel(pixels, w, h, sx + dx, sy + dy)
+                            luma = sum(a*b for a,b in zip(color, LUMA))
+                            for ch in range(3):
+                                out[ch] += wc * color[ch] + (wy-wc) * luma
+                        expected = [v + strength * (new-v) for v,new in zip(base, out)]
+                    else:
+                        def warp(s):
+                            f = s - math.floor(s)
+                            return s + f * (1.-f) * (2.*f-1.) * strength
+                        expected = bilinear_pixel(pixels, w, h, warp(sx), warp(sy))
+                    actual = image[4*(y*ow+x):4*(y*ow+x)+3]
+                    # Hardware bilinear interpolation may quantize its fractional weights.
+                    assert max(abs(a - min(255,max(0,b))) for a,b in zip(actual,expected)) < 5, (mode,x,y,actual,expected)
+        patch = bytes((75, 115, 155, 255)) * (w * h)
+        plain = draw(pid, patch, w, h, ow, oh, 4, tv_mode=mode)
+        vivid = draw(pid, patch, w, h, ow, oh, 4, vivid=1, tv_mode=mode)
+        assert plain == patch[:4] * (ow*oh) and vivid[2]-vivid[0] > plain[2]-plain[0]
     patch = bytes((75, 115, 155, 255)) * (w * h)
     original = draw(adaptive, patch, w, h, 35, 27)
     enhanced = draw(adaptive, patch, w, h, 35, 27, vivid=1)

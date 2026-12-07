@@ -16,7 +16,28 @@ vec3 atPixel(vec2 pixel, vec2 position) {
     return sample(tc + step_x * delta.x - step_y * delta.y).rgb;
 }
 
-#if PROFILE_PERIOD > 0
+#if TV_QHD_MODE == 1
+// One row per subpixel phase. Each tap packs its source offset and its luma/chroma weights.
+uniform vec4 weights[64];
+
+vec3 phaseColor(vec2 pixel, out float detail) {
+    vec2 phase = mod(pixel, 4.0);
+    int start = int(phase.y * 4.0 + phase.x) * 4;
+    vec2 position = (pixel + 0.5) * 0.75 - 0.5;
+    vec3 rgb = vec3(0.0);
+    vec3 lumaDelta = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec4 tap = weights[start + i];
+        vec3 color = atPixel(position + tap.xy, position);
+        rgb += color * tap.w;
+        lumaDelta += color * (tap.z - tap.w);
+    }
+    vec3 restored = rgb + vec3(dot(lumaDelta, LUMA));
+    detail = 0.0;
+    if (vivid > 0.0) detail = dot(restored - sample(tc).rgb, LUMA);
+    return restored;
+}
+#elif PROFILE_PERIOD > 0
 uniform vec4 weights[5 * PROFILE_PERIOD * PROFILE_PERIOD];
 
 vec3 weighted(vec3 color, vec2 kernel) {
@@ -88,7 +109,14 @@ void main() {
     vec2 uv = vec2(profile_uv.x, 1.0-profile_uv.y);
     float detail;
     vec3 color;
-#if PROFILE_PERIOD > 0
+#if TV_QHD_MODE == 2
+    // Sharpen bilinear interpolation slightly with a bounded, subpixel coordinate shift.
+    vec2 position = uv * source_size - 0.5;
+    vec2 f = fract(position);
+    vec2 offset = f * (1.0 - f) * (2.0 * f - 1.0) * strength;
+    color = atPixel(position + offset, position);
+    detail = 0.0;
+#elif PROFILE_PERIOD > 0
     color = phaseColor(floor(uv*output_size), detail);
 #else
     color = adaptiveColor(sample(tc).rgb, uv*source_size-0.5, detail);
@@ -100,9 +128,18 @@ void main() {
         float headroom = clamp(min(low,1.0-high) * (255.0/45.0),0.0,1.0);
         float tone = clamp((y-0.5)*0.045,-4.5/255.0,4.5/255.0)*headroom;
         float crisp = clamp(detail,-9.0/255.0,9.0/255.0)*0.13;
-        color += vec3(tone+crisp) + 0.085*headroom*(color-vec3(y));
+        vec3 finish = vec3(tone+crisp) + 0.085*headroom*(color-vec3(y));
+#if TV_QHD_MODE == 1
+        color += 0.92 * finish;
+#elif TV_QHD_MODE == 2
+        color += strength * finish;
+#else
+        color += finish;
+#endif
     }
+#if TV_QHD_MODE != 2
     if (strength < 1.0) color = mix(sample(tc).rgb,color,strength);
+#endif
     color = mix(vec3(dot(color,LUMA)),color,saturation);
     color = (color-0.5)*contrast + 0.5 + brightness;
     gl_FragColor = vec4(clamp(color,0.0,1.0),1.0);

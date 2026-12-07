@@ -311,6 +311,34 @@ class FsrOutputSurfaceTest {
         runBlocking { owner.release() }
         controller.pause().stop().destroy()
     }
+    @Test fun slowTvQhdUsesTheLightFilterBeforeReducingTheOutput() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(activity.get())
+        owner.setFsr(FsrMode.LINHA_CLARA, 100, FsrOutput.QHD_1440)
+        val drawer = AspectVideoDrawer(false)
+        val spatial = org.webrtc.SpatialProfileDrawer(activity.get(), false, "Linha Clara", true)
+        // The standalone GLES suite draws real pixels. Here the GL thread reports a calibrated QHD draw.
+        ReflectionHelpers.setField(spatial, "drawnTvMode", 1)
+        ReflectionHelpers.setField(drawer, "fsr", spatial)
+        ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+        ReflectionHelpers.setField(owner, "requestedBuffer", VideoViewport(2560, 1440))
+        val draws = ReflectionHelpers.getField<AtomicLong>(owner, "allDraws")
+        val metrics = StreamMetrics(receivedVideoBytes = 500000, receivedFrames = 60,
+            packetLossPercent = 0.0, intervalSeconds = 1.0)
+        fun observe(seconds: Int) = repeat(seconds) {
+            draws.addAndGet(32)
+            owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(), metrics, true)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        }
+        observe(8)
+        assertTrue(drawer.preferLightTvScaling)
+        assertEquals(FsrOutput.QHD_1440, ReflectionHelpers.getField<TreatmentBudget>(owner, "treatmentBudget").output)
+        observe(8)
+        assertEquals(FsrOutput.AUTO, ReflectionHelpers.getField<TreatmentBudget>(owner, "treatmentBudget").output)
+        owner.setFsr(FsrMode.PULSO_DE_COR, 100, FsrOutput.QHD_1440)
+        assertFalse(drawer.preferLightTvScaling)
+        activity.pause().stop().destroy()
+    }
     @Test fun changingFsrOutputKeepsTheActualVideoViewTouchSpaceAndClientMetadataInUiPixels() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val view=AiPqSurfaceRenderer(controller.get())

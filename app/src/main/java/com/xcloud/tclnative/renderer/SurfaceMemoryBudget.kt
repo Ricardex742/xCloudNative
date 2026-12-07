@@ -7,6 +7,11 @@ internal object SurfaceMemoryBudget {
     fun applyLimit(width: Int, height: Int, tv: Boolean, constrainedMemory: Boolean = false): Boolean =
         (!tv || constrainedMemory) && width.toLong() * height > 2560L * 1440L
 
+    // Reserve four RGBA QHD buffers above Android's own low-memory threshold.
+    fun hasQhdHeadroom(total: Long, available: Long, threshold: Long, lowMemory: Boolean): Boolean =
+        !lowMemory && total > 1280L * 1024 * 1024 && threshold > 0 && available <= total &&
+            available - threshold >= 4L * 2560 * 1440 * 4
+
     fun cap(target: VideoViewport): VideoViewport {
         val scale = minOf(1.0, 1920.0 / maxOf(target.width, target.height), 1080.0 / minOf(target.width, target.height))
         if (scale == 1.0) return target
