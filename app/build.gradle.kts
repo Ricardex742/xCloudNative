@@ -21,7 +21,7 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 170
+        versionCode = 171
         versionName = "0.50.4-renderer"
     }
 

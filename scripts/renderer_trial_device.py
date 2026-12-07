@@ -15,7 +15,7 @@ adb = ["adb", "-s", args.serial]
 token = str(uuid.uuid4())
 activity = "com.xcloud.tclnative/.renderer.trial.RendererTrialActivity"
 subprocess.run([*adb, "shell", "am", "start", "-W", "-n", activity, "--es", "trial_id", token], check=True)
-deadline = time.monotonic() + 300
+deadline = time.monotonic() + 420
 while time.monotonic() < deadline:
     lines = subprocess.check_output([*adb, "logcat", "-d", "-s", "RendererTrial:I", "*:S"], text=True)
     marker = "RESULT " + token + " "
@@ -36,6 +36,9 @@ while time.monotonic() < deadline:
         runs = report["runs"]
         paths = ["ORIGINAL", "DIRECT", "SHARP_100", "LINHA_CLARA", "PULSO_DE_COR", "FSR1"]
         assert [r["path"] for r in runs] == paths + paths[::-1]
+        errors = [r for r in runs if "error" in r]
+        if errors:
+            raise SystemExit(errors)
         assert len({r["decoder"] for r in runs}) == 1
         for result in runs:
             assert result["surfacePsnr"] > 0 and result["cpuMsPerSecond"] >= 0

@@ -192,14 +192,14 @@ public final class Fsr1Drawer implements FsrUpscaler {
   }
   private static final class Pass {
     final GlShader shader;
-    final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
+    final int position,texture,input,output,strength,saturation,brightness,contrast;
     final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) {
       GlShader s=ImageShaderPreparation.compile(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
       try {
         position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
-        output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");
+        output=rcas?-1:s.getUniformLocation("output_size");
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
         finishingMode=rcas?s.getUniformLocation("sharpening_mode"):-1;
@@ -288,14 +288,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,plan.easuOnly?framebuffer[0]:upscaled.getFrameBufferId());
       if(plan.easuOnly && scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
     }
-    private static void setEasu(Pass pass,Fsr1Plan plan,int x,int y) {
-      GLES20.glUniform2f(pass.output,plan.outputWidth,plan.outputHeight);
-      GLES20.glUniform2f(pass.origin,x,y);
-    }
     @Override public void easu(Fsr1Plan p,int x,int y) {
       bindEasuTarget(p);
       start(easu,input.getTextureId(),p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight);
-      setEasu(easu,p,x,y);
+      GLES20.glUniform2f(easu.output,p.outputWidth,p.outputHeight);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR EASU");
     }
     private Pass directPass(Input kind,boolean rcas) {
@@ -315,17 +311,17 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void easuDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y) {
       bindEasuTarget(p);
       Pass pass=directPass(kind,false);startDirect(pass,kind,texture,m,p,x,y);
-      setEasu(pass,p,x,y);
+      GLES20.glUniform2f(pass.output,p.outputWidth,p.outputHeight);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct EASU");
     }
     @Override public void rcasDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
-      Pass pass=directPass(kind,true);startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
+      Pass pass=directPass(kind,true);startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
     }
-    private void setRcas(Pass pass,int x,int y,float strength,float saturation) {
-      GLES20.glUniform2f(pass.origin,x,y);GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
+    private void setRcas(Pass pass,float strength,float saturation) {
+      GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
       GLES20.glUniform1f(pass.brightness,brightness);GLES20.glUniform1f(pass.contrast,contrast);
       GLES20.glUniform1i(pass.finishingMode,finishingMode);GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
       GLES20.glUniform1i(pass.dither,dither?1:0);
@@ -342,7 +338,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
       start(rcas,(p.nativeRcas?input:upscaled).getTextureId(),p.outputWidth,p.outputHeight,x,y,p.outputWidth,p.outputHeight);
-      setRcas(rcas,x,y,strength,saturation);
+      setRcas(rcas,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR RCAS");
     }
     @Override public void end() {

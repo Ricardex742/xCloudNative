@@ -4,7 +4,7 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 ## Protótipo de apresentação direta
 
-O Laboratório de imagem no catálogo oferece uma comparação fora da partida. O mesmo clipe AVC 1080p60 passa pelo renderer WebRTC original, por MediaCodec diretamente na SurfaceView e pela nitidez simples a 100%, todos com superfície 1080p. FSR 1.0.2 (intensidade 50%), Linha Clara e Pulso de Cor (100%) são comparados com saída 1440p. Duas passagens em ordem inversa usam o mesmo decoder. A leitura de um marcador mede a idade observada do quadro até PixelCopy e o PSNR usa um quadro de referência. A medição de CPU ocorre em outro trecho, sem cópias. Os tempos não medem o painel nem a resposta do controle. A saída direta em partidas Xbox e o desempenho na TV física permanecem a validar.
+O Laboratório de imagem no catálogo oferece uma comparação fora da partida. O mesmo clipe AVC 1080p60 passa pelo renderer WebRTC original, por MediaCodec diretamente na SurfaceView e pela nitidez simples a 100%, todos com superfície 1080p. FSR 1.0.2 (intensidade 50%), Linha Clara e Pulso de Cor (100%) são comparados com saída 1440p. Duas passagens em ordem inversa usam o mesmo decoder. A leitura de um marcador mede a idade observada do quadro até PixelCopy e o PSNR usa um quadro de referência. A medição de CPU ocorre em outro trecho, sem cópias. Os tempos não medem o painel nem a resposta do controle. A captura com o marcador na borda superior também verifica a orientação do vídeo. EASU e RCAS usam as coordenadas do retângulo desenhado para produzir a mesma orientação na superfície Android e no alvo intermediário. A saída direta em partidas Xbox e o desempenho na TV física permanecem a validar.
 
 ## Perfis Linha Clara e Pulso de Cor
 

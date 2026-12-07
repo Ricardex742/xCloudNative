@@ -85,12 +85,19 @@ class RendererTrialActivity : Activity() {
                     val order = TrialPath.entries + TrialPath.entries.reversed()
                     for ((index, path) in order.withIndex()) {
                         status.text = getString(com.xcloud.tclnative.R.string.renderer_trial_progress, index+1, order.size, label(path))
-                        val result = trial.run(path)
+                        val result = try {
+                            trial.run(path)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            Log.w("RendererTrial", path.name, error)
+                            JSONObject().put("path", path.name).put("error", error.message ?: error.javaClass.simpleName)
+                        }
                         runs.put(result)
                         Log.i("RendererTrial", "PASS ${token.orEmpty()} $index $result")
                     }
                 } finally { reference.recycle() }
-                report.put("complete",true)
+                report.put("complete", true)
                 logCompletion(report)
                 showPanel(report,null)
             } catch (cancel: CancellationException) {
@@ -128,6 +135,10 @@ class RendererTrialActivity : Activity() {
                         val numbers = matching.filterNot { it.isNull(key) }.map { it.getDouble(key) }
                         return if (numbers.isEmpty()) "—" else String.format(UiText.locale,"%.1f",numbers.average())
                     }
+                    matching.firstOrNull { it.has("error") }?.let {
+                        body.addView(text(UiText.join(label(path), " · ", UiText.text("Indisponível"), "\n", it.getString("error")), 16))
+                    }
+                    if (matching.all { it.has("error") }) continue
                     body.addView(text("${label(path)}\nCPU ${mean("cpuMsPerSecond")} ms/s   ·   P95 ${mean("ageP95ms")} ms   ·   PSNR ${mean("surfacePsnr")} dB",18))
                 }
                 body.addView(text(UiText.text("P95 mede da entrada no decoder até a leitura da superfície. PSNR compara a captura com a referência antes do painel."),16))

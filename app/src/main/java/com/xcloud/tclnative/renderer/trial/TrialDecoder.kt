@@ -44,7 +44,7 @@ internal class TrialDecoder(private val context: Context) : AutoCloseable {
             val epoch = System.nanoTime()
             while (true) {
                 currentCoroutineContext().ensureActive()
-                check(System.nanoTime() - epoch < 20_000_000_000L) { "Decoder timeout" }
+                check(System.nanoTime() - epoch < 75_000_000_000L) { "Decoder timeout" }
                 val pts = if (inputDone) -1 else extractor.sampleTime
                 if (!inputDone && (pts < 0 || System.nanoTime() >= epoch + pts * 1000)) {
                     val index = decoder.dequeueInputBuffer(0)

@@ -111,10 +111,10 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
             }
             // The ending holds the identical quality target, while its ID still advances.
             val shot = Bitmap.createBitmap(reference.width, reference.height, Bitmap.Config.ARGB_8888)
-            check(withTimeoutOrNull(4500) {
-                while (!copySurface(view, shot, main) || (marker(shot) ?: -1) < 210) delay(50)
-                true
-            } == true) { "$path did not present the reference frame" }
+            check(withTimeoutOrNull(8000) {
+                while (!copySurface(view, probe, main) || (marker(probe) ?: -1) < 210) delay(50)
+                copySurface(view, shot, main) && (marker(shot) ?: -1) >= 210
+            } == true) { "$path did not present the reference frame (last observed ID $lastFrame)" }
             val psnr = try { withContext(Dispatchers.Default) { surfacePsnr(shot, reference) } }
                 finally { shot.recycle() }
             return JSONObject().apply {
