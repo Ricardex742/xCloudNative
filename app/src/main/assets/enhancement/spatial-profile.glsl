@@ -4,6 +4,7 @@ uniform vec2 output_size;
 uniform vec2 step_x;
 uniform vec2 step_y;
 uniform float strength;
+uniform float simple_sharpness;
 uniform float vivid;
 uniform float saturation;
 uniform float brightness;
@@ -107,11 +108,11 @@ vec3 adaptiveColor(vec3 base, vec2 position, out float detail) {
 
 void main() {
     vec2 uv = vec2(profile_uv.x, 1.0-profile_uv.y);
+    vec2 position = uv * source_size - 0.5;
     float detail;
     vec3 color;
 #if TV_QHD_MODE == 2
     // Sharpen bilinear interpolation slightly with a bounded, subpixel coordinate shift.
-    vec2 position = uv * source_size - 0.5;
     vec2 f = fract(position);
     vec2 offset = f * (1.0 - f) * (2.0 * f - 1.0) * strength;
     color = atPixel(position + offset, position);
@@ -119,7 +120,7 @@ void main() {
 #elif PROFILE_PERIOD > 0
     color = phaseColor(floor(uv*output_size), detail);
 #else
-    color = adaptiveColor(sample(tc).rgb, uv*source_size-0.5, detail);
+    color = adaptiveColor(sample(tc).rgb, position, detail);
 #endif
     if (vivid > 0.0) {
         float y = dot(color,LUMA);
@@ -140,6 +141,15 @@ void main() {
 #if TV_QHD_MODE != 2
     if (strength < 1.0) color = mix(sample(tc).rgb,color,strength);
 #endif
+    if (simple_sharpness > 0.0) {
+        // Add the decoded image's local contrast in the existing scaling pass.
+        vec3 center = sample(tc).rgb;
+        vec3 average = (atPixel(position + vec2(1.0,0.0), position) +
+                        atPixel(position - vec2(1.0,0.0), position) +
+                        atPixel(position + vec2(0.0,1.0), position) +
+                        atPixel(position - vec2(0.0,1.0), position)) * 0.25;
+        color = clamp(color + (center - average) * simple_sharpness, 0.0, 1.0);
+    }
     color = mix(vec3(dot(color,LUMA)),color,saturation);
     color = (color-0.5)*contrast + 0.5 + brightness;
     gl_FragColor = vec4(clamp(color,0.0,1.0),1.0);

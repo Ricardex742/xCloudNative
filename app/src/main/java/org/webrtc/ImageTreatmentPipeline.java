@@ -25,7 +25,7 @@ public final class ImageTreatmentPipeline {
   private boolean scissor,blend,closed,broken,historyValid,neuralRejected;
   private TreatmentOptions options=TreatmentOptions.OFF;
   private TreatmentOptions finishingOptions=TreatmentOptions.OFF;
-  private int sharpness,saturation=100,brightness,contrast=100,lastW,lastH;
+  private int sharpness,simpleSharpness,saturation=100,brightness,contrast=100,lastW,lastH;
   private long lastFrameNs;
   private final float[] lastTransform=new float[16];
   private boolean transformKnown;
@@ -58,11 +58,11 @@ public final class ImageTreatmentPipeline {
   public void configureMotionHistory(boolean allowed) {
     if(motionAllowed!=allowed)historyValid=false;motionAllowed=allowed;
   }
-  public void configure(TreatmentOptions requested,int sharpness,int saturation,int brightness,int contrast) {
+  public void configure(TreatmentOptions requested,int sharpness,int saturation,int brightness,int contrast,int simpleSharpness) {
     if(options!=requested) {
       historyValid=false;finishingOptions=new TreatmentOptions(requested.sharpening,0,0,0,0,0,0);
     }
-    options=requested;this.sharpness=sharpness;
+    options=requested;this.sharpness=sharpness;this.simpleSharpness=simpleSharpness;
     this.saturation=saturation;this.brightness=brightness;this.contrast=contrast;
   }
   private TreatmentShaderDrawer spatial() {
@@ -156,12 +156,12 @@ public final class ImageTreatmentPipeline {
         if(b!=null && !labActive && !restoreFsr) { b.release();b=null; }
         if((!options.spatial() || fsr==null) && a!=null && !labActive && !restoreFsr) { a.release();a=null; }
       }
-      if(!labActive && !wantsHistory && !wantsNeural && !options.spatial() && sharpness==0 && fsr==null) {
+      if(!labActive && !wantsHistory && !wantsNeural && !options.spatial() && sharpness==0 && simpleSharpness==0 && fsr==null) {
         workingBytes=0;return false;
       }
       if(!labActive && !wantsHistory && !wantsNeural && fsr==null) {
         // Common 1080p case: selective cleanup + colors + sharpening in the existing input pass.
-        original();spatial().configure(options,sharpness,saturation,brightness,contrast,true);
+        original();spatial().configure(options,sharpness,saturation,brightness,contrast,true,simpleSharpness);
         input(spatial(),kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
       } else {
         Input finalKind=kind;int finalTexture=texture;int[] finalTextures=textures;
@@ -258,7 +258,7 @@ public final class ImageTreatmentPipeline {
         if(fsr!=null && drawFsr(fsr,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight)) {
           passes+=fsr.lastPassCount();usedScaling=true;
         } else {
-          spatial().configure(finishingOptions,sharpness,saturation,brightness,contrast,true);
+          spatial().configure(finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
           spatial().setFinalDither(options.deband>0);
           input(spatial(),finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight);passes++;
         }

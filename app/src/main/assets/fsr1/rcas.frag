@@ -20,6 +20,7 @@ uniform float rcas_strength;
 uniform float saturation;
 uniform int sharpening_mode;
 uniform float adaptive_amount;
+uniform float simple_sharpness;
 uniform bool finish_dither;
 uniform float brightness;
 uniform float contrast_adjust;
@@ -69,12 +70,14 @@ void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
     vec3 e=loadPixel(p);
     vec3 color=e;
-    if(rcas_strength>0.0) {
+    if(rcas_strength>0.0 || simple_sharpness>0.0) {
         vec3 b=loadPixel(p+vec2(0.0,-1.0));
         vec3 d=loadPixel(p+vec2(-1.0,0.0));
         vec3 f=loadPixel(p+vec2(1.0,0.0));
         vec3 h=loadPixel(p+vec2(0.0,1.0));
-        if(sharpening_mode>0) {
+        if(simple_sharpness>0.0) {
+            color=clamp(e+(e-0.25*(b+d+f+h))*simple_sharpness,0.0,1.0);
+        } else if(sharpening_mode>0) {
             color=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
         } else {
         float bl=luma(b),dl=luma(d),el=luma(e),fl=luma(f),hl=luma(h);

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"FSR 输出分辨率的渲染器"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"订单：{0}、{1} Mbps（收到的 VBR 可能有所不同）| Menu+View：出发； INFO/F10：统计\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"手机震动"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"直接输出"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"每种渲染器都会播放两次相同的 1080p60 片段。请保持此屏幕打开。"</string>
     <string name="ui_2b1563a857039f74">"P95 衡量从解码器输入到读取输出表面的时间。PSNR 比较面板处理前的捕获画面与参考图像。"</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"简单锐化：{0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"此设置适用于所有配置。设为 0% 时，各配置使用自身的锐化设置。"</string>
 </resources>

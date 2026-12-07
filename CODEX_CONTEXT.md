@@ -2,6 +2,10 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Nitidez simples nos perfis de imagem
+
+O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre os perfis. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
+
 ## Protótipo de apresentação direta
 
 O Laboratório de imagem no catálogo oferece uma comparação fora da partida. O mesmo clipe AVC 1080p60 passa pelo renderer WebRTC original, por MediaCodec diretamente na SurfaceView e pela nitidez simples a 100%, todos com superfície 1080p. FSR 1.0.2 (intensidade 50%), Linha Clara e Pulso de Cor (100%) são comparados com saída 1440p. Duas passagens em ordem inversa usam o mesmo decoder. A leitura de um marcador mede a idade observada do quadro até PixelCopy e o PSNR usa um quadro de referência. A medição de CPU ocorre em outro trecho, sem cópias. Os tempos não medem o painel nem a resposta do controle. A leitura do marcador nas duas bordas detecta inversão vertical. O resultado sinaliza a orientação observada e compara a imagem na orientação exibida. A saída direta em partidas Xbox e o desempenho na TV física permanecem a validar.

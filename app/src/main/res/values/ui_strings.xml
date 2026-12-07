@@ -1664,4 +1664,6 @@
     <string name="ui_e20a474cf94377b2" formatted="false" tools:ignore="UnusedResources">"Saída direta"</string>
     <string name="ui_d4ee49ce4ce1b7c8" formatted="false" tools:ignore="UnusedResources">"O mesmo clipe 1080p60 passa duas vezes por cada renderizador. Aguarde com a tela aberta."</string>
     <string name="ui_2b1563a857039f74" formatted="false" tools:ignore="UnusedResources">"P95 mede da entrada no decoder até a leitura da superfície. PSNR compara a captura com a referência antes do painel."</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Nitidez simples: {0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"O ajuste vale para todos os perfis. Em 0%, cada perfil usa sua nitidez habitual."</string>
 </resources>

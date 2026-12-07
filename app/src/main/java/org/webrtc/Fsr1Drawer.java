@@ -21,7 +21,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     void rcasDirect(Input kind,int texture,float[] matrix,Fsr1Plan plan,int x,int y,float strength,float saturation);
     void discardDirect();
     default void colors(int brightness,int contrast) {}
-    default void finishing(int mode,boolean dither,int percent) {}
+    default void finishing(int mode,boolean dither,int percent,int simplePercent) {}
     void rcas(Fsr1Plan plan,int x,int y,float strength,float saturation);
     void end();
     void release();
@@ -33,7 +33,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private boolean lastDirect,lastNative;
   private int[] caps;
   private volatile int sharpness=50,saturation=100,brightness=0,contrast=100;
-  private volatile int finishingMode;
+  private volatile int finishingMode,simpleSharpness;
   private volatile boolean finishDither;
   private volatile Fsr1Plan plan;
   private volatile String status="aguardando vídeo";
@@ -43,6 +43,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
   @Override public void configure(int width,int height,int sharpness,int saturation) {
     sourceWidth=width;sourceHeight=height;
     this.sharpness=Math.max(0,Math.min(100,sharpness));this.saturation=Math.max(0,Math.min(200,saturation));
+  }
+  @Override public void setSimpleSharpness(int amount) {
+    simpleSharpness=Math.max(0,Math.min(100,amount));
   }
   @Override public void setColorAdjustments(int brightness,int contrast) {
     this.brightness=Math.max(-50,Math.min(50,brightness));this.contrast=Math.max(50,Math.min(150,contrast));
@@ -63,8 +66,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     if(closed || broken) return false;
     boolean direct=kind!=Input.YUV && !directRejected;
-    boolean nativeRcas=sharpness>0 && sourceWidth==w && sourceHeight==h;
-    boolean easuOnly=sharpness==0 && saturation==100 && brightness==0 && contrast==100 && !finishDither;
+    boolean nativeRcas=(sharpness>0 || simpleSharpness>0) && sourceWidth==w && sourceHeight==h;
+    boolean easuOnly=sharpness==0 && simpleSharpness==0 && saturation==100 && brightness==0 && contrast==100 && !finishDither;
     boolean changed=plan==null || lastWidth!=sourceWidth || lastHeight!=sourceHeight || lastOutputWidth!=w ||
         lastOutputHeight!=h || lastDirect!=direct || lastNative!=nativeRcas || plan.easuOnly!=easuOnly;
     if(!changed && !plan.active()) return false;
@@ -90,7 +93,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         if(!plan.active()) { status=plan.bypass;backend.release();return false; }
         render(kind,texture,textures,matrix,fw,fh,x,y);
       }
-      status=plan.easuOnly?"ativo EASU (sem nitidez)":finishingMode==0?(plan.nativeRcas?"ativo RCAS nativo (sem EASU)":"ativo EASU + RCAS (denoise)"):
+      status=plan.easuOnly?"ativo EASU (sem nitidez)":finishingMode==0 && simpleSharpness==0?(plan.nativeRcas?"ativo RCAS nativo (sem EASU)":"ativo EASU + RCAS (denoise)"):
           (plan.nativeRcas?"ativo "+finishingLabel()+" nativo (sem EASU)":"ativo EASU + "+finishingLabel());
       long elapsed=System.nanoTime()-start;
       totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
@@ -112,7 +115,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       }
       return;
     }
-    backend.colors(brightness,contrast);backend.finishing(finishingMode,finishDither,sharpness);
+    backend.colors(brightness,contrast);backend.finishing(finishingMode,finishDither,sharpness,simpleSharpness);
     float strength=Fsr1Plan.rcasStrength(sharpness),sat=saturation/100f;
     if(p.directInput) {
       if(p.nativeRcas) backend.rcasDirect(kind,texture,matrix,p,x,y,strength,sat);
@@ -139,10 +142,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
         String.format(Locale.US," | texturas estimadas %.1f MiB",p.workingBytes/1048576.0):"";
     long count=frames;
     String timing=count==0?"":" | submissão CPU/GL média/pico "+String.format(Locale.US,"%.2f/%.2f ms",totalNs/1e6/count,maxNs/1e6)+" (não mede GPU/tela)";
-    return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+sharpness+"%"+
+    return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+(simpleSharpness>0?simpleSharpness:sharpness)+"%"+
         (directRejected?" | caminho direto recusado; compatibilidade nesta sessão":"")+timing;
   }
-  private String finishingLabel() { return finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
+  private String finishingLabel() { return simpleSharpness>0?"nitidez simples":finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
   @Override public void release() { if(closed) return;closed=true;backend.release(); }
 
   private static final class Sources {
@@ -193,7 +196,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private static final class Pass {
     final GlShader shader;
     final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
-    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,dither;
+    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) {
       GlShader s=ImageShaderPreparation.compile(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
@@ -203,7 +206,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
         finishingMode=rcas?s.getUniformLocation("sharpening_mode"):-1;
-        adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;dither=rcas?s.getUniformLocation("finish_dither"):-1;
+        adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
+        simpleAmount=rcas?s.getUniformLocation("simple_sharpness"):-1;dither=rcas?s.getUniformLocation("finish_dither"):-1;
         sourceOrigin=direct==null?-1:s.getUniformLocation("source_origin");
         sourceX=direct==null?-1:s.getUniformLocation("source_step_x");sourceY=direct==null?-1:s.getUniformLocation("source_step_y");
         shader=s;
@@ -212,9 +216,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
   }
   private static final class GlesBackend implements Backend {
     private float brightness,contrast;
-    private int finishingMode;private float adaptiveAmount;private boolean dither;
-    @Override public void finishing(int mode,boolean dither,int percent) {
-      finishingMode=mode;this.dither=dither;adaptiveAmount=percent/100f;
+    private int finishingMode;private float adaptiveAmount,simpleAmount;private boolean dither;
+    @Override public void finishing(int mode,boolean dither,int percent,int simplePercent) {
+      finishingMode=mode;this.dither=dither;adaptiveAmount=percent/100f;simpleAmount=simplePercent/100f;
     }
     @Override public void colors(int brightness,int contrast) { this.brightness=brightness/100f;this.contrast=contrast/100f-1f; }
     private static final FloatBuffer QUAD=GlUtil.createFloatBuffer(new float[]{-1,-1,1,-1,-1,1,1,1});
@@ -328,6 +332,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glUniform2f(pass.origin,x,y);GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
       GLES20.glUniform1f(pass.brightness,brightness);GLES20.glUniform1f(pass.contrast,contrast);
       GLES20.glUniform1i(pass.finishingMode,finishingMode);GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
+      GLES20.glUniform1f(pass.simpleAmount,simpleAmount);
       GLES20.glUniform1i(pass.dither,dither?1:0);
     }
     @Override public void discardDirect() {

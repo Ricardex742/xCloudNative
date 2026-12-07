@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"renderer nella risoluzione di output per FSR"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"Ordine: {0}, {1} Mbps (il VBR ricevuto può variare) | Menu+View: Partenza; INFO/F10: statistiche\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"Vibrazione del cellulare"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"Uscita diretta"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"Ogni renderer riproduce due volte lo stesso filmato a 1080p60. Tieni aperta questa schermata."</string>
     <string name="ui_2b1563a857039f74">"P95 misura il tempo tra ingresso del decoder e lettura della superficie. PSNR confronta la cattura con il riferimento prima del pannello."</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Nitidezza semplice: {0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Questa impostazione si applica a tutti i profili. A 0% ogni profilo usa la sua nitidezza abituale."</string>
 </resources>

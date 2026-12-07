@@ -63,7 +63,7 @@ def texture(w, h, pixels=None):
     return tex.value
 
 
-def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0, tv_mode=0, strength=1, external=False):
+def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0, tv_mode=0, strength=1, external=False, simple_sharpness=0):
     source = texture(iw, ih, pixels)
     target = texture(ow, oh)
     framebuffer = uint()
@@ -87,7 +87,7 @@ def draw(shader, pixels, iw, ih, ow, oh, period=0, vivid=0, tv_mode=0, strength=
         weights = ([v for row in TV_TAPS for v in row] if tv_mode == 1 else
                    [v for row in TABLES[period - 2] for v in (*row, 0, 0)])
         array_uniform(loc('weights[0]'), len(weights) // 4, (C.c_float * len(weights))(*weights))
-    for name, value in [('strength', strength), ('vivid', vivid), ('saturation', 1), ('brightness', 0), ('contrast', 1)]:
+    for name, value in [('strength', strength), ('vivid', vivid), ('saturation', 1), ('simple_sharpness', simple_sharpness), ('brightness', 0), ('contrast', 1)]:
         uniform1f(loc(name), value)
     if external:
         create_image = gl('eglCreateImageKHR', ptr, ptr, ptr, uint, ptr, C.POINTER(integer))
@@ -229,4 +229,19 @@ if __name__ == '__main__':
     enhanced = draw(adaptive, patch, w, h, 35, 27, vivid=1)
     assert original[:4] == patch[:4]
     assert enhanced[2] - enhanced[0] > original[2] - original[0]
+    # Opt-in sharpening increases an edge without changing flat regions, in both TV tiers
+    # and in the adaptive path used when the stream already fills its output buffer.
+    edge = bytes(value for y in range(h) for x in range(w)
+                 for value in ((100,100,100,255) if x < w//2 else (156,156,156,255)))
+    for period, mode in [(0,0),(3,0),(4,1),(0,2)]:
+        shader = program(period, tv_mode=mode)
+        test_w, test_h = (36,27) if period == 3 else (32,24) if mode else (w,h)
+        for vivid in (0,1):
+            baseline = draw(shader,edge,w,h,test_w,test_h,period,vivid,mode)
+            sharpened = draw(shader,edge,w,h,test_w,test_h,period,vivid,mode,simple_sharpness=1)
+            row = test_h//2*test_w*4
+            extra = max(abs(a-b) for a,b in zip(baseline[row:row+test_w*4],sharpened[row:row+test_w*4]))
+            assert extra >= 7, (period,mode,vivid,extra)
+            assert baseline[row:row+4] == sharpened[row:row+4]
+            assert baseline[row+(test_w-1)*4:row+test_w*4] == sharpened[row+(test_w-1)*4:row+test_w*4]
     print('Spatial profiles: GPU kernel parity, RGB/YUV shaders and bounded color finishing passed.')

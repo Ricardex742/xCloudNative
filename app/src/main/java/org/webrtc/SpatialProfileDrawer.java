@@ -57,12 +57,12 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     final boolean vivid;
     final Kernel kernel;
     int width, height;
-    float strength = 1, saturation = 1, brightness, contrast = 1;
+    float strength = 1, simpleSharpness, saturation = 1, brightness, contrast = 1;
     private int sizeLocation, outputLocation, xLocation, yLocation, weightsLocation;
-    private int strengthLocation, vividLocation, saturationLocation, brightnessLocation, contrastLocation;
+    private int strengthLocation, simpleSharpnessLocation, vividLocation, saturationLocation, brightnessLocation, contrastLocation;
     private int lastWidth, lastHeight, lastOutputWidth, lastOutputHeight;
     private float lastXX, lastXY, lastYX, lastYY;
-    private float lastStrength, lastSaturation, lastBrightness, lastContrast;
+    private float lastStrength, lastSimpleSharpness, lastSaturation, lastBrightness, lastContrast;
     boolean checkDraw;
 
     Parameters(boolean vivid, Kernel kernel) {
@@ -75,6 +75,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       xLocation = shader.getUniformLocation("step_x");
       yLocation = shader.getUniformLocation("step_y");
       strengthLocation = shader.getUniformLocation("strength");
+      simpleSharpnessLocation = shader.getUniformLocation("simple_sharpness");
       vividLocation = shader.getUniformLocation("vivid");
       saturationLocation = shader.getUniformLocation("saturation");
       brightnessLocation = shader.getUniformLocation("brightness");
@@ -100,13 +101,15 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         lastYX = matrix[4];
         lastYY = matrix[5];
       }
-      if (checkDraw || strength != lastStrength || saturation != lastSaturation
+      if (checkDraw || strength != lastStrength || simpleSharpness != lastSimpleSharpness || saturation != lastSaturation
           || brightness != lastBrightness || contrast != lastContrast) {
         GLES20.glUniform1f(strengthLocation, strength);
+        GLES20.glUniform1f(simpleSharpnessLocation, simpleSharpness);
         GLES20.glUniform1f(saturationLocation, saturation);
         GLES20.glUniform1f(brightnessLocation, brightness);
         GLES20.glUniform1f(contrastLocation, contrast);
         lastStrength = strength;
+        lastSimpleSharpness = simpleSharpness;
         lastSaturation = saturation;
         lastBrightness = brightness;
         lastContrast = contrast;
@@ -152,7 +155,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private Kernel tvKernel;
   private int tvMode;
   private volatile int drawnTvMode;
-  private int width, height, sharpness = 100, saturation = 100, brightness, contrast = 100;
+  private int width, height, sharpness = 100, simpleSharpness, saturation = 100, brightness, contrast = 100;
   private int previousWidth, previousHeight, previousOutputWidth, previousOutputHeight;
   private volatile int activePeriod, drawnWidth, drawnHeight;
   private volatile String failure;
@@ -178,6 +181,10 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     this.height = height;
     this.sharpness = sharpness;
     this.saturation = saturation;
+  }
+
+  @Override public void setSimpleSharpness(int amount) {
+    simpleSharpness = Math.max(0, Math.min(100, amount));
   }
 
   @Override public void setColorAdjustments(int brightness, int contrast) {
@@ -231,6 +238,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     parameters.width = width;
     parameters.height = height;
     parameters.strength = sharpness / 100f;
+    parameters.simpleSharpness = simpleSharpness / 100f;
     parameters.saturation = saturation / 100f;
     parameters.brightness = brightness / 100f;
     parameters.contrast = contrast / 100f;

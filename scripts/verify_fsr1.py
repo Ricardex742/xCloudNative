@@ -190,7 +190,7 @@ def texture(w,h,data=None,linear=False):
     return t
 
 
-def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False):
+def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.):
     x,y=origin;tw,th=(ow,oh) if keep_texture else (ow+x+2,oh+y+2)
     result=texture(tw,th)
     fbo=uint();gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
@@ -209,6 +209,7 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform1f(uniform_location(p,b"rcas_strength"),strength)
     uniform1i(uniform_location(p,b"sharpening_mode"),int(adaptive))
     uniform1f(uniform_location(p,b"adaptive_amount"),1. if adaptive else 0.)
+    uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
     uniform1f(uniform_location(p,b"saturation"),saturation)
     uniform1f(uniform_location(p,b"brightness"),brightness)
     uniform1f(uniform_location(p,b"contrast_adjust"),contrast)
@@ -387,6 +388,12 @@ source=texture(8,6,data)
 plain=draw(direct_programs["rgb"]["rcas"],source,8,6,8,6,strength=0.,source_matrix=identity)
 sharp=draw(direct_programs["rgb"]["rcas"],source,8,6,8,6,strength=1.,source_matrix=identity)
 assert max(abs(a-b) for a,b in zip(plain,sharp))>=4,"Native RCAS had no effect on the edge"
+simple = draw(app_rcas,source,8,6,8,6,strength=0.,simple_sharpness=1.)
+for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
+    actual = draw(variant,source,8,6,8,6,strength=.5,adaptive=True,source_matrix=identity,simple_sharpness=1.)
+    assert simple == actual and simple[:4] == plain[:4]
+    assert abs(simple[3*4]-75) <= 1 and abs(simple[4*4]-165) <= 1
+    checks += 1
 for brightness,contrast,saturation in [(.1,.25,.8),(-.1,-.25,0.)]:
     expected=draw(app_rcas,source,8,6,8,6,brightness=brightness,contrast=contrast,saturation=saturation)
     actual=draw(direct_programs["rgb"]["rcas"],source,8,6,8,6,brightness=brightness,contrast=contrast,

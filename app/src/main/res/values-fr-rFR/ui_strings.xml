@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"moteur de rendu en résolution de sortie pour FSR"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"Commande : {0}, {1} Mbps (le VBR reçu peut varier) | Menu+View : Départ ; INFO/F10 : statistiques\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"Vibrations du téléphone portable"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"Sortie directe"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"Chaque moteur lit deux fois la même séquence 1080p60. Gardez cet écran ouvert."</string>
     <string name="ui_2b1563a857039f74">"P95 mesure le délai entre l’entrée du décodeur et la lecture de la surface. Le PSNR compare la capture à la référence avant le traitement par l’écran."</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Netteté simple : {0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Ce réglage vaut pour tous les profils. À 0 %, chaque profil utilise sa netteté habituelle."</string>
 </resources>

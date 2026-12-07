@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"рендерер в выходном разрешении для FSR"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"Заказ: {0}, {1} Mbps (полученный VBR может отличаться) | Menu+View: Отъезд; ИНФО/F10: статистика\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"Вибрация мобильного телефона"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"Прямой вывод"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"Каждый рендерер дважды воспроизводит один и тот же ролик 1080p60. Оставьте этот экран открытым."</string>
     <string name="ui_2b1563a857039f74">"P95 измеряет время от входа декодера до считывания поверхности. PSNR сравнивает снимок с эталоном до обработки дисплеем."</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Простая резкость: {0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Эта настройка действует во всех профилях. При 0% каждый профиль использует свою обычную резкость."</string>
 </resources>

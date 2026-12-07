@@ -39,7 +39,7 @@ object ImageProfiles {
     fun apply(value: PlaybackSettings,profile: ImageProfile): PlaybackSettings {
         if(profile==ImageProfile.CUSTOM)return value
         val base=value.copy(nativeUpscaling=true,fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,sharpness=0,
-            imageTreatment=ImageTreatmentSettings(),
+            imageTreatment=ImageTreatmentSettings(simpleSharpness=value.imageTreatment.simpleSharpness),
             reconstruction=ReconstructionSettings(),imageLab=value.imageLab.copy(enabled=false),
             imageComparison=ImageComparison.PROCESSED)
         return when(profile) {

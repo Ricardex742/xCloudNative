@@ -92,6 +92,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         return fsr?.also {
             if (it is org.webrtc.SpatialProfileDrawer) it.setPreferLightTvScaling(preferLightTvScaling)
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
+            it.setSimpleSharpness(treatment.simpleSharpness)
             it.setColorAdjustments(brightness,contrast)
             it.setTreatmentFinishing(treatment.sharpening.ordinal,treatment.deband>0)
         }
@@ -105,7 +106,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         if(!hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
         val engine=pipeline ?: treatmentFactory?.invoke()?.also { pipeline=it } ?: return false
         if(lastTreatment!=value) { lastTreatment=value;treatmentOptions=value.glOptions() }
-        engine.configure(treatmentOptions,sharpness,saturation,brightness,contrast)
+        engine.configure(treatmentOptions,sharpness,saturation,brightness,contrast,value.simpleSharpness)
         engine.configureFsrDetails(fsrDetailLevel,fsrDetailStrength)
         engine.configureComparison(globalImageComparison)
         engine.configureMotionHistory(motionTemporalAllowed)
@@ -118,9 +119,10 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         return drawn
     }
     private fun drawer(width: Int,height: Int): RendererCommon.GlDrawer {
-        if(sharpness==0 && saturation==100 && brightness==0 && contrast==100) return delegate
+        val appliedSharpness = treatment.simpleSharpness.takeIf { it > 0 } ?: sharpness
+        if(appliedSharpness==0 && saturation==100 && brightness==0 && contrast==100) return delegate
         return (adjusted ?: ImageAdjustmentDrawer().also { adjusted=it }).also {
-            it.configure(sharpness,saturation,if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,brightness,contrast)
+            it.configure(appliedSharpness,saturation,if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,brightness,contrast)
         }
     }
     private val transformed=FloatArray(16)

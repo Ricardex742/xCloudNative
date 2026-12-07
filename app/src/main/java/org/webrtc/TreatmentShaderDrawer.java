@@ -47,7 +47,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     return drawer;
   }
   public void configure(TreatmentOptions options,int sharpness,int saturation,int brightness,int contrast,boolean finish) {
-    values.options=options;values.sharpness=sharpness/100f;values.saturation=saturation/100f;
+    configure(options,sharpness,saturation,brightness,contrast,finish,0);
+  }
+  public void configure(TreatmentOptions options,int sharpness,int saturation,int brightness,int contrast,boolean finish,int simpleSharpness) {
+    values.options=options;
+    values.sharpness=(simpleSharpness>0?simpleSharpness:sharpness)/100f;
+    values.sharpeningMode=simpleSharpness>0?0:options.sharpening;
+    values.saturation=saturation/100f;
     values.brightness=brightness/100f;values.contrast=contrast/100f-1f;values.finish=finish;values.dither=options.deband>0;
   }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
@@ -64,6 +70,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     TreatmentOptions options=TreatmentOptions.OFF;
     float sharpness,saturation=1,brightness,contrast;
+    int sharpeningMode;
     boolean finish,dither;
     GlShader shader;
     final java.util.Map<String,Integer> uniforms=new java.util.HashMap<>();
@@ -82,7 +89,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       f("deband",options.deband/100f);
       f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
       f("antialias",options.antialias/100f);f("debandTaps",options.deband<50?2:4);
-      i("selective",1);i("quantize",1);i("finish_image",finish?1:0);i("finish_dither",dither?1:0);i("sharpen_mode",options.sharpening);
+      i("selective",1);i("quantize",1);i("finish_image",finish?1:0);i("finish_dither",dither?1:0);i("sharpen_mode",sharpeningMode);
     }
   }
 }

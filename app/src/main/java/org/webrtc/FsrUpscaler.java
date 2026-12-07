@@ -3,6 +3,7 @@ package org.webrtc;
 /** Optional GL renderer; false draws use the ordinary image. Status snapshots may be read by the UI. */
 public interface FsrUpscaler {
   void configure(int inputWidth, int inputHeight, int sharpness, int saturation);
+  default void setSimpleSharpness(int amount) {}
   default void setColorAdjustments(int brightness, int contrast) {}
   default void setTreatmentFinishing(int mode, boolean dither) {}
   boolean drawOes(int texture,float[] matrix,int frameWidth,int frameHeight,int x,int y,int width,int height);

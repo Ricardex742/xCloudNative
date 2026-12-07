@@ -173,6 +173,7 @@ class PlaybackSettingsPanel(
             val profile=ImageProfiles.selected(value)
             addSetting(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value))),
                 UiText.text("Ajusta a imagem na sua tela. Inclui a ampliação com FSR."),ConsoleGlyph.IMAGE) { chooseImageProfile { showVideo() } }
+            addSimpleSharpness(value) { showVideo() }
             if(profile.adjustable)
                 addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity { showVideo() } }
             addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showVideo() } }
@@ -347,13 +348,14 @@ class PlaybackSettingsPanel(
                 }
             } else {
                 addMenuItem(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value)))) { chooseImageProfile() }
+                addSimpleSharpness(value) { showUpscaling() }
                 if(profile.adjustable)
                     addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity() }
                 addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) { chooseGlobalComparison() }
                 addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showUpscaling() } }
                 addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Avançado — métodos e filtros")) { showAdvancedImage { showUpscaling() } }
                 addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
-                    save(value,ImageProfiles.apply(value,ImageProfile.ORIGINAL).copy(saturation=100,brightness=0,contrast=100,
+                    save(value,ImageProfiles.apply(value,ImageProfile.ORIGINAL).copy(imageTreatment=ImageTreatmentSettings(),saturation=100,brightness=0,contrast=100,
                         imageLab=resetImageLab(value)))
                 }
             }
@@ -366,6 +368,18 @@ class PlaybackSettingsPanel(
         return choices(UiText.text("Perfil de imagem"),UiText.text("Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."),
             profiles.map {it.label to (it==ImageProfiles.selected(value))},onReturn) { save(value,ImageProfiles.apply(value,profiles[it]),onReturn) }
     }
+    private fun ConsoleDialog.addSimpleSharpness(value: PlaybackSettings, onReturn: () -> Unit) {
+        addMenuItem(ConsoleGlyph.SLIDERS, UiText.text("Nitidez simples: {0}%", UiText.nested(value.imageTreatment.simpleSharpness))) {
+            val current = store.read()
+            val levels = listOf(0, 25, 50, 75, 100)
+            choices(UiText.text("Nitidez simples"),
+                UiText.text("O ajuste vale para todos os perfis. Em 0%, cada perfil usa sua nitidez habitual."),
+                levels.map { "$it%" to (it == current.imageTreatment.simpleSharpness) }, onReturn) { index ->
+                save(current, current.copy(imageTreatment = current.imageTreatment.copy(simpleSharpness = levels[index])), onReturn)
+            }
+        }
+    }
+
     private fun chooseImageIntensity(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
         enter(SettingsPage.UPSCALING);val value=store.read();val levels=listOf(0,25,50,75,100)
         val description=if(value.fsr.spatialProfile) UiText.text("Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão.")
@@ -395,6 +409,7 @@ class PlaybackSettingsPanel(
             } else {
                 body.addView(text(methodDescription(mode),20,color=DashboardTheme.muted))
                 addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método: {0}",UiText.nested(methodName(mode)))) { chooseFsr() }
+                addSimpleSharpness(value, ::back)
                 if(mode==FsrMode.OFF && liveVideoMode==null) {
                     addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Upscaling nativo: {0}",UiText.nested(if(value.nativeUpscaling) UiText.text("Ativado") else UiText.text("Desativado")))) { chooseUpscaling() }
                 } else if(mode!=FsrMode.OFF) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Saída do escalador: {0}",UiText.nested(value.fsrOutput.label))) { chooseFsrOutput() }

@@ -599,14 +599,22 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (!canTryHighRate() || thermalLimitReached(power)) suspendHighRateGeneration()
             else if (frameInterpolation?.acceptingGeneration != true) updateHighRateHint(false)
         }
-        if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && imageLabLevel==0) || (!fsrEnabled && !treatmentBudget.image.active && imageLabLevel==0) ||
-            (fsrEnabled && fsrDetailLevel==0 && aspectDrawer?.isFsrBypassed()==true && !treatmentBudget.image.active && imageLabLevel==0)) { fsrPerformance.reset();return }
+        val hasImageTreatment = treatmentBudget.image.active || treatmentBudget.image.simpleSharpness > 0
+        if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && imageLabLevel==0) || (!fsrEnabled && !hasImageTreatment && imageLabLevel==0) ||
+            (fsrEnabled && fsrDetailLevel==0 && aspectDrawer?.isFsrBypassed()==true && !hasImageTreatment && imageLabLevel==0)) { fsrPerformance.reset();return }
         val slow=fsrPerformance.observe(now,draws,metrics,foreground && fresh,targetFps) ?: return
         val rate=String.format(java.util.Locale.US,"%.1f",slow.drawsPerSecond)
         if(imageLabLevel>0) {
             imageLabLevel--;treatmentCuts.add("image lab level $imageLabLevel ($rate draws/s)")
             if(imageLabLevel==0)frameInterpolation?.setEnabled(false,FrameGenerationPhase.PROTECTED)
             applyTreatmentBudget();fsrPerformance.reset();return
+        }
+        if (treatmentBudget.image.simpleSharpness > 0) {
+            treatmentBudget = treatmentBudget.copy(image = treatmentBudget.image.copy(simpleSharpness = 0))
+            treatmentCuts.add("simple sharpening off ($rate draws/s)")
+            applyTreatmentBudget()
+            fsrPerformance.reset()
+            return
         }
         val outputHeight = requestedBuffer?.let { minOf(it.width,it.height) } ?: minOf(width,height)
         val temporalCut = if (!interpolationSession && treatmentBudget.image.temporal > 0) treatmentBudget.reduce(outputHeight) else null
@@ -795,7 +803,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun imageDiagnostics(): String {
         val active=if(compatibility || treatmentFailure!=null || imageComparison==ImageComparison.ORIGINAL) ImageTreatmentSettings() else treatmentBudget.image.copy(
             neural=aspectDrawer?.effectiveNeural() ?: 0,temporal=aspectDrawer?.effectiveTemporal() ?: 0)
-        fun describe(value: ImageTreatmentSettings)="${value.sharpening.name}; deband=${value.deband}%; cleanup=${value.cleanup}%; chroma=${value.chroma}%; AA=${value.antialias}%; temporal=${value.temporal}%; neural=${value.neural}%"
+        fun describe(value: ImageTreatmentSettings)="${value.sharpening.name}; deband=${value.deband}%; cleanup=${value.cleanup}%; chroma=${value.chroma}%; AA=${value.antialias}%; temporal=${value.temporal}%; neural=${value.neural}%; simple_sharpness=${value.simpleSharpness}%"
         return (frameGenerationSummary()?.let { "$it\n" } ?: "")+UiText.join(UiText.text("Tratamento solicitado: {0}",UiText.nested(describe(requestedTreatment))),"\n",
             UiText.text("Tratamento aplicado: {0}",UiText.nested(describe(active))),"\n",
             "Cuts: ${treatmentCuts.joinToString()}${treatmentFailure?.let { "; $it" } ?: ""}\n",

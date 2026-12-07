@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"FSR용 출력 해상도의 렌더러"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"주문: {0}, {1} Mbps (수신된 VBR은 다를 수 있음) | Menu+View: 출발; INFO/F10: 통계\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"휴대폰 진동"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"직접 출력"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"각 렌더러에서 같은 1080p60 영상을 두 번 재생합니다. 이 화면을 열어 두세요."</string>
     <string name="ui_2b1563a857039f74">"P95는 디코더 입력부터 표면 읽기까지의 시간입니다. PSNR은 패널 처리 전 캡처와 기준 영상을 비교합니다."</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"기본 선명도: {0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"이 설정은 모든 프로필에 적용됩니다. 0%에서는 각 프로필의 기존 선명도를 사용합니다."</string>
 </resources>

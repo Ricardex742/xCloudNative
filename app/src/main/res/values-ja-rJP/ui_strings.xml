@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_00337a440affe8d9" formatted="false">"FSR の出力解像度のレンダラー"</string>
     <string name="ui_01097ccc24bdd54c" formatted="false">"注文: {0}、{1} Mbps (受信した VBR は異なる場合があります) | Menu+View: 出発; INFO/F10: 統計\n{2}"</string>
     <string name="ui_013a1e5debec7510" formatted="false">"携帯電話の振動"</string>
@@ -1662,4 +1662,6 @@
     <string name="ui_e20a474cf94377b2">"直接出力"</string>
     <string name="ui_d4ee49ce4ce1b7c8">"同じ1080p60の映像を各レンダラーで2回再生します。この画面を開いたままお待ちください。"</string>
     <string name="ui_2b1563a857039f74">"P95はデコーダー入力からサーフェス読み取りまでの時間です。PSNRはパネルでの処理前に取得した画像と基準画像を比較します。"</string>
+    <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"シンプルなシャープネス：{0}%"</string>
+    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"この設定はすべてのプロファイルに適用されます。0%では各プロファイルの通常のシャープネスが使われます。"</string>
 </resources>

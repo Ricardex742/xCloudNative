@@ -22,13 +22,15 @@ data class ImageTreatmentSettings(
     val antialias: Int = 0,
     val temporal: Int = 0,
     val neural: Int = 0,
-    val autoProtect: Boolean = true
+    val autoProtect: Boolean = true,
+    val simpleSharpness: Int = 0
 ) {
     val active: Boolean get() = sharpening != ImageSharpening.LEGACY || spatial || temporal > 0 || neural > 0
     val spatial: Boolean get() = deband > 0 || cleanup > 0 || chroma > 0 || antialias > 0
     fun bounded() = copy(deband=deband.coerceIn(0,100),cleanup=cleanup.coerceIn(0,100),
         chroma=chroma.coerceIn(0,100),antialias=antialias.coerceIn(0,100),
-        temporal=temporal.coerceIn(0,50),neural=neural.coerceIn(0,100))
+        temporal=temporal.coerceIn(0,50),neural=neural.coerceIn(0,100),
+        simpleSharpness=simpleSharpness.coerceIn(0,100))
     fun glOptions() = bounded().let { TreatmentOptions(it.sharpening.ordinal,it.deband,it.cleanup,
         it.chroma,it.antialias,it.temporal,it.neural) }
 }
