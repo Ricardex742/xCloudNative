@@ -23,6 +23,13 @@ jobs:
           cat > /tmp/capture-trial.sh <<'SH'
           set -eu
           adb install -r /tmp/trial-apk/app-release.apk
+          adb shell input keyevent 224
+          adb shell wm dismiss-keyguard
+          adb shell am start -W -n com.xcloud.tclnative/.ui.MainActivity
+          sleep 15
+          adb shell input keyevent KEYCODE_HOME
+          adb shell am start -W -n com.xcloud.tclnative/.ui.MainActivity
+          sleep 2
           adb logcat -c
           adb shell am start -W -n com.xcloud.tclnative/.renderer.trial.RendererTrialActivity --es trial_id diagnose
           for index in $(seq 1 100); do
@@ -36,7 +43,8 @@ jobs:
               break
             fi
           done
-          adb logcat -d -s RendererTrial:I org.webrtc.Logging:I EglRenderer:I MediaCodec:E AndroidRuntime:E '*:S' > /tmp/frame-test/result.log
+          adb exec-out screencap -p > /tmp/frame-test/final.png
+          adb logcat -d > /tmp/frame-test/result.log
           SH
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
