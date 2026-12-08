@@ -1664,4 +1664,11 @@
     <string name="ui_2b1563a857039f74">"P95, kod çözücü girişinden yüzeyin okunmasına kadar geçen süreyi ölçer. PSNR, ekran işlemesinden önce alınan görüntüyü referansla karşılaştırır."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Basit keskinlik: %{0}"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Bu ayar tüm profiller için geçerlidir. %0 değerinde her profil kendi keskinlik ayarını kullanır."</string>
+    <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Varsayılan (XGPUWEB)"</string>
+    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — deneysel"</string>
+    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Bulut hizmeti"</string>
+    <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Bulut hizmeti: {0}"</string>
+    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"GTA VI’yı dene"</string>
+    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING farklı bir Xbox hizmeti kullanır. Oyunların kullanılabilirliği hesabınıza ve hizmete bağlıdır."</string>
+    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING bağlantısı kurulamadı. Kaydedilmiş oturum bilgileriniz korundu."</string>
 </resources>

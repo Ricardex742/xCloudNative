@@ -2,6 +2,10 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Oferta CLOUDGAMING
+
+Em **Configurações › Rede e sessão › Oferta de nuvem**, **CLOUDGAMING — experimental** conecta novamente com a conta salva. O seletor também aparece no login. O padrão é XGPUWEB. As renovações usam a oferta da sessão original. A sessão experimental usa sua própria autorização e suas galerias, com a região informada pelo serviço. **Testar GTA VI** consulta as duas edições digitais no catálogo autenticado e abre o fluxo de jogo quando o Xbox retorna um título jogável. A abertura da partida na TCL P755 depende da autorização do Xbox e precisa ser validada com a conta compradora.
+
 ## Nitidez simples nos perfis de imagem
 
 O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre os perfis. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.

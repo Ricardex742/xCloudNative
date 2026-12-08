@@ -8,6 +8,7 @@ import com.xcloud.tclnative.capture.copyCapture
 import com.xcloud.tclnative.capture.publishCapture
 
 import com.xcloud.tclnative.settings.*
+import com.xcloud.tclnative.ui.dashboard.CloudOfferingPanel
 import com.xcloud.tclnative.webrtc.*
 import android.app.Activity
 import android.app.Dialog
@@ -836,10 +837,15 @@ open class MainActivity : Activity() {
             renderLoginMenu()
             loginView?.showError(UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta."))
         } else {
-            val message = UiText.text("Não foi possível restaurar a conexão agora. Seu login salvo foi preservado.")
+            val experimental = CloudOfferingStore(this).read() == CloudOffering.CLOUDGAMING
+            val message = if (experimental) UiText.text("A conexão com CLOUDGAMING falhou. Seu login salvo foi preservado.")
+                else UiText.text("Não foi possível restaurar a conexão agora. Seu login salvo foi preservado.")
             loginView?.showError(message)
             ConsoleDialogs.message(this,UiText.text("Conexão não concluída"),message,listOfNotNull(
                 ConsoleAction(UiText.text("Tentar novamente"),retry),
+                ConsoleAction(UiText.text("Oferta de nuvem")) {
+                    CloudOfferingPanel.show(this) { changed -> if (changed) reconnectCloudOffering() else retry() }
+                }.takeIf { experimental },
                 ConsoleAction(UiText.text("Reprodução remota")) { showRemotePlay(onBack = retry) }
                     .takeIf { authenticator.getSavedRpsTicket() != null },
                 ConsoleAction(UiText.text("Entrar novamente")) { renderLoginMenu() }))
@@ -953,6 +959,15 @@ open class MainActivity : Activity() {
         }
     }
 
+    private fun reconnectCloudOffering() {
+        if (activeGame != null) return
+        renderLoginMenu()
+        if (authenticator.getSavedRpsTicket() != null) {
+            renderSessionRestore()
+            connectToXboxCloud()
+        }
+    }
+
     private fun showExitDialog() {
         ConsoleDialogs.message(this,UiText.text("Sair do aplicativo?"),
             UiText.text("Seu login e seus favoritos continuarão salvos neste aparelho."), listOf(
@@ -1061,7 +1076,8 @@ open class MainActivity : Activity() {
                     onProgress = view::setMetadataProgress,
                     onGallery = view::setOfficialGallery,
                     onGalleryUpdate = view::updateOfficialGallery,
-                    onAdded = view::setAddedGallery)
+                    onAdded = view::setAddedGallery,
+                    offering = session.offering)
             }
             launch {
                 authenticator.loadXboxProfile().onSuccess { profile ->
@@ -1168,6 +1184,19 @@ open class MainActivity : Activity() {
         }
     }
 
+    private fun showGtaViTrial(back: () -> Unit) {
+        val signaling = currentSignaling ?: return
+        if (currentSession?.offering != CloudOffering.CLOUDGAMING || activeGame != null) return
+        ConsoleDialogs.menu(this, UiText.text("Testar GTA VI"), listOf(
+            ConsoleAction("Grand Theft Auto VI") {
+                playGalleryProduct(signaling, GalleryProduct("9NP019G7NZXT", name = "Grand Theft Auto VI"))
+            },
+            ConsoleAction("Grand Theft Auto VI: Ultimate Edition") {
+                playGalleryProduct(signaling, GalleryProduct("9PN8DW2WTFF8", name = "Grand Theft Auto VI: Ultimate Edition"))
+            }
+        ), back)
+    }
+
     private fun refreshCloudHistory(view: GameDashboardView,signaling: XCloudSignalingClient,library: GameLibrary) {
         recentHistoryJob?.cancel()
         view.beginRecentRefresh()
@@ -1192,6 +1221,7 @@ open class MainActivity : Activity() {
     }
     private fun refreshCloudPlaytime(view: GameDashboardView,force: Boolean=false,duringPlayback: Boolean=false) {
         if(dashboard!==view || activeGame!=null && !duringPlayback || duringPlayback && !transmissionReady || !activityVisible || playtimeJob?.isActive==true) return
+        val offering = currentSession?.offering ?: return
         val now=android.os.SystemClock.elapsedRealtime()
         if(!force && view.cloudPlaytimeSnapshot().status!=CloudPlaytimeStatus.CHECKING && playtimeCheckedAt?.let { now-it<300_000 }==true) return
         playtimeCheckedAt=now;view.setCloudPlaytime(CloudPlaytime(CloudPlaytimeStatus.CHECKING))
@@ -1199,7 +1229,8 @@ open class MainActivity : Activity() {
             try {
                 val version=packageManager.getPackageInfo(packageName,0).versionName ?: "1.0"
                 val gate: suspend () -> Unit=if(duringPlayback) ({}) else catalogWork::await
-                val value=CloudPlaytimeService({ authenticator.loadStoreAuthorization().getOrThrow() },gate,appVersion=version).fetch()
+                val value=CloudPlaytimeService({ authenticator.loadStoreAuthorization().getOrThrow() },gate,
+                    appVersion=version, offering=offering).fetch()
                 if(dashboard===view) { view.setCloudPlaytime(value);if(duringPlayback) renderStatistics() }
             } finally { if(playtimeJob===currentCoroutineContext()[Job]) playtimeJob=null }
         }
@@ -1214,6 +1245,7 @@ open class MainActivity : Activity() {
 
     private fun requestOwnership(retry: Boolean=false) {
         val view=dashboard ?: return
+        val offering = currentSession?.offering ?: return
         if(ownershipJob?.isActive==true) return
         val ids=view.beginOwnershipRequest(retry)
         if(ids.isEmpty()) return
@@ -1221,7 +1253,7 @@ open class MainActivity : Activity() {
             try {
                 val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
                 val rights = CloudPlaytimeService({ authenticator.loadStoreAuthorization().getOrThrow() },
-                    catalogWork::await, appVersion = version).fetchOwnership(ids)
+                    catalogWork::await, appVersion = version, offering = offering).fetchOwnership(ids)
                 if (dashboard === view) view.updateOwnership(rights)
             } finally {
                 if(dashboard===view) { ownershipJob=null;view.finishOwnershipRequest() }
@@ -1263,7 +1295,9 @@ open class MainActivity : Activity() {
             buyHours = if (activeGame == null) ({ showHoursPurchase(::back) }) else null,
             nanoCloudConnect = if (activeGame == null) ::showNanoCloudConnect else null,
             sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage,
-            startupTiming = { showStartupTiming(::back) })
+            startupTiming = { showStartupTiming(::back) },
+            cloudOfferingChanged = if (activeGame == null) ::reconnectCloudOffering else null,
+            trialGtaVi = if (activeGame == null && session.offering == CloudOffering.CLOUDGAMING) ::showGtaViTrial else null)
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest

@@ -3,6 +3,7 @@ package com.xcloud.tclnative.catalog
 import com.xcloud.tclnative.net.readResponse
 import com.xcloud.tclnative.net.checkedBody
 import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.settings.CloudOffering
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -127,11 +128,11 @@ class CatalogService(
         catch (_: Exception) { null }
     }
 
-    suspend fun officialGallery(kind: OfficialGalleryKind): OfficialGallery = withContext(Dispatchers.IO) {
+    suspend fun officialGallery(kind: OfficialGalleryKind, offering: CloudOffering = CloudOffering.XGPUWEB): OfficialGallery = withContext(Dispatchers.IO) {
         beforeRequest()
         val url = "$baseUrl/sigls/v3".toHttpUrl().newBuilder().addQueryParameter("id", kind.id)
             .addQueryParameter("market", "BR").addQueryParameter("language", "pt-BR")
-            .addQueryParameter("subscriptionContext", "none").addQueryParameter("platformContext", "Cloud:XGPUWEB").build()
+            .addQueryParameter("subscriptionContext", "none").addQueryParameter("platformContext", offering.platformContext).build()
         client.newCall(Request.Builder().url(url).build()).readResponse {
             OfficialGallery.parse(kind, JSONArray(it.checkedBody("OFFICIAL_GALLERY", maxBytes = 16L * 1024 * 1024)))
         }
@@ -164,6 +165,7 @@ class CatalogService(
     suspend fun hydrateOfficialGallery(gallery: OfficialGallery, knownProducts: Set<String>,
                                       knownEnglishProducts: Set<String> = emptySet(),
                                       knownGenreProducts: Set<String> = emptySet(),
+                                      offering: CloudOffering = CloudOffering.XGPUWEB,
                                       onBatch: suspend (OfficialGallery) -> Unit) = withContext(Dispatchers.IO) {
         var current = gallery
         var failed = false
@@ -183,7 +185,7 @@ class CatalogService(
                     JSONObject(it.checkedBody("GALLERY_ART"))
                 }
                 val wanted = batch.map { it.productId }.toSet()
-                val updates = StoreMetadata.products(data).mapNotNull(StoreMetadata::galleryProduct)
+                val updates = StoreMetadata.products(data).mapNotNull { StoreMetadata.galleryProduct(it, offering) }
                     .filter { it.productId in wanted }.associateBy { it.productId }
                 if (updates.size != wanted.size || updates.values.any { it.name == null || it.cloudSupported == null }) failed = true
                 current = current.copy(products = current.products.map { updates[it.productId] ?: it })
@@ -204,7 +206,7 @@ class CatalogService(
             val wanted = batch.map { it.productId }.toSet()
             val metadata = try {
                 StoreMetadata.products(storeProducts(wanted.toList(), "en-us"))
-                    .mapNotNull(StoreMetadata::galleryProduct).filter { it.productId in wanted }.associateBy { it.productId }
+                    .mapNotNull { StoreMetadata.galleryProduct(it, offering) }.filter { it.productId in wanted }.associateBy { it.productId }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { emptyMap() }
             if (metadata.isEmpty()) continue

@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.catalog
 
 import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.settings.CloudOffering
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +45,8 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
             onProgress: (CatalogService.Progress) -> Unit,
             onGallery: (OfficialGalleryKind, OfficialGallery?) -> Unit,
             onGalleryUpdate: (OfficialGallery) -> Unit,
-            onAdded: (List<String>?) -> Unit
+            onAdded: (List<String>?) -> Unit,
+            offering: CloudOffering = CloudOffering.XGPUWEB
         ) = coroutineScope {
             val native = async {
                 catalog.hydrate(games, onProgress = { progress -> publish { onProgress(progress) } }) {
@@ -53,7 +55,7 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
             }
             OfficialGalleryKind.entries.forEach { kind ->
                 launch {
-                    val gallery = try { catalog.officialGallery(kind) }
+                    val gallery = try { catalog.officialGallery(kind, offering) }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { null }
                     publish { onGallery(kind, gallery) }
@@ -63,7 +65,7 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
                     catalog.hydrateOfficialGallery(gallery,
                         productKeys(known.filter { it.name != it.titleId && (it.posterUrl != null || it.tileUrl != null) }),
                         productKeys(known.filter { it.englishName != null }),
-                        productKeys(known.filter { it.genres.isNotEmpty() })) { hydrated ->
+                        productKeys(known.filter { it.genres.isNotEmpty() }), offering = offering) { hydrated ->
                         publish { onGalleryUpdate(hydrated) }
                     }
                 }

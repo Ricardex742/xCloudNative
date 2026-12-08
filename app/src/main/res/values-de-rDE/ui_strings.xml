@@ -1664,4 +1664,11 @@
     <string name="ui_2b1563a857039f74">"P95 misst die Zeit vom Decodereingang bis zum Auslesen der Oberfläche. PSNR vergleicht das ausgelesene Bild vor der Displayverarbeitung mit der Referenz."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Einfache Schärfung: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Die Einstellung gilt für alle Profile. Bei 0 % verwendet jedes Profil seine übliche Schärfung."</string>
+    <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Standard (XGPUWEB)"</string>
+    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — experimentell"</string>
+    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Cloud-Angebot"</string>
+    <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Cloud-Angebot: {0}"</string>
+    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"GTA VI testen"</string>
+    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING verwendet ein anderes Xbox-Angebot. Die Verfügbarkeit von Spielen hängt vom Konto und Dienst ab."</string>
+    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"Die Verbindung zu CLOUDGAMING ist fehlgeschlagen. Deine gespeicherte Anmeldung bleibt erhalten."</string>
 </resources>

@@ -11,6 +11,8 @@ import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.readResponse
 import com.xcloud.tclnative.net.checkedBody
 import com.xcloud.tclnative.catalog.XboxProfile
+import com.xcloud.tclnative.settings.CloudOffering
+import com.xcloud.tclnative.settings.CloudOfferingStore
 import com.xcloud.tclnative.settings.RegionBypass
 import com.xcloud.tclnative.settings.RegionBypassStore
 import kotlinx.coroutines.CancellationException
@@ -51,7 +53,8 @@ data class XCloudSession(
     override val gssvToken: String, override val baseUri: String, val userHash: String,
     val expiresAtMs: Long = System.currentTimeMillis() + 3600_000L, val transferToken: String = "",
     val xuid: String? = null,val regions: List<CloudRegion> = emptyList(),
-    val regionBypass: RegionBypass = RegionBypass.OFF, val credentialGeneration: Long? = null
+    val regionBypass: RegionBypass = RegionBypass.OFF, val credentialGeneration: Long? = null,
+    val offering: CloudOffering = CloudOffering.XGPUWEB
 ) : StreamingAuthorization {
     val libraryAccountId: String get() = xuid?.let { "xuid:$it" } ?: userHash
 }
@@ -63,7 +66,8 @@ data class AuthEndpoints(
     val xcloudLoginUrl: String = "https://xgpuweb.gssv-play-prod.xboxlive.com/v2/login/user",
     val transferTokenUrl: String = "https://login.live.com/oauth20_token.srf",
     val profileUrl: String = "https://profile.xboxlive.com/users/me/profile/settings?settings=GameDisplayName,GameDisplayPicRaw,Gamertag",
-    val remotePlayLoginUrl: String = "https://xhome.gssv-play-prod.xboxlive.com/v2/login/user"
+    val remotePlayLoginUrl: String = "https://xhome.gssv-play-prod.xboxlive.com/v2/login/user",
+    val cloudGamingLoginUrl: String = "https://cloudgaming.gssv-play-prod.xboxlive.com/v2/login/user"
 )
 data class DeviceCodeInfo(
     val userCode: String, val deviceCode: String, val verificationUri: String,
@@ -78,7 +82,8 @@ class XalAuthenticator(
     private val endpoints: AuthEndpoints = AuthEndpoints(),
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val pause: suspend (Long) -> Unit = { delay(it) },
-    private val regionBypass: () -> RegionBypass = { RegionBypass.OFF }
+    private val regionBypass: () -> RegionBypass = { RegionBypass.OFF },
+    private val cloudOffering: () -> CloudOffering = { CloudOffering.XGPUWEB }
 ) {
     private val directLoginClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private data class ProfileGrant(val token: String, val hash: String, val generation: Long)
@@ -97,7 +102,8 @@ class XalAuthenticator(
         if (profileGrant !== profile) throw AuthenticationRequiredException()
     }
     constructor(context: Context) : this(PreferencesTokenStore(context),
-        OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build(), regionBypass = RegionBypassStore(context)::read)
+        OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build(), regionBypass = RegionBypassStore(context)::read,
+        cloudOffering = CloudOfferingStore(context)::read)
 
     companion object {
         const val BROWSER_CLIENT_ID = "000000004c12ae6f"
@@ -113,12 +119,15 @@ class XalAuthenticator(
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private fun json(value: JSONObject) = value.toString().toRequestBody(jsonType)
     private suspend fun post(url: String, stage: String, body: RequestBody, forwardedFor: String? = null,
-                             direct: Boolean = false, network: PlaybackNetwork? = null): String {
+                             direct: Boolean = false, network: PlaybackNetwork? = null, useFrontDoor: Boolean = false): String {
         val base = if (forwardedFor == null && !direct) httpClient else directLoginClient
         val client = network?.client(base) ?: base
         return client.newCall(Request.Builder().url(url).header("Accept", "application/json")
             .header("x-xbl-contract-version", "1").header("X-Gssv-Client", "XboxComBrowser")
-            .apply { forwardedFor?.let { header("X-Forwarded-For", it) } }
+            .apply {
+                forwardedFor?.let { header("X-Forwarded-For", it) }
+                if (useFrontDoor) header("X-GSSV-Routing", "AFD")
+            }
             .post(body).build()).readResponse { it.checkedBody(stage) }
     }
 
@@ -267,16 +276,16 @@ class XalAuthenticator(
         if (!rpsTicketInput.isNullOrBlank() && snapshot.token?.let { normalizeRpsTicket(it.ticket) } != normalizeRpsTicket(rpsTicketInput)) {
             snapshot = saveCredentials(rpsTicketInput, expectedGeneration = snapshot.generation)
         }
-        cloudAuthorization(snapshot, regionBypass(), onProgress, forDashboard = true)
+        cloudAuthorization(snapshot, cloudOffering(), regionBypass(), onProgress, forDashboard = true)
     }
 
     internal suspend fun renewCloudAuthorization(previous: XCloudSession, network: PlaybackNetwork? = null): XCloudSession {
         val snapshot = credentials.snapshot()
         if (snapshot.generation != previous.credentialGeneration) throw AuthenticationRequiredException()
-        return cloudAuthorization(snapshot, previous.regionBypass, {}, forDashboard = false, network = network)
+        return cloudAuthorization(snapshot, previous.offering, previous.regionBypass, {}, forDashboard = false, network = network)
     }
 
-    private suspend fun cloudAuthorization(snapshot: AccountCredentials.Snapshot, bypass: RegionBypass,
+    private suspend fun cloudAuthorization(snapshot: AccountCredentials.Snapshot, offering: CloudOffering, requestedBypass: RegionBypass,
                                            onProgress: (String) -> Unit, forDashboard: Boolean,
                                            network: PlaybackNetwork? = null): XCloudSession {
         val grant = streamingGrant(snapshot, onProgress, network)
@@ -289,9 +298,12 @@ class XalAuthenticator(
                 ?.optString("xid")?.takeIf { it.matches(Regex("[0-9]{1,20}")) }
         }
         onProgress("AUTH_GSSV: Conectando ao xCloud...")
-        val cloud = JSONObject(post(endpoints.xcloudLoginUrl, "AUTH_GSSV", json(JSONObject()
-            .put("token", xsts.getString("Token")).put("offeringId", "xgpuweb")), forwardedFor = bypass.forwardedFor,
-            network = network))
+        val experimental = offering == CloudOffering.CLOUDGAMING
+        val bypass = if (experimental) RegionBypass.OFF else requestedBypass
+        val endpoint = if (experimental) endpoints.cloudGamingLoginUrl else endpoints.xcloudLoginUrl
+        val cloud = JSONObject(post(endpoint, "AUTH_GSSV", json(JSONObject()
+            .put("token", xsts.getString("Token")).put("offeringId", offering.id)), forwardedFor = bypass.forwardedFor,
+            direct = experimental, network = network, useFrontDoor = experimental))
         val regions = cloud.getJSONObject("offeringSettings").getJSONArray("regions")
         val region = (0 until regions.length()).map { regions.getJSONObject(it) }.firstOrNull { it.optBoolean("isDefault") }
             ?: throw java.io.IOException("AUTH_GSSV: o serviço não informou uma região padrão")
@@ -301,7 +313,8 @@ class XalAuthenticator(
             profileGrant = ProfileGrant(user.getString("Token"), hash, generation)
         }
         return XCloudSession(cloud.getString("gsToken"), region.getString("baseUri").trimEnd('/'), hash,
-            clockMs() + cloud.optLong("durationInSeconds", 3600) * 1000, xuid = xuid, regionBypass = bypass, credentialGeneration = generation,
+            clockMs() + cloud.optLong("durationInSeconds", 3600) * 1000, xuid = xuid, regionBypass = bypass,
+            credentialGeneration = generation, offering = offering,
             regions=(0 until regions.length()).mapNotNull { index ->
                 val item=regions.getJSONObject(index)
                 val uri=item.optString("baseUri").trimEnd('/')

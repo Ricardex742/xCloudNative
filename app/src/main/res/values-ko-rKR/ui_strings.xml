@@ -1664,4 +1664,11 @@
     <string name="ui_2b1563a857039f74">"P95는 디코더 입력부터 표면 읽기까지의 시간입니다. PSNR은 패널 처리 전 캡처와 기준 영상을 비교합니다."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"기본 선명도: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"이 설정은 모든 프로필에 적용됩니다. 0%에서는 각 프로필의 기존 선명도를 사용합니다."</string>
+    <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"기본 (XGPUWEB)"</string>
+    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — 실험 기능"</string>
+    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"클라우드 서비스"</string>
+    <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"클라우드 서비스: {0}"</string>
+    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"GTA VI 테스트"</string>
+    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING은 다른 Xbox 서비스를 사용합니다. 게임 이용 가능 여부는 계정과 서비스에 따라 달라집니다."</string>
+    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING에 연결하지 못했습니다. 저장된 로그인 정보는 유지됩니다."</string>
 </resources>

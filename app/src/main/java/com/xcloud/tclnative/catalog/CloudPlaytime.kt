@@ -1,5 +1,7 @@
 package com.xcloud.tclnative.catalog
 
+import com.xcloud.tclnative.settings.CloudOffering
+
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.net.readResponse
 import com.xcloud.tclnative.net.CloudHttpException
@@ -77,7 +79,8 @@ class CloudPlaytimeService(
         .followRedirects(false).followSslRedirects(false).build(),
     private val endpoint: String="https://contentaccess.exp.xboxservices.com/all/v1",
     private val market: String=Locale.getDefault().country.takeIf { it.matches(Regex("[A-Za-z]{2}")) } ?: "US",
-    private val appVersion: String="1.0"
+    private val appVersion: String="1.0",
+    private val offering: CloudOffering=CloudOffering.XGPUWEB
 ) {
     suspend fun fetch(): CloudPlaytime=withContext(Dispatchers.IO) {
         var authorizing=true
@@ -126,7 +129,7 @@ class CloudPlaytimeService(
     private fun contentAccessRequest(token: String): Request {
         val url = endpoint.toHttpUrl().newBuilder()
             .addQueryParameter("market", market.uppercase(Locale.ROOT))
-            .addQueryParameter("offering", "xgpuweb").build()
+            .addQueryParameter("offering", offering.id).build()
         return Request.Builder().url(url).header("Authorization", token)
             .header("Calling-App-Name", "xCloudNative").header("Calling-App-Version", CloudPlaytimeContract.version(appVersion))
             .header("MS-CV", CloudPlaytimeContract.correlationVector()).get().build()

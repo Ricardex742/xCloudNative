@@ -72,7 +72,9 @@ class PlaybackSettingsPanel(
     private val sessionHistory: (() -> Unit)? = null,
     private val sessionData: ((() -> Unit) -> Unit)? = null,
     private val startupTiming: (() -> Unit)? = null,
-    private val gyroControllerId: () -> Int? = { null }
+    private val gyroControllerId: () -> Int? = { null },
+    private val cloudOfferingChanged: (() -> Unit)? = null,
+    private val trialGtaVi: ((() -> Unit) -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -190,6 +192,14 @@ class PlaybackSettingsPanel(
         dialog.addMenuItem(ConsoleGlyph.NETWORK,UiText.text("IPv4 / IPv6: {0}",UiText.nested(value.ipPreference.label))) { chooseNetwork() }
         dialog.addMenuItem(ConsoleGlyph.LOCATION,UiText.text("Bypass de região: {0}",UiText.nested(RegionBypassStore(context).read().label))) {
             RegionBypassPanel.show(context) { showNetwork() }
+        }
+        cloudOfferingChanged?.let { reconnect ->
+            dialog.addMenuItem(ConsoleGlyph.NETWORK, CloudOfferingPanel.label(context)) {
+                CloudOfferingPanel.show(context) { changed -> if (changed) reconnect() else showNetwork() }
+            }
+        }
+        trialGtaVi?.let { trial ->
+            dialog.addMenuItem(ConsoleGlyph.CONTROLLER, UiText.text("Testar GTA VI")) { trial { showNetwork() } }
         }
     }
 

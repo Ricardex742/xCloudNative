@@ -1664,4 +1664,11 @@
     <string name="ui_2b1563a857039f74">"P95 mide desde la entrada al decodificador hasta la lectura de la superficie. PSNR compara la captura con la referencia antes del panel."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Nitidez simple: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Este ajuste se aplica a todos los perfiles. Al 0%, cada perfil usa su nitidez habitual."</string>
+    <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Predeterminada (XGPUWEB)"</string>
+    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — experimental"</string>
+    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Oferta en la nube"</string>
+    <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Oferta en la nube: {0}"</string>
+    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Probar GTA VI"</string>
+    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING usa otra oferta de Xbox. La disponibilidad de los juegos depende de tu cuenta y del servicio."</string>
+    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"No se pudo conectar a CLOUDGAMING. Se conservó tu inicio de sesión guardado."</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.xcloud.tclnative.catalog
 
+import com.xcloud.tclnative.settings.CloudOffering
+
 import com.xcloud.tclnative.i18n.UiText
 
 import com.xcloud.tclnative.signaling.GameTitle
@@ -76,7 +78,7 @@ object StoreMetadata {
         )
     }
 
-    fun galleryProduct(data: JSONObject): GalleryProduct? {
+    fun galleryProduct(data: JSONObject, offering: CloudOffering = CloudOffering.XGPUWEB): GalleryProduct? {
         val id = (data.text("ProductId") ?: data.text("StoreId"))?.let(GamePassCatalog::productKey) ?: return null
         val local = localized(data)
         return GalleryProduct(id, local?.text("ProductTitle") ?: data.text("ProductTitle"),
@@ -84,7 +86,7 @@ object StoreMetadata {
             artwork(local, listOf("SquareTile", "Tile", "BoxArt")) ?: direct(data, "Image_Tile"),
             artwork(local, listOf("SuperHeroArt", "TitledHeroArt", "Hero", "Screenshot")) ?: direct(data, "Image_Hero"), optimized(data),
             data.optJSONObject("XCloudOfferings")?.let { offerings ->
-                val key=offerings.keys().asSequence().firstOrNull { it.equals("XGPUWEB",true) } ?: return@let false
+                val key=offerings.keys().asSequence().firstOrNull { it.equals(offering.id,true) } ?: return@let false
                 val programs=offerings.optJSONObject(key)?.optJSONArray("Programs") ?: return@let null
                 if((0 until programs.length()).any { programs.opt(it) !is String }) return@let null
                 programs.length()>0

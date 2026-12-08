@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 173
-        versionName = "0.50.5-imagem"
+        versionCode = 174
+        versionName = "0.50.6-cloudgaming"
     }
 
     signingConfigs {

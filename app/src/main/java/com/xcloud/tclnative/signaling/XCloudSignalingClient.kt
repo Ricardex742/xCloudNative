@@ -135,6 +135,7 @@ class XCloudSignalingClient(
         return UiText.text("Perfil de vídeo solicitado: {0}×{1} • {2}\nRegião solicitada: {3} | Idioma solicitado: {4}",
             UiText.nested(resolution.width), UiText.nested(resolution.height), UiText.nested(resolution.osName),
             UiText.nested(profile.region), UiText.nested(profile.locale)) + "\n" +
+            UiText.text("Oferta de nuvem: {0}", UiText.nested(cloud.offering.label)) + "\n" +
             UiText.text("Bypass de região solicitado no login: {0}", UiText.nested(cloud.regionBypass.label))
     }
 

@@ -1664,4 +1664,11 @@
     <string name="ui_2b1563a857039f74">"P95 衡量從解碼器輸入到讀取輸出表面的時間。PSNR 比較面板處理前擷取的畫面與參考影像。"</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"簡單銳化：{0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"此設定適用於所有設定檔。設為 0% 時，各設定檔會使用原有的銳化設定。"</string>
+    <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"預設 (XGPUWEB)"</string>
+    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — 實驗功能"</string>
+    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"雲端遊戲服務"</string>
+    <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"雲端遊戲服務：{0}"</string>
+    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"測試 GTA VI"</string>
+    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING 使用另一項 Xbox 服務。遊戲是否可用取決於你的帳戶與服務。"</string>
+    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"無法連線至 CLOUDGAMING。已保留你的登入資訊。"</string>
 </resources>
