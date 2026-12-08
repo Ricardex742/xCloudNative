@@ -11,6 +11,8 @@ import android.database.MatrixCursor
 import android.media.tv.TvContract
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.xcloud.tclnative.catalog.GameLibrary
+import com.xcloud.tclnative.catalog.PlayRecord
 import com.xcloud.tclnative.home.*
 import com.xcloud.tclnative.signaling.GameTitle
 import org.junit.Assert.*
@@ -101,5 +103,64 @@ class HomeShortcutsTest {
         publisher.enable(false); publisher.sync(emptyList())
         assertTrue(provider.channels.isEmpty()); assertTrue(provider.programs.isEmpty())
         controller.pause().stop().destroy()
+    }
+
+    @Test fun recentChannelUsesAccountPlayOrderAndKeepsFavoritesIndependent() {
+        val context = Robolectric.setupActivity(Activity::class.java)
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val provider = Robolectric.buildContentProvider(TestTvProvider::class.java).create().get()
+        ShadowContentResolver.registerProviderInternal("android.media.tv", provider)
+        val recent = HomeShortcuts(context, HomeChannel.RECENT)
+        val favorites = HomeShortcuts(context)
+        val first = GameTitle("FORTNITE", "Fortnite", tileUrl = "https://store-images.s-microsoft.com/tile")
+        val second = GameTitle("HADES2", "Hades II", posterUrl = "https://store-images.s-microsoft.com/poster")
+        val catalog = listOf(first, second)
+        val library = GameLibrary(context, "account-one")
+        val other = GameLibrary(context, "account-two")
+        fun sync(library: GameLibrary) = recent.sync(HomeShortcuts.recentGames(catalog, library.records()))
+        fun cards(channel: Long?) = provider.programs.values.filter { it.getAsLong("channel_id") == channel }
+            .sortedByDescending { it.getAsInteger("weight") }
+
+        assertNull(sync(library))
+        assertTrue(provider.channels.isEmpty())
+        favorites.enable(true)
+        val favoritesId = favorites.sync(listOf(first))
+        recent.enable(true)
+        val recentId = sync(library)
+        assertNotNull(recentId)
+        assertTrue(cards(recentId).isEmpty())
+        library.recordPlayed(first.titleId, 100L)
+        library.recordPlayed(second.titleId, 200L)
+        assertEquals(recentId, sync(library))
+        val cards = cards(recentId)
+        assertEquals(listOf("Hades II", "Fortnite"), cards.map { it.getAsString("title") })
+        assertEquals(listOf(second.posterUrl, first.tileUrl), cards.map { it.getAsString("poster_art_uri") })
+        assertEquals(TvContract.PreviewPrograms.ASPECT_RATIO_1_1, cards[1].getAsInteger("poster_art_aspect_ratio").toInt())
+        assertEquals(12, cards[1].getAsInteger("type").toInt()) // TvContractCompat.TYPE_GAME
+        val launch = Intent.parseUri(cards[1].getAsString("intent_uri"), Intent.URI_INTENT_SCHEME)
+        assertEquals(first.titleId, GameLaunchLink.parse(launch))
+
+        library.recordPlayed(first.titleId, 300L)
+        assertEquals(recentId, sync(library))
+        assertEquals(listOf("Fortnite", "Hades II"), cards(recentId).map { it.getAsString("title") })
+        other.recordPlayed(second.titleId, 400L)
+        assertEquals(recentId, sync(other))
+        assertEquals(listOf("Hades II"), cards(recentId).map { it.getAsString("title") })
+        recent.sync(emptyList()) // Signed out.
+        assertTrue(cards(recentId).isEmpty())
+        recent.enable(false)
+        assertNull(sync(other))
+        assertEquals(setOf(favoritesId), provider.channels.keys)
+        assertEquals(listOf("Fortnite"), cards(favoritesId).map { it.getAsString("title") })
+    }
+
+    @Test fun recentSelectionCapsAndDeduplicatesPlayableTitles() {
+        val catalog = (1..12).map { GameTitle("GAME$it", "Game $it") } + GameTitle("invalid/link", "Invalid")
+        val records = (1..12).associate { "game$it" to PlayRecord(it.toLong(), 1) } + mapOf(
+            "missing" to PlayRecord(100L, 1), "invalid/link" to PlayRecord(90L, 1),
+            "GAME11" to PlayRecord(80L, 2), "GAME2" to PlayRecord(70L, 0)
+        )
+        assertEquals(listOf(11, 12) + (10 downTo 3), HomeShortcuts.recentGames(catalog, records)
+            .map { it.titleId.removePrefix("GAME").toInt() })
     }
 }

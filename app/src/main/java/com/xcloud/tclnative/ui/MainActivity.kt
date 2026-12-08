@@ -82,6 +82,7 @@ import com.xcloud.tclnative.ui.dashboard.TransmissionRecoveryPanel
 import com.xcloud.tclnative.ui.dashboard.NetworkIndicator
 import com.xcloud.tclnative.ui.dashboard.SessionOptionsPanel
 import com.xcloud.tclnative.ui.dashboard.ConsoleLoginView
+import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialogs
 import com.xcloud.tclnative.ui.dashboard.ConsoleAction
 import com.xcloud.tclnative.ui.dashboard.ConsoleGlyph
@@ -96,6 +97,8 @@ import com.xcloud.tclnative.catalog.CloudPlaytimeStatus
 import com.xcloud.tclnative.catalog.OwnershipFilter
 import com.xcloud.tclnative.home.GameLaunchLink
 import com.xcloud.tclnative.home.GameShortcutInstaller
+import com.xcloud.tclnative.home.HomeChannel
+import com.xcloud.tclnative.home.HomePublicationJobs
 import com.xcloud.tclnative.home.PendingGameLaunch
 import com.xcloud.tclnative.home.HomeShortcuts
 import com.xcloud.tclnative.ui.dashboard.PosterLoader
@@ -339,11 +342,14 @@ open class MainActivity : Activity() {
         }
     private var pendingLaunch = PendingGameLaunch()
     private val homeShortcuts by lazy { HomeShortcuts(this) }
+    private val recentHome by lazy { HomeShortcuts(this, HomeChannel.RECENT) }
     private val shortcutPosters by lazy { PosterLoader(this,mainScope) }
-    private val homeJobs by lazy { com.xcloud.tclnative.home.HomePublicationJobs(mainScope) }
+    private val homeJobs by lazy { HomePublicationJobs(mainScope) }
+    private val recentHomeJobs by lazy { HomePublicationJobs(mainScope) }
     private var shortcutInstallJob: Job? = null
     private var pendingShortcutApk: File? = null
-    private var pendingHomeChannel: Long? = null
+    private data class HomeChannelRequest(val id: Long, val channel: HomeChannel)
+    private var pendingHomeChannel: HomeChannelRequest? = null
     private var lastShortcutRequest: String? = null
     private companion object {
         const val REQUEST_HOME_CHANNEL=4101
@@ -383,7 +389,10 @@ open class MainActivity : Activity() {
         val shortcutRequest=intent.getStringExtra("shortcut_request")
         if (savedInstanceState == null || (shortcutRequest!=null && shortcutRequest!=lastShortcutRequest)) pendingLaunch.receive(intent)
         lastShortcutRequest=shortcutRequest ?: lastShortcutRequest
-        pendingHomeChannel=savedInstanceState?.getLong("pending_home_channel",-1)?.takeIf { it>=0 }
+        pendingHomeChannel = savedInstanceState?.getLong("pending_home_channel", -1)?.takeIf { it >= 0 }?.let { id ->
+            val kind = HomeChannel.entries.firstOrNull { it.name == savedInstanceState.getString("pending_home_channel_kind") }
+            HomeChannelRequest(id, kind ?: HomeChannel.FAVORITES)
+        }
         savedInstanceState?.getString("pending_shortcut_apk")?.takeIf { GameShortcutInstaller.isShortcutApkName(it) }
             ?.let { pendingShortcutApk=File(cacheDir,"game-shortcuts/$it").takeIf(File::isFile) }
 
@@ -590,6 +599,7 @@ open class MainActivity : Activity() {
 
         val savedTicket = authenticator.getSavedRpsTicket()
         if (!savedTicket.isNullOrEmpty() && authenticator.supportsConsoleTransfer()) {
+            if (!recentHome.enabled) syncRecentHome(reconcileDisabled = true)
             renderSessionRestore()
             connectToXboxCloud()
         } else {
@@ -617,7 +627,10 @@ open class MainActivity : Activity() {
         outState.putString("pending_game",pendingLaunch.titleId)
         outState.putString("last_shortcut_request",lastShortcutRequest)
         outState.putString("pending_shortcut_apk",pendingShortcutApk?.name)
-        outState.putLong("pending_home_channel",pendingHomeChannel ?: -1)
+        pendingHomeChannel?.let {
+            outState.putLong("pending_home_channel", it.id)
+            outState.putString("pending_home_channel_kind", it.channel.name)
+        }
         outState.putString("diagnostic_export", pendingDiagnosticExport)
         outState.putString("hud_export", pendingHudExport)
         outState.putString("capture_document", captureDocumentInFlight?.name)
@@ -792,6 +805,7 @@ open class MainActivity : Activity() {
         startupArtJob?.cancel(); startupArtJob=null
         transitionPanel.dismiss(); pendingAutomaticReport=null
         currentGames = emptyList()
+        syncRecentHome(reconcileDisabled = true)
         controlPanel.removeAllViews()
         controlPanel.setPadding(0,0,0,0)
         controlPanel.setBackgroundColor(Color.TRANSPARENT)
@@ -1007,6 +1021,7 @@ open class MainActivity : Activity() {
             loginView?.close(); loginView = null
             gameLibrary = library
             currentGames=allGames; currentSignaling=signaling
+            syncRecentHome()
             if(!sessionSaved && launchPendingShortcut()) {
                 loginView?.close(); loginView=null
                 return@dashboard // No catalog/grid or background galleries while the shortcut enters its game.
@@ -1072,6 +1087,7 @@ open class MainActivity : Activity() {
                         if (controlPanel.visibility == View.VISIBLE) view.updateMetadata(currentGames)
                         refreshLoadingArt()
                         syncHomeShortcuts()
+                        syncRecentHome()
                     },
                     onProgress = view::setMetadataProgress,
                     onGallery = view::setOfficialGallery,
@@ -1088,7 +1104,7 @@ open class MainActivity : Activity() {
                                 SessionOptionsStore(this@MainActivity, "xuid:${profile.xuid}", session.userHash)
                             }
                             if (!current() || dashboard !== view) return@onSuccess
-                            view.refresh(); syncHomeShortcuts()
+                            view.refresh(); syncHomeShortcuts(); syncRecentHome()
                         }
                         authenticator.rememberAccountName(session, profile)
                         view.setProfile(profile)
@@ -1297,7 +1313,8 @@ open class MainActivity : Activity() {
             sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage,
             startupTiming = { showStartupTiming(::back) },
             cloudOfferingChanged = if (activeGame == null) ::reconnectCloudOffering else null,
-            trialGtaVi = if (activeGame == null && session.offering == CloudOffering.CLOUDGAMING) ::showGtaViTrial else null)
+            trialGtaVi = if (activeGame == null && session.offering == CloudOffering.CLOUDGAMING) ::showGtaViTrial else null,
+            recentHomeChannel = if (recentHome.supportsChannel) ({ showRecentHomeChannel(::back) }) else null)
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest
@@ -1457,7 +1474,7 @@ open class MainActivity : Activity() {
             try {
                 val favorites=currentGames.filter { gameLibrary?.isFavorite(it.titleId)==true }
                 val channel=withContext(Dispatchers.IO) { homeShortcuts.sync(favorites) }
-                if(requestVisibility && channel!=null) requestHomeChannel(channel)
+                if(requestVisibility && channel!=null) requestHomeChannel(channel, HomeChannel.FAVORITES)
             } catch(cancelled: CancellationException) { throw cancelled }
             catch(error: Exception) {
                 if(requestVisibility) ConsoleDialogs.message(this@MainActivity,UiText.text("Canal da tela inicial"),
@@ -1465,22 +1482,73 @@ open class MainActivity : Activity() {
             }
         }
     }
-    private fun requestHomeChannel(channel: Long) {
-        pendingHomeChannel=channel
-        val request=homeShortcuts.browsableRequest(channel) ?: return
-        if(request.resolveActivity(packageManager)!=null) startActivityForResult(request,REQUEST_HOME_CHANNEL)
-        else {
-            homeShortcuts.requestVisible(channel)
-            verifyHomeChannel(channel)
+    private fun syncRecentHome(requestVisibility: Boolean = false, reconcileDisabled: Boolean = false) {
+        if (!recentHome.supportsChannel || (!recentHome.enabled && !reconcileDisabled)) return
+        recentHomeJobs.schedule(requestVisibility || reconcileDisabled) {
+            val library = gameLibrary
+            val catalog = currentGames
+            try {
+                val channel = withContext(Dispatchers.IO) {
+                    val games = if (recentHome.enabled && library != null) HomeShortcuts.recentGames(catalog, library.records())
+                        else emptyList()
+                    recentHome.sync(games)
+                }
+                if (requestVisibility && channel != null) requestHomeChannel(channel, HomeChannel.RECENT)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (requestVisibility) ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title,
+                    UiText.text("A TV não aceitou o pedido para exibir os jogos recentes."))
+            }
         }
     }
-    private fun verifyHomeChannel(channel: Long) {
+    private fun requestHomeChannel(id: Long, channel: HomeChannel) {
+        val publisher = if (channel == HomeChannel.RECENT) recentHome else homeShortcuts
+        val request = publisher.browsableRequest(id) ?: return
+        val pending = HomeChannelRequest(id, channel)
+        pendingHomeChannel = pending
+        try {
+            if (request.resolveActivity(packageManager) != null) {
+                startActivityForResult(request, REQUEST_HOME_CHANNEL)
+                return
+            }
+            publisher.requestVisible(id)
+            verifyHomeChannel(pending, waitForLauncher = true)
+        } catch (error: Exception) {
+            pendingHomeChannel = null
+            throw error
+        }
+    }
+    private fun verifyHomeChannel(request: HomeChannelRequest, waitForLauncher: Boolean = false) {
+        pendingHomeChannel = null
         mainScope.launch {
-            val visible=withContext(Dispatchers.IO) { runCatching { homeShortcuts.isBrowsable(channel) }.getOrDefault(false) }
-            pendingHomeChannel=null
-            ConsoleDialogs.message(this@MainActivity,UiText.text("Canal de favoritos"),if(visible)
+            if (waitForLauncher) delay(750)
+            val publisher = if (request.channel == HomeChannel.RECENT) recentHome else homeShortcuts
+            val visible = withContext(Dispatchers.IO) { runCatching { publisher.isBrowsable(request.id) }.getOrDefault(false) }
+            if (request.channel == HomeChannel.RECENT) {
+                ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title, if (visible)
+                    UiText.text("A TV autorizou o canal. Os jogos aparecem nas telas iniciais compatíveis após você jogar.")
+                    else UiText.text("A tela inicial da TV ainda não autorizou a exibição dos jogos recentes."))
+            } else ConsoleDialogs.message(this@MainActivity,UiText.text("Canal de favoritos"),if(visible)
                 UiText.text("O sistema autorizou o canal Favoritos xCLOUD. Sua exibição depende da tela inicial da TV. Para criar um aplicativo de acesso direto, use Instalar atalho na TV.")
                 else UiText.text("O canal não ficou visível na tela inicial. Use Instalar atalho na TV: o jogo aparecerá em Aplicativos, inclusive no Google TV."))
+        }
+    }
+    private fun showRecentHomeChannel(back: () -> Unit) {
+        ConsoleDialog(this, HomeChannel.RECENT.title).apply {
+            body.addView(text(UiText.text("Mostra os jogos na nuvem que esta conta jogou nesta TV. Escolha uma capa para abrir o jogo. A exibição depende da tela inicial da TV."), 22),
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(16) })
+            addMenuItem(ConsoleGlyph.RECENT, UiText.text("Solicitar canal na tela inicial")) {
+                recentHome.enable(true)
+                syncRecentHome(requestVisibility = true)
+            }
+            if (recentHome.enabled) addMenuItem(UiText.text("Desativar canal de jogos recentes")) {
+                recentHome.enable(false)
+                syncRecentHome(reconcileDisabled = true)
+                back()
+            }
+            addAction(UiText.text("Voltar"), back)
+            setOnCancelListener { back() }
+            show()
         }
     }
     private fun showHomeShortcuts(onBack: (() -> Unit)?=null) {
@@ -1645,7 +1713,7 @@ open class MainActivity : Activity() {
             }
             return
         }
-        if(requestCode==REQUEST_HOME_CHANNEL) pendingHomeChannel?.let(::verifyHomeChannel)
+        if(requestCode==REQUEST_HOME_CHANNEL) pendingHomeChannel?.let { verifyHomeChannel(it) }
         if(requestCode==REQUEST_SHORTCUT_INSTALL_PERMISSION) {
             if(Build.VERSION.SDK_INT<26 || packageManager.canRequestPackageInstalls()) installPendingShortcut()
             else ConsoleDialogs.message(this,UiText.text("Instalação não autorizada"),UiText.text("O atalho foi criado, mas a permissão de instalação não foi concedida pela TV."))
@@ -2970,7 +3038,10 @@ open class MainActivity : Activity() {
                         if(touchMode==TouchMode.NATIVE) webrtcClient?.setNativeTouchEnabled(true)
                         resumeAuxiliaryInput()
                         hudTextView.visibility = View.GONE
-                        if (!remote) gameLibrary?.recordPlayed(titleId)
+                        if (!remote) {
+                            gameLibrary?.recordPlayed(titleId)
+                            syncRecentHome()
+                        }
                         hudTextView.text = UiText.text("Vídeo nativo ativo [{0}]",UiText.nested(gameName))
                         hudTextView.setTextColor(Color.GREEN)
                         transmissionReady=true;renderStatistics();resynchronizeUsbInput()

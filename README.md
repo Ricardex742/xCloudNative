@@ -457,6 +457,7 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 - Atalhos instaláveis para abrir jogos diretamente no xCLOUD, no celular e na TV.
 - Pressione uma capa por alguns instantes ou use **View** no catálogo para abrir as opções do atalho. Também há **Atalho do jogo selecionado** no primeiro nível de Configurações e **Atalho na tela inicial** no menu da partida e no guia Series X|S.
 - Canal de favoritos nos launchers compatíveis.
+- **Jogados recentemente na TV** oferece um canal com capas dos jogos na nuvem abertos no aparelho. Ative em **Configurações → Geral → Jogados recentemente na TV**. A tela inicial precisa aceitar canais de aplicativos.
 - **Fixar na tela inicial** quando o launcher oferecer suporte, ou **Instalar atalho do jogo** por meio da confirmação do Android. A disponibilidade e a posição do atalho dependem do launcher.
 - Restauração da sessão e entrada na fila ao abrir um atalho.
 

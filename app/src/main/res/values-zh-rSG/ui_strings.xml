@@ -1671,4 +1671,12 @@
     <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"测试 GTA VI"</string>
     <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING 使用另一项 Xbox 服务。游戏能否使用取决于你的账号和服务。"</string>
     <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"无法连接 CLOUDGAMING。已保留你的登录信息。"</string>
+    <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"最近玩过的游戏 · xCLOUD"</string>
+    <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"电视上最近玩过的游戏"</string>
+    <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"申请在主屏幕显示频道"</string>
+    <string name="ui_3352a72807c52157" formatted="false" tools:ignore="UnusedResources">"关闭最近游戏频道"</string>
+    <string name="ui_091d27383859ff52" formatted="false" tools:ignore="UnusedResources">"显示此账号在这台电视上玩过的云游戏。选择封面即可打开游戏。能否显示取决于电视的主屏幕。"</string>
+    <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"电视已批准该频道。玩过的游戏会出现在兼容的主屏幕上。"</string>
+    <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"电视的主屏幕尚未允许显示最近玩过的游戏。"</string>
+    <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"电视未接受显示最近玩过的游戏的请求。"</string>
 </resources>

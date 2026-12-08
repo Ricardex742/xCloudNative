@@ -74,7 +74,8 @@ class PlaybackSettingsPanel(
     private val startupTiming: (() -> Unit)? = null,
     private val gyroControllerId: () -> Int? = { null },
     private val cloudOfferingChanged: (() -> Unit)? = null,
-    private val trialGtaVi: ((() -> Unit) -> Unit)? = null
+    private val trialGtaVi: ((() -> Unit) -> Unit)? = null,
+    private val recentHomeChannel: (() -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -139,6 +140,7 @@ class PlaybackSettingsPanel(
                         }
                     }
                     addSetting(UiText.text("Conta e amigos"),UiText.text("Contas Xbox, tempo de jogo e catálogo."),ConsoleGlyph.ACCOUNT) { showAccount() }
+                    recentHomeChannel?.let { addMenuItem(ConsoleGlyph.RECENT, UiText.text("Jogados recentemente na TV"), it) }
                     addSetting(UiText.text("Ajuda e diagnóstico"),UiText.text("Estatísticas e informações para resolver problemas."),ConsoleGlyph.DIAGNOSTICS) { showDiagnostics() }
                 }
             }

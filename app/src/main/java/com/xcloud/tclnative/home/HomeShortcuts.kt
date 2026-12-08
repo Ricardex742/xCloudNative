@@ -1,7 +1,5 @@
 package com.xcloud.tclnative.home
 
-import com.xcloud.tclnative.i18n.UiText
-
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -16,19 +14,32 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.xcloud.tclnative.R
+import com.xcloud.tclnative.catalog.PlayRecord
+import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.DevicePlatform
 import com.xcloud.tclnative.signaling.GameTitle
+import java.util.Locale
 
-/** Uses the launcher's supported APIs: pinned tiles, or the Android TV favorites channel. */
-class HomeShortcuts(private val context: Context) {
+internal enum class HomeChannel(val providerId: String, val preferenceKey: String) {
+    FAVORITES("xcloud-favorites-v1", "favorites_enabled"),
+    RECENT("xcloud-recent-v1", "recent_enabled");
+
+    val title: String get() = when (this) {
+        FAVORITES -> "Favoritos xCLOUD"
+        RECENT -> UiText.text("Jogados recentemente · xCLOUD")
+    }
+}
+
+/** Uses the launcher's pinned shortcuts and Android TV preview channels. */
+internal class HomeShortcuts(private val context: Context, private val channel: HomeChannel = HomeChannel.FAVORITES) {
     private val prefs = context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE)
-    val enabled: Boolean get() = prefs.getBoolean("favorites_enabled", false)
+    val enabled: Boolean get() = prefs.getBoolean(channel.preferenceKey, false)
     val supportsChannel: Boolean get() = Build.VERSION.SDK_INT >= 26 &&
         DevicePlatform.read(context).leanback
     val supportsPin: Boolean get() = Build.VERSION.SDK_INT >= 26 &&
         runCatching { context.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true }.getOrDefault(false)
 
-    fun enable(value: Boolean) { check(prefs.edit().putBoolean("favorites_enabled", value).commit()) }
+    fun enable(value: Boolean) { check(prefs.edit().putBoolean(channel.preferenceKey, value).commit()) }
 
     fun pin(game: GameTitle, bitmap: Bitmap?): Boolean {
         if (Build.VERSION.SDK_INT < 26 || !supportsPin) return false
@@ -61,25 +72,25 @@ class HomeShortcuts(private val context: Context) {
     @RequiresApi(26)
     private fun syncChannel(games: List<GameTitle>): Long? {
         val resolver = context.contentResolver
-        var channel: Long? = null
+        var publishedId: Long? = null
         resolver.query(TvContract.Channels.CONTENT_URI, arrayOf("_id", "internal_provider_id"), null, null, null)?.use { rows ->
-            while (rows.moveToNext()) if (rows.getString(1) == CHANNEL_KEY) channel = rows.getLong(0)
+            while (rows.moveToNext()) if (rows.getString(1) == channel.providerId) publishedId = rows.getLong(0)
         }
         if (!enabled) {
-            channel?.let { resolver.delete(ContentUris.withAppendedId(TvContract.Channels.CONTENT_URI, it), null, null) }
+            publishedId?.let { resolver.delete(TvContract.buildChannelUri(it), null, null) }
             return null
         }
-        if (channel == null) {
+        val channelId = publishedId ?: run {
             val values = ContentValues().apply {
                 put(TvContract.Channels.COLUMN_TYPE, TvContract.Channels.TYPE_PREVIEW)
-                put(TvContract.Channels.COLUMN_DISPLAY_NAME, "Favoritos xCLOUD")
-                put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID, CHANNEL_KEY)
+                put(TvContract.Channels.COLUMN_DISPLAY_NAME, channel.title)
+                put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID, channel.providerId)
                 put(TvContract.Channels.COLUMN_APP_LINK_INTENT_URI,
                     (context.packageManager.getLeanbackLaunchIntentForPackage(context.packageName)
                         ?: context.packageManager.getLaunchIntentForPackage(context.packageName))?.toUri(Intent.URI_INTENT_SCHEME))
             }
             val created = resolver.insert(TvContract.Channels.CONTENT_URI, values)?.let(ContentUris::parseId)
-                ?: throw java.io.IOException(UiText.text("A TV não criou o canal de favoritos."))
+                ?: throw java.io.IOException("TV provider did not create ${channel.providerId}")
             try {
                 writeChannelLogo(created)
             } catch (error: Exception) {
@@ -87,15 +98,14 @@ class HomeShortcuts(private val context: Context) {
                     .exceptionOrNull()?.let(error::addSuppressed)
                 throw error
             }
-            channel = created
+            created
         }
-        val channelId = channel!!
         val existing = mutableMapOf<String, Long>()
         resolver.query(TvContract.buildPreviewProgramsUriForChannel(channelId), arrayOf("_id", "internal_provider_id"), null, null, null)?.use { rows ->
             while (rows.moveToNext()) existing[rows.getString(1)] = rows.getLong(0)
         }
         games.forEachIndexed { index, game ->
-            val values = programValues(context, channelId, game, games.size - index)
+            val values = programValues(channelId, game, games.size - index)
             val row = existing.remove(game.titleId)
             if (row == null) {
                 checkNotNull(resolver.insert(TvContract.PreviewPrograms.CONTENT_URI, values)) { UiText.text("A TV não criou o atalho do jogo.") }
@@ -125,21 +135,39 @@ class HomeShortcuts(private val context: Context) {
         }
     }
 
+    @RequiresApi(26)
+    private fun programValues(channelId: Long, game: GameTitle, weight: Int): ContentValues = ContentValues().apply {
+        put(TvContract.PreviewPrograms.COLUMN_CHANNEL_ID, channelId)
+        put(TvContract.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, game.titleId)
+        put(TvContract.PreviewPrograms.COLUMN_TYPE,
+            if (channel == HomeChannel.RECENT) TYPE_GAME else TvContract.PreviewPrograms.TYPE_CLIP)
+        put(TvContract.PreviewPrograms.COLUMN_TITLE, game.name)
+        put(TvContract.PreviewPrograms.COLUMN_SHORT_DESCRIPTION, UiText.text("Jogar na nuvem com xCLOUD"))
+        put(TvContract.PreviewPrograms.COLUMN_INTENT_URI, GameLaunchLink.intent(context, game.titleId).toUri(Intent.URI_INTENT_SCHEME))
+        put(TvContract.PreviewPrograms.COLUMN_POSTER_ART_URI, game.posterUrl ?: game.tileUrl
+            ?: Uri.parse("android.resource://${context.packageName}/${R.drawable.brand_logo}").toString())
+        put(TvContract.PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO,
+            if (channel == HomeChannel.RECENT && game.posterUrl == null) TvContract.PreviewPrograms.ASPECT_RATIO_1_1
+            else TvContract.PreviewPrograms.ASPECT_RATIO_2_3)
+        put(TvContract.PreviewPrograms.COLUMN_WEIGHT, weight)
+        put(TvContract.PreviewPrograms.COLUMN_LIVE, 0)
+    }
+
     companion object {
-        private const val CHANNEL_KEY = "xcloud-favorites-v1"
-        @RequiresApi(26)
-        fun programValues(context: Context, channel: Long, game: GameTitle, weight: Int): ContentValues = ContentValues().apply {
-            put(TvContract.PreviewPrograms.COLUMN_CHANNEL_ID, channel)
-            put(TvContract.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, game.titleId)
-            put(TvContract.PreviewPrograms.COLUMN_TYPE, TvContract.PreviewPrograms.TYPE_CLIP)
-            put(TvContract.PreviewPrograms.COLUMN_TITLE, game.name)
-            put(TvContract.PreviewPrograms.COLUMN_SHORT_DESCRIPTION, UiText.text("Jogar na nuvem com xCLOUD"))
-            put(TvContract.PreviewPrograms.COLUMN_INTENT_URI, GameLaunchLink.intent(context, game.titleId).toUri(Intent.URI_INTENT_SCHEME))
-            put(TvContract.PreviewPrograms.COLUMN_POSTER_ART_URI, game.posterUrl ?: game.tileUrl
-                ?: Uri.parse("android.resource://${context.packageName}/${R.drawable.brand_logo}").toString())
-            put(TvContract.PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, TvContract.PreviewPrograms.ASPECT_RATIO_2_3)
-            put(TvContract.PreviewPrograms.COLUMN_WEIGHT, weight)
-            put(TvContract.PreviewPrograms.COLUMN_LIVE, 0)
+        // TvContractCompat.PreviewPrograms.TYPE_GAME is absent from the framework TvContract.
+        private const val TYPE_GAME = 12
+        private const val RECENT_LIMIT = 10
+
+        fun recentGames(catalog: List<GameTitle>, records: Map<String, PlayRecord>): List<GameTitle> {
+            fun key(id: String) = id.uppercase(Locale.ROOT)
+            val available = catalog.filter { GameLaunchLink.valid(it.titleId) }.associateBy { key(it.titleId) }
+            return records.entries.asSequence()
+                .filter { (_, record) -> record.lastPlayed > 0 && record.launches > 0 }
+                .sortedByDescending { it.value.lastPlayed }
+                .mapNotNull { available[key(it.key)] }
+                .distinctBy { key(it.titleId) }
+                .take(RECENT_LIMIT)
+                .toList()
         }
     }
 }

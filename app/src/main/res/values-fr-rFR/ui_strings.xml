@@ -1671,4 +1671,12 @@
     <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Tester GTA VI"</string>
     <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING utilise une autre offre Xbox. La disponibilité des jeux dépend de votre compte et du service."</string>
     <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"La connexion à CLOUDGAMING a échoué. Votre connexion enregistrée a été conservée."</string>
+    <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Jeux récents · xCLOUD"</string>
+    <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"Jeux récents sur la TV"</string>
+    <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Demander la chaîne sur l’écran d’accueil"</string>
+    <string name="ui_3352a72807c52157" formatted="false" tools:ignore="UnusedResources">"Désactiver la chaîne des jeux récents"</string>
+    <string name="ui_091d27383859ff52" formatted="false" tools:ignore="UnusedResources">"Affiche les jeux en streaming auxquels ce compte a joué sur cette TV. Sélectionnez une jaquette pour lancer un jeu. L’affichage dépend de l’écran d’accueil de la TV."</string>
+    <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"La TV a autorisé la chaîne. Les jeux apparaissent sur les écrans d’accueil compatibles après avoir été joués."</string>
+    <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"L’écran d’accueil de la TV n’a pas encore autorisé l’affichage des jeux récents."</string>
+    <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"La TV n’a pas accepté la demande d’affichage des jeux récents."</string>
 </resources>

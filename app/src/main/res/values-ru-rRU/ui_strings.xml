@@ -1671,4 +1671,12 @@
     <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Проверить GTA VI"</string>
     <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING использует другое предложение Xbox. Доступность игр зависит от учётной записи и службы."</string>
     <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"Не удалось подключиться к CLOUDGAMING. Сохранённые данные входа не изменились."</string>
+    <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Недавние игры · xCLOUD"</string>
+    <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"Недавние игры на ТВ"</string>
+    <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Запросить канал на главном экране"</string>
+    <string name="ui_3352a72807c52157" formatted="false" tools:ignore="UnusedResources">"Отключить канал недавних игр"</string>
+    <string name="ui_091d27383859ff52" formatted="false" tools:ignore="UnusedResources">"Показывает облачные игры, запущенные с этого аккаунта на данном ТВ. Выберите обложку, чтобы открыть игру. Отображение зависит от главного экрана ТВ."</string>
+    <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"ТВ разрешил канал. После запуска игры появятся на совместимых главных экранах."</string>
+    <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"Главный экран ТВ пока не разрешил показ недавних игр."</string>
+    <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"ТВ не принял запрос на показ недавних игр."</string>
 </resources>

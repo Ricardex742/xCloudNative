@@ -1671,4 +1671,12 @@
     <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"GTA VI’yı dene"</string>
     <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING farklı bir Xbox hizmeti kullanır. Oyunların kullanılabilirliği hesabınıza ve hizmete bağlıdır."</string>
     <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING bağlantısı kurulamadı. Kaydedilmiş oturum bilgileriniz korundu."</string>
+    <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Son oynananlar · xCLOUD"</string>
+    <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"TV’de son oynananlar"</string>
+    <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Ana ekrana kanal eklemeyi iste"</string>
+    <string name="ui_3352a72807c52157" formatted="false" tools:ignore="UnusedResources">"Son oynananlar kanalını kapat"</string>
+    <string name="ui_091d27383859ff52" formatted="false" tools:ignore="UnusedResources">"Bu hesabın bu TV’de oynadığı bulut oyunlarını gösterir. Oyunu açmak için kapağını seçin. Görünürlük TV’nin ana ekranına bağlıdır."</string>
+    <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"TV kanalı onayladı. Oynadığınız oyunlar uyumlu ana ekranlarda görünür."</string>
+    <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"TV’nin ana ekranı son oynanan oyunların gösterilmesini henüz onaylamadı."</string>
+    <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"TV son oynanan oyunları gösterme isteğini kabul etmedi."</string>
 </resources>
