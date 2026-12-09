@@ -77,4 +77,19 @@ class CloudHttpResponseTest {
             assertTrue(!error.message.orEmpty().contains("private"))
         }
     }
+
+    @Test fun xboxErrorEnvelopePreservesTheServiceCodeWithoutTheServiceMessage() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(400).setBody(
+                """{"error":{"code":"DeviceTypeNotAllowed","message":"private response"}}"""))
+            val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
+            val request = Request.Builder().url(server.url("/")).build()
+            val error = runCatching {
+                client.newCall(request).readResponse { it.checkedBody("PLAY") }
+            }.exceptionOrNull() as CloudHttpException
+            assertEquals(400, error.status)
+            assertEquals("DeviceTypeNotAllowed", error.serviceCode)
+            assertTrue(!error.message.orEmpty().contains("private response"))
+        }
+    }
 }

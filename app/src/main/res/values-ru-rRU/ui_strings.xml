@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"ТВ разрешил канал. После запуска игры появятся на совместимых главных экранах."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"Главный экран ТВ пока не разрешил показ недавних игр."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"ТВ не принял запрос на показ недавних игр."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox отклонил запуск этой игры на устройстве данного типа."</string>
 </resources>

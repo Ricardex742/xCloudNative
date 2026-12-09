@@ -43,10 +43,13 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
     private val safeService get()=serviceCode?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) }
     private val safeType get()=exceptionType?.takeIf { it.matches(Regex("[A-Za-z_$][A-Za-z0-9_$]{0,63}")) }
     private val safeChannel get()=channel?.takeIf { it in setOf("input","control","message") }
+    internal val deviceTypeNotAllowed get() = stage == FailureStage.SIGNALING && kind == FailureKind.HTTP &&
+        safeService.equals("DeviceTypeNotAllowed", ignoreCase = true)
     val code get()="${stage.name}/${kind.name}"+(if(kind==FailureKind.HTTP) safeStatus?.let { "_$it" }.orEmpty() else "")
     val description: String get()=UiText.join(UiText.text("{0}: {1}",UiText.nested(stage.label),UiText.nested(kind.label)),(if(kind==FailureKind.HTTP) safeStatus?.let { " $it" }.orEmpty() else ""),safeService?.let { UiText.text(" • código do serviço: {0}",UiText.nested(it)) }.orEmpty(),safeChannel?.let { " • $it" }.orEmpty(),UiText.text("\nCódigo técnico: {0}",UiText.nested(code)),safeType?.let { " • $it" }.orEmpty())
     internal fun shareableJson() = JSONObject().put("stage",stage.name).put("kind",kind.name)
         .put("status",safeStatus).put("channel",safeChannel)
+        .apply { if (deviceTypeNotAllowed) put("serviceCode", "DeviceTypeNotAllowed") }
     fun json() = shareableJson().put("serviceCode",safeService).put("type",safeType)
     companion object {
         fun read(json: JSONObject?): SessionFailure? {

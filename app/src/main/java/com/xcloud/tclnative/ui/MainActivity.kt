@@ -84,8 +84,10 @@ import com.xcloud.tclnative.ui.dashboard.SessionOptionsPanel
 import com.xcloud.tclnative.ui.dashboard.ConsoleLoginView
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialogs
+import com.xcloud.tclnative.ui.dashboard.ConsolePanelPurpose
 import com.xcloud.tclnative.ui.dashboard.ConsoleAction
 import com.xcloud.tclnative.ui.dashboard.ConsoleGlyph
+import com.xcloud.tclnative.ui.dashboard.DashboardTheme
 import com.xcloud.tclnative.ui.dashboard.GameMenuShortcut
 import com.xcloud.tclnative.ui.dashboard.NanoCloudConnectPanel
 import com.xcloud.tclnative.catalog.CatalogService
@@ -845,24 +847,50 @@ open class MainActivity : Activity() {
         loginView?.showConnecting(message)
         if(transitionPanel.visibility==View.VISIBLE && !transitionPanel.exiting) transitionPanel.updateStatus(message)
     }
-    private fun accountFailure(error: Throwable, cloudOnly: Boolean = false, expectedGeneration: Long? = null, retry: () -> Unit) {
-        if(error is com.xcloud.tclnative.auth.AuthenticationRequiredException && !cloudOnly) {
+    private fun accountFailure(error: Throwable, step: CloudConnectionStep, expectedGeneration: Long? = null, retry: () -> Unit) {
+        val experimental = CloudOfferingStore(this).read() == CloudOffering.CLOUDGAMING
+        val requiresLogin = error is com.xcloud.tclnative.auth.AuthenticationRequiredException && step != CloudConnectionStep.CONSOLE_TOKEN
+        val message = when {
+            requiresLogin -> UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta.")
+            experimental -> UiText.text("A conexão com CLOUDGAMING falhou. Seu login salvo foi preservado.")
+            else -> UiText.text("Não foi possível restaurar a conexão agora. Seu login salvo foi preservado.")
+        }
+        if (requiresLogin) {
             if (!authenticator.clearSession(expectedGeneration)) return
             renderLoginMenu()
-            loginView?.showError(UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta."))
-        } else {
-            val experimental = CloudOfferingStore(this).read() == CloudOffering.CLOUDGAMING
-            val message = if (experimental) UiText.text("A conexão com CLOUDGAMING falhou. Seu login salvo foi preservado.")
-                else UiText.text("Não foi possível restaurar a conexão agora. Seu login salvo foi preservado.")
-            loginView?.showError(message)
-            ConsoleDialogs.message(this,UiText.text("Conexão não concluída"),message,listOfNotNull(
-                ConsoleAction(UiText.text("Tentar novamente"),retry),
-                ConsoleAction(UiText.text("Oferta de nuvem")) {
-                    CloudOfferingPanel.show(this) { changed -> if (changed) reconnectCloudOffering() else retry() }
-                }.takeIf { experimental },
-                ConsoleAction(UiText.text("Reprodução remota")) { showRemotePlay(onBack = retry) }
-                    .takeIf { authenticator.getSavedRpsTicket() != null },
-                ConsoleAction(UiText.text("Entrar novamente")) { renderLoginMenu() }))
+        }
+        loginView?.showError(message)
+        if (requiresLogin && !experimental) return
+
+        val title = UiText.text("Conexão não concluída")
+        val actions = listOfNotNull(
+            ConsoleAction(UiText.text("Tentar novamente"), retry).takeUnless { requiresLogin },
+            ConsoleAction(UiText.text("Oferta de nuvem")) {
+                CloudOfferingPanel.show(this) { changed -> if (changed) reconnectCloudOffering() else if (!requiresLogin) retry() }
+            }.takeIf { experimental },
+            ConsoleAction(UiText.text("Reprodução remota")) { showRemotePlay(onBack = retry) }
+                .takeIf { authenticator.getSavedRpsTicket() != null },
+            ConsoleAction(UiText.text("Entrar novamente")) { renderLoginMenu() })
+        if (!experimental) {
+            ConsoleDialogs.message(this, title, message, actions)
+            return
+        }
+
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val diagnostic = cloudConnectionDiagnostic(error, step, version)
+        fun close() { if (transitionPanel.visibility == View.VISIBLE) renderLoginMenu() }
+        ConsoleDialog(this, title, ConsolePanelPurpose.SETTINGS_LIST).apply {
+            body.addView(text(message, 22))
+            body.addView(text(diagnostic, 18, color = DashboardTheme.muted), LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = px(10)
+                bottomMargin = px(16)
+            })
+            actions.forEach { addMenuItem(it.label, it.action) }
+            addPersistentAction(UiText.text("Copiar diagnóstico")) { copyDiagnostic(diagnostic) }
+            addAction(UiText.text("Fechar"), ::close)
+            closeCancels = true
+            setOnCancelListener { close() }
+            show()
         }
     }
 
@@ -958,7 +986,7 @@ open class MainActivity : Activity() {
                     authenticator.getConsoleTransferToken(session.credentialGeneration)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
-                    if (current()) accountFailure(error, cloudOnly = true) { if (current()) connectToXboxCloud() }
+                    if (current()) accountFailure(error, CloudConnectionStep.CONSOLE_TOKEN) { if (current()) connectToXboxCloud() }
                     return@launch
                 }
                 if (!current()) return@launch
@@ -966,7 +994,7 @@ open class MainActivity : Activity() {
                 accountProgress(if(pendingLaunch.titleId!=null) UiText.text("Preparando o jogo do atalho…") else UiText.text("Conta conectada. Carregando seu catálogo…"))
                 renderGameDashboard(session)
             }.onFailure { error ->
-                if (current()) accountFailure(error, expectedGeneration = credentialGeneration) {
+                if (current()) accountFailure(error, CloudConnectionStep.AUTHORIZATION, expectedGeneration = credentialGeneration) {
                     if (current()) connectToXboxCloud()
                 }
             }
@@ -1007,7 +1035,7 @@ open class MainActivity : Activity() {
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                if (current()) accountFailure(error, expectedGeneration = session.credentialGeneration) {
+                if (current()) accountFailure(error, CloudConnectionStep.CATALOG, expectedGeneration = session.credentialGeneration) {
                     renderGameDashboard(session, validatedGames)
                 }
                 return@dashboard
@@ -1428,19 +1456,19 @@ open class MainActivity : Activity() {
 
     private fun exportStartupTiming(snapshot: PlaybackTimeline.Snapshot) = exportDiagnostic(startupTimingJson(snapshot))
 
+    private fun copyDiagnostic(diagnostic: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), diagnostic))
+        Toast.makeText(this, UiText.text("Diagnóstico copiado."), Toast.LENGTH_SHORT).show()
+    }
+
     private fun showStartupProblem(game: String, failure: SessionFailure, snapshot: PlaybackTimeline.Snapshot,
                                    compatibilityKey: Pair<Boolean, String>?, back: (() -> Unit)? = null) {
         if (isFinishing || isDestroyed) return
         val diagnostic = startupTimingJson(snapshot)
         startupFailureDialog?.dismiss()
         startupFailureDialog = StartupFailurePanel.show(this, game, failure, snapshot,
-            copy = {
-                val clipboard = getSystemService(ClipboardManager::class.java)
-                if (clipboard != null) {
-                    clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), diagnostic))
-                    Toast.makeText(this, UiText.text("Diagnóstico copiado."), Toast.LENGTH_SHORT).show()
-                }
-            }, export = { exportDiagnostic(diagnostic) },
+            copy = { copyDiagnostic(diagnostic) }, export = { exportDiagnostic(diagnostic) },
             compatibility = compatibilityAction(compatibilityKey, failure, back), back = { back?.invoke() })
     }
 

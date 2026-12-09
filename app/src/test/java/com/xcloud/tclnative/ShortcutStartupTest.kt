@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -15,6 +16,8 @@ import android.widget.TextView
 import com.xcloud.tclnative.auth.*
 import com.xcloud.tclnative.catalog.*
 import com.xcloud.tclnative.home.GameLaunchLink
+import com.xcloud.tclnative.settings.CloudOffering
+import com.xcloud.tclnative.settings.CloudOfferingStore
 import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.PlaybackCoordinator
 import com.xcloud.tclnative.ui.dashboard.*
@@ -31,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.net.Proxy
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -41,7 +45,8 @@ class TestShortcutActivity: MainActivity() {
         val s=server!!
         return XalAuthenticator(PreferencesTokenStore(this),OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build(),
             AuthEndpoints(s.url("/device").toString(),s.url("/token").toString(),s.url("/user").toString(),
-                s.url("/xsts").toString(),s.url("/cloud").toString(),s.url("/transfer").toString(),s.url("/profile").toString()))
+                s.url("/xsts").toString(),s.url("/cloud").toString(),s.url("/transfer").toString(),s.url("/profile").toString(),
+                cloudGamingLoginUrl = s.url("/cloudgaming").toString()), cloudOffering = CloudOfferingStore(this)::read)
     }
     override fun createCatalogService(cache: CatalogCache?,beforeRequest: suspend () -> Unit)=
         CatalogService(baseUrl=server!!.url("/catalog").toString().trimEnd('/'),storeBaseUrl=server!!.url("/store").toString().trimEnd('/'),
@@ -61,6 +66,51 @@ class ShortcutStartupTest {
     private fun stopNativeTransportBeforeItStarts(activity: Activity) {
         // This integration test covers real auth/catalog/queue wiring, not JNI/WebRTC gameplay.
         playback(activity).job?.cancel()
+    }
+
+    @Test fun experimentalCloudRejectionShowsAndCopiesTheExactCodeBeforeTheCatalogLoads() {
+        val app = RuntimeEnvironment.getApplication()
+        val tokens = PreferencesTokenStore(app)
+        val offering = CloudOfferingStore(app)
+        val original = offering.read()
+        tokens.write(OAuthToken("t=test-access", "test-refresh", System.currentTimeMillis() + 3_600_000, XalAuthenticator.XCLOUD_CLIENT_ID))
+        offering.save(CloudOffering.CLOUDGAMING)
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"Token":"test-user","DisplayClaims":{"xui":[{"uhs":"test-hash"}]}}"""))
+            server.enqueue(MockResponse().setBody("""{"Token":"test-xsts"}"""))
+            server.enqueue(MockResponse().setResponseCode(403).setBody(
+                """{"error":{"code":"RegionNotSupported","message":"private response"}}""")
+                .setHeader("x-ms-request-id", "private-request-id"))
+            TestShortcutActivity.server = server
+            val controller = Robolectric.buildActivity(TestShortcutActivity::class.java).setup().visible()
+            try {
+                val looper = shadowOf(Looper.getMainLooper())
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+                while (ShadowDialog.getLatestDialog()?.isShowing != true && System.nanoTime() < deadline) {
+                    looper.idleFor(16, TimeUnit.MILLISECONDS)
+                    Thread.sleep(5)
+                }
+                val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
+                val labels = all(dialog.panel).filterIsInstance<TextView>()
+                val exact = "AUTH_GSSV / HTTP 403 / RegionNotSupported"
+                assertTrue(labels.any { it.text.contains(exact) })
+                assertTrue(labels.single { it.text.toString().equals("Copiar diagnóstico", true) }.performClick())
+                val clipboard = controller.get().getSystemService(ClipboardManager::class.java)
+                val copy = clipboard!!.primaryClip!!.getItemAt(0).text.toString()
+                assertTrue(copy.contains(exact))
+                assertFalse(copy.contains("private"))
+                assertEquals(3, server.requestCount)
+                assertNotNull(tokens.read())
+                assertTrue(labels.single { it.text.toString().equals("Fechar", true) }.performClick())
+                assertTrue(all(root(controller.get())).any { it is ConsoleLoginView })
+            } finally {
+                ShadowDialog.getLatestDialog()?.dismiss()
+                controller.pause().stop().destroy()
+                TestShortcutActivity.server = null
+                tokens.clear()
+                offering.save(original)
+            }
+        }
     }
     @Test fun savedSessionShortcutUsesItsCachedBannerBeforeAuthenticationAndKeepsItUntilTheCatalogIsDrawn() = shortcutFlow(true)
     @Test fun savedSessionShortcutResolvesOnlyItsOwnMissingArtworkAndCanReturnToTheCatalog() = shortcutFlow(false)

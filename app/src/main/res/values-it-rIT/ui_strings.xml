@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"La TV ha autorizzato il canale. I giochi appaiono nelle schermate Home compatibili dopo che li hai avviati."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"La schermata Home della TV non ha ancora autorizzato la visualizzazione dei giochi recenti."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"La TV non ha accettato la richiesta di mostrare i giochi recenti."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox ha rifiutato di avviare questo gioco su questo tipo di dispositivo."</string>
 </resources>

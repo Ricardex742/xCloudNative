@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"電視已允許此頻道。玩過的遊戲會顯示在相容的主畫面上。"</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"電視主畫面尚未允許顯示最近玩過的遊戲。"</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"電視未接受顯示最近玩過的遊戲的要求。"</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox 拒絕在此類裝置上啟動這款遊戲。"</string>
 </resources>

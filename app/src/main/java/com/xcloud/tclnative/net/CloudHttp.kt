@@ -58,7 +58,7 @@ class CloudHttpException(val stage: String, val status: Int, val serviceCode: St
     IOException(UiText.join(UiText.text("{0}: HTTP {1}",UiText.nested(stage),UiText.nested(status)),(serviceCode?.let { UiText.text(" — código {0}",UiText.nested(it)) } ?: ""),(requestId?.let { UiText.text(" (requisição {0})",UiText.nested(it)) } ?: "")))
 
 /** Preserve the failed request stage; raw socket messages can contain private endpoint URLs. */
-class CloudRequestException(val stage: String,cause: IOException):
+class CloudRequestException(val stage: String, cause: Exception):
     IOException(UiText.text("{0}: falha na requisição ({1})",UiText.nested(stage),UiText.nested(cause.javaClass.simpleName)),cause)
 
 internal fun retryAfterDelayMs(value: String?,nowMs: Long=System.currentTimeMillis()): Long? {
@@ -79,8 +79,9 @@ fun Response.checkedBody(stage: String, maxBytes: Long = 4L * 1024 * 1024): Stri
     if (!isSuccessful) {
         val text = peekBody(16L * 1024).string()
         val json = runCatching { JSONObject(text) }.getOrNull()
-        val error = listOf("error", "XErr", "code").firstNotNullOfOrNull { key ->
-            json?.opt(key)?.toString()?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) }
+        val error = listOf(json?.opt("error"), json?.optJSONObject("error")?.opt("code"),
+            json?.opt("XErr"), json?.opt("code")).firstNotNullOfOrNull { value ->
+            value?.takeUnless { it === JSONObject.NULL }?.toString()?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) }
         }
         val id = (header("x-ms-request-id") ?: header("ms-cv"))
             ?.takeIf { it.matches(Regex("[A-Za-z0-9_.:-]{1,100}")) }

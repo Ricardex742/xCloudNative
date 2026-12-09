@@ -1681,4 +1681,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"A TV autorizou o canal. Os jogos aparecem nas telas iniciais compatíveis após você jogar."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"A tela inicial da TV ainda não autorizou a exibição dos jogos recentes."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"A TV não aceitou o pedido para exibir os jogos recentes."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"O Xbox recusou a abertura deste jogo neste tipo de dispositivo."</string>
 </resources>

@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"TV kanalı onayladı. Oynadığınız oyunlar uyumlu ana ekranlarda görünür."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"TV’nin ana ekranı son oynanan oyunların gösterilmesini henüz onaylamadı."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"TV son oynanan oyunları gösterme isteğini kabul etmedi."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox bu tür cihazda oyunun başlatılmasını reddetti."</string>
 </resources>

@@ -4,7 +4,9 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 ## Oferta CLOUDGAMING
 
-Em **Configurações › Rede e sessão › Oferta de nuvem**, **CLOUDGAMING — experimental** conecta novamente com a conta salva. O seletor também aparece no login. O padrão é XGPUWEB. As renovações usam a oferta da sessão original. A sessão experimental usa sua própria autorização e suas galerias, com a região informada pelo serviço. **Testar GTA VI** consulta as duas edições digitais no catálogo autenticado e abre o fluxo de jogo quando o Xbox retorna um título jogável. A abertura da partida na TCL P755 depende da autorização do Xbox e precisa ser validada com a conta compradora.
+Em **Configurações › Rede › Oferta de nuvem**, **CLOUDGAMING — experimental** conecta novamente com a conta salva. O seletor também aparece no login. O padrão é XGPUWEB. As renovações usam a oferta da sessão original. A sessão experimental usa sua própria autorização e suas galerias, com a região informada pelo serviço. **Testar GTA VI** consulta as duas edições digitais no catálogo autenticado e abre o fluxo de jogo quando o Xbox retorna um título jogável. A abertura da partida na TCL P755 depende da autorização do Xbox e precisa ser validada com a conta compradora.
+
+O diagnóstico do `0.50.8-cloud-diagnostics` mostra e copia a oferta, a etapa, o tipo de falha, o status HTTP e o código do serviço quando disponíveis. A mensagem aparece também antes do catálogo e mantém as opções de voltar ao XGPUWEB e entrar novamente. O diagnóstico de abertura identifica `DeviceTypeNotAllowed` como recusa do tipo de dispositivo e permite copiar o código. A classificação usa os campos sanitizados da resposta. O acesso continua condicionado à autorização do serviço.
 
 ## Nitidez simples nos perfis de imagem
 

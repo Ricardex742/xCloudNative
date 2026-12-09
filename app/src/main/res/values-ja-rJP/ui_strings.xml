@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"テレビがチャンネルを許可しました。ゲームをプレイすると、対応するホーム画面に表示されます。"</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"テレビのホーム画面では、最近プレイしたゲームの表示がまだ許可されていません。"</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"テレビは最近プレイしたゲームの表示リクエストを受け付けませんでした。"</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox がこの種類のデバイスでのゲーム起動を拒否しました。"</string>
 </resources>

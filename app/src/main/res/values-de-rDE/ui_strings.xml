@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"Der TV hat den Kanal freigegeben. Gespielte Spiele erscheinen auf kompatiblen Startbildschirmen."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"Der TV-Startbildschirm hat die Anzeige der zuletzt gespielten Spiele noch nicht freigegeben."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"Der TV hat die Anfrage zur Anzeige der zuletzt gespielten Spiele abgelehnt."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox hat den Start dieses Spiels auf diesem Gerätetyp abgelehnt."</string>
 </resources>

@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"The TV approved the channel. Games appear on compatible home screens after you play them."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"The TV home screen has yet to approve showing recently played games."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"The TV did not accept the request to show recently played games."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox rejected launching this game on this type of device."</string>
 </resources>

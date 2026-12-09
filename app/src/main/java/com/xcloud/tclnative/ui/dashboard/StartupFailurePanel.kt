@@ -25,6 +25,9 @@ internal object StartupFailurePanel {
         if (failure.serviceCode.equals("CloudHoursExhausted", ignoreCase = true)) {
             body.addView(text(UiText.text("O Xbox informou que as horas de jogo na nuvem acabaram."), 18))
         }
+        if (failure.deviceTypeNotAllowed) {
+            body.addView(text(UiText.text("O Xbox recusou a abertura deste jogo neste tipo de dispositivo."), 18))
+        }
         body.addView(text(failure.description, 18, color = DashboardTheme.muted))
         if (compatibility != null) addMenuItem(UiText.text("Usar compatibilidade na próxima abertura"), compatibility)
         addPersistentAction(UiText.text("Copiar diagnóstico"), copy)

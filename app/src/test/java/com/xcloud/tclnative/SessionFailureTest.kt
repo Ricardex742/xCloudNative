@@ -1,5 +1,6 @@
 package com.xcloud.tclnative
 
+import com.xcloud.tclnative.auth.AuthenticationRequiredException
 import com.xcloud.tclnative.diagnostics.*
 import com.xcloud.tclnative.net.*
 import com.xcloud.tclnative.webrtc.*
@@ -20,6 +21,34 @@ class SessionFailureTest {
         assertEquals("KEEPALIVE/HTTP_503",detail.code)
         assertTrue(detail.description.contains("503"));assertTrue(detail.description.contains("ServiceUnavailable"))
         assertFalse(detail.description.contains("private-request-id"));assertFalse(detail.json().toString().contains("private-request-id"))
+    }
+
+    @Test fun cloudConnectionReportKeepsTheExactRequestStageAndExcludesPrivateFields() {
+        val failure = AuthenticationRequiredException(privateText,
+            CloudHttpException("CONSOLE_TOKEN", 400, "invalid_scope", "private-request"))
+        val report = cloudConnectionDiagnostic(failure, CloudConnectionStep.CONSOLE_TOKEN, "0.50.8-cloud-diagnostics")
+        assertEquals("xCLOUD 0.50.8-cloud-diagnostics\nOFFERING=CLOUDGAMING\nCONSOLE_TOKEN / AUTHENTICATION / HTTP 400 / invalid_scope", report)
+        val denied = CloudHttpException("AUTH_GSSV", 403, "RegionNotSupported", "private-request")
+        assertTrue(cloudConnectionDiagnostic(denied, CloudConnectionStep.AUTHORIZATION, "1.0")
+            .endsWith("AUTH_GSSV / HTTP 403 / RegionNotSupported"))
+        val malformed = CloudRequestException("AUTH_GSSV", org.json.JSONException(privateText))
+        assertTrue(cloudConnectionDiagnostic(malformed, CloudConnectionStep.AUTHORIZATION, "1.0")
+            .endsWith("AUTH_GSSV / IO / JSONException"))
+        val failedCatalog = UnknownHostException(privateText)
+        assertTrue(cloudConnectionDiagnostic(failedCatalog, CloudConnectionStep.CATALOG, "1.0")
+            .endsWith("CATALOG / DNS / UnknownHostException"))
+        val unsafe = CloudHttpException(privateText, 404, privateText, privateText)
+        assertFalse(cloudConnectionDiagnostic(unsafe, CloudConnectionStep.AUTHORIZATION, privateText).contains("private"))
+    }
+
+    @Test fun copiedPlaybackReportIncludesOnlyTheKnownDeviceRefusalCode() {
+        val refused = SessionFailure.from(CloudHttpException("PLAY", 400, "DeviceTypeNotAllowed", "private-request"))
+        assertTrue(refused.deviceTypeNotAllowed)
+        assertEquals("DeviceTypeNotAllowed", refused.shareableJson().getString("serviceCode"))
+        assertFalse(refused.shareableJson().toString().contains("private-request"))
+        val other = SessionFailure.from(CloudHttpException("PLAY", 400, "UnknownServiceValue", null))
+        assertFalse(other.deviceTypeNotAllowed)
+        assertFalse(other.shareableJson().has("serviceCode"))
     }
     @Test fun networkExceptionsKeepTheirOriginAndTypedCauseWithoutCopyingPrivateMessages() {
         for((error,kind) in listOf(SocketTimeoutException(privateText) to FailureKind.TIMEOUT,

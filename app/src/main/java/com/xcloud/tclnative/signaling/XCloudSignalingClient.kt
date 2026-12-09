@@ -185,9 +185,14 @@ class XCloudSignalingClient(
     }
 
     suspend fun fetchCatalogGames(): List<GameTitle> = withContext(Dispatchers.IO) {
-        val results = JSONObject(request("/v2/titles", "CATALOG")).getJSONArray("results")
-        (0 until results.length()).mapNotNull { parseCatalogTitle(results.getJSONObject(it)) }
-            .distinctBy { it.titleId }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        val payload = request("/v2/titles", "CATALOG")
+        try {
+            val results = JSONObject(payload).getJSONArray("results")
+            (0 until results.length()).mapNotNull { parseCatalogTitle(results.getJSONObject(it)) }
+                .distinctBy { it.titleId }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+        } catch (error: org.json.JSONException) {
+            throw CloudRequestException("CATALOG", error)
+        }
     }
 
     private fun parseCatalogTitle(game: JSONObject): GameTitle? {

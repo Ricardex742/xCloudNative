@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"El televisor ha autorizado el canal. Los juegos aparecen en las pantallas de inicio compatibles después de jugarlos."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"La pantalla de inicio del televisor aún no ha autorizado que se muestren los juegos recientes."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"El televisor no ha aceptado la solicitud para mostrar los juegos recientes."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox rechazó el inicio de este juego en este tipo de dispositivo."</string>
 </resources>

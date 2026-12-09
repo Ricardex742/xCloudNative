@@ -8,6 +8,7 @@ import android.graphics.Color
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.xcloud.tclnative.net.CloudHttpException
+import com.xcloud.tclnative.net.CloudRequestException
 import com.xcloud.tclnative.net.readResponse
 import com.xcloud.tclnative.net.checkedBody
 import com.xcloud.tclnative.catalog.XboxProfile
@@ -74,7 +75,8 @@ data class DeviceCodeInfo(
     val verificationUriComplete: String?, val intervalSeconds: Long, val expiresAtMs: Long,
     val qrBitmap: Bitmap? = null, val credentialGeneration: Long? = null
 )
-class AuthenticationRequiredException(message: String = UiText.text("Autenticação necessária. Entre novamente na sua conta.")) : Exception(message)
+class AuthenticationRequiredException(message: String = UiText.text("Autenticação necessária. Entre novamente na sua conta."),
+                                      cause: Throwable? = null) : Exception(message, cause)
 
 class XalAuthenticator(
     store: OAuthTokenStore,
@@ -122,13 +124,20 @@ class XalAuthenticator(
                              direct: Boolean = false, network: PlaybackNetwork? = null, useFrontDoor: Boolean = false): String {
         val base = if (forwardedFor == null && !direct) httpClient else directLoginClient
         val client = network?.client(base) ?: base
-        return client.newCall(Request.Builder().url(url).header("Accept", "application/json")
+        val request = Request.Builder().url(url).header("Accept", "application/json")
             .header("x-xbl-contract-version", "1").header("X-Gssv-Client", "XboxComBrowser")
             .apply {
                 forwardedFor?.let { header("X-Forwarded-For", it) }
                 if (useFrontDoor) header("X-GSSV-Routing", "AFD")
             }
-            .post(body).build()).readResponse { it.checkedBody(stage) }
+            .post(body).build()
+        return try {
+            client.newCall(request).readResponse { it.checkedBody(stage) }
+        } catch (error: CloudHttpException) {
+            throw error
+        } catch (error: IOException) {
+            throw CloudRequestException(stage, error)
+        }
     }
 
     private suspend fun <T> result(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
@@ -234,8 +243,9 @@ class XalAuthenticator(
                     error.status in setOf(408, 429, 500, 502, 503, 504) -> error.retryAfterMs ?: 0L
                     else -> throw error
                 }
-            } catch (error: IOException) {
-                if (error !is UnknownHostException && error !is SocketException && error !is InterruptedIOException) throw error
+            } catch (error: CloudRequestException) {
+                val cause = error.cause
+                if (cause !is UnknownHostException && cause !is SocketException && cause !is InterruptedIOException) throw error
                 0L
             }
             if (retryAfter != null) {
@@ -262,7 +272,8 @@ class XalAuthenticator(
                     FormBody.Builder().add("grant_type", "refresh_token").add("client_id", token.clientId)
                         .add("refresh_token", refreshToken).add("scope", if (msal) MSAL_SCOPE else LIVE_SCOPE).build(), network = network))
             } catch (error: CloudHttpException) {
-                if (error.serviceCode == "invalid_grant") throw AuthenticationRequiredException(UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta."))
+                if (error.serviceCode == "invalid_grant") throw AuthenticationRequiredException(
+                    UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta."), error)
                 throw error
             }
             OAuthToken(normalizeRpsTicket(data.getString("access_token")),
@@ -301,18 +312,29 @@ class XalAuthenticator(
         val experimental = offering == CloudOffering.CLOUDGAMING
         val bypass = if (experimental) RegionBypass.OFF else requestedBypass
         val endpoint = if (experimental) endpoints.cloudGamingLoginUrl else endpoints.xcloudLoginUrl
-        val cloud = JSONObject(post(endpoint, "AUTH_GSSV", json(JSONObject()
+        val cloudResponse = post(endpoint, "AUTH_GSSV", json(JSONObject()
             .put("token", xsts.getString("Token")).put("offeringId", offering.id)), forwardedFor = bypass.forwardedFor,
-            direct = experimental, network = network, useFrontDoor = experimental))
-        val regions = cloud.getJSONObject("offeringSettings").getJSONArray("regions")
-        val region = (0 until regions.length()).map { regions.getJSONObject(it) }.firstOrNull { it.optBoolean("isDefault") }
-            ?: throw java.io.IOException("AUTH_GSSV: o serviço não informou uma região padrão")
+            direct = experimental, network = network, useFrontDoor = experimental)
+        val cloud: JSONObject
+        val regions: JSONArray
+        val baseUri: String
+        val gsToken: String
+        try {
+            cloud = JSONObject(cloudResponse)
+            regions = cloud.getJSONObject("offeringSettings").getJSONArray("regions")
+            val region = (0 until regions.length()).map(regions::getJSONObject).firstOrNull { it.optBoolean("isDefault") }
+                ?: throw CloudRequestException("AUTH_GSSV", IOException("DEFAULT_REGION_MISSING"))
+            baseUri = region.getString("baseUri").trimEnd('/')
+            gsToken = cloud.getString("gsToken")
+        } catch (error: org.json.JSONException) {
+            throw CloudRequestException("AUTH_GSSV", error)
+        }
         credentials.requireCurrent(generation)
         if (forDashboard) {
             credentials.bindAccount(generation, hash, xuid)
             profileGrant = ProfileGrant(user.getString("Token"), hash, generation)
         }
-        return XCloudSession(cloud.getString("gsToken"), region.getString("baseUri").trimEnd('/'), hash,
+        return XCloudSession(gsToken, baseUri, hash,
             clockMs() + cloud.optLong("durationInSeconds", 3600) * 1000, xuid = xuid, regionBypass = bypass,
             credentialGeneration = generation, offering = offering,
             regions=(0 until regions.length()).mapNotNull { index ->
@@ -446,7 +468,7 @@ class XalAuthenticator(
                     .add("refresh_token", refresh).add("scope", TRANSFER_TOKEN_SCOPE).build(), network = network))
             } catch (error: CloudHttpException) {
                 if (error.serviceCode in setOf("invalid_grant", "invalid_scope", "consent_required")) throw AuthenticationRequiredException(
-                    "CONSOLE_TOKEN: login sem permissão de conexão (${error.serviceCode}). Entre novamente pelo QR Code desta versão.")
+                    "CONSOLE_TOKEN: login sem permissão de conexão (${error.serviceCode}). Entre novamente pelo QR Code desta versão.", error)
                 throw error
             }
             val rotatedRefresh = data.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh

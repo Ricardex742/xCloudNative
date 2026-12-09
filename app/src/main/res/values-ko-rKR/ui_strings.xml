@@ -1679,4 +1679,5 @@
     <string name="ui_fcc1e31da07937fe" formatted="false" tools:ignore="UnusedResources">"TV가 채널을 허용했습니다. 게임을 플레이하면 호환되는 홈 화면에 표시됩니다."</string>
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"TV 홈 화면에서 최근 플레이한 게임의 표시를 아직 허용하지 않았습니다."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"TV에서 최근 플레이한 게임을 표시하라는 요청을 수락하지 않았습니다."</string>
+    <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox가 이 유형의 기기에서 게임 시작을 거부했습니다."</string>
 </resources>
