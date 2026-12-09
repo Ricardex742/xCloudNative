@@ -97,8 +97,8 @@ internal class GameDetailsPanel(
             scope.launch {
                 val estimate = load() ?: return@launch
                 val time = java.text.DateFormat.getTimeInstance().format(java.util.Date())
-                row.text = UiText.text("Estimativa do Xbox: cerca de {0}.",
-                    UiText.nested(com.xcloud.tclnative.signaling.QueueStatus.duration(estimate.seconds))) + " · " + time
+                row.text = UiText.join(UiText.text("Estimativa do Xbox: cerca de {0}.",
+                    UiText.nested(com.xcloud.tclnative.signaling.QueueStatus.duration(estimate.seconds))), " · ", time)
                 kotlinx.coroutines.delay(90_000)
                 row.text = unknown
             }

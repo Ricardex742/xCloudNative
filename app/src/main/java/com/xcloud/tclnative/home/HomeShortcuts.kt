@@ -75,7 +75,7 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
     }
 
     fun status(): String {
-        if (!supportsChannel || Build.VERSION.SDK_INT < 26) return UiText.text("Indisponível")
+        if (Build.VERSION.SDK_INT < 26 || !supportsChannel) return UiText.text("Indisponível")
         val id = publishedChannel() ?: return UiText.text("Canal ainda não criado")
         val visible = if (isBrowsable(id)) UiText.text("sim") else UiText.text("não")
         val updated = prefs.getLong(channel.providerId, 0).takeIf { it > 0 }?.let {
