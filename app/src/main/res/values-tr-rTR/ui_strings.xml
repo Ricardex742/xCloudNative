@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"TV’nin ana ekranı son oynanan oyunların gösterilmesini henüz onaylamadı."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"TV son oynanan oyunları gösterme isteğini kabul etmedi."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox bu tür cihazda oyunun başlatılmasını reddetti."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"Kanal henüz oluşturulmadı"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"Kanal oluşturuldu · Görünür: {0} · Güncelleme: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"Hizmet isteği reddetti"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"Doğrulandı"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"Olası · Kareler geldi ancak kod çözme ilerlemedi."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"Olası · Sunum hızı çözülen kare hızının gerisinde kaldı."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"En hızlı HTTPS yanıtı"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"Son oyunu oyna"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"İstenen: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"Kare hızı koruması"</string>
 </resources>

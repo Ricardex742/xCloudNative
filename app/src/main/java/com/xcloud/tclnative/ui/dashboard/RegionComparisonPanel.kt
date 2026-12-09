@@ -57,14 +57,20 @@ internal class RegionComparisonPanel(
             val download = result.downloadMbps?.let { SessionReport.number(it) + " Mbps" } ?: UiText.text("Indisponível")
             body.addView(text(UiText.text("{0}: {1}", UiText.nested(UiText.text("Download de referência (Cloudflare)")),
                 UiText.nested(download)), 19))
+            val measured = result.regions.filter { it.httpsMs != null }
             if (played.size >= 2) {
                 val (region, rtt) = played.minBy { it.value.milliseconds }
                 val preset = result.suggestedPreset(rtt.milliseconds)
-                val summary = UiText.join("${region.name} · ${milliseconds(rtt.milliseconds)}",
+                val summary = UiText.join("${region.name} · ${milliseconds(rtt.milliseconds)} · ${dates.format(Date(rtt.endedAtMs))}",
                     preset?.let { UiText.join(" · ", it.label) }.orEmpty())
                 addSetting(UiText.text("Menor ping registrado em partida"), summary, ConsoleGlyph.VIDEO) {
                     confirm(region, preset)
                 }
+            } else if (measured.size >= 2) {
+                val best = measured.minBy { requireNotNull(it.httpsMs) }
+                addSetting(UiText.text("Menor tempo de resposta HTTPS"),
+                    "${best.region.name} · ${milliseconds(requireNotNull(best.httpsMs))} · ${dates.format(Date())}",
+                    ConsoleGlyph.LOCATION) { confirm(best.region, null) }
             } else {
                 body.addView(text(UiText.text("A sugestão de região aparece após registrar ping em pelo menos duas regiões."),
                     18, color = DashboardTheme.muted))

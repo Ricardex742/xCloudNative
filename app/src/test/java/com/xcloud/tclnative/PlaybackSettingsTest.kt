@@ -15,6 +15,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class PlaybackSettingsTest {
+    @Test fun gameImageOverridesSurviveRestartAndInheritAgainWithoutChangingOtherGames() {
+        val app = RuntimeEnvironment.getApplication()
+        val global = PlaybackSettingsStore(app)
+        val a = GameImageSettings(app, "first", "A", global)
+        val b = GameImageSettings(app, "first", "B", global)
+        val other = GameImageSettings(app, "second", "A", global)
+        a.useGame(true)
+        val first = a.read()
+        val tuned = ImageProfiles.apply(first, ImageProfile.LINHA_CLARA)
+        a.update(first, tuned.copy(fsrSharpness = 75, imageTreatment = tuned.imageTreatment.copy(simpleSharpness = 100)))
+        assertEquals(100, GameImageSettings(app, "first", "A", global).read().imageTreatment.simpleSharpness)
+        assertEquals(75, a.read().fsrSharpness)
+        assertEquals(global.read(), b.read())
+        assertEquals(global.read(), other.read())
+        b.useGame(true)
+        b.update(b.read(), ImageProfiles.apply(b.read(), ImageProfile.PULSO_DE_COR))
+        val base = global.read()
+        global.update(base, ImageProfiles.apply(base, ImageProfile.FSR).copy(audioGain = 150))
+        assertEquals(150, a.read().audioGain)
+        assertEquals(ImageProfile.LINHA_CLARA, ImageProfiles.selected(a.read()))
+        a.useGame(false)
+        assertEquals(global.read(), a.read())
+        assertEquals(ImageProfile.PULSO_DE_COR, ImageProfiles.selected(b.read()))
+    }
+
     @Test fun qhdPersistsWithoutEnablingFsrAndTheLightProfilesStillUse720p() {
         val app=RuntimeEnvironment.getApplication();val store=PlaybackSettingsStore(app)
         val selected=PlaybackSettings(resolution=StreamResolution.QHD_1440,fsr=FsrMode.OFF)

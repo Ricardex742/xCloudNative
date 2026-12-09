@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"Der TV-Startbildschirm hat die Anzeige der zuletzt gespielten Spiele noch nicht freigegeben."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"Der TV hat die Anfrage zur Anzeige der zuletzt gespielten Spiele abgelehnt."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox hat den Start dieses Spiels auf diesem Gerätetyp abgelehnt."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"Kanal noch nicht erstellt"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"Kanal erstellt · Sichtbar: {0} · Aktualisiert: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"Der Dienst hat die Anfrage abgelehnt"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"Bestätigt"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"Wahrscheinlich · Frames kamen an, die Dekodierung blieb stehen."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"Wahrscheinlich · Die Ausgabe blieb hinter der Dekodierrate zurück."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"Kürzeste HTTPS-Antwortzeit"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"Letztes Spiel spielen"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"Angefordert: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"Bildratenschutz"</string>
 </resources>

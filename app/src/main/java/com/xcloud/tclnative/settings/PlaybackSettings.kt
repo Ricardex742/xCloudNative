@@ -108,9 +108,15 @@ data class PlaybackSettings(
     }
 }
 
+interface PlaybackSettingsEditor {
+    fun read(): PlaybackSettings
+    fun update(base: PlaybackSettings, edited: PlaybackSettings): PlaybackSettings
+}
+
 class PlaybackSettingsStore(context: Context,
-                            device: DevicePerformancePolicy = DevicePerformancePolicy.read(context)) {
-    private val prefs = context.getSharedPreferences("stream_preferences",Context.MODE_PRIVATE)
+                            device: DevicePerformancePolicy = DevicePerformancePolicy.read(context),
+                            preferenceName: String = "stream_preferences") : PlaybackSettingsEditor {
+    private val prefs = context.getSharedPreferences(preferenceName,Context.MODE_PRIVATE)
     // Older installs may have only legacy keys. Never replace any existing playback choices.
     private val defaults = if(device.constrainedMemory && prefs.all.keys.all { it=="game_hud_migrated" })
         PlaybackSettings(resolution=StreamResolution.HD_720,videoCodec=VideoCodecMode.H264_BASELINE)
@@ -150,7 +156,7 @@ class PlaybackSettingsStore(context: Context,
             }
         }
     }
-    fun read(): PlaybackSettings {
+    override fun read(): PlaybackSettings {
         val legacy = if (prefs.getBoolean("low_latency_video",true)) VideoMode.LOW_LATENCY else VideoMode.ADAPTIVE
         return PlaybackSettings(
             VideoMode.entries.firstOrNull { it.name == prefs.getString("video_mode",null) } ?: legacy,
@@ -201,7 +207,7 @@ class PlaybackSettingsStore(context: Context,
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
     /** Apply the fields changed by this editor, even if other screens updated the saved settings. */
-    fun update(base: PlaybackSettings, edited: PlaybackSettings): PlaybackSettings = synchronized(writes) {
+    override fun update(base: PlaybackSettings, edited: PlaybackSettings): PlaybackSettings = synchronized(writes) {
         val before = values(base)
         val changes = values(edited).filter { (key, value) -> value != before[key] }
         if (changes.isNotEmpty()) {

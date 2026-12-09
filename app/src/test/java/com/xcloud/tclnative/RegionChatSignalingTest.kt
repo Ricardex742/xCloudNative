@@ -24,6 +24,27 @@ import java.net.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
 class RegionChatSignalingTest {
+    @Test fun titleEstimateReadsOnlyOfferedRegionAndDoesNotAllocate() = runBlocking {
+        MockWebServer().use { original ->
+            MockWebServer().use { selected ->
+                val session = XCloudSession("token", original.url("/").toString(), "hash",
+                    regions = listOf(CloudRegion("selected", selected.url("/").toString())))
+                val client = XCloudSignalingClient(session, OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build())
+                selected.enqueue(MockResponse().setBody("""{"estimatedTotalWaitTimeInSeconds":31}"""))
+                assertEquals(31L, client.catalogWaitTime("GAME", "selected")?.seconds)
+                val request = selected.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/v1/waittime/GAME", request.path)
+                assertEquals("Bearer token", request.getHeader("Authorization"))
+                original.enqueue(MockResponse().setResponseCode(404))
+                assertNull(client.catalogWaitTime("GAME", "removed"))
+                assertNull(client.catalogWaitTime("../other", "selected"))
+                assertEquals(1, original.requestCount)
+                assertEquals(1, selected.requestCount)
+            }
+        }
+    }
+
     private class Endpoint: AutoCloseable {
         val server=MockWebServer()
         val requests=CopyOnWriteArrayList<RecordedRequest>()

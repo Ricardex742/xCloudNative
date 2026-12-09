@@ -179,6 +179,20 @@ class XCloudSignalingClient(
         }
     }
 
+    /** Read-only title estimate, using the same region selection as the upcoming cloud session. */
+    internal suspend fun catalogWaitTime(titleId: String, region: String): QueueEstimate? {
+        if (cloudSession == null || !com.xcloud.tclnative.home.GameLaunchLink.valid(titleId)) return null
+        val base = cloudSession.regions.firstOrNull { it.name == region }?.baseUri ?: session.baseUri
+        val path = "/v1/waittime/$titleId"
+        return try {
+            QueueEstimate.parse(request(path, "QUEUE_ESTIMATE", base = base, client = waitTimeClient))
+        } catch (_: IOException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        }
+    }
+
     internal suspend fun fetchRemoteConsoles(): List<RemoteConsole> {
         check(remotePlay)
         return RemoteConsole.parse(request("/v6/servers/home", "REMOTE_PLAY_CONSOLES", query = mapOf("mr" to "50")))

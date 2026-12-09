@@ -39,7 +39,8 @@ internal class GameDetailsPanel(
     initialFavorite: Boolean = false,
     loadProgress: (suspend () -> XboxGameProgress?)? = null,
     loadFriends: (suspend () -> List<XboxFriend>)? = null,
-    onControls: (() -> Unit)? = null
+    onControls: (() -> Unit)? = null,
+    loadEstimate: (suspend () -> com.xcloud.tclnative.signaling.QueueEstimate?)? = null
 ) {
     val dialog = ConsoleDialog(context, card.name, ConsolePanelPurpose.GAME_DETAILS)
     private val artwork = PosterLoader(context, scope, maxConcurrent = 2)
@@ -88,6 +89,19 @@ internal class GameDetailsPanel(
             background = tile(dialog.gameDetailsStyle.panel)
             val inset = dialog.px(if (wide) 16 else 14)
             setPadding(inset, inset, inset, inset)
+        }
+        val estimateJob = loadEstimate?.let { load ->
+            val unknown = UiText.text("Estimativa do Xbox: indisponível no momento.")
+            val row = dialog.text(unknown, 16)
+            information.addView(row)
+            scope.launch {
+                val estimate = load() ?: return@launch
+                val time = java.text.DateFormat.getTimeInstance().format(java.util.Date())
+                row.text = UiText.text("Estimativa do Xbox: cerca de {0}.",
+                    UiText.nested(com.xcloud.tclnative.signaling.QueueStatus.duration(estimate.seconds))) + " · " + time
+                kotlinx.coroutines.delay(90_000)
+                row.text = unknown
+            }
         }
         information.addView(friends, -1, -2)
         information.addView(infoTitle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dialog.px(12) })
@@ -187,6 +201,7 @@ internal class GameDetailsPanel(
         dialog.addCleanup {
             job?.cancel()
             friendsJob?.cancel()
+            estimateJob?.cancel()
             backgroundJob?.cancel()
             artwork.cancel(backgroundSource)
             artwork.close()

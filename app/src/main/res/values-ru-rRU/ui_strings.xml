@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"Главный экран ТВ пока не разрешил показ недавних игр."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"ТВ не принял запрос на показ недавних игр."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox отклонил запуск этой игры на устройстве данного типа."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"Канал ещё не создан"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"Канал создан · Видимость: {0} · Обновлён: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"Сервис отклонил запрос"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"Подтверждено"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"Вероятно · Кадры поступали, но декодирование остановилось."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"Вероятно · Частота вывода уступала частоте декодирования."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"Минимальное время ответа HTTPS"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"Запустить последнюю игру"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"Запрошено: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"Защита частоты кадров"</string>
 </resources>

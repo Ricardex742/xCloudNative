@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"电视的主屏幕尚未允许显示最近玩过的游戏。"</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"电视未接受显示最近玩过的游戏的请求。"</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox 拒绝在此类设备上启动此游戏。"</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"频道尚未创建"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"频道已创建 · 可见：{0} · 更新：{1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"服务拒绝了请求"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"已确认"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"可能 · 帧已接收，但解码没有进展。"</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"可能 · 画面呈现速度低于解码帧率。"</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"HTTPS 响应最快"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"游玩上次的游戏"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"请求：{0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"帧率保护"</string>
 </resources>

@@ -361,6 +361,9 @@ open class MainActivity : Activity() {
         const val REQUEST_HUD_IMPORT=4105
         const val REQUEST_CAPTURE_EXPORT=4106
     }
+    private var gameImageSettings: GameImageSettings? = null
+    private var previewComparison: ImageComparison? = null
+    private var liveResolutionDialog: ConsoleDialog? = null
     private var gameMenuDialog: Dialog? = null
     private var displayCutout=android.graphics.Rect()
     private var shortcutSwitchDialog: Dialog? = null
@@ -1058,6 +1061,17 @@ open class MainActivity : Activity() {
             val progress = com.xcloud.tclnative.catalog.XboxGameProgressService()
             val view = GameDashboardView(this@MainActivity, library,
                 onPlay = { game -> chooseLaunchMode(signaling, game) },
+                onPlayLast = if (devicePlatform.leanback) ({ id ->
+                    if (currentSession === session && currentSignaling === signaling &&
+                        accountSwitchJob?.isActive != true) {
+                        pendingLaunch.receive(com.xcloud.tclnative.home.GameLaunchLink.intent(this@MainActivity, id))
+                        launchPendingShortcut()
+                    }
+                }) else null,
+                onEstimate = { game ->
+                    val region = sessionOptionsStore(session).read(game.titleId).region
+                    if (currentSession === session) signaling.catalogWaitTime(game.titleId, region) else null
+                },
                 onSearch = { showCatalogSearch() },
                 onOptions = { showSettings(session) },
                 onExit = { if (sessionSaved) resumeSavedSession() else showExitDialog() },
@@ -1563,6 +1577,14 @@ open class MainActivity : Activity() {
     }
     private fun showRecentHomeChannel(back: () -> Unit) {
         ConsoleDialog(this, HomeChannel.RECENT.title).apply {
+            val status = text("…", 19, true)
+            body.addView(status)
+            val query = mainScope.launch {
+                status.text = withContext(Dispatchers.IO) {
+                    runCatching { recentHome.status() }.getOrElse { UiText.text("Indisponível") }
+                }
+            }
+            addCleanup { query.cancel() }
             body.addView(text(UiText.text("Mostra os jogos na nuvem que esta conta jogou nesta TV. Escolha uma capa para abrir o jogo. A exibição depende da tela inicial da TV."), 22),
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(16) })
             addMenuItem(ConsoleGlyph.RECENT, UiText.text("Solicitar canal na tela inicial")) {
@@ -1750,8 +1772,9 @@ open class MainActivity : Activity() {
     private fun applyPlaybackSettings(settings: PlaybackSettings) {
         val displayChanged = playbackSettings.matchDisplayMode != settings.matchDisplayMode
         val gainChanged = playbackSettings.audioGain != settings.audioGain
-        playbackSettings=settings
-        applyLiveVideo(sessionOptionsSnapshot?.localImage(settings) ?: settings)
+        playbackSettings=settingsStore.read()
+        val image = gameImageSettings?.applyTo(settings) ?: settings
+        applyLiveVideo(sessionOptionsSnapshot?.localImage(image) ?: image)
         if (displayChanged) refreshPlayingDisplay()
         if (gainChanged && webrtcClient?.setOutputGain(settings.audioGain) == false) {
             Toast.makeText(this, UiText.text("Ganho acima de 100% será aplicado na próxima partida."), Toast.LENGTH_LONG).show()
@@ -1781,7 +1804,9 @@ open class MainActivity : Activity() {
             touchView.releaseInputs()
             surfaceRenderer.aspect=settings.aspect
         }
-        applyImageProcessing(settings)
+        applyImageProcessing(previewComparison?.let { mode ->
+            settings.copy(imageComparison = mode, imageLab = settings.imageLab.copy(comparison = mode))
+        } ?: settings)
     }
     private fun applyImageProcessing(settings: PlaybackSettings) {
         val image = ImageProfiles.forRendering(settings)
@@ -1853,7 +1878,30 @@ open class MainActivity : Activity() {
         val touch=active && device.touchDevice
         val client=webrtcClient
         val reload=reloadTransmission
-        val liveSettings=PlaybackSettingsPanel(this,settingsStore,::applyPlaybackSettings,{},{},{},
+        val imageStore = gameImageSettings
+        fun originalVisible() = (previewComparison ?: (imageStore ?: settingsStore).read().effectiveImageComparison()) == ImageComparison.ORIGINAL
+        val liveSettings=PlaybackSettingsPanel(this,imageStore ?: settingsStore,{ edited ->
+            if (generation == playbackGeneration) {
+                previewComparison = null
+                applyPlaybackSettings(edited)
+            }
+        },{},{},{},
+            gameImageScope = imageStore?.let { store -> { store.enabled } },
+            switchImageScope = imageStore?.let { store -> {
+                if (generation == playbackGeneration) {
+                    previewComparison = null
+                    store.useGame(!store.enabled)
+                    applyPlaybackSettings(store.read())
+                }
+            } },
+            imageStatus = { receivedResolution() + "\n" + surfaceRenderer.liveImageStatus() },
+            originalPreview = ::originalVisible,
+            toggleOriginal = {
+                if (generation == playbackGeneration) {
+                    previewComparison = if (originalVisible()) ImageComparison.PROCESSED else ImageComparison.ORIGINAL
+                    applyPlaybackSettings(imageStore?.read() ?: settingsStore.read())
+                }
+            },
             liveVideoMode=sessionSettings?.videoMode ?: playbackSettings.videoMode,
             liveGyro=true, gyroControllerId=::gyroControllerId,
             microphone=if(active && webrtcClient?.canUseMicrophone()==true) ::toggleMicrophone else null,
@@ -1883,6 +1931,7 @@ open class MainActivity : Activity() {
             networkWarningsEnabled=networkWarningsEnabled,
             networkDetails={ showNetworkDetails(back) },
             hud=if(touch) ({ showGameHudSettings(back) }) else null,
+            resolution=if(active && client!=null) ({ showLiveResolution(generation, client, back) }) else null,
             bitrate=if(active && client!=null && reload!=null) ({
                 SessionOptionsPanel.liveBitrate(this,client.maxBitrateKbps,back) { kbps ->
                     if(generation==playbackGeneration && webrtcClient===client && reloadTransmission===reload &&
@@ -2241,6 +2290,7 @@ open class MainActivity : Activity() {
     }
 
     private fun closeGameTools() {
+        liveResolutionDialog?.dismiss()
         hudLibraryPanel?.close()
         hudLibraryPanel = null
         pendingHudImport = null
@@ -2610,6 +2660,63 @@ open class MainActivity : Activity() {
         surfaceRenderer.visibility = View.VISIBLE
     }
 
+    private fun receivedResolution(): String {
+        val sample = latestMetrics
+        val size = if (sample?.width != null && sample.height != null) "${sample.width}×${sample.height}" else "—"
+        return UiText.text("Resolução recebida") + " · " + size
+    }
+
+    private fun showLiveResolution(generation: Int, client: XCloudWebRtcClient, back: () -> Unit) {
+        val current = sessionSettings ?: return
+        fun active() = generation == playbackGeneration && client === webrtcClient && !sessionSaved &&
+            transmissionRecovery?.phase == TransmissionRecoveryState.Phase.ACTIVE
+        if (!active()) return
+        val dialog = ConsoleDialog(this, UiText.text("Resolução da transmissão"))
+        liveResolutionDialog = dialog
+        val requested = UiText.text("Solicitado: {0}", UiText.nested(current.resolution.label))
+        dialog.body.addView(dialog.text(requested, 18, true))
+        val status = dialog.text(receivedResolution(), 18)
+        dialog.body.addView(status)
+        val refresh = object : Runnable {
+            override fun run() {
+                if (!active()) { dialog.dismiss(); return }
+                status.text = receivedResolution()
+                status.postDelayed(this, 1000)
+            }
+        }
+        val limited = current.videoMode == VideoMode.COMPATIBILITY || current.videoCodec == VideoCodecMode.H264_BASELINE
+        if (limited) {
+            val mode = if (current.videoMode == VideoMode.COMPATIBILITY) current.videoMode.label else current.videoCodec.label
+            dialog.body.addView(dialog.text("$mode · 720p", 16))
+        }
+        for (option in StreamResolution.entries) {
+            if (remotePlayReturn != null && option !in listOf(StreamResolution.HD_720, StreamResolution.HD_1080)) continue
+            val mark = if (option == current.resolution) "✓ " else ""
+            val row = dialog.addMenuItem(mark + option.label) {
+                if (active()) {
+                    if (client.requestResolution(option)) {
+                        sessionSettings = sessionSettings?.copy(resolution = option)
+                        sessionOptionsSnapshot = sessionOptionsSnapshot?.copy(resolution = option)
+                        pendingResumeResolution = null
+                    } else Toast.makeText(this, UiText.text("Não foi possível solicitar a nova resolução."), Toast.LENGTH_SHORT).show()
+                    showLiveResolution(generation, client, back)
+                }
+            }
+            row.isEnabled = !limited || option == StreamResolution.HD_720
+            row.isFocusable = row.isEnabled
+            if (!row.isEnabled) row.alpha = 0.5f
+            if (option == current.resolution) dialog.focusFirst(row)
+        }
+        dialog.addAction(UiText.text("Voltar"), back)
+        dialog.setOnCancelListener { back() }
+        dialog.addCleanup {
+            status.removeCallbacks(refresh)
+            if (liveResolutionDialog === dialog) liveResolutionDialog = null
+        }
+        dialog.show()
+        status.post(refresh)
+    }
+
     private fun applySavedResolution() {
         val requested = pendingResumeResolution ?: return
         if (webrtcClient?.requestResolution(requested) == true) {
@@ -2627,7 +2734,7 @@ open class MainActivity : Activity() {
         val phase = transmissionRecovery?.phase ?: return
         if (phase != TransmissionRecoveryState.Phase.ACTIVE && phase != TransmissionRecoveryState.Phase.WAITING_RETRY) return
         val configured = settingsStore.read()
-        val video = PlaybackLaunchPlan.resumedVideo(configured, settings, sessionOptionsSnapshot, remotePlayReturn != null)
+        val video = PlaybackLaunchPlan.resumedVideo(gameImageSettings?.applyTo(configured) ?: configured, settings, sessionOptionsSnapshot, remotePlayReturn != null)
         pendingResumeResolution = video.resolution.takeUnless { it == settings.resolution }
         controlPanel.visibility = View.GONE
         dashboard?.closeServiceMenu()
@@ -2893,7 +3000,11 @@ open class MainActivity : Activity() {
             playbackSettings.copy(videoMode = VideoMode.COMPATIBILITY, videoCodec = VideoCodecMode.H264_BASELINE)
         } else playbackSettings
         val consoleProfile = remoteConsole?.let { remoteProfiles?.read(it.serverId) } ?: RemotePlayProfile()
-        val plan = PlaybackLaunchPlan.resolve(playbackBase, storedOptions, game, inputDevice, remote,
+        previewComparison = null
+        gameImageSettings = currentSession?.takeUnless { remote }?.let {
+            GameImageSettings(this, it.libraryAccountId, titleId, settingsStore)
+        }
+        val plan = PlaybackLaunchPlan.resolve(gameImageSettings?.applyTo(playbackBase) ?: playbackBase, storedOptions, game, inputDevice, remote,
             touchChoice, savedTouchPreference, consoleProfile)
         val sessionOptions = plan.options
         val settings = plan.settings
@@ -3068,6 +3179,7 @@ open class MainActivity : Activity() {
                         hudTextView.visibility = View.GONE
                         if (!remote) {
                             gameLibrary?.recordPlayed(titleId)
+                            dashboard?.refreshLastPlayed()
                             syncRecentHome()
                         }
                         hudTextView.text = UiText.text("Vídeo nativo ativo [{0}]",UiText.nested(gameName))
@@ -3550,6 +3662,7 @@ open class MainActivity : Activity() {
                     gyro.stop();setDesktopCapture(false)
                     if(generation==playbackGeneration) {
                         sessionDesktopMode=DesktopInputMode.OFF;sessionSettings=null;sessionOptionsSnapshot=null
+                        gameImageSettings=null;previewComparison=null
                     }
                     if (generation == playbackGeneration) {
                         if (!expiredWhileSaved) showCatalogReturn(game,pendingLoadingGame==null)

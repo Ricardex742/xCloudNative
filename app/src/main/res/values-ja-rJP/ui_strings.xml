@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"テレビのホーム画面では、最近プレイしたゲームの表示がまだ許可されていません。"</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"テレビは最近プレイしたゲームの表示リクエストを受け付けませんでした。"</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox がこの種類のデバイスでのゲーム起動を拒否しました。"</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"チャンネルはまだ作成されていません"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"チャンネル作成済み · 表示: {0} · 更新: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"サービスがリクエストを拒否しました"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"確認済み"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"推定 · フレームは受信しましたがデコードが進んでいません。"</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"推定 · 表示がデコードのフレームレートに追いついていません。"</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"HTTPS 応答が最速"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"最後のゲームをプレイ"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"リクエスト: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"フレームレート保護"</string>
 </resources>

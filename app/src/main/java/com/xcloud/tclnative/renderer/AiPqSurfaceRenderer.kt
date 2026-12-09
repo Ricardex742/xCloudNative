@@ -836,6 +836,24 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics()
     }
 
+    fun liveImageStatus(): String {
+        val original = compatibility || imageComparison == ImageComparison.ORIGINAL
+        val method = when {
+            original -> UiText.text("Imagem original")
+            fsrEnabled -> fsrMode.label
+            treatmentBudget.image.sharpening == com.xcloud.tclnative.settings.ImageSharpening.RCAS_LUMA &&
+                sharpness > 0 && treatmentFailure == null -> UiText.text("Perfil leve")
+            else -> UiText.text("Padrão do aparelho")
+        }
+        val amount = if (original || treatmentFailure != null) 0 else treatmentBudget.image.simpleSharpness
+        return listOfNotNull(compactDiagnostics(), UiText.text("Tratamento aplicado: {0}", UiText.nested(method)),
+            UiText.text("Nitidez simples: {0}%", UiText.nested(amount)),
+            (treatmentCuts + listOfNotNull(fsrFailure, treatmentFailure)).takeIf { it.isNotEmpty() }?.let {
+                UiText.text("Proteção de fluidez") + " · " + it.joinToString(" · ")
+            }
+        ).joinToString("\n")
+    }
+
     fun compactDiagnostics(): String {
         val surface = renderer?.holder?.surfaceFrame
         val mode = display?.mode

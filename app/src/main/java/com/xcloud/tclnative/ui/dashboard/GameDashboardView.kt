@@ -99,7 +99,9 @@ class GameDashboardView(
     private val onSwitchAccount: (() -> Unit)? = null,
     private val localControllerPresent: (() -> Boolean)? = null,
     private val onTouchSettings: ((() -> Unit) -> Unit)? = null,
-    private val onControlSettings: ((() -> Unit) -> Unit)? = null
+    private val onControlSettings: ((() -> Unit) -> Unit)? = null,
+    private val onPlayLast: ((String) -> Unit)? = null,
+    private val onEstimate: (suspend (GameTitle) -> com.xcloud.tclnative.signaling.QueueEstimate?)? = null
 ) : FrameLayout(context) {
     private val devicePolicy=DevicePerformancePolicy.read(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -360,11 +362,13 @@ class GameDashboardView(
     }
     private val footer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val metadataNote = label(17f, false).apply { setTextColor(DashboardTheme.muted) }
+    private var lastPlayedGame: GameTitle? = null
     private var resumeSession: (() -> Unit)? = null
     // Let the native button complete the tap and emit its accessibility action.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private val resumeSessionButton = DashboardTheme.button(context, UiText.text("Retomar sessão")) {
-        resumeSession?.invoke()
+        val resume = resumeSession
+        if (resume != null) resume() else lastPlayedGame?.let { onPlayLast?.invoke(it.titleId) }
     }.apply {
         id = generateViewId()
         visibility = GONE
@@ -495,6 +499,7 @@ class GameDashboardView(
         metadataJob?.cancel(); metadataJob=null; pendingMetadata=null
         officialGalleries.putAll(pendingGalleries); pendingGalleries.clear()
         games=titles
+        refreshLastPlayed()
         refresh()
     }
     fun updateMetadata(titles: List<GameTitle>) {
@@ -1078,13 +1083,28 @@ class GameDashboardView(
         return closest?.let { CatalogFocusDestination.Cover(it) } ?: CatalogFocusDestination.Stay
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleGridKey(event) || handleCarouselKey(event) || super.dispatchKeyEvent(event)
+    internal fun refreshLastPlayed() {
+        if (onPlayLast == null) return
+        lastPlayedGame = com.xcloud.tclnative.home.HomeShortcuts.recentGames(games, library.records()).firstOrNull()
+        updatePlayButton()
+    }
+
     internal fun setSavedSession(resume: (() -> Unit)?) {
         if (resumeSession == null && resume == null) return
         resumeSession = resume
         updateAvatarShortcut()
-        resumeSessionButton.visibility = if (resume == null) GONE else VISIBLE
-        catalogNote.alpha = if (resume == null) 1f else 0f
-        catalogNote.importantForAccessibility = if (resume == null) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO
+        updatePlayButton()
+    }
+
+    private fun updatePlayButton() {
+        val visible = resumeSession != null || lastPlayedGame != null
+        resumeSessionButton.text = if (resumeSession == null) UiText.text("Jogar o último") else UiText.text("Retomar sessão")
+        resumeSessionButton.contentDescription = if (resumeSession == null) lastPlayedGame?.name?.let {
+            "${resumeSessionButton.text} · $it"
+        } else null
+        resumeSessionButton.visibility = if (visible) VISIBLE else GONE
+        catalogNote.alpha = if (visible) 0f else 1f
+        catalogNote.importantForAccessibility = if (visible) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         lastGeometry = 0L
         requestLayout()
     }
@@ -1282,6 +1302,7 @@ class GameDashboardView(
             loadFriends = if (title != null && friends != null) ({
                 playingFriends(title) ?: friends().filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId == title }
             }) else null,
+            loadEstimate = if (game != null && onEstimate != null) ({ onEstimate.invoke(game) }) else null,
             onControls = controls
         ).dialog
         gameDetails = dialog
@@ -1368,7 +1389,7 @@ class GameDashboardView(
             }
             lastGeometry = geometry; scale = w / 1280f; layoutGeometry(w, h)
             layoutBrowseTools()
-            if (resumeSession != null) {
+            if (resumeSessionButton.visibility == VISIBLE) {
                 val buttonWidth = minOf(200*scale, w*.48f)
                 val buttonHeight = 43*scale
                 place(resumeSessionButton, w-buttonWidth-16*scale, h-buttonHeight-5*scale, buttonWidth, buttonHeight)

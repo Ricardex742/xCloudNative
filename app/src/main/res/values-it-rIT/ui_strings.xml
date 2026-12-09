@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"La schermata Home della TV non ha ancora autorizzato la visualizzazione dei giochi recenti."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"La TV non ha accettato la richiesta di mostrare i giochi recenti."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox ha rifiutato di avviare questo gioco su questo tipo di dispositivo."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"Canale non ancora creato"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"Canale creato · Visibile: {0} · Aggiornato: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"Il servizio ha rifiutato la richiesta"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"Confermato"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"Probabile · Sono arrivati fotogrammi ma la decodifica si è fermata."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"Probabile · La presentazione è rimasta indietro rispetto alla decodifica."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"Risposta HTTPS più rapida"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"Gioca all’ultimo titolo"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"Richiesta: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"Protezione della fluidità"</string>
 </resources>

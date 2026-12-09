@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"The TV home screen has yet to approve showing recently played games."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"The TV did not accept the request to show recently played games."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox rejected launching this game on this type of device."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"Channel not created yet"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"Channel created · Visible: {0} · Updated: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"The service rejected the request"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"Confirmed"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"Likely · Frames arrived but decoding made no progress."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"Likely · Presentation fell behind the decoded frame rate."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"Fastest HTTPS response"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"Play last game"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"Requested: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"Frame rate protection"</string>
 </resources>

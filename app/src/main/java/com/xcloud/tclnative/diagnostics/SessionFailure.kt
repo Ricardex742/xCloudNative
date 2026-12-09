@@ -45,6 +45,9 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
     private val safeChannel get()=channel?.takeIf { it in setOf("input","control","message") }
     internal val deviceTypeNotAllowed get() = stage == FailureStage.SIGNALING && kind == FailureKind.HTTP &&
         safeService.equals("DeviceTypeNotAllowed", ignoreCase = true)
+    internal val rejectedByService get() = kind == FailureKind.SESSION_REJECTED ||
+        (stage == FailureStage.SIGNALING && kind == FailureKind.HTTP && safeStatus in 400..499)
+    internal val rejectionLabel get() = UiText.join(UiText.text("O serviço recusou o pedido"), " · ", UiText.text("Confirmado"))
     val code get()="${stage.name}/${kind.name}"+(if(kind==FailureKind.HTTP) safeStatus?.let { "_$it" }.orEmpty() else "")
     val description: String get()=UiText.join(UiText.text("{0}: {1}",UiText.nested(stage.label),UiText.nested(kind.label)),(if(kind==FailureKind.HTTP) safeStatus?.let { " $it" }.orEmpty() else ""),safeService?.let { UiText.text(" • código do serviço: {0}",UiText.nested(it)) }.orEmpty(),safeChannel?.let { " • $it" }.orEmpty(),UiText.text("\nCódigo técnico: {0}",UiText.nested(code)),safeType?.let { " • $it" }.orEmpty())
     internal fun shareableJson() = JSONObject().put("stage",stage.name).put("kind",kind.name)

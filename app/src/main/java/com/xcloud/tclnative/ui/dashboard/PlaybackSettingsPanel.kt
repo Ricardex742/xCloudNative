@@ -43,7 +43,7 @@ private val SettingsPage.icon: ConsoleGlyph get() = when (this) {
 /** Explicit single-choice menus: opening a row does not change the selected value. */
 class PlaybackSettingsPanel(
     private val context: Context,
-    private val store: PlaybackSettingsStore,
+    private val store: PlaybackSettingsEditor,
     private val changed: (PlaybackSettings) -> Unit,
     private val subscription: () -> Unit,
     private val refresh: () -> Unit,
@@ -75,7 +75,12 @@ class PlaybackSettingsPanel(
     private val gyroControllerId: () -> Int? = { null },
     private val cloudOfferingChanged: (() -> Unit)? = null,
     private val trialGtaVi: ((() -> Unit) -> Unit)? = null,
-    private val recentHomeChannel: (() -> Unit)? = null
+    private val recentHomeChannel: (() -> Unit)? = null,
+    private val gameImageScope: (() -> Boolean)? = null,
+    private val switchImageScope: (() -> Unit)? = null,
+    private val imageStatus: (() -> String)? = null,
+    private val originalPreview: (() -> Boolean)? = null,
+    private val toggleOriginal: (() -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
@@ -349,6 +354,29 @@ class PlaybackSettingsPanel(
         val live=liveVideoMode!=null
         val compatible=compatibility(value)
         return settingsDialog(if(live) UiText.text("Imagem e tela") else UiText.text("Upscaling e tratamento")).apply {
+            imageStatus?.let { summary ->
+                val label = text(summary(), 18)
+                body.addView(label)
+                val refresh = object : Runnable {
+                    override fun run() {
+                        label.text = summary()
+                        label.postDelayed(this, 1000)
+                    }
+                }
+                label.postDelayed(refresh, 1000)
+                addCleanup { label.removeCallbacks(refresh) }
+            }
+            if (gameImageScope != null && switchImageScope != null) {
+                val scope = if (gameImageScope.invoke()) UiText.text("Este jogo") else UiText.text("Padrão do aparelho")
+                addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Perfil de imagem: {0}", UiText.nested(scope))) {
+                    switchImageScope.invoke()
+                    showUpscaling()
+                }
+            }
+            if (!compatible && toggleOriginal != null) {
+                val target = if (originalPreview?.invoke() == true) ImageProfiles.label(value) else ImageProfile.ORIGINAL.label
+                addMenuItem(ConsoleGlyph.IMAGE, "⇄ $target") { toggleOriginal.invoke(); showUpscaling() }
+            }
             if(live) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showUpscaling() } }
             if(!live || !compatible) {
                 body.addView(text(UiText.text("Escolha um perfil e compare a mesma cena. Mais intensidade não garante mais detalhes. Os ajustes personalizados ficam em Avançado."),20,color=DashboardTheme.muted))

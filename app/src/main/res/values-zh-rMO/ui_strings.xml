@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"電視主畫面尚未允許顯示最近玩過的遊戲。"</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"電視未接受顯示最近玩過的遊戲的要求。"</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox 拒絕在此類裝置上啟動這款遊戲。"</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"頻道尚未建立"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"頻道已建立 · 可見：{0} · 更新：{1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"服務拒絕了要求"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"已確認"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"可能 · 已收到影格，但解碼沒有進展。"</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"可能 · 畫面呈現速度低於解碼幀率。"</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"HTTPS 回應最快"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"遊玩上次的遊戲"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"請求：{0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"幀率保護"</string>
 </resources>

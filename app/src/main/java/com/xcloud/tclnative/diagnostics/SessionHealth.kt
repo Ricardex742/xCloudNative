@@ -6,14 +6,16 @@ import org.json.JSONObject
 
 data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bitrate: Double?,
                        val fps: Double?, val displayedFps: Double?, val jitter: Double? = null,
-                       val buffer: Double? = null, val decode: Double? = null, val droppedPerSecond: Double? = null) {
+                       val buffer: Double? = null, val decode: Double? = null, val droppedPerSecond: Double? = null,
+                       val receivedRate: Double? = null, val decodedRate: Double? = null) {
     internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
         .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
         .put("jitterMs", jitter.validMetric()).put("bufferMs", buffer.validMetric()).put("decodeMs", decode.validMetric())
         .put("droppedFramesPerSecond", droppedPerSecond.validMetric())
+        .put("receivedRate", receivedRate.validMetric()).put("decodedRate", decodedRate.validMetric())
 }
 
-enum class HealthEventKind { NETWORK, WITH_VIDEO, WITHOUT_VIDEO, VIDEO_UNKNOWN, IMAGE_BACK, RECONNECT, RECONNECTED, INTERRUPTED, SESSION_ENDED }
+enum class HealthEventKind { DECODER_STALL, PRESENTATION_SLOW, NETWORK, WITH_VIDEO, WITHOUT_VIDEO, VIDEO_UNKNOWN, IMAGE_BACK, RECONNECT, RECONNECTED, INTERRUPTED, SESSION_ENDED }
 data class HealthEvent(val ms: Long, val kind: HealthEventKind)
 
 data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events: List<HealthEvent> = emptyList()) {
@@ -35,7 +37,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                 val ms = p.optLong("ms", -1)
                 if (ms < 0) null else HealthPoint(ms, p.number("rttMs"), p.number("lossPercent"),
                     p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"), p.number("jitterMs"),
-                    p.number("bufferMs"), p.number("decodeMs"), p.number("droppedFramesPerSecond"))
+                    p.number("bufferMs"), p.number("decodeMs"), p.number("droppedFramesPerSecond"),
+                    p.number("receivedRate"), p.number("decodedRate"))
             }, readList("events", MAX_EVENTS) { e ->
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
@@ -55,11 +58,13 @@ internal class SessionHealthRecorder {
     private var lastToken: Long? = null
     private var networkWarning = false
     private var imageStopped = false
+    private var videoIssue: HealthEventKind? = null
 
     fun resetObservation() {
         lastAt = null
         lastToken = null
         imageStopped = false
+        videoIssue = null
         networkWarning = false
     }
 
@@ -76,8 +81,19 @@ internal class SessionHealthRecorder {
         lastAt = ms
         lastToken = submitted
         if (points.size == SessionHealth.MAX_POINTS) points.removeFirst()
+        val interval = m.intervalSeconds?.takeIf { it.isFinite() && it in 0.25..10.0 }
+        val received = interval?.let { m.receivedFrames?.div(it) }
+        val decoded = interval?.let { m.decodedFrames?.div(it) }
         points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed,
-            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped))
+            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded))
+        val issue = when {
+            received != null && received >= 10 && decoded == 0.0 -> HealthEventKind.DECODER_STALL
+            decoded != null && decoded >= 20 && displayed != null && displayed < decoded * 0.4 ->
+                HealthEventKind.PRESENTATION_SLOW
+            else -> null
+        }
+        if (issue != null && issue != videoIssue) event(ms, issue)
+        videoIssue = issue
 
         val impaired = (m.rttMs ?: 0.0) >= 100 || (m.packetLossPercent ?: 0.0) >= 2
         if (impaired && !networkWarning) event(ms, HealthEventKind.NETWORK)

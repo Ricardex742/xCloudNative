@@ -53,7 +53,12 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
     /** Call on IO. The TV provider exposes only rows owned by this application. */
     fun sync(games: List<GameTitle>): Long? {
         if (Build.VERSION.SDK_INT < 26 || !supportsChannel) return null
-        return syncChannel(if (enabled) games.filter { GameLaunchLink.valid(it.titleId) } else emptyList())
+        val id = syncChannel(if (enabled) games.filter { GameLaunchLink.valid(it.titleId) } else emptyList())
+        prefs.edit().apply {
+            if (id != null) putLong(channel.providerId, System.currentTimeMillis())
+            else remove(channel.providerId)
+        }.apply()
+        return id
     }
 
     fun requestVisible(channel: Long) {
@@ -69,13 +74,30 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
             ?.use { it.moveToFirst() && it.getInt(0)==1 } == true
     }
 
+    fun status(): String {
+        if (!supportsChannel || Build.VERSION.SDK_INT < 26) return UiText.text("Indisponível")
+        val id = publishedChannel() ?: return UiText.text("Canal ainda não criado")
+        val visible = if (isBrowsable(id)) UiText.text("sim") else UiText.text("não")
+        val updated = prefs.getLong(channel.providerId, 0).takeIf { it > 0 }?.let {
+            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+        } ?: "—"
+        return UiText.text("Canal criado · Visível: {0} · Atualizado: {1}", UiText.nested(visible), UiText.nested(updated))
+    }
+
+    @RequiresApi(26)
+    private fun publishedChannel(): Long? {
+        val rows = checkNotNull(context.contentResolver.query(TvContract.Channels.CONTENT_URI,
+            arrayOf("_id", "internal_provider_id"), null, null, null))
+        rows.use {
+            while (it.moveToNext()) if (it.getString(1) == channel.providerId) return it.getLong(0)
+        }
+        return null
+    }
+
     @RequiresApi(26)
     private fun syncChannel(games: List<GameTitle>): Long? {
         val resolver = context.contentResolver
-        var publishedId: Long? = null
-        resolver.query(TvContract.Channels.CONTENT_URI, arrayOf("_id", "internal_provider_id"), null, null, null)?.use { rows ->
-            while (rows.moveToNext()) if (rows.getString(1) == channel.providerId) publishedId = rows.getLong(0)
-        }
+        val publishedId = publishedChannel()
         if (!enabled) {
             publishedId?.let { resolver.delete(TvContract.buildChannelUri(it), null, null) }
             return null

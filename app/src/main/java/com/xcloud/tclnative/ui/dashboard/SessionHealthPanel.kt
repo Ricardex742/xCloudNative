@@ -36,6 +36,11 @@ internal class SessionHealthPanel(private val context: Context, private val back
         settingsPanel(context, UiText.text("Linha do tempo da sessão"), ConsoleGlyph.DIAGNOSTICS,
             ConsolePanelPurpose.SETTINGS_LIST).apply {
             body.addView(text(report.game, 25, true))
+            report.failure?.let { failure ->
+                val at = java.text.DateFormat.getTimeInstance().format(java.util.Date(report.endedAtMs))
+                val cause = if (failure.rejectedByService) failure.rejectionLabel else failure.stage.label
+                body.addView(text("$at · $cause\n${failure.description}", 18))
+            }
             val points = report.health.points.sortedBy(HealthPoint::ms)
             val available = Trend.entries.filter { trend -> points.any { trend.read(it) != null } }
             val trend = selected?.takeIf { it in available } ?: available.firstOrNull()
@@ -69,7 +74,9 @@ internal class SessionHealthPanel(private val context: Context, private val back
                 val name = "${SessionReport.duration(event.ms)} · ${description.first}"
                 addMenuItem(ConsoleGlyph.DIAGNOSTICS, name) {
                     val metrics = point?.let {
-                        "${StatisticField.RTT.label}  ${SessionReport.number(it.rtt)} ms\n" +
+                        listOfNotNull(it.receivedRate?.let { rate -> "RX ${SessionReport.number(rate)} FPS" },
+                            it.decodedRate?.let { rate -> "Decode ${SessionReport.number(rate)} FPS" }).joinToString(" · ", postfix = "\n") +
+                            "${StatisticField.RTT.label}  ${SessionReport.number(it.rtt)} ms\n" +
                             "${StatisticField.LOSS.label}  ${SessionReport.number(it.loss)}%\n" +
                             "${UiText.text("Bitrate recebido")}  ${SessionReport.number(it.bitrate)} Mbps\n" +
                             "${UiText.text("Quadros enviados à tela")}  ${SessionReport.number(it.displayedFps)} FPS"
@@ -120,7 +127,12 @@ internal class SessionHealthPanel(private val context: Context, private val back
     }
 
     private fun describe(kind: HealthEventKind): Pair<String, String?> = when (kind) {
-        HealthEventKind.NETWORK -> UiText.text("Oscilação de rede") to UiText.text("Foram observados RTT ou perda elevados.")
+        HealthEventKind.DECODER_STALL -> UiText.text("Decodificador de vídeo") to
+            UiText.text("Provável · Quadros chegaram sem avanço na decodificação.")
+        HealthEventKind.PRESENTATION_SLOW -> UiText.text("Apresentação do vídeo") to
+            UiText.text("Provável · A apresentação ficou abaixo da cadência decodificada.")
+        HealthEventKind.NETWORK -> UiText.text("Oscilação de rede") to
+            UiText.join(UiText.text("Confirmado"), " · ", UiText.text("Foram observados RTT ou perda elevados."))
         HealthEventKind.WITH_VIDEO -> UiText.text("Imagem parada com vídeo recebido") to
             UiText.text("O vídeo continuava chegando enquanto a imagem ficou sem novos quadros.")
         HealthEventKind.WITHOUT_VIDEO -> UiText.text("Imagem parada sem vídeo recebido") to null

@@ -1680,4 +1680,14 @@
     <string name="ui_f8045e802da5e2a6" formatted="false" tools:ignore="UnusedResources">"TV 홈 화면에서 최근 플레이한 게임의 표시를 아직 허용하지 않았습니다."</string>
     <string name="ui_2c26e224b277b837" formatted="false" tools:ignore="UnusedResources">"TV에서 최근 플레이한 게임을 표시하라는 요청을 수락하지 않았습니다."</string>
     <string name="ui_e0baddc6e1d188b6" formatted="false" tools:ignore="UnusedResources">"Xbox가 이 유형의 기기에서 게임 시작을 거부했습니다."</string>
+    <string name="ui_d0911350f93933fc" formatted="false">"아직 채널이 생성되지 않았습니다"</string>
+    <string name="ui_b3fe9a70f201e0d8" formatted="false">"채널 생성됨 · 표시: {0} · 업데이트: {1}"</string>
+    <string name="ui_e873f2555a49c3da" formatted="false">"서비스에서 요청을 거부했습니다"</string>
+    <string name="ui_710bb383bba5b65d" formatted="false">"확인됨"</string>
+    <string name="ui_1fb8634054bca627" formatted="false">"추정 · 프레임은 도착했지만 디코딩이 진행되지 않았습니다."</string>
+    <string name="ui_dee035cc42b80d0b" formatted="false">"추정 · 화면 출력이 디코딩 속도를 따라가지 못했습니다."</string>
+    <string name="ui_0423b2e9018a2fe7" formatted="false">"가장 빠른 HTTPS 응답"</string>
+    <string name="ui_8498d823b0ce74a8" formatted="false">"마지막 게임 플레이"</string>
+    <string name="ui_3e308bc118637954" formatted="false">"요청: {0}"</string>
+    <string name="ui_121ef01aaccff401" formatted="false">"프레임률 보호"</string>
 </resources>

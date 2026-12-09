@@ -5,7 +5,7 @@ import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.*
 
 /** All experimental image controls have one home and an immediate original-image comparison. */
-class ImageLabPanel(private val context: Context,private val store: PlaybackSettingsStore,
+class ImageLabPanel(private val context: Context,private val store: PlaybackSettingsEditor,
     private val changed: (PlaybackSettings)->Unit,private val live: Boolean=false,private val back: ()->Unit) {
     private fun state(v: Boolean)=if(v)UiText.text("Ativado")else UiText.text("Desativado")
     private fun protection(v: HudProtection)=when(v){
