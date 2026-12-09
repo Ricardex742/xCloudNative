@@ -1773,7 +1773,7 @@ open class MainActivity : Activity() {
     private fun applyPlaybackSettings(settings: PlaybackSettings) {
         val displayChanged = playbackSettings.matchDisplayMode != settings.matchDisplayMode
         val gainChanged = playbackSettings.audioGain != settings.audioGain
-        playbackSettings=settingsStore.read()
+        playbackSettings=settings
         val image = gameImageSettings?.applyTo(settings) ?: settings
         applyLiveVideo(sessionOptionsSnapshot?.localImage(image) ?: image)
         if (displayChanged) refreshPlayingDisplay()
@@ -1884,7 +1884,7 @@ open class MainActivity : Activity() {
         val liveSettings=PlaybackSettingsPanel(this,imageStore ?: settingsStore,{ edited ->
             if (generation == playbackGeneration) {
                 previewComparison = null
-                applyPlaybackSettings(edited)
+                applyPlaybackSettings(if (imageStore?.enabled == true) settingsStore.read() else edited)
             }
         },{},{},{},
             gameImageScope = imageStore?.let { store -> { store.enabled } },
@@ -1892,7 +1892,7 @@ open class MainActivity : Activity() {
                 if (generation == playbackGeneration) {
                     previewComparison = null
                     store.useGame(!store.enabled)
-                    applyPlaybackSettings(store.read())
+                    applyPlaybackSettings(settingsStore.read())
                 }
             } },
             imageStatus = { receivedResolution() + "\n" + surfaceRenderer.liveImageStatus() },
@@ -1900,7 +1900,7 @@ open class MainActivity : Activity() {
             toggleOriginal = {
                 if (generation == playbackGeneration) {
                     previewComparison = if (originalVisible()) ImageComparison.PROCESSED else ImageComparison.ORIGINAL
-                    applyPlaybackSettings(imageStore?.read() ?: settingsStore.read())
+                    applyPlaybackSettings(settingsStore.read())
                 }
             },
             liveVideoMode=sessionSettings?.videoMode ?: playbackSettings.videoMode,
