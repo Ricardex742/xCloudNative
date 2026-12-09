@@ -29,7 +29,9 @@ internal class GameImageSettings(context: Context, account: String, title: Strin
 
     private fun PlaybackSettings.withImage(source: PlaybackSettings) = copy(
         fsr = source.fsr, fsrOutput = source.fsrOutput, fsrSharpness = source.fsrSharpness,
-        sharpness = source.sharpness, imageTreatment = source.imageTreatment,
+        nativeUpscaling = source.nativeUpscaling, sharpness = source.sharpness,
+        saturation = source.saturation, brightness = source.brightness, contrast = source.contrast,
+        imageTreatment = source.imageTreatment,
         reconstruction = source.reconstruction, imageComparison = source.imageComparison, imageLab = source.imageLab
     )
 }

@@ -1058,6 +1058,10 @@ class GameDashboardView(
                 is CatalogFocusDestination.Cover -> {
                     focusCoverAt(destination.position)
                 }
+                CatalogFocusDestination.Stay -> if (direction == CatalogDirection.DOWN && resumeSessionButton.isShown) {
+                    catalogFocus.cancel()
+                    resumeSessionButton.requestFocus()
+                }
                 else -> Unit
             }
         }
@@ -1110,6 +1114,12 @@ class GameDashboardView(
     }
 
     internal fun focusSavedSession() { resumeSessionButton.requestFocus() }
+
+    internal fun focusPlayOnEntry(): Boolean {
+        if (!resumeSessionButton.isShown || (resumeSession == null && lastPlayedGame == null)) return false
+        catalogFocus.cancel()
+        return resumeSessionButton.requestFocus()
+    }
 
     fun restoreFocus(refreshCatalog: Boolean = true) {
         if(refreshCatalog) refresh()
@@ -1276,6 +1286,8 @@ class GameDashboardView(
     private fun showGameDetails(card: CatalogCard) {
         if (closed || gameDetails?.isShowing == true) return
         val game = card.playableGame()
+        val estimate: (suspend () -> com.xcloud.tclnative.signaling.QueueEstimate?)? =
+            if (game != null && onEstimate != null) ({ onEstimate.invoke(game) }) else null
         val shortcut = onGameShortcut
         val options = onGameOptions
         val store = onStoreProduct
@@ -1302,7 +1314,7 @@ class GameDashboardView(
             loadFriends = if (title != null && friends != null) ({
                 playingFriends(title) ?: friends().filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId == title }
             }) else null,
-            loadEstimate = if (game != null && onEstimate != null) ({ onEstimate.invoke(game) }) else null,
+            loadEstimate = estimate,
             onControls = controls
         ).dialog
         gameDetails = dialog
@@ -1342,6 +1354,10 @@ class GameDashboardView(
         if(handleGridKey(event)) return true
         if(handleCarouselKey(event)) return true
         val key = event.keyCode
+        if (resumeSessionButton.isFocused && key == KeyEvent.KEYCODE_DPAD_UP) {
+            if (event.action == KeyEvent.ACTION_DOWN) restoreFocus(refreshCatalog = false)
+            return true
+        }
         val aboveGrid = browseTools.hasFocus() || (categoryFocus().isFocused && categoryFocus().nextFocusDownId == grid.id)
         if (key == KeyEvent.KEYCODE_DPAD_DOWN && aboveGrid &&
             (adapter.itemCount > 0 || isCatalogUpdating)) {

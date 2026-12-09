@@ -372,6 +372,10 @@ class DashboardTest {
         val previews = List(4) { i -> fixture("preview-$i", "forza-hero.jpg", 640, 360) }
         val body = "Explore as estradas, descubra paisagens e participe de corridas. ".repeat(50)
         val view = GameDashboardView(activity, GameLibrary(activity, "selection"), { played = it }, {}, {}, {},
+            onEstimate = { game ->
+                assertEquals("cloud-260", game.titleId)
+                com.xcloud.tclnative.signaling.QueueEstimate(61)
+            },
             onGameShortcut = { shortcut = it }, onLoadGameDetails = {
                 assertEquals("TESTGAME0260", it)
                 StoreGameDetails("Editora", body, "10", previews, 2026,
@@ -405,6 +409,7 @@ class DashboardTest {
         val details = currentGameDetails()
         val root = details.window!!.decorView
         layout(root, 1280, 600)
+        assertTrue(details.body.allViews.filterIsInstance<TextView>().any { it.text.contains("1 min 1s") })
         assertEquals("Editora · 2026", details.detailsPublisher?.text.toString())
         assertTrue(details.detailsRatingNotes!!.text.contains("Compras no jogo"))
         val description = details.body.findViewWithTag<TextView>("game-details-description")

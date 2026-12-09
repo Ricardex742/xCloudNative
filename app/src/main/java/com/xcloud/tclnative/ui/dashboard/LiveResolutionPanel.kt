@@ -1,0 +1,52 @@
+package com.xcloud.tclnative.ui.dashboard
+
+import android.content.Context
+import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.settings.PlaybackSettings
+import com.xcloud.tclnative.settings.VideoCodecMode
+import com.xcloud.tclnative.settings.VideoMode
+import com.xcloud.tclnative.webrtc.StreamResolution
+
+internal object LiveResolutionPanel {
+    fun show(context: Context, current: PlaybackSettings, remote: Boolean, active: () -> Boolean,
+             receivedResolution: () -> String, back: () -> Unit, select: (StreamResolution) -> Unit): ConsoleDialog {
+        val dialog = ConsoleDialog(context, UiText.text("Resolução da transmissão"))
+        val requested = UiText.text("Solicitado: {0}", UiText.nested(current.resolution.label))
+        dialog.body.addView(dialog.text(requested, 18, true))
+        val status = dialog.text(receivedResolution(), 18)
+        dialog.body.addView(status)
+        val refresh = object : Runnable {
+            override fun run() {
+                if (!active()) { dialog.dismiss(); return }
+                status.text = receivedResolution()
+                status.postDelayed(this, 1000)
+            }
+        }
+        val limited = current.videoMode == VideoMode.COMPATIBILITY || current.videoCodec == VideoCodecMode.H264_BASELINE
+        if (limited) {
+            val mode = if (current.videoMode == VideoMode.COMPATIBILITY) current.videoMode.label else current.videoCodec.label
+            dialog.body.addView(dialog.text("$mode · 720p", 16))
+        }
+        for (option in StreamResolution.entries) {
+            if (remote && option !in listOf(StreamResolution.HD_720, StreamResolution.HD_1080)) continue
+            val mark = if (option == current.resolution) "✓ " else ""
+            val row = dialog.addMenuItem(mark + option.label) {
+                if (active()) {
+                    select(option)
+                }
+            }
+            row.isEnabled = !limited || option == StreamResolution.HD_720
+            row.isFocusable = row.isEnabled
+            if (!row.isEnabled) row.alpha = 0.5f
+            if (option == current.resolution) dialog.focusFirst(row)
+        }
+        dialog.addAction(UiText.text("Voltar"), back)
+        dialog.setOnCancelListener { back() }
+        dialog.addCleanup {
+            status.removeCallbacks(refresh)
+        }
+        dialog.show()
+        status.post(refresh)
+        return dialog
+    }
+}

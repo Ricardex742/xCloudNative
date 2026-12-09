@@ -99,6 +99,52 @@ class DashboardNavigationRegressionTest {
             instrumentation.setInTouchMode(false)
         }
     }
+    @Test fun liveResolutionOffersAllFourCloudRequestsAndIgnoresAnExpiredSession() {
+        val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = lifecycle.get()
+        val sent = mutableListOf<com.xcloud.tclnative.webrtc.StreamResolution>()
+        val options = com.xcloud.tclnative.webrtc.StreamResolution.entries
+        var active = true
+        fun open() = LiveResolutionPanel.show(activity, PlaybackSettings(), false, { active },
+            { "1280×720" }, {}) { sent.add(it) }
+        try {
+            for (option in options) {
+                val dialog = open()
+                all(dialog.body).filterIsInstance<TextView>().single { it.text.toString().removePrefix("✓ ") == option.label }.performClick()
+            }
+            val stale = open()
+            active = false
+            all(stale.body).filterIsInstance<TextView>().single { it.text == options.first().label }.performClick()
+            assertEquals(options.toList(), sent)
+        } finally {
+            lifecycle.pause().stop().destroy()
+        }
+    }
+
+    @Test fun tvEntryOpensMostRecentAvailableGameWithOneControllerPress() {
+        val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = lifecycle.get()
+        val library = GameLibrary(activity, "recent-entry")
+        library.recordPlayed("NAV-3", 1000)
+        library.recordPlayed("NAV-6", 2000)
+        library.recordPlayed("REMOVED", 3000)
+        val launched = mutableListOf<String>()
+        val view = GameDashboardView(activity, library, {}, {}, {}, {}, onPlayLast = { launched.add(it) })
+        try {
+            activity.setContentView(view)
+            view.setGames(games())
+            layout(view)
+            assertTrue(view.focusPlayOnEntry())
+            assertTrue(view.handleKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)))
+            assertEquals(listOf("NAV-6"), launched)
+            view.setGames(emptyList())
+            assertFalse(view.focusPlayOnEntry())
+        } finally {
+            view.close()
+            lifecycle.pause().stop().destroy()
+        }
+    }
+
     @Test fun savedSessionActionKeepsCatalogUsableAndReturnsFocusToTheSession() {
         val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = lifecycle.get()

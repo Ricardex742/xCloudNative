@@ -106,6 +106,7 @@ import com.xcloud.tclnative.home.HomeShortcuts
 import com.xcloud.tclnative.ui.dashboard.PosterLoader
 import android.graphics.drawable.BitmapDrawable
 import android.widget.ImageView
+import com.xcloud.tclnative.ui.dashboard.LiveResolutionPanel
 import com.xcloud.tclnative.ui.dashboard.GameDashboardView
 import com.xcloud.tclnative.auth.XCloudSession
 import com.xcloud.tclnative.auth.XalAuthenticator
@@ -1064,7 +1065,7 @@ open class MainActivity : Activity() {
                 onPlayLast = if (devicePlatform.leanback) ({ id ->
                     if (currentSession === session && currentSignaling === signaling &&
                         accountSwitchJob?.isActive != true) {
-                        pendingLaunch.receive(com.xcloud.tclnative.home.GameLaunchLink.intent(this@MainActivity, id))
+                        pendingLaunch.receive(GameLaunchLink.intent(this@MainActivity, id))
                         launchPendingShortcut()
                     }
                 }) else null,
@@ -2671,50 +2672,16 @@ open class MainActivity : Activity() {
         fun active() = generation == playbackGeneration && client === webrtcClient && !sessionSaved &&
             transmissionRecovery?.phase == TransmissionRecoveryState.Phase.ACTIVE
         if (!active()) return
-        val dialog = ConsoleDialog(this, UiText.text("Resolução da transmissão"))
+        val dialog = LiveResolutionPanel.show(this, current, remotePlayReturn != null, ::active, ::receivedResolution, back) { option ->
+            if (client.requestResolution(option)) {
+                sessionSettings = sessionSettings?.copy(resolution = option)
+                sessionOptionsSnapshot = sessionOptionsSnapshot?.copy(resolution = option)
+                pendingResumeResolution = null
+            } else Toast.makeText(this, UiText.text("Não foi possível solicitar a nova resolução."), Toast.LENGTH_SHORT).show()
+            showLiveResolution(generation, client, back)
+        }
         liveResolutionDialog = dialog
-        val requested = UiText.text("Solicitado: {0}", UiText.nested(current.resolution.label))
-        dialog.body.addView(dialog.text(requested, 18, true))
-        val status = dialog.text(receivedResolution(), 18)
-        dialog.body.addView(status)
-        val refresh = object : Runnable {
-            override fun run() {
-                if (!active()) { dialog.dismiss(); return }
-                status.text = receivedResolution()
-                status.postDelayed(this, 1000)
-            }
-        }
-        val limited = current.videoMode == VideoMode.COMPATIBILITY || current.videoCodec == VideoCodecMode.H264_BASELINE
-        if (limited) {
-            val mode = if (current.videoMode == VideoMode.COMPATIBILITY) current.videoMode.label else current.videoCodec.label
-            dialog.body.addView(dialog.text("$mode · 720p", 16))
-        }
-        for (option in StreamResolution.entries) {
-            if (remotePlayReturn != null && option !in listOf(StreamResolution.HD_720, StreamResolution.HD_1080)) continue
-            val mark = if (option == current.resolution) "✓ " else ""
-            val row = dialog.addMenuItem(mark + option.label) {
-                if (active()) {
-                    if (client.requestResolution(option)) {
-                        sessionSettings = sessionSettings?.copy(resolution = option)
-                        sessionOptionsSnapshot = sessionOptionsSnapshot?.copy(resolution = option)
-                        pendingResumeResolution = null
-                    } else Toast.makeText(this, UiText.text("Não foi possível solicitar a nova resolução."), Toast.LENGTH_SHORT).show()
-                    showLiveResolution(generation, client, back)
-                }
-            }
-            row.isEnabled = !limited || option == StreamResolution.HD_720
-            row.isFocusable = row.isEnabled
-            if (!row.isEnabled) row.alpha = 0.5f
-            if (option == current.resolution) dialog.focusFirst(row)
-        }
-        dialog.addAction(UiText.text("Voltar"), back)
-        dialog.setOnCancelListener { back() }
-        dialog.addCleanup {
-            status.removeCallbacks(refresh)
-            if (liveResolutionDialog === dialog) liveResolutionDialog = null
-        }
-        dialog.show()
-        status.post(refresh)
+        dialog.addCleanup { if (liveResolutionDialog === dialog) liveResolutionDialog = null }
     }
 
     private fun applySavedResolution() {
@@ -2861,7 +2828,7 @@ open class MainActivity : Activity() {
             if(dashboard===view && (activeGame==null || sessionSaved) && controlPanel.visibility==View.VISIBLE) {
                 startupArtJob?.cancel(); startupArtJob=null
                 transitionPanel.dismiss()
-                if (sessionSaved) view.focusSavedSession() else view.restoreFocus(refreshCatalog=false)
+                if (!view.focusPlayOnEntry()) view.restoreFocus(refreshCatalog=false)
                 showPendingReport()
             }
         }
