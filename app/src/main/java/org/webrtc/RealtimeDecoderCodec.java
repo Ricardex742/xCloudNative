@@ -8,28 +8,38 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Surface;
 import java.nio.ByteBuffer;
+import java.util.LinkedHashMap;
 import java.util.function.Consumer;
 
 /** Configuration hints for the pinned Java decoder; no frame copies or vendor parameters. */
 final class RealtimeDecoderCodec implements MediaCodecWrapper {
   private final MediaCodecWrapper codec;
+  private final boolean realtime;
   private final boolean lowLatency;
+  private final DecoderMeasurements.Inputs inputs;
+  private final LinkedHashMap<Long, Integer> decodeTimes = new LinkedHashMap<>();
   private final Consumer<String> status;
 
   RealtimeDecoderCodec(MediaCodecWrapper codec, boolean lowLatency, Consumer<String> status) {
-    this.codec = codec; this.lowLatency = lowLatency; this.status = status;
+    this(codec, true, lowLatency, status, null);
+  }
+
+  RealtimeDecoderCodec(MediaCodecWrapper codec, boolean realtime, boolean lowLatency, Consumer<String> status,
+      DecoderMeasurements measurements) {
+    this.codec = codec; this.realtime = realtime; this.lowLatency = lowLatency; this.status = status;
+    this.inputs = measurements == null ? null : new DecoderMeasurements.Inputs(measurements);
   }
 
   @Override public void configure(MediaFormat format, Surface surface, MediaCrypto crypto, int flags) {
     // KEY_PRIORITY=0 requests realtime resources. It is independent of FEATURE_LowLatency.
-    format.setInteger(MediaFormat.KEY_PRIORITY, 0);
+    if (realtime) format.setInteger(MediaFormat.KEY_PRIORITY, 0);
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && lowLatency) {
       format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
     }
     try {
       codec.configure(format, surface, crypto, flags);
     } catch (RuntimeException error) {
-      status.accept("Codec: opções de tempo real rejeitadas; retorno ao padrão");
+      if (realtime) status.accept("Codec: opções de tempo real rejeitadas; retorno ao padrão");
       // The pinned AndroidVideoDecoder releases and returns a failure status for this exception.
       throw new IllegalStateException("Realtime decoder configuration rejected", error);
     }
@@ -38,21 +48,44 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
   @Override public void start() {
     try {
       codec.start();
-      status.accept("Codec: prioridade de tempo real solicitada | LL: " +
+      if (realtime) status.accept("Codec: prioridade de tempo real solicitada | LL: " +
           (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && lowLatency
               ? "solicitado (suporte declarado)" : "não solicitado (sem suporte declarado/API)"));
     } catch (RuntimeException error) {
-      status.accept("Codec: início com opções de tempo real rejeitado; retorno ao padrão");
+      if (realtime) status.accept("Codec: início com opções de tempo real rejeitado; retorno ao padrão");
       throw new IllegalStateException("Realtime decoder start rejected", error);
     }
   }
 
-  @Override public void flush() { codec.flush(); }
+  @Override public void flush() { codec.flush(); if (inputs != null) inputs.clear(); }
   @Override public void stop() { codec.stop(); }
   @Override public void release() { codec.release(); }
   @Override public int dequeueInputBuffer(long timeoutUs) { return codec.dequeueInputBuffer(timeoutUs); }
-  @Override public void queueInputBuffer(int index, int offset, int size, long timeUs, int flags) { codec.queueInputBuffer(index, offset, size, timeUs, flags); }
-  @Override public int dequeueOutputBuffer(MediaCodec.BufferInfo info, long timeoutUs) { return codec.dequeueOutputBuffer(info, timeoutUs); }
+  @Override public void queueInputBuffer(int index, int offset, int size, long timeUs, int flags) {
+    if (inputs != null) inputs.queue(timeUs);
+    try { codec.queueInputBuffer(index, offset, size, timeUs, flags); }
+    catch (RuntimeException rejected) {
+      if (inputs != null) inputs.discard(timeUs);
+      throw rejected;
+    }
+  }
+  synchronized Integer frameDecodeMs(long timestampNs) {
+    return decodeTimes.remove(timestampNs / 1000);
+  }
+
+  private synchronized void rememberDecodeTime(long ptsUs, Integer duration) {
+    if (duration == null) return;
+    if (decodeTimes.size() >= 32) decodeTimes.remove(decodeTimes.keySet().iterator().next());
+    decodeTimes.put(ptsUs, duration);
+  }
+
+  @Override public int dequeueOutputBuffer(MediaCodec.BufferInfo info, long timeoutUs) {
+    int index = codec.dequeueOutputBuffer(info, timeoutUs);
+    if (inputs != null && index >= 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+      rememberDecodeTime(info.presentationTimeUs, inputs.output(info.presentationTimeUs));
+    }
+    return index;
+  }
   @Override public void releaseOutputBuffer(int index, boolean render) { codec.releaseOutputBuffer(index, render); }
   @Override public MediaFormat getInputFormat() { return codec.getInputFormat(); }
   @Override public MediaFormat getOutputFormat() { return codec.getOutputFormat(); }

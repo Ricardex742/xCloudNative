@@ -49,7 +49,7 @@ internal object StartupFailurePanel {
         PlaybackStage.ANSWER_APPLIED -> UiText.text("Resposta de mídia do Xbox aplicada")
         PlaybackStage.TRANSPORT_READY -> UiText.text("Conexão de mídia pronta")
         PlaybackStage.FIRST_TRACK_FRAME -> UiText.text("Primeiro quadro recebido pelo app")
-        PlaybackStage.FIRST_EGL_SUBMISSION -> UiText.text("Primeiro quadro enviado à superfície")
+        PlaybackStage.FIRST_EGL_SUBMISSION, PlaybackStage.FIRST_DIRECT_SUBMISSION -> UiText.text("Primeiro quadro enviado à superfície")
         PlaybackStage.PLAY_REQUEST, PlaybackStage.SESSION_STATE_DNS_RETRY, PlaybackStage.SESSION_STATE_DNS_RECOVERED -> null
     }
 }

@@ -1693,4 +1693,13 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"測試雲端遊戲服務"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare 估算連線所在的國家或地區。Xbox 會在不啟動遊戲的情況下檢查各項服務的存取權限。"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"診斷已儲存至下載/xCLOUD。\n{0}"</string>
+    <string name="ui_1dc17bf14be11a8d">"電視直接輸出（實驗功能）"</string>
+    <string name="ui_a9f856f22a924ad3">"請使用原始畫面，並將色彩與銳利度設為預設值。啟用濾鏡或擷取時會回到標準繪製。"</string>
+    <string name="ui_9d717142d8fa9f2c">"已送出請求，正在等待 Xbox 的新影格…"</string>
+    <string name="ui_e13441dae3abd6e9">"已收到所選解析度的影片。"</string>
+    <string name="ui_d39fae9ba7ae2dc9">"影片原本就是此解析度。僅憑畫面尺寸無法確認 HQ 畫質。"</string>
+    <string name="ui_d3e5fba7fdc634d1">"Xbox 仍在傳送其他解析度的影片。"</string>
+    <string name="ui_021daf5db13cc55c">"沒有可用於確認請求的影片樣本。"</string>
+    <string name="ui_cbef699bb0ed0345">"以此解析度重新連線至同一工作階段"</string>
+    <string name="ui_15c013eb865d6444">"本機呈現：每秒 {0} 影格"</string>
 </resources>

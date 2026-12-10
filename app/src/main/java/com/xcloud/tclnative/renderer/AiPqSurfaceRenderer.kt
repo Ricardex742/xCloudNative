@@ -9,6 +9,12 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import org.webrtc.DirectSurfaceVideoDecoder
+import org.webrtc.DirectVideoTarget
 import android.widget.FrameLayout
 import com.xcloud.tclnative.settings.VideoAspect
 import com.xcloud.tclnative.settings.DevicePerformancePolicy
@@ -135,6 +141,94 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
     }
     private var renderer: OutputSurfaceViewRenderer? = null
+    private var directView: SurfaceView? = null
+    @Volatile private var directTarget: DirectVideoTarget? = null
+    private var directCadence = EglSubmissionCadence()
+    @Volatile private var directSetupStatus: String? = null
+    private val eglSubmissions = AtomicLong()
+
+    internal fun directOutputState() = directTarget?.state() ?: directSetupStatus ?: "EGL"
+    internal fun preferEgl(reason: String): Boolean {
+        val target = directTarget?.takeIf { it.available() } ?: return false
+        target.fallback(reason)
+        return true
+    }
+
+    internal suspend fun prepareDirectOutput(onFallback: () -> Unit): DirectVideoTarget? {
+        val view = SurfaceView(context).apply { setZOrderMediaOverlay(true) }
+        val ready = CompletableDeferred<DirectVideoTarget>()
+        directView = view
+        directSetupStatus = null
+        val cadence = EglSubmissionCadence("DIRECT").also { directCadence = it }
+        view.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (directView !== view || ready.isCompleted) return
+                val target = DirectVideoTarget(holder.surface, object : DirectVideoTarget.Listener {
+                    override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) {
+                        if (directTarget === target) {
+                            submittedToken.incrementAndGet()
+                            cadence.observe(elapsedNs)
+                        }
+                    }
+
+                    override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long, width: Int, height: Int) {
+                        post {
+                            if (directTarget !== target || !target.active()) return@post
+                            if (videoWidth.toLong() * height != videoHeight.toLong() * width) onVideoAspectChanged?.invoke()
+                            videoWidth = width
+                            videoHeight = height
+                            updateVideoLayout()
+                            onFirstFrameSubmitted?.invoke(elapsedNs)
+                        }
+                    }
+
+                    override fun onFallback(target: DirectVideoTarget) {
+                        post {
+                            if (directTarget !== target) return@post
+                            if (directView === view) {
+                                directView = null
+                                removeView(view)
+                            }
+                            onFallback()
+                        }
+                    }
+                })
+                directTarget = target
+                ready.complete(target)
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (directView === view) directTarget?.fallback("SURFACE_LOST")
+            }
+        })
+        addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        val target = withTimeoutOrNull(900L) { ready.await() }
+        if (target == null && directView === view) {
+            directSetupStatus = "EGL/SURFACE_TIMEOUT"
+            retireDirectOutput()
+        }
+        return target
+    }
+
+    internal suspend fun restoreEglForCapture(onFallback: () -> Unit): Boolean {
+        val target = directTarget ?: return true
+        val before = eglSubmissions.get()
+        if (preferEgl("CAPTURE")) onFallback()
+        if (!target.hasSubmitted() && before > 0) return true
+        return withTimeoutOrNull(4000L) {
+            while (eglSubmissions.get() == before) kotlinx.coroutines.delay(30L)
+            true
+        } == true
+    }
+
+    private fun retireDirectOutput() {
+        val view = directView
+        directView = null
+        directTarget?.fallback("SURFACE_REBUILT")
+        directTarget = null
+        if (view != null) removeView(view)
+    }
     private val rendererChanges = Mutex()
     private var aspectDrawer: AspectVideoDrawer? = null
     private var trackSink: VideoSink? = null
@@ -383,6 +477,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrFailure=null;treatmentFailure=null;resetTreatmentBudget()
         videoWidth = expectedWidth; videoHeight = expectedHeight
         submittedToken.set(0)
+        eglSubmissions.set(0)
+        directSetupStatus = null
+        directCadence = EglSubmissionCadence("DIRECT")
         createRenderer()
     }
     private fun createRenderer() {
@@ -442,6 +539,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     val submittedAtNs = SystemClock.elapsedRealtimeNanos()
                     cadence.observe(submittedAtNs)
                     submittedToken.incrementAndGet()
+                    eglSubmissions.incrementAndGet()
                     firstSubmission.begin()?.let { epoch ->
                         post {
                             if (!released && generation == id && firstSubmission.confirm(epoch, view.holder.surface.isValid)) {
@@ -483,17 +581,17 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val view = renderer ?: return
         val viewport = VideoScalingPolicy.viewport(measuredWidth, measuredHeight, videoWidth, videoHeight, outputAspect)
-        val params = view.layoutParams as LayoutParams
-        if (params.width == viewport.width && params.height == viewport.height) return
-
-        // The child is already measured when onSizeChanged runs. Use the new window size
-        // in this pass so expanding Picture-in-Picture cannot retain the miniature bounds.
-        params.width = viewport.width
-        params.height = viewport.height
-        view.measure(MeasureSpec.makeMeasureSpec(viewport.width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(viewport.height, MeasureSpec.EXACTLY))
+        // Use the new window size in this measurement pass, including after PiP.
+        listOfNotNull(renderer, directView).forEach { view ->
+            val params = view.layoutParams as LayoutParams
+            if (params.width != viewport.width || params.height != viewport.height) {
+                params.width = viewport.width
+                params.height = viewport.height
+                view.measure(MeasureSpec.makeMeasureSpec(viewport.width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(viewport.height, MeasureSpec.EXACTLY))
+            }
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -697,6 +795,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
                 if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
+                if (DirectSurfaceVideoDecoder.isSurfaceFrame(frame)) return@VideoSink
                 originalFrame.getAndSet(null)?.let { request ->
                     frame.retain()
                     if (!request.trySend(frame).isSuccess) frame.release()
@@ -769,6 +868,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         generation++
         cancelBufferVerification()
         val previous = renderer
+        retireDirectOutput()
         renderer = null; aspectDrawer = null; requestedBuffer = null
         val cleanup = MediaCleanup()
         cleanup.step("detach") { detachTrack() }
@@ -824,7 +924,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     /** Android exposes surface/display geometry, but no public API reports TCL AiPQ activation. */
     fun diagnostics(): String {
-        val surface = renderer?.holder?.surfaceFrame
+        val surface = (directView ?: renderer)?.holder?.surfaceFrame
         val size = if (surface != null && surface.width() > 0 && surface.height() > 0)
             "${surface.width()}x${surface.height()}" else "n/d"
         val mode = display?.mode
@@ -833,7 +933,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         val minimalSupport=if(android.os.Build.VERSION.SDK_INT>=30) runCatching { display?.isMinimalPostProcessingSupported }.getOrNull() else null
         val minimalLabel=when(minimalSupport) { true -> UiText.text("sim");false -> UiText.text("não");null -> "n/d" }
-        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics()
+        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics() + "\nVIDEO_RENDERER/${directOutputState()}\n" + directCadence.diagnostics()
     }
 
     fun liveImageStatus(): String {
@@ -846,7 +946,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             else -> UiText.text("Padrão do aparelho")
         }
         val amount = if (original || treatmentFailure != null) 0 else treatmentBudget.image.simpleSharpness
-        return listOfNotNull(compactDiagnostics(), UiText.text("Tratamento aplicado: {0}", UiText.nested(method)),
+        return listOfNotNull(compactDiagnostics(),
+            if (directTarget?.active() == true) UiText.text("Saída direta para TV — experimental") else null,
+            UiText.text("Tratamento aplicado: {0}", UiText.nested(method)),
             UiText.text("Nitidez simples: {0}%", UiText.nested(amount)),
             (treatmentCuts + listOfNotNull(fsrFailure, treatmentFailure)).takeIf { it.isNotEmpty() }?.let {
                 UiText.text("Proteção de fluidez") + " · " + it.joinToString(" · ")
@@ -855,7 +957,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
 
     fun compactDiagnostics(): String {
-        val surface = renderer?.holder?.surfaceFrame
+        val surface = (directView ?: renderer)?.holder?.surfaceFrame
         val mode = display?.mode
         return UiText.join(UiText.text("Surface {0}x{1} → saída Android ",UiText.nested(surface?.width() ?: 0),UiText.nested(surface?.height() ?: 0)),(mode?.let { "${it.physicalWidth}x${it.physicalHeight}@${kotlin.math.round(it.refreshRate).toInt()}Hz" } ?: "n/d"))
     }

@@ -1693,4 +1693,13 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Проверить облачные предложения"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare определяет примерную страну подключения. Xbox проверяет доступ к каждому предложению без запуска игры."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Диагностика сохранена в Загрузки/xCLOUD.\n{0}"</string>
+    <string name="ui_1dc17bf14be11a8d">"Прямой вывод на ТВ — экспериментально"</string>
+    <string name="ui_a9f856f22a924ad3">"Выберите исходное изображение с нейтральными цветами и резкостью. Фильтры и захват возвращают стандартный рендерер."</string>
+    <string name="ui_9d717142d8fa9f2c">"Запрос отправлен. Ожидание новых кадров от Xbox…"</string>
+    <string name="ui_e13441dae3abd6e9">"Видео поступило с запрошенным разрешением."</string>
+    <string name="ui_d39fae9ba7ae2dc9">"Видео уже имело это разрешение. Размер кадра не подтверждает качество HQ."</string>
+    <string name="ui_d3e5fba7fdc634d1">"Xbox продолжает передавать видео в другом разрешении."</string>
+    <string name="ui_021daf5db13cc55c">"Нет видеоданных для подтверждения запроса."</string>
+    <string name="ui_cbef699bb0ed0345">"Переподключиться к той же сессии с этим разрешением"</string>
+    <string name="ui_15c013eb865d6444">"Локальный вывод: {0} кадр/с"</string>
 </resources>

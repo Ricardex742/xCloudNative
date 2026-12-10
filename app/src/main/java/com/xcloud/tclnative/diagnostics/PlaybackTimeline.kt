@@ -9,7 +9,7 @@ import org.json.JSONObject
 enum class PlaybackOrigin { CATALOG, SHORTCUT, REMOTE_PLAY }
 enum class PlaybackStage(internal val completedMilestone: Boolean = true) {
     RENDERER_READY, PLAY_REQUEST(false), ALLOCATION_CREATED, QUEUE_CONFIRMED, CONNECT_CONFIRMED, PROVISIONED,
-    OFFER_POSTED, ANSWER_APPLIED, TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION,
+    OFFER_POSTED, ANSWER_APPLIED, TRANSPORT_READY, FIRST_TRACK_FRAME, FIRST_EGL_SUBMISSION, FIRST_DIRECT_SUBMISSION,
     SESSION_STATE_DNS_RETRY(false), SESSION_STATE_DNS_RECOVERED(false)
 }
 
@@ -220,10 +220,11 @@ class PlaybackTimeline internal constructor(
     }
 
     @Synchronized
-    internal fun markFirstSubmission(epoch: Int, atNs: Long) {
-        if (current.epoch != epoch || PlaybackStage.FIRST_EGL_SUBMISSION in current.stages) return
-        mark(epoch, PlaybackStage.FIRST_EGL_SUBMISSION, atNs / 1_000_000)
-        if (PlaybackStage.FIRST_EGL_SUBMISSION in current.stages) current.firstSubmissionNs = atNs
+    internal fun markFirstSubmission(epoch: Int, atNs: Long, direct: Boolean = false) {
+        if (current.epoch != epoch || current.firstSubmissionNs != null) return
+        val stage = if (direct) PlaybackStage.FIRST_DIRECT_SUBMISSION else PlaybackStage.FIRST_EGL_SUBMISSION
+        mark(epoch, stage, atNs / 1_000_000)
+        if (stage in current.stages) current.firstSubmissionNs = atNs
     }
 
     @Synchronized fun observe(epoch: Int, codec: String?, width: Int?, height: Int?) {

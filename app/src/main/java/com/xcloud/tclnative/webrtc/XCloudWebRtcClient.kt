@@ -31,7 +31,7 @@ class XCloudWebRtcClient(
     private val onConnectionStateChanged: (String) -> Unit,
     private val onStatistics: (StreamMetrics, InputMetrics) -> Unit = { _, _ -> },
     private val lowLatencyVideo: Boolean = true,
-    private val streamResolution: StreamResolution = StreamResolution.HD_1080_HQ,
+    internal val streamResolution: StreamResolution = StreamResolution.HD_1080_HQ,
     private val nativeTouch: Boolean = false,
     private val onRumble: (RumbleCommand) -> Unit = {},
     private val compatibility: Boolean = false,
@@ -47,6 +47,7 @@ class XCloudWebRtcClient(
     private val avcTrial: AvcDecoderTrial? = null,
     tryIdleGamepadCadence: Boolean = false,
     trySkipAudioSamples: Boolean = false,
+    directVideoTarget: DirectVideoTarget? = null,
     networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT,
     internal val fixedNetworkOnly: Boolean = false
 ) : StreamingPeer {
@@ -97,6 +98,8 @@ class XCloudWebRtcClient(
     private val statisticsSampler = RtcStatisticsSampler<RTCStatsReport>()
     internal fun statisticsDiagnostics() = statisticsSampler.diagnostics()
     private val decoderRecovery = DecoderRecoveryController()
+    private val decoderMeasurements = DecoderMeasurements()
+    private var lastDecoderMeasurement: DecoderMeasurements.Snapshot? = null
     private val controllerEventTiming=ControllerEventTiming()
     fun recordControllerEvent(eventUptimeMs: Long,arrivalUptimeMs: Long,historySize: Int,name: String?) =
         controllerEventTiming.record(eventUptimeMs,arrivalUptimeMs,historySize,name)
@@ -278,7 +281,7 @@ class XCloudWebRtcClient(
             .setFieldTrials(VideoLatencyPolicy.fieldTrials(lowPlayout))
             .setEnableInternalTracer(false).createInitializationOptions())
         decoderFactory=ExperimentalVideoDecoderFactory(eglBase.eglBaseContext,lowLatencyVideo,decoderRecovery,
-            { decoderLatency.set(it) },effectiveCodec.name,streamResolution.width,streamResolution.height,avcTrial)
+            { decoderLatency.set(it) },effectiveCodec.name,streamResolution.width,streamResolution.height,avcTrial,directVideoTarget,decoderMeasurements)
         val audio=AudioPlaybackPolicy.configure(JavaAudioDeviceModule.builder(context.applicationContext), audioMode)
             .apply {
                 if (playbackSamples) setPlaybackSamplesReadyCallback { samples ->
@@ -565,7 +568,14 @@ class XCloudWebRtcClient(
                                 (it.values["bytesSent"] as? Number)?.toLong() ?: 0L else 0L
                         }
                         networkRoutes.collect(samples)
-                        val metrics = statsCollector.collect(samples)
+                        val measured = decoderMeasurements.snapshot()
+                        val before = lastDecoderMeasurement
+                        lastDecoderMeasurement = measured
+                        val measuredFrames = measured.frames - (before?.frames ?: measured.frames)
+                        val mediaCodecMs = if (measuredFrames > 0 && before != null)
+                            (measured.totalNs - before.totalNs) / 1e6 / measuredFrames else null
+                        val rtc = statsCollector.collect(samples)
+                        val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs)
                         audioMetrics = audioStatsCollector.collect(samples)
                         if (!closed.get() && epoch == peerGeneration.get()) onStatistics(metrics, inputPump?.metrics ?: InputMetrics())
                     }
@@ -594,7 +604,10 @@ class XCloudWebRtcClient(
         if (control.state() != DataChannel.State.OPEN) return false
         val request = ChannelHandshake.resolutionRequest(resolution)
         val accepted = control.send(DataChannel.Buffer(ByteBuffer.wrap(request.bytes), request.binary))
-        if (accepted) channelTrace.sent(request)
+        if (accepted) {
+            channelTrace.sent(request)
+            requestVideoKeyframe()
+        }
         return accepted
     }
 

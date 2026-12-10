@@ -1693,4 +1693,13 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Cloud-Angebote testen"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare schätzt das Land der Verbindung. Xbox prüft den Zugriff auf jedes Angebot, ohne ein Spiel zu starten."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnose in Downloads/xCLOUD gespeichert.\n{0}"</string>
+    <string name="ui_1dc17bf14be11a8d">"Direktausgabe für TV — experimentell"</string>
+    <string name="ui_a9f856f22a924ad3">"Verwende Originalbild mit neutraler Farbe und Schärfe. Filter und Aufnahmen wechseln zum Standardrenderer."</string>
+    <string name="ui_9d717142d8fa9f2c">"Anfrage gesendet. Warte auf neue Bilder von Xbox…"</string>
+    <string name="ui_e13441dae3abd6e9">"Das Video wurde in der gewünschten Auflösung empfangen."</string>
+    <string name="ui_d39fae9ba7ae2dc9">"Das Video hatte bereits diese Auflösung. Die Bildgröße bestätigt keine HQ-Qualität."</string>
+    <string name="ui_d3e5fba7fdc634d1">"Xbox sendet weiterhin eine andere Auflösung."</string>
+    <string name="ui_021daf5db13cc55c">"Kein Videobild zur Bestätigung der Anfrage."</string>
+    <string name="ui_cbef699bb0ed0345">"Dieselbe Sitzung mit dieser Auflösung neu verbinden"</string>
+    <string name="ui_15c013eb865d6444">"Lokale Ausgabe: {0} Bilder/s"</string>
 </resources>

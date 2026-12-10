@@ -19,7 +19,7 @@ internal object StartupTimingPanel {
             } else {
                 val marks = initial.stages
                 val firstFrame = marks[PlaybackStage.FIRST_TRACK_FRAME]
-                val submission = marks[PlaybackStage.FIRST_EGL_SUBMISSION]
+                val submission = marks[PlaybackStage.FIRST_DIRECT_SUBMISSION] ?: marks[PlaybackStage.FIRST_EGL_SUBMISSION]
                 val receivedToSubmitted = if (firstFrame != null && submission != null)
                     (submission - firstFrame).takeIf { it >= 0 } else null
 

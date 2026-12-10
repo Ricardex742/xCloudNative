@@ -125,7 +125,7 @@ class FramePacedVideoSink(private val target: VideoSink,
 
 
 /** Cadence at EGL submission. Surface recreation starts a new interval series. */
-internal class EglSubmissionCadence {
+internal class EglSubmissionCadence(private val route: String = "EGL") {
     private var previousNs = Long.MIN_VALUE
     private var count = 0L
     private var gapCount = 0L
@@ -152,6 +152,6 @@ internal class EglSubmissionCadence {
         val snapshot = synchronized(this) { Snapshot(count, gapCount, totalGapNs, maxGapNs) }
         val gaps = if (snapshot.intervals == 0L) "n/d" else
             String.format(Locale.US, "%.2f/%.2f", snapshot.totalNs / 1e6 / snapshot.intervals, snapshot.maxNs / 1e6)
-        return "VIDEO_EGL_CADENCE/submissions=${snapshot.submissions} gap_samples=${snapshot.intervals} gap_mean_max_ms=$gaps"
+        return "VIDEO_${route}_CADENCE/submissions=${snapshot.submissions} gap_samples=${snapshot.intervals} gap_mean_max_ms=$gaps"
     }
 }

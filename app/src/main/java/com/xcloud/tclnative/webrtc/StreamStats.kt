@@ -20,7 +20,10 @@ data class StreamMetrics(
     val transportReceivedBytes: Long? = null, val transportSentBytes: Long? = null, val transportId: String? = null,
     val jitterBufferTargetMs: Double? = null, val jitterBufferMinimumMs: Double? = null,
     val jitterBufferEmittedFrames: Long? = null,
-    val receivedFrames: Long? = null
+    val receivedFrames: Long? = null,
+    val rawRtcDecodeMs: Double? = null, val mediaCodecDecodeMs: Double? = null,
+    val localPresentationFps: Double? = null, val processCpuMsPerSecond: Double? = null,
+    val rendererRoute: String? = null
 ) {
     fun compactOverlay(input: InputMetrics): String {
         fun n(value: Double?, decimals: Int = 1) = value?.takeIf(Double::isFinite)
@@ -96,6 +99,11 @@ class StreamStatsCollector {
         fun delta(key: String) = video.delta(old, key)
         val decoded = delta("framesDecoded")
         val received = delta("packetsReceived")
+        val rtcDecodeMs = decoded?.takeIf { it > 0 }?.let { delta("totalDecodeTime")?.times(1000)?.div(it) }
+        // Driver/decoder backlog accounting can pair an output with stale input timing.
+        // A multi-second interval average cannot represent ongoing decode at this cadence.
+        val validDecodeMs = rtcDecodeMs?.takeIf { it.isFinite() && (it < 1000 ||
+            seconds == null || decoded < seconds * 10) }
         // packetsLost is signed: late arrival corrections must not become a negative loss percentage.
         val lost = old?.number("packetsLost")?.let { before -> video.number("packetsLost")?.let { (it - before).coerceAtLeast(0.0) } }
         val codecSample=byId[video.text("codecId")]
@@ -114,7 +122,7 @@ class StreamStatsCollector {
         return StreamMetrics(
             width = video.number("frameWidth")?.toInt()?.takeIf { it > 0 },
             height = video.number("frameHeight")?.toInt()?.takeIf { it > 0 },
-            fps = video.number("framesPerSecond") ?: if (seconds != null && decoded != null) decoded / seconds else null,
+            fps = if (seconds != null && decoded != null) decoded / seconds else video.number("framesPerSecond"),
             bitrateMbps = if (seconds != null) delta("bytesReceived")?.times(8)?.div(seconds * 1_000_000) else null,
             rttMs = pair?.number("currentRoundTripTime")?.takeIf { it >= 0 }?.times(1000),
             jitterMs = video.number("jitter")?.takeIf { it >= 0 }?.times(1000),
@@ -122,7 +130,7 @@ class StreamStatsCollector {
             jitterBufferTargetMs = bufferMs("jitterBufferTargetDelay"),
             jitterBufferMinimumMs = bufferMs("jitterBufferMinimumDelay"),
             jitterBufferEmittedFrames = emitted?.toLong(),
-            decodeMs = if (decoded != null && decoded > 0) delta("totalDecodeTime")?.times(1000)?.div(decoded) else null,
+            decodeMs = validDecodeMs, rawRtcDecodeMs = rtcDecodeMs?.takeIf(Double::isFinite),
             droppedFrames = delta("framesDropped")?.toLong(), totalDroppedFrames = video.number("framesDropped")?.toLong(),
             lostPackets = lost?.toLong(), totalLostPackets = video.number("packetsLost")?.coerceAtLeast(0.0)?.toLong(),
             packetLossPercent = if (received != null && lost != null && received + lost > 0) 100 * lost / (received + lost) else null,

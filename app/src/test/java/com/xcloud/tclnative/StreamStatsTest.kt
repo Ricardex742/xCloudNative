@@ -89,6 +89,34 @@ class StreamStatsTest {
         assertEquals("H264", result.codec); assertEquals("MediaCodec", result.decoder)
         assertEquals(true, result.powerEfficient)
     }
+    @Test fun retainsTheRawDecodeSpikeWithoutShowingItAsCodecLatencyAtSixtyFps() {
+        val collector = StreamStatsCollector()
+        collector.collect(samples(video(1_000_000.0)))
+        val result = collector.collect(samples(video(2_000_000.0, frames = 660, decode = 550.4596)))
+        assertEquals(60.0, result.fps!!, 0.001)
+        assertEquals(9157.66, result.rawRtcDecodeMs!!, 0.001)
+        assertNull(result.decodeMs)
+        assertEquals(10.0, collector.collect(samples(video(3_000_000.0, frames = 720,
+            decode = 551.0596))).decodeMs!!, 0.001)
+    }
+
+    @Test fun inGameResolutionNeedsNewFramesAtTheRequestedSizeAndCanLaterDropBack() {
+        val original = StreamMetrics(width = 1280, height = 720, decodedFrames = 60)
+        val attempt = LiveResolutionAttempt(StreamResolution.HD_1080, 1000, 1280 to 720)
+        attempt.observe(original)
+        assertEquals(LiveResolutionAttempt.Result.WAITING, attempt.result(15_999, original))
+        assertEquals(LiveResolutionAttempt.Result.DIFFERENT_SIZE, attempt.result(16_000, original))
+        val hd = original.copy(width = 1920, height = 1080)
+        attempt.observe(hd.copy(decodedFrames = 0))
+        assertEquals(LiveResolutionAttempt.Result.WAITING, attempt.result(4000, hd))
+        attempt.observe(hd)
+        assertEquals(LiveResolutionAttempt.Result.RECEIVED, attempt.result(4100, hd))
+        assertEquals(LiveResolutionAttempt.Result.DIFFERENT_SIZE, attempt.result(4200, original))
+        val hq = LiveResolutionAttempt(StreamResolution.HD_1080_HQ, 5000, 1920 to 1080)
+        hq.observe(hd)
+        assertEquals(LiveResolutionAttempt.Result.SIZE_ALREADY_MATCHED, hq.result(6000, hd))
+    }
+
     @Test fun ratesUseActualIntervalInsteadOfAssumingOneSecondTicks() {
         val collector = StreamStatsCollector()
         collector.collect(samples(video(1_000_000.0)))

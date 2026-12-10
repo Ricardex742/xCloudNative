@@ -165,6 +165,9 @@ open class MainActivity : Activity() {
     private val statisticsStore by lazy { StatisticsSettingsStore(this) }
     private var statisticsSettings=StatisticsSettings()
     private var latestMetrics: StreamMetrics?=null
+    private var liveResolutionAttempt: LiveResolutionAttempt? = null
+    private var directImageAllowed = false
+    private var directCaptureJob: Job? = null
     private var latestInput=InputMetrics()
     private var resumedForGameplayNotifications = false
     private var transmissionReady = false
@@ -1863,6 +1866,13 @@ open class MainActivity : Activity() {
     }
     private fun applyImageProcessing(settings: PlaybackSettings) {
         val image = ImageProfiles.forRendering(settings)
+        directImageAllowed = image.fsr == FsrMode.OFF && !image.imageTreatment.active &&
+            image.imageTreatment.simpleSharpness == 0 && image.sharpness == 0 &&
+            image.saturation == 100 && image.brightness == 0 && image.contrast == 100 &&
+            image.reconstruction.strength == 0 && !image.imageLab.enabled &&
+            image.effectiveImageComparison() != ImageComparison.SPLIT &&
+            image.presentationPacing == PresentationPacing.OFF && image.presentationRate.fps == 0
+        if (!directImageAllowed && surfaceRenderer.preferEgl("IMAGE_PROCESSING")) webrtcClient?.requestVideoKeyframe()
         surfaceRenderer.setImageAdjustments(image.sharpness,image.saturation,image.brightness,image.contrast)
         surfaceRenderer.setImageTreatment(image.imageTreatment)
         surfaceRenderer.setReconstruction(image.reconstruction)
@@ -2149,6 +2159,7 @@ open class MainActivity : Activity() {
         screenshotJob = mainScope.launch {
             var file: File? = null
             try {
+                check(restoreEglForCapture()) { "CAPTURE_EGL_TIMEOUT" }
                 val bitmap = if (original) surfaceRenderer.captureOriginal() else surfaceRenderer.capturePresented()
                 try {
                     withContext(Dispatchers.IO) {
@@ -2183,8 +2194,22 @@ open class MainActivity : Activity() {
         GameMediaPanel.recording(this, webrtcClient?.canRecordPlayout == true, ::startGameRecording, back)
     }
 
+    private suspend fun restoreEglForCapture(): Boolean =
+        surfaceRenderer.restoreEglForCapture { webrtcClient?.requestVideoKeyframe() }
+
     private fun startGameRecording() {
-        if (!canCaptureGame() || gameRecording != null) return
+        if (!canCaptureGame() || gameRecording != null || directCaptureJob?.isActive == true) return
+        val generation = playbackGeneration
+        val peer = webrtcClient
+        directCaptureJob = mainScope.launch {
+            val ready = restoreEglForCapture()
+            if (generation != playbackGeneration || peer !== webrtcClient || !canCaptureGame()) return@launch
+            if (ready) beginGameRecording()
+            else captureFailed(UiText.text("Não foi possível gravar a partida."))
+        }
+    }
+
+    private fun beginGameRecording() {
         val audioClient = webrtcClient ?: return
         val sharedContext = surfaceRenderer.eglBase.eglBaseContext
         val stopped = CompletableDeferred<Unit>()
@@ -2366,7 +2391,10 @@ open class MainActivity : Activity() {
         val diagnostic = JSONObject().put("schema", 1).put("version", version).put("kind", "live-video")
             .put("requestedResolution", requested?.name)
             .put("receivedWidth", received?.width).put("receivedHeight", received?.height)
-            .put("renderer", video)
+            .put("transportResolution", webrtcClient?.streamResolution?.name)
+            .put("resolutionResult", liveResolutionAttempt?.result(android.os.SystemClock.elapsedRealtime(), received)?.name)
+            .put("renderer", video).put("samples", streamHistory.videoSamples())
+            .put("timeline", reportTracker?.timeline?.snapshot()?.json())
         showCopyableErrorDialog(UiText.text("Áudio e vídeo"),UiText.text("{0} {1} | Android {2} | {3}\n{4}\n{5}\n{6}\n{7}",UiText.nested(Build.MANUFACTURER),UiText.nested(Build.MODEL),UiText.nested(Build.VERSION.RELEASE),UiText.nested(Build.HARDWARE),UiText.nested(video),UiText.nested(playbackSignaling?.profileDiagnostics() ?: ""),UiText.nested(webrtcClient?.audioDiagnostics() ?: ""),UiText.nested(streamHistory.report()))+"\n"+session,onBack=onBack,
             export = { exportDiagnostic(diagnostic.toString(2)) })
     }
@@ -2733,8 +2761,22 @@ open class MainActivity : Activity() {
         fun active() = generation == playbackGeneration && client === webrtcClient && !sessionSaved &&
             transmissionRecovery?.phase == TransmissionRecoveryState.Phase.ACTIVE
         if (!active()) return
-        val dialog = LiveResolutionPanel.show(this, current, remotePlayReturn != null, ::active, ::receivedResolution, back) { option ->
+        fun resolutionResult() = liveResolutionAttempt?.result(android.os.SystemClock.elapsedRealtime(), latestMetrics)
+        fun status() = listOfNotNull(receivedResolution(), when (resolutionResult()) {
+            LiveResolutionAttempt.Result.WAITING -> UiText.text("Pedido enviado. Aguardando novos quadros do Xbox…")
+            LiveResolutionAttempt.Result.RECEIVED -> UiText.text("O vídeo chegou na resolução pedida.")
+            LiveResolutionAttempt.Result.SIZE_ALREADY_MATCHED ->
+                UiText.text("O vídeo já estava nessa resolução. A qualidade HQ não é confirmada pelas dimensões.")
+            LiveResolutionAttempt.Result.DIFFERENT_SIZE -> UiText.text("O Xbox continua enviando outra resolução.")
+            LiveResolutionAttempt.Result.NO_VIDEO_SAMPLE -> UiText.text("Sem amostra de vídeo para confirmar o pedido.")
+            null -> null
+        }).joinToString("\n")
+        fun canRenegotiate() = resolutionResult() == LiveResolutionAttempt.Result.DIFFERENT_SIZE &&
+            reloadTransmission != null && liveResolutionAttempt?.renegotiated != true
+        val dialog = LiveResolutionPanel.show(this, current, remotePlayReturn != null, ::active, ::status, back,
+            renegotiate = { reloadTransmission?.invoke(null) }, canRenegotiate = ::canRenegotiate) { option ->
             if (client.requestResolution(option)) {
+                recordResolutionRequest(option)
                 sessionSettings = sessionSettings?.copy(resolution = option)
                 sessionOptionsSnapshot = sessionOptionsSnapshot?.copy(resolution = option)
                 pendingResumeResolution = null
@@ -2745,9 +2787,17 @@ open class MainActivity : Activity() {
         dialog.addCleanup { if (liveResolutionDialog === dialog) liveResolutionDialog = null }
     }
 
+    private fun recordResolutionRequest(option: StreamResolution, renegotiated: Boolean = false) {
+        val prior = latestMetrics?.let { sample ->
+            if (sample.width != null && sample.height != null) sample.width to sample.height else null
+        }
+        liveResolutionAttempt = LiveResolutionAttempt(option, android.os.SystemClock.elapsedRealtime(), prior, renegotiated)
+    }
+
     private fun applySavedResolution() {
         val requested = pendingResumeResolution ?: return
         if (webrtcClient?.requestResolution(requested) == true) {
+            recordResolutionRequest(requested)
             sessionSettings = sessionSettings?.copy(resolution = requested)
             pendingResumeResolution = null
         } else {
@@ -3064,6 +3114,7 @@ open class MainActivity : Activity() {
         currentTouchMode=TouchMode.OFF
         touchView.configure(TouchMode.OFF)
         statistics.beginSession();transmissionReady=false;latestMetrics=null;latestInput=InputMetrics()
+        liveResolutionAttempt = null
         recoverImage=null;reloadTransmission=null;sessionCompatibility=null
         refreshStatisticsSettings()
         playback.start(origin, signaling, prepare = {
@@ -3193,7 +3244,7 @@ open class MainActivity : Activity() {
                     generation == playbackGeneration && recoveryState.current(connection.epoch)
                 surfaceRenderer.onFirstFrameSubmitted = { submittedAtNs ->
                     if (transportIsCurrent(initialTransport) && !firstFrame.isCompleted) {
-                        timeline.markFirstSubmission(0, submittedAtNs)
+                        timeline.markFirstSubmission(0, submittedAtNs, direct = surfaceRenderer.directOutputState() == "DIRECT")
                         surfaceRenderer.onShaderPreparation = null
                         sessionStartedAtMs = android.os.SystemClock.elapsedRealtime()
                         tracker.begin(sessionStartedAtMs, NetworkSnapshot.read(this@MainActivity), signaling.activeCloudRegion())
@@ -3231,6 +3282,14 @@ open class MainActivity : Activity() {
                 suspend fun buildRtc(connection: PlaybackTransport): XCloudWebRtcClient {
                     val token = connection.epoch
                     val resolution=sessionSettings?.resolution ?: settings.resolution
+                    val directTarget = if (settings.tryDirectTvRenderer && devicePlatform.television && directImageAllowed &&
+                        !compatible && !remote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        settings.videoCodec in setOf(VideoCodecMode.H264, VideoCodecMode.H264_BASELINE)) {
+                        surfaceRenderer.prepareDirectOutput {
+                            if (transportIsCurrent(connection)) webrtcClient?.requestVideoKeyframe()
+                        }
+                    } else null
+                    val localVideo = LocalVideoPerformanceMeter()
                     fun current() = transportIsCurrent(connection)
                     return attempt.createPeer {
                         val fixedOnly = playbackNetwork.restricted
@@ -3253,11 +3312,14 @@ open class MainActivity : Activity() {
                             if (!firstFrame.isCompleted) hudTextView.text = state
                         }
                     } },
-                    onStatistics = stats@ { metrics, input ->
+                    onStatistics = { rtcMetrics, input ->
                         if(current()) {
                             val now=android.os.SystemClock.elapsedRealtime()
+                            val submissions = surfaceRenderer.probeVideoHealth().submittedToken
+                            val metrics = localVideo.enrich(rtcMetrics, now, submissions,
+                                android.os.Process.getElapsedCpuTime(), surfaceRenderer.directOutputState())
                             timeline.observe(token, metrics.codec, metrics.width, metrics.height)
-                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,surfaceRenderer.probeVideoHealth().submittedToken)
+                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,submissions)
                             runOnUiThread {
                                 if (current()) {
                                     if (!compatible) surfaceRenderer.observeFsrPerformance(now, metrics,
@@ -3269,6 +3331,7 @@ open class MainActivity : Activity() {
                                         }
                                     }
                                     latestMetrics = metrics
+                                    liveResolutionAttempt?.observe(metrics)
                                     latestInput = input
                                     if (transmissionReady && activityVisible) networkQuality.observe(metrics)
                                     if (activityVisible) { checkDataWarning(tracker); renderStatistics() }
@@ -3282,7 +3345,7 @@ open class MainActivity : Activity() {
                     ipPreference=settings.ipPreference,nativeKeyboardMouse=sessionDesktopMode==DesktopInputMode.NATIVE,
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
-                    trySkipAudioSamples=settings.trySkipAudioSamples,
+                    trySkipAudioSamples=settings.trySkipAudioSamples,directVideoTarget=directTarget,
                     networkMode=sessionOptions.networkMode,fixedNetworkOnly=fixedOnly,
                     onServerDisconnect = { notice -> runOnUiThread {
                         if (current()) connection.failure.complete(XboxServerDisconnectException(notice))
@@ -3399,6 +3462,8 @@ open class MainActivity : Activity() {
                         return false
                     }
                     val token = recoveryState.begin(automatic) ?: return false
+                    liveResolutionDialog?.dismiss()
+                    val retryResolution = liveResolutionAttempt?.resolution
                     stopGameRecording()
                     sessionCompatibility = null
                     holdingForFixedNetwork = false
@@ -3425,11 +3490,12 @@ open class MainActivity : Activity() {
                                 attempt.releaseTransport()
                                 surfaceRenderer.rebuildSurface()
                                 timeline.mark(token, PlaybackStage.RENDERER_READY)
+                                if (retryResolution != null) recordResolutionRequest(retryResolution, renegotiated = true)
                                 val replacement = PlaybackTransport(token)
                                 transport = replacement
                                 surfaceRenderer.onFirstFrameSubmitted={ submittedAtNs ->
                                     if (transportIsCurrent(replacement)) {
-                                        timeline.markFirstSubmission(token, submittedAtNs)
+                                        timeline.markFirstSubmission(token, submittedAtNs, direct = surfaceRenderer.directOutputState() == "DIRECT")
                                         replacement.firstFrame.complete(Unit)
                                     }
                                 }

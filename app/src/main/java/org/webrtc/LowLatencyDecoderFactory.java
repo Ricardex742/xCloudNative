@@ -21,26 +21,30 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
   private final AvcDecoderTrial avcTrial;
   private final int width;
   private final int height;
+  private final DirectVideoTarget direct;
+  private final DecoderMeasurements measurements;
 
   public LowLatencyDecoderFactory(EglBase.Context context, boolean enabled, DecoderRecoveryController recovery, Consumer<String> status) {
-    this(context, enabled, recovery, status, null, 0, 0);
+    this(context, enabled, recovery, status, null, 0, 0, null, null);
   }
 
   LowLatencyDecoderFactory(EglBase.Context context, boolean enabled, DecoderRecoveryController recovery,
-      Consumer<String> status, AvcDecoderTrial avcTrial, int width, int height) {
+      Consumer<String> status, AvcDecoderTrial avcTrial, int width, int height,
+      DirectVideoTarget direct, DecoderMeasurements measurements) {
     this(context, enabled, recovery, status, new HardwareVideoDecoderFactory(context),
-        new SoftwareVideoDecoderFactory(), new PlatformSoftwareVideoDecoderFactory(context), avcTrial, width, height);
+        new SoftwareVideoDecoderFactory(), new PlatformSoftwareVideoDecoderFactory(context), avcTrial, width, height, direct, measurements);
   }
 
   LowLatencyDecoderFactory(EglBase.Context context, boolean enabled, DecoderRecoveryController recovery,
       Consumer<String> status, VideoDecoderFactory hardware, VideoDecoderFactory software,
       VideoDecoderFactory platformSoftware) {
-    this(context, enabled, recovery, status, hardware, software, platformSoftware, null, 0, 0);
+    this(context, enabled, recovery, status, hardware, software, platformSoftware, null, 0, 0, null, null);
   }
 
   private LowLatencyDecoderFactory(EglBase.Context context, boolean enabled, DecoderRecoveryController recovery,
       Consumer<String> status, VideoDecoderFactory hardware, VideoDecoderFactory software,
-      VideoDecoderFactory platformSoftware, AvcDecoderTrial avcTrial, int width, int height) {
+      VideoDecoderFactory platformSoftware, AvcDecoderTrial avcTrial, int width, int height,
+      DirectVideoTarget direct, DecoderMeasurements measurements) {
     this.context = context;
     this.enabled = enabled;
     this.status = status;
@@ -49,6 +53,7 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
     this.software = software;
     this.platformSoftware = platformSoftware;
     this.avcTrial = avcTrial; this.width = width; this.height = height;
+    this.direct = direct; this.measurements = measurements;
   }
 
   @Override public VideoCodecInfo[] getSupportedCodecs() {
@@ -64,8 +69,11 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
     VideoDecoder original = hardware.createDecoder(codec);
     VideoDecoder fallback = software.createDecoder(codec);
     if (fallback == null) fallback = platformSoftware.createDecoder(codec);
-    if (original == null) return fallback;
-    if (!enabled && avcTrial != null && codec.getName().equalsIgnoreCase("H264")) {
+    if (original == null) {
+      if (direct != null) direct.fallback("NO_HARDWARE_AVC");
+      return fallback;
+    }
+    if (!enabled && avcTrial != null && direct == null && codec.getName().equalsIgnoreCase("H264")) {
       VideoDecoder routed = null;
       try {
         routed = avcTrial.route(context, codec, width, height, original, hardware, recovery);
@@ -74,9 +82,10 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
       }
       if (routed != null) return fallback == null ? routed : new VideoDecoderFallback(fallback, routed);
     }
+    VideoDecoder initial = original;
     Supplier<VideoDecoder> normal = () -> hardware.createDecoder(codec);
     Supplier<VideoDecoder> preferred = normal;
-    if (enabled && codec.getName().equalsIgnoreCase("H264")) {
+    if (codec.getName().equalsIgnoreCase("H264") && (enabled || direct != null || measurements != null)) {
       try {
         String name = original.getImplementationName();
         MediaCodecInfo chosen = null;
@@ -86,29 +95,50 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
         if (chosen != null) {
           MediaCodecInfo.CodecCapabilities caps = chosen.getCapabilitiesForType("video/avc");
           Integer color = MediaCodecUtils.selectColorFormat(MediaCodecUtils.DECODER_COLOR_FORMATS, caps);
+          boolean lowLatency = enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+              caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency);
           if (color != null) {
-            boolean lowLatency = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency);
-            MediaCodecWrapperFactory wrappers = new MediaCodecWrapperFactoryImpl();
-            preferred = () -> new AndroidVideoDecoder(
-                codecName -> new RealtimeDecoderCodec(wrappers.createByCodecName(codecName), lowLatency, status),
-                name, VideoCodecMimeType.H264, color, context);
-            normal = () -> {
-              status.accept("Codec: padrão após rejeição das opções de tempo real");
-              return hardware.createDecoder(codec);
-            };
-            status.accept("Codec: aguardando configuração de tempo real");
-          } else status.accept("Codec: formato não disponível; decoder padrão");
-        } else status.accept("Codec: capacidades não encontradas; decoder padrão");
+            normal = () -> createMeasuredDecoder(name, color, false, false);
+            preferred = enabled ? () -> createMeasuredDecoder(name, color, true, lowLatency) : normal;
+            if (!enabled) initial = normal.get();
+          }
+          if (direct != null && direct.available() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+              chosen.isHardwareAccelerated()) {
+            Supplier<VideoDecoder> egl = normal;
+            RecoverableVideoDecoder trial = new RecoverableVideoDecoder(
+                () -> new DirectSurfaceVideoDecoder(name, direct, enabled, measurements), egl, recovery);
+            return fallback == null ? trial : new VideoDecoderFallback(fallback, trial);
+          }
+        }
+        if (direct != null) direct.fallback("NO_HARDWARE_AVC");
       } catch (RuntimeException error) {
+        if (direct != null) direct.fallback("CAPABILITIES");
         status.accept("Codec: capacidades indisponíveis; decoder padrão");
       }
     }
     VideoDecoder recoverable = preferred == normal
-        ? new RecoverableVideoDecoder(normal, null, recovery, original)
+        ? new RecoverableVideoDecoder(normal, null, recovery, initial)
         : new RecoverableVideoDecoder(preferred, normal, recovery);
     // The JNI fallback must contain only a software decoder for this exact format.
     return fallback == null ? recoverable : new VideoDecoderFallback(fallback, recoverable);
   }
 
+  private VideoDecoder createMeasuredDecoder(String name, int color, boolean realtime, boolean lowLatency) {
+    MediaCodecWrapperFactory wrappers = new MediaCodecWrapperFactoryImpl();
+    java.util.concurrent.atomic.AtomicReference<RealtimeDecoderCodec> configured = new java.util.concurrent.atomic.AtomicReference<>();
+    return new AndroidVideoDecoder(codecName -> {
+      RealtimeDecoderCodec wrapper = new RealtimeDecoderCodec(
+          wrappers.createByCodecName(codecName), realtime, lowLatency, status, measurements);
+      configured.set(wrapper);
+      return wrapper;
+    }, name, VideoCodecMimeType.H264, color, context) {
+      @Override public VideoCodecStatus initDecode(Settings settings, Callback callback) {
+        return super.initDecode(settings, (frame, elapsed, qp) -> {
+          RealtimeDecoderCodec wrapper = configured.get();
+          Integer time = measurements != null && wrapper != null ? wrapper.frameDecodeMs(frame.getTimestampNs()) : elapsed;
+          callback.onDecodedFrame(frame, time, qp);
+        });
+      }
+    };
+  }
 }

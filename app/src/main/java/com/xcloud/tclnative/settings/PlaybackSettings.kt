@@ -86,7 +86,8 @@ data class PlaybackSettings(
     val presentationRate: PresentationRate = PresentationRate.AUTO,
     val gyroSensitivityY: Int = gyroSensitivity,
     val gyroInvertX: Boolean = false,
-    val portraitPlayback: Boolean = false
+    val portraitPlayback: Boolean = false,
+    val tryDirectTvRenderer: Boolean = false
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -101,7 +102,7 @@ data class PlaybackSettings(
         return when(videoMode) {
             VideoMode.COMPATIBILITY -> selected.copy(presentationRate=PresentationRate.FPS_30,imageTreatment=ImageTreatmentSettings(),
                 presentationPacing=PresentationPacing.OFF,fsr=FsrMode.OFF,imageLab=ImageLabSettings(),imageComparison=ImageComparison.PROCESSED,
-                tryAlternateDecoder=false,tryMotionFence=false,tryIdleGamepadCadence=false,trySkipAudioSamples=false)
+                tryAlternateDecoder=false,tryMotionFence=false,tryIdleGamepadCadence=false,trySkipAudioSamples=false,tryDirectTvRenderer=false)
             VideoMode.LOW_LATENCY -> selected.copy(presentationPacing=PresentationPacing.OFF)
             else -> selected
         }
@@ -197,6 +198,7 @@ class PlaybackSettingsStore(context: Context,
             matchDisplayMode=prefs.getBoolean("match_display_mode",true),
             tryAlternateDecoder=prefs.getBoolean("try_alternate_decoder",false),
             tryMotionFence=prefs.getBoolean("try_motion_fence",false),
+            tryDirectTvRenderer=prefs.getBoolean("try_direct_tv_renderer",false),
             tryIdleGamepadCadence=prefs.getBoolean("try_idle_gamepad_cadence",false),
             trySkipAudioSamples=prefs.getBoolean("try_skip_audio_samples",false),
             gyroInvertY=prefs.getBoolean("gyro_invert_y",false),
@@ -239,6 +241,7 @@ class PlaybackSettingsStore(context: Context,
         "match_display_mode" to settings.matchDisplayMode,
         "try_alternate_decoder" to settings.tryAlternateDecoder,
         "try_motion_fence" to settings.tryMotionFence,
+        "try_direct_tv_renderer" to settings.tryDirectTvRenderer,
         "try_idle_gamepad_cadence" to settings.tryIdleGamepadCadence,
         "try_skip_audio_samples" to settings.trySkipAudioSamples,
         "aspect" to settings.aspect.name,

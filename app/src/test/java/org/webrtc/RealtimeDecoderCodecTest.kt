@@ -1,6 +1,8 @@
 package org.webrtc
 
 import android.media.MediaFormat
+import java.time.Duration
+import org.robolectric.shadows.ShadowSystemClock
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -72,6 +74,19 @@ class RealtimeDecoderCodecTest {
         RealtimeDecoderCodec(driver.codec, true) {}.configure(format(), null, null, 0)
         assertEquals(0, driver.configured!!.getInteger(MediaFormat.KEY_PRIORITY))
         assertFalse(driver.configured!!.containsKey("low-latency"))
+    }
+
+    @Test fun codecLatencyUsesTheMatchedTimestampAfterTheDecoderDropsAnOlderInput() {
+        val measurements = DecoderMeasurements()
+        val inputs = DecoderMeasurements.Inputs(measurements)
+        inputs.queue(100)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9))
+        inputs.queue(200)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(8))
+        assertEquals(8, inputs.output(200))
+        assertNull(inputs.output(200))
+        assertEquals(1L, measurements.snapshot().frames)
+        assertEquals(8_000_000L, measurements.snapshot().totalNs)
     }
 
     @Test fun rejectedConfigurationUsesTheFailurePathCaughtByThePinnedWebRtcDecoder() {

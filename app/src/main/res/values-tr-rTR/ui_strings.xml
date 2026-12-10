@@ -1693,4 +1693,13 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Bulut tekliflerini test et"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare bağlantının ülkesini tahmin eder. Xbox, oyun başlatmadan her teklife erişimi kontrol eder."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Tanılama İndirilenler/xCLOUD konumuna kaydedildi.\n{0}"</string>
+    <string name="ui_1dc17bf14be11a8d">"TV’ye doğrudan çıkış — deneysel"</string>
+    <string name="ui_a9f856f22a924ad3">"Renk ve keskinlik varsayılan değerlerdeyken Orijinal Görüntü’yü kullanın. Filtreler ve yakalama standart görüntüleyiciye döner."</string>
+    <string name="ui_9d717142d8fa9f2c">"İstek gönderildi. Xbox’tan yeni kareler bekleniyor…"</string>
+    <string name="ui_e13441dae3abd6e9">"Video istenen çözünürlükte alındı."</string>
+    <string name="ui_d39fae9ba7ae2dc9">"Video zaten bu çözünürlükteydi. Boyutlar HQ kalitesini doğrulamaz."</string>
+    <string name="ui_d3e5fba7fdc634d1">"Xbox farklı bir çözünürlük göndermeye devam ediyor."</string>
+    <string name="ui_021daf5db13cc55c">"İsteği doğrulayacak video örneği yok."</string>
+    <string name="ui_cbef699bb0ed0345">"Aynı oturuma bu çözünürlükle yeniden bağlan"</string>
+    <string name="ui_15c013eb865d6444">"Yerel görüntüleme: {0} kare/sn"</string>
 </resources>

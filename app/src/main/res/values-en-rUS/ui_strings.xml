@@ -1693,4 +1693,13 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Test cloud offers"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare estimates the connection country. Xbox checks access to each offer without starting a game."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostics saved in Downloads/xCLOUD.\n{0}"</string>
+    <string name="ui_1dc17bf14be11a8d">"Direct TV output — experimental"</string>
+    <string name="ui_a9f856f22a924ad3">"Use Original image with neutral color and sharpness. Filters and capture return to the standard renderer."</string>
+    <string name="ui_9d717142d8fa9f2c">"Request sent. Waiting for new frames from Xbox…"</string>
+    <string name="ui_e13441dae3abd6e9">"Video arrived at the requested resolution."</string>
+    <string name="ui_d39fae9ba7ae2dc9">"Video was already at this resolution. Dimensions cannot confirm HQ quality."</string>
+    <string name="ui_d3e5fba7fdc634d1">"Xbox is still sending a different resolution."</string>
+    <string name="ui_021daf5db13cc55c">"No video sample to confirm the request."</string>
+    <string name="ui_cbef699bb0ed0345">"Reconnect to the same session at this resolution"</string>
+    <string name="ui_15c013eb865d6444">"Local presentation: {0} frames/s"</string>
 </resources>

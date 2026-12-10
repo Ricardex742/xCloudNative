@@ -18,7 +18,7 @@ object CustomStatistics {
                 StatisticField.BITRATE -> number(metrics.bitrateMbps,2)+" Mbps"
                 StatisticField.RESOLUTION -> if((metrics.width ?: 0)>0 && (metrics.height ?: 0)>0) "${metrics.width}×${metrics.height}" else "n/d"
                 StatisticField.CODEC -> metrics.codec?.takeIf { it.isNotBlank() } ?: "n/d"
-                StatisticField.DECODE -> number(metrics.decodeMs,2)+" ms"
+                StatisticField.DECODE -> metrics.decodeMs?.let { number(it,2) + " " + UiText.text("ms/quadro") } ?: "—"
                 StatisticField.JITTER -> number(metrics.jitterMs)+" ms"
                 StatisticField.LOSS -> number(metrics.packetLossPercent,2)+"%"
                 StatisticField.BUFFER -> number(metrics.jitterBufferMs)+" ms"
@@ -28,6 +28,9 @@ object CustomStatistics {
             }
             UiText.text("{0}: {1}",UiText.nested(field.label),UiText.nested(value))
         }.chunked(3).map { it.joinToString("  ·  ") }
-        return ((if(StatisticField.PLAYTIME in selected) listOf(playtime.label) else emptyList())+measurements).joinToString("\n")
+        val local = metrics.localPresentationFps?.takeIf { StatisticField.FPS in selected }
+            ?.let { UiText.text("Apresentação local: {0} quadros/s", UiText.nested(number(it, 0))) }
+        return ((if(StatisticField.PLAYTIME in selected) listOf(playtime.label) else emptyList())+
+            measurements + listOfNotNull(local)).joinToString("\n")
     }
 }

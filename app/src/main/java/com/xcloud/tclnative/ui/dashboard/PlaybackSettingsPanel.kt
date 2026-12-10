@@ -246,6 +246,11 @@ class PlaybackSettingsPanel(
                 value.copy(tryIdleGamepadCadence = !value.tryIdleGamepadCadence))
             toggle(UiText.text("Pular análise de áudio com ganho até 100%"), value.trySkipAudioSamples,
                 value.copy(trySkipAudioSamples = !value.trySkipAudioSamples))
+            if (DevicePlatform.read(context).television && liveVideoMode == null) {
+                toggle(UiText.text("Saída direta para TV — experimental"), value.tryDirectTvRenderer,
+                    value.copy(tryDirectTvRenderer = !value.tryDirectTvRenderer))
+                body.addView(text(UiText.text("Use Imagem original, com cor e nitidez neutras. Filtros e captura retomam o renderizador padrão."), 16, color = DashboardTheme.muted))
+            }
             addAction(UiText.text("Voltar")) { showAdvancedVideo() }
             setOnCancelListener { showAdvancedVideo() }
             show()

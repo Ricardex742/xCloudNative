@@ -9,16 +9,23 @@ import com.xcloud.tclnative.webrtc.StreamResolution
 
 internal object LiveResolutionPanel {
     fun show(context: Context, current: PlaybackSettings, remote: Boolean, active: () -> Boolean,
-             receivedResolution: () -> String, back: () -> Unit, select: (StreamResolution) -> Unit): ConsoleDialog {
+             receivedResolution: () -> String, back: () -> Unit,
+             renegotiate: () -> Unit = {}, canRenegotiate: () -> Boolean = { false },
+             select: (StreamResolution) -> Unit): ConsoleDialog {
         val dialog = ConsoleDialog(context, UiText.text("Resolução da transmissão"))
         val requested = UiText.text("Solicitado: {0}", UiText.nested(current.resolution.label))
         dialog.body.addView(dialog.text(requested, 18, true))
         val status = dialog.text(receivedResolution(), 18)
         dialog.body.addView(status)
+        val retry = dialog.addMenuItem(UiText.text("Reconectar à mesma sessão com esta resolução")) {
+            if (active() && canRenegotiate()) renegotiate()
+        }
+        retry.visibility = android.view.View.GONE
         val refresh = object : Runnable {
             override fun run() {
                 if (!active()) { dialog.dismiss(); return }
                 status.text = receivedResolution()
+                retry.visibility = if (canRenegotiate()) android.view.View.VISIBLE else android.view.View.GONE
                 status.postDelayed(this, 1000)
             }
         }
