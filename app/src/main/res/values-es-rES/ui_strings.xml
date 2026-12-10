@@ -1693,7 +1693,7 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Probar ofertas de juego en la nube"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare estima el país de la conexión. Xbox comprueba el acceso a cada oferta sin iniciar un juego."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnóstico guardado en Descargas/xCLOUD.\n{0}"</string>
-    <string name="ui_1dc17bf14be11a8d">"Salida directa para TV — experimental"</string>
+    <string name="ui_6781a54eb82903f7">"Salida directa — experimental"</string>
     <string name="ui_a9f856f22a924ad3">"Usa Imagen original con color y nitidez neutros. Los filtros y la captura vuelven al renderizador estándar."</string>
     <string name="ui_9d717142d8fa9f2c">"Solicitud enviada. Esperando nuevos fotogramas de Xbox…"</string>
     <string name="ui_e13441dae3abd6e9">"El vídeo llegó con la resolución solicitada."</string>

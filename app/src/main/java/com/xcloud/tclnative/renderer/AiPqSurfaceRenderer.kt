@@ -947,7 +947,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         val amount = if (original || treatmentFailure != null) 0 else treatmentBudget.image.simpleSharpness
         return listOfNotNull(compactDiagnostics(),
-            if (directTarget?.active() == true) UiText.text("Saída direta para TV — experimental") else null,
+            if (directTarget?.active() == true) UiText.text("Saída direta — experimental") else null,
             UiText.text("Tratamento aplicado: {0}", UiText.nested(method)),
             UiText.text("Nitidez simples: {0}%", UiText.nested(amount)),
             (treatmentCuts + listOfNotNull(fsrFailure, treatmentFailure)).takeIf { it.isNotEmpty() }?.let {

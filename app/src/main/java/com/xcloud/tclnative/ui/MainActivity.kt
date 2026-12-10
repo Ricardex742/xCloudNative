@@ -702,6 +702,7 @@ open class MainActivity : Activity() {
     }
 
     private var displaySuspendedForWindow = false
+    private var playbackOrientation = Configuration.ORIENTATION_UNDEFINED
 
     private fun refreshPlayingDisplay() {
         if (!sessionSaved && activeGame != null) {
@@ -712,6 +713,13 @@ open class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
+            if (::surfaceRenderer.isInitialized && !devicePlatform.television &&
+                playbackOrientation != Configuration.ORIENTATION_UNDEFINED && playbackOrientation != newConfig.orientation) {
+                surfaceRenderer.preferEgl("ORIENTATION_CHANGED")
+            }
+            playbackOrientation = newConfig.orientation
+        }
         if (::rootLayout.isInitialized) {
             rootLayout.requestApplyInsets()
             updatePortraitLayout()
@@ -777,7 +785,10 @@ open class MainActivity : Activity() {
         val wasWindowed = displaySuspendedForWindow
         displaySuspendedForWindow = windowed
         if (windowed) {
-            if (::surfaceRenderer.isInitialized) surfaceRenderer.suspendHighRateGeneration()
+            if (::surfaceRenderer.isInitialized) {
+                surfaceRenderer.preferEgl(if (isInPictureInPictureMode) "PICTURE_IN_PICTURE" else "MULTI_WINDOW")
+                surfaceRenderer.suspendHighRateGeneration()
+            }
             restoreVideoOutput()
         }
         else if (wasWindowed) {
@@ -1881,6 +1892,7 @@ open class MainActivity : Activity() {
         surfaceRenderer.setFsr(image.fsr,image.fsrSharpness,image.fsrOutput)
     }
     protected open fun prepareSessionRenderer(settings: PlaybackSettings): org.webrtc.EglBase {
+        playbackOrientation = resources.configuration.orientation
         com.xcloud.tclnative.ui.dashboard.ArtworkBackend.get(this).trimForInactiveCatalog()
         surfaceRenderer.compatibility=settings.videoMode==VideoMode.COMPATIBILITY
         surfaceRenderer.presentationFps = settings.presentationRate.fps
@@ -2337,6 +2349,7 @@ open class MainActivity : Activity() {
         syncGameplayNotificationCondition(inMiniPlayer)
         if (!::touchView.isInitialized) return
         if (inMiniPlayer) {
+            surfaceRenderer.preferEgl("PICTURE_IN_PICTURE")
             surfaceRenderer.suspendHighRateGeneration()
             stopGameRecording()
             miniPlayerSession = true
@@ -3282,11 +3295,20 @@ open class MainActivity : Activity() {
                 suspend fun buildRtc(connection: PlaybackTransport): XCloudWebRtcClient {
                     val token = connection.epoch
                     val resolution=sessionSettings?.resolution ?: settings.resolution
-                    val directTarget = if (settings.tryDirectTvRenderer && devicePlatform.television && directImageAllowed &&
-                        !compatible && !remote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    val directTarget = if (settings.tryDirectOutput && directImageAllowed && !compatible && !remote &&
+                        !isInMultiWindowMode && !isInPictureInPictureMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                         settings.videoCodec in setOf(VideoCodecMode.H264, VideoCodecMode.H264_BASELINE)) {
+                        val orientation = playbackOrientation
                         surfaceRenderer.prepareDirectOutput {
                             if (transportIsCurrent(connection)) webrtcClient?.requestVideoKeyframe()
+                        }?.also { target ->
+                            // The window can change while SurfaceHolder delivers the new Surface.
+                            when {
+                                isInPictureInPictureMode -> target.fallback("PICTURE_IN_PICTURE")
+                                isInMultiWindowMode -> target.fallback("MULTI_WINDOW")
+                                !devicePlatform.television && orientation != playbackOrientation ->
+                                    target.fallback("ORIENTATION_CHANGED")
+                            }
                         }
                     } else null
                     val localVideo = LocalVideoPerformanceMeter()

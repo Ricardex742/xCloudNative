@@ -124,6 +124,21 @@ class QuickSettingsNavigationTest {
         assertEquals("en-US",session.read().locale);assertEquals("zh-CN",session.read("game").locale)
         capture(latest(),"global-session-scope")
     }
+    @Test @Config(sdk = [29])
+    fun directOutputCanBeEnabledOnAnAndroidPhoneAndUsesTheExistingPreference() {
+        val store = PlaybackSettingsStore(activity)
+        assertFalse(store.read().tryDirectOutput)
+        val panel = PlaybackSettingsPanel(activity, store, {}, {}, {}, {})
+        click(panel.showVideo(), "Ajustes avançados")
+        click(latest(), "Testes de desempenho")
+        click(latest(), "Saída direta — experimental")
+
+        assertTrue(store.read().tryDirectOutput)
+        assertTrue(activity.getSharedPreferences("stream_preferences", 0)
+            .getBoolean("try_direct_tv_renderer", false))
+        assertFalse(store.read().copy(videoMode = VideoMode.COMPATIBILITY).forSession().tryDirectOutput)
+    }
+
     @Test fun settingsTabsStayFixedDuringScrollAndRowsDoNotTakeTouchFocus() {
         val panel=PlaybackSettingsPanel(activity,PlaybackSettingsStore(activity),{},{},{},{})
         val settings=panel.showVideo()

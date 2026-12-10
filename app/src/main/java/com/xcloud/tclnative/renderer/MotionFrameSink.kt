@@ -66,6 +66,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private val sortedWork = DoubleArray(work.size)
     @Volatile private var signatureProbes = 0L
     @Volatile private var bypassedProbes = 0L
+    @Volatile private var arrivalTimedFrames = 0L
+    private var usingArrivalTime: Boolean? = null
     private var samples=0;private var at=0;private var warmup=0
     private var lastTimestamp=Long.MIN_VALUE
     private var lastObservation=0L;private var observedDraws=0L;private var observedSent=0L;private var observedGenerated=0L;private var slowMs=0L
@@ -100,21 +102,42 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         if(synthetic)generated++ else real++
     }
     private fun drainLatest(){
-        val frame: VideoFrame;val arrival: Long
-        synchronized(lock){queued=false;frame=pending ?: return;pending=null;arrival=pendingAt}
+        val input: VideoFrame;val arrival: Long
+        synchronized(lock){queued=false;input=pending ?: return;pending=null;arrival=pendingAt}
+        var frame = input
         try {
             if(closed)return
             if(held!=null&&scheduler.nowNs()>=heldDue)present.run()
             if (!enabled) { flushHeld(true); deliver(frame,false); return }
-            if (frame.timestampNs <= 0 || scheduler.nowNs() - arrival > 50_000_000L) {
-                val late = frame.timestampNs > 0
-                flushHeld(!late)
+            if (scheduler.nowNs() - arrival > MAX_INPUT_AGE_NS) {
+                flushHeld(false)
                 backend?.reset()
                 cadence.reset()
                 probeGate.reset()
-                if (late) { expired++; phase=FrameGenerationPhase.LATE }
+                expired++
+                phase=FrameGenerationPhase.LATE
+                reason="input frame too late"
                 deliver(frame,false)
                 return
+            }
+            // WebRTC M137 uses a nonpositive timestamp when it has no render time for the frame.
+            val useArrival = input.timestampNs <= 0
+            if (usingArrivalTime != useArrival) {
+                if (usingArrivalTime != null) {
+                    flushHeld(true)
+                    backend?.reset()
+                    cadence.reset()
+                    probeGate.reset()
+                    lastTimestamp = Long.MIN_VALUE
+                    phase = waiting
+                    reason = "frame timing source changed"
+                }
+                usingArrivalTime = useArrival
+            }
+            if (useArrival) {
+                input.buffer.retain()
+                frame = VideoFrame(input.buffer, input.rotation, arrival)
+                arrivalTimedFrames++
             }
             if (!probeGate.shouldProbe(frame.timestampNs)) {
                 bypassedProbes++
@@ -167,7 +190,10 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         }catch(error: Exception){
             errors++;enabled=false;phase=FrameGenerationPhase.ERROR;reason="fallback: ${error.javaClass.simpleName}";flushHeld(false)
             runCatching {deliver(frame,false)}.onFailure {close()};retireBackend()
-        }finally{frame.release()}
+        } finally {
+            if (frame !== input) frame.release()
+            input.release()
+        }
     }
     /** Actual renderer draws, not generated submissions, detect downstream saturation. */
     fun observePresentation(draws: Long,nowMs: Long){
@@ -192,8 +218,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | arrival-timed frames=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,arrivalTimedFrames,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}
@@ -206,5 +232,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             retireBackend()
             finishShutdown()
         },0)
+    }
+
+    private companion object {
+        const val MAX_INPUT_AGE_NS = 50_000_000L
     }
 }

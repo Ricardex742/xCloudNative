@@ -1693,7 +1693,7 @@
     <string name="ui_2709c05e1df6ca3c" formatted="false">"클라우드 서비스 테스트"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare가 연결 국가를 추정합니다. Xbox는 게임을 실행하지 않고 각 서비스의 이용 권한을 확인합니다."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"진단 정보를 다운로드/xCLOUD에 저장했습니다.\n{0}"</string>
-    <string name="ui_1dc17bf14be11a8d">"TV 직접 출력 — 실험 기능"</string>
+    <string name="ui_6781a54eb82903f7">"직접 출력 — 실험 기능"</string>
     <string name="ui_a9f856f22a924ad3">"색상과 선명도를 기본값으로 두고 원본 영상을 사용하세요. 필터와 캡처는 기본 렌더러로 돌아갑니다."</string>
     <string name="ui_9d717142d8fa9f2c">"요청을 보냈습니다. Xbox의 새 프레임을 기다리는 중…"</string>
     <string name="ui_e13441dae3abd6e9">"요청한 해상도로 영상을 받았습니다."</string>

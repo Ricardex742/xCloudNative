@@ -1,8 +1,11 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.SurfaceTexture
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -14,6 +17,7 @@ import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.dashboard.*
 import com.xcloud.tclnative.webrtc.NativePointer
 import org.junit.Assert.*
+import org.webrtc.DirectVideoTarget
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -83,6 +87,46 @@ class LiveAspectUiTest {
             controller.pause().stop().destroy()
         }
     }
+    @Test fun phoneDirectOutputFallsBackToEglOnOrientationChangeAndPictureInPicture() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val renderer = ReflectionHelpers.getField<AiPqSurfaceRenderer>(activity, "surfaceRenderer")
+        val texture = SurfaceTexture(0)
+        val surface = object : Surface(texture) {
+            override fun isValid() = true
+        }
+        var fallbacks = 0
+
+        fun startDirectOutput(): DirectVideoTarget {
+            val target = DirectVideoTarget(surface, object : DirectVideoTarget.Listener {
+                override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+                override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
+                                                     width: Int, height: Int) = Unit
+                override fun onFallback(target: DirectVideoTarget) { fallbacks++ }
+            })
+            ReflectionHelpers.setField(renderer, "directTarget", target)
+            return target
+        }
+
+        try {
+            val rotate = startDirectOutput()
+            ReflectionHelpers.setField(activity, "playbackOrientation", Configuration.ORIENTATION_LANDSCAPE)
+            activity.onConfigurationChanged(Configuration(activity.resources.configuration).apply {
+                orientation = Configuration.ORIENTATION_PORTRAIT
+            })
+            assertEquals("EGL/ORIENTATION_CHANGED", rotate.state())
+
+            val miniPlayer = startDirectOutput()
+            activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
+            assertEquals("EGL/PICTURE_IN_PICTURE", miniPlayer.state())
+            assertEquals(2, fallbacks)
+        } finally {
+            controller.pause().stop().destroy()
+            surface.release()
+            texture.release()
+        }
+    }
+
     @Test fun gameMenuAppliesStretchAndZoomWithoutReconnectingAndReleasesContactsInTheOldSpace() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val context=controller.get()

@@ -35,7 +35,7 @@ class MotionFrameSinkTest {
         fun flush(){advance(0)}
     }
     private class Backend(private val clock: Clock): MotionInterpolationBackend {
-        var signature=20;var costNs=0L;var fail=false;var prepared=0;var committed=0;var leases=0;var closes=0
+        var signature=20;var costNs=0L;var fail=false;var prepared=0;var committed=0;var leases=0;var closes=0;var resets=0
         var callback: (()->Unit)?=null
         val buffers=mutableListOf<Buffer>()
         override fun prepare(frame: VideoFrame): ByteArray {
@@ -50,7 +50,7 @@ class MotionFrameSinkTest {
             buffers+=b;return VideoFrame(b,0,timestampNs)
         }
         override fun commit(){committed++}
-        override fun reset()=Unit
+        override fun reset(){resets++}
         override fun diagnostics()="synthetic test backend"
         override fun close(released: ()->Unit){closes++;if(leases==0)released()else callback=released}
     }
@@ -132,6 +132,55 @@ class MotionFrameSinkTest {
         sink.close();clock.flush();assertEquals(1,clock.closes);assertEquals(1,backend.closes)
         assertTrue(backend.buffers.all {it.refs==0})
     }
+    @Test fun missingWebRtcRenderTimesUseArrivalAndGenerateOrderedMidpointsAtThirtyFps() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val seen = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val buffers = mutableListOf<Buffer>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+
+        repeat(30) { index ->
+            backend.signature = 32 + index % 2 * 12
+            originals += clock.now
+            // The pinned Android WebRTC bridge can expose -1 microsecond in nanoseconds.
+            buffers += push(sink, -1_000L)
+            clock.flush()
+            clock.advance(if (index % 2 == 0) 32_800_000L else 33_900_000L)
+        }
+
+        assertEquals(25, backend.buffers.size)
+        assertEquals(55, seen.size)
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        assertTrue(sink.diagnostics().contains("arrival-timed frames=30"))
+        sink.close()
+        clock.flush()
+        assertTrue((buffers + backend.buffers).all { it.refs == 0 })
+    }
+
+    @Test fun arrivalTimingStillPassesThroughDistinctSixtyFpsContent() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val originals = mutableListOf<Long>()
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+
+        repeat(120) { index ->
+            backend.signature = 32 + index % 2 * 12
+            originals += clock.now
+            push(sink, 0L)
+            clock.flush()
+            clock.advance(16_666_667L)
+        }
+
+        assertEquals(originals, seen)
+        assertEquals(0L, sink.snapshot().generated)
+        assertTrue(backend.prepared < originals.size)
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun fullRateContentKeepsEveryOriginalAndProbesOnlyShortWindows() {
         val clock = Clock()
         val backend = Backend(clock)
@@ -243,13 +292,25 @@ class MotionFrameSinkTest {
         sink.close();clock.flush();assertEquals(0,clock.closes)
         retained.forEach {it.release()};assertEquals(0,backend.leases);assertEquals(1,clock.closes)
     }
-    @Test fun aTimestampEpochResetAndZeroTimestampsCannotFreezeTheOriginalPath(){
-        val clock=Clock();val backend=Backend(clock);val seen=mutableListOf<Long>()
-        val sink=MotionFrameSink(VideoSink {seen+=it.timestampNs},{backend},clock)
-        for(ts in listOf(1_000_000_000L,1_033_333_333L,10L,0L,0L,33_333_343L)){
-            push(sink,ts);clock.flush();clock.advance(33_333_333L)
+    @Test fun switchingTimingSourcesClearsHistoryAndPreservesEveryOriginalFrame() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val seen = mutableListOf<Long>()
+        val expected = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+
+        for (timestamp in listOf(1_000_000_000L, 1_033_333_333L, 10L, 0L, -1_000L, 33_333_343L)) {
+            expected += if (timestamp > 0) timestamp else clock.now
+            push(sink, timestamp)
+            clock.flush()
+            clock.advance(33_333_333L)
         }
-        assertTrue(seen.contains(10));assertEquals(2,seen.count {it==0L})
-        sink.close();clock.flush();assertEquals(1,clock.closes)
+
+        assertEquals(expected, seen)
+        assertEquals(2, backend.resets)
+        assertEquals(0L, sink.snapshot().generated)
+        sink.close()
+        clock.flush()
+        assertEquals(1, clock.closes)
     }
 }
