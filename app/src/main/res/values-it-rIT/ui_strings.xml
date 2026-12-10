@@ -1690,4 +1690,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Gioca all’ultimo titolo"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Richiesta: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Protezione della fluidità"</string>
+    <string name="ui_2709c05e1df6ca3c" formatted="false">"Verifica offerte cloud"</string>
+    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare stima il paese della connessione. Xbox verifica l’accesso a ciascuna offerta senza avviare un gioco."</string>
 </resources>

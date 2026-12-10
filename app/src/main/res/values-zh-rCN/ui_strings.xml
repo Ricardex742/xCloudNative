@@ -1690,4 +1690,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"游玩上次的游戏"</string>
     <string name="ui_3e308bc118637954" formatted="false">"请求：{0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"帧率保护"</string>
+    <string name="ui_2709c05e1df6ca3c" formatted="false">"测试云游戏服务"</string>
+    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare 估算连接所在的国家或地区。Xbox 会在不启动游戏的情况下检查各项服务的访问权限。"</string>
 </resources>

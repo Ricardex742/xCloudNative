@@ -1690,4 +1690,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Запустить последнюю игру"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Запрошено: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Защита частоты кадров"</string>
+    <string name="ui_2709c05e1df6ca3c" formatted="false">"Проверить облачные предложения"</string>
+    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare определяет примерную страну подключения. Xbox проверяет доступ к каждому предложению без запуска игры."</string>
 </resources>

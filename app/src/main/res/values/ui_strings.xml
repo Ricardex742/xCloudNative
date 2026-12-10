@@ -1692,4 +1692,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false" tools:ignore="UnusedResources">"Jogar o último"</string>
     <string name="ui_3e308bc118637954" formatted="false" tools:ignore="UnusedResources">"Solicitado: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false" tools:ignore="UnusedResources">"Proteção de fluidez"</string>
+    <string name="ui_2709c05e1df6ca3c" formatted="false" tools:ignore="UnusedResources">"Testar ofertas de nuvem"</string>
+    <string name="ui_bdfb2abce34e8022" formatted="false" tools:ignore="UnusedResources">"A Cloudflare estima o país da conexão. O Xbox verifica a autorização de cada oferta sem abrir um jogo."</string>
 </resources>

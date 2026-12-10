@@ -872,6 +872,9 @@ open class MainActivity : Activity() {
             ConsoleAction(UiText.text("Oferta de nuvem")) {
                 CloudOfferingPanel.show(this) { changed -> if (changed) reconnectCloudOffering() else if (!requiresLogin) retry() }
             }.takeIf { experimental },
+            ConsoleAction(UiText.text("Testar ofertas de nuvem")) {
+                showCloudOfferingTest { accountFailure(error, step, expectedGeneration, retry) }
+            }.takeIf { !requiresLogin && authenticator.getSavedRpsTicket() != null },
             ConsoleAction(UiText.text("Reprodução remota")) { showRemotePlay(onBack = retry) }
                 .takeIf { authenticator.getSavedRpsTicket() != null },
             ConsoleAction(UiText.text("Entrar novamente")) { renderLoginMenu() })
@@ -895,6 +898,35 @@ open class MainActivity : Activity() {
             closeCancels = true
             setOnCancelListener { close() }
             show()
+        }
+    }
+
+    private fun showCloudOfferingTest(back: () -> Unit) {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        ConsoleDialog(this, UiText.text("Testar ofertas de nuvem"), ConsolePanelPurpose.SETTINGS_LIST).apply {
+            body.addView(text(UiText.text("A Cloudflare estima o país da conexão. O Xbox verifica a autorização de cada oferta sem abrir um jogo."), 19))
+            val status = text(UiText.text("Consultando…"), 20).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            body.addView(status)
+            var report: String? = null
+            val copy = addPersistentAction(UiText.text("Copiar diagnóstico")) { report?.let(::copyDiagnostic) }
+            copy.isEnabled = false
+            addAction(UiText.text("Voltar"), back)
+            setOnCancelListener { back() }
+            closeCancels = true
+            show()
+            val job = mainScope.launch {
+                val country = async { ConnectionCountry.lookup() }
+                val outcomes = authenticator.probeCloudOfferings()
+                val diagnostic = cloudOfferingDiagnostic(version, country.await(), outcomes)
+                if (isShowing) {
+                    report = diagnostic
+                    status.text = diagnostic
+                    copy.isEnabled = true
+                }
+            }
+            addCleanup { job.cancel() }
         }
     }
 
@@ -1357,7 +1389,8 @@ open class MainActivity : Activity() {
             startupTiming = { showStartupTiming(::back) },
             cloudOfferingChanged = if (activeGame == null) ::reconnectCloudOffering else null,
             trialGtaVi = if (activeGame == null && session.offering == CloudOffering.CLOUDGAMING) ::showGtaViTrial else null,
-            recentHomeChannel = if (recentHome.supportsChannel) ({ showRecentHomeChannel(::back) }) else null)
+            recentHomeChannel = if (recentHome.supportsChannel) ({ showRecentHomeChannel(::back) }) else null,
+            cloudOfferingTest = if (activeGame == null) ::showCloudOfferingTest else null)
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest

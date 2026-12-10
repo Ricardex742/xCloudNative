@@ -94,6 +94,7 @@ class ShortcutStartupTest {
                 val labels = all(dialog.panel).filterIsInstance<TextView>()
                 val exact = "AUTH_GSSV / HTTP 403 / RegionNotSupported"
                 assertTrue(labels.any { it.text.contains(exact) })
+                assertTrue(labels.any { it.text.toString().equals("Testar ofertas de nuvem", true) })
                 assertTrue(labels.single { it.text.toString().equals("Copiar diagnóstico", true) }.performClick())
                 val clipboard = controller.get().getSystemService(ClipboardManager::class.java)
                 val copy = clipboard!!.primaryClip!!.getItemAt(0).text.toString()

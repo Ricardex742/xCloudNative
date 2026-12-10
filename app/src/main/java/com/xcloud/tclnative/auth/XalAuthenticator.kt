@@ -298,8 +298,30 @@ class XalAuthenticator(
 
     private suspend fun cloudAuthorization(snapshot: AccountCredentials.Snapshot, offering: CloudOffering, requestedBypass: RegionBypass,
                                            onProgress: (String) -> Unit, forDashboard: Boolean,
-                                           network: PlaybackNetwork? = null): XCloudSession {
-        val grant = streamingGrant(snapshot, onProgress, network)
+                                           network: PlaybackNetwork? = null): XCloudSession =
+        authorizeCloudOffering(streamingGrant(snapshot, onProgress, network), offering, requestedBypass, onProgress,
+            forDashboard, network)
+
+    /** Compare authorization responses for the current account without replacing its dashboard grant. */
+    internal suspend fun probeCloudOfferings(): Map<CloudOffering, Result<Unit>> {
+        val probes = result {
+            val grant = streamingGrant(credentials.snapshot())
+            val outcomes = CloudOffering.entries.associateWith { offering ->
+                result {
+                    credentials.requireCurrent(grant.generation)
+                    authorizeCloudOffering(grant, offering, RegionBypass.OFF, {}, false, null)
+                    Unit
+                }
+            }
+            credentials.requireCurrent(grant.generation)
+            outcomes
+        }
+        return probes.getOrElse { error -> CloudOffering.entries.associateWith { Result.failure(error) } }
+    }
+
+    private suspend fun authorizeCloudOffering(grant: StreamingGrant, offering: CloudOffering, requestedBypass: RegionBypass,
+                                               onProgress: (String) -> Unit, forDashboard: Boolean,
+                                               network: PlaybackNetwork?): XCloudSession {
         val generation = grant.generation
         val user = grant.user
         val xsts = grant.xsts

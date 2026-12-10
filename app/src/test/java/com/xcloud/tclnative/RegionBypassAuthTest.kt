@@ -37,6 +37,41 @@ class RegionBypassAuthTest {
         enqueue(if (status == 200) """{"gsToken":"cloud","offeringSettings":{"regions":[{"name":"available-region","isDefault":true,"baseUri":"${server.url("/")}"}]}}"""
             else """{"code":"RegionNotSupported","private":"must-not-appear"}""", status)
     }
+    @Test fun offerProbeUsesOneGrantAndKeepsTheExistingDashboardAndLogin() = runBlocking {
+        val saved = tokens.read()
+        val login = auth(offering = { CloudOffering.CLOUDGAMING }, mode = { RegionBypass.JAPAN })
+        exchange()
+        val active = login.authenticateToXCloud().getOrThrow()
+        assertEquals(CloudOffering.CLOUDGAMING, active.offering)
+        repeat(3) { server.takeRequest() }
+
+        exchange()
+        enqueue("""{"code":"InvalidCountry","message":"private body"}""", 403)
+        val outcomes = login.probeCloudOfferings()
+        assertTrue(outcomes.getValue(CloudOffering.XGPUWEB).isSuccess)
+        val rejection = outcomes.getValue(CloudOffering.CLOUDGAMING).exceptionOrNull() as CloudHttpException
+        assertEquals("InvalidCountry", rejection.serviceCode)
+        assertEquals(7, server.requestCount)
+        val requests = List(4) { server.takeRequest() }
+        assertEquals(listOf("/user", "/xsts", "/cloud", "/cloudgaming"), requests.map { it.path })
+        requests.forEach { assertNull(it.getHeader("X-Forwarded-For")) }
+        assertEquals(saved, tokens.read())
+
+        enqueue("""{"Token":"store-grant"}""")
+        assertTrue(login.loadStoreAuthorization().isSuccess)
+    }
+
+    @Test fun offerProbeReportsSharedLoginFailureWithoutContactingEitherOffer() = runBlocking {
+        enqueue("""{"code":"Unavailable"}""", 503)
+        val outcomes = auth().probeCloudOfferings()
+        for (offer in CloudOffering.entries) {
+            val failure = outcomes.getValue(offer).exceptionOrNull() as CloudHttpException
+            assertEquals("AUTH_XBL", failure.stage)
+            assertEquals(503, failure.status)
+        }
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun disabledIsTheDefaultAndDoesNotSendAnyForwardedHeader() = runBlocking {
         exchange()
         val first = auth().authenticateToXCloud().getOrThrow()

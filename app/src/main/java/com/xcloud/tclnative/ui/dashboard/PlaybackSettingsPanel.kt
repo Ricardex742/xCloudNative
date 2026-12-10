@@ -76,6 +76,7 @@ class PlaybackSettingsPanel(
     private val cloudOfferingChanged: (() -> Unit)? = null,
     private val trialGtaVi: ((() -> Unit) -> Unit)? = null,
     private val recentHomeChannel: (() -> Unit)? = null,
+    private val cloudOfferingTest: ((() -> Unit) -> Unit)? = null,
     private val gameImageScope: (() -> Boolean)? = null,
     private val switchImageScope: (() -> Unit)? = null,
     private val imageStatus: (() -> String)? = null,
@@ -509,6 +510,9 @@ class PlaybackSettingsPanel(
             if (allowAccountChanges) settingAction(ConsoleGlyph.REFRESH, UiText.text("Verificar atualização")) {
                 AppUpdatePanel(context).show { showDiagnostics() }
             } else null,
+            cloudOfferingTest?.let { test ->
+                settingAction(ConsoleGlyph.NETWORK, UiText.text("Testar ofertas de nuvem")) { test { showDiagnostics() } }
+            },
             recovery?.let { settingAction(ConsoleGlyph.REFRESH,UiText.text("Recuperar / recarregar transmissão"),it) },
             currentDiagnostics?.let { settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Diagnóstico da partida"),it) },
             startupTiming?.let { settingAction(ConsoleGlyph.DIAGNOSTICS, UiText.text("Início da partida"), it) },

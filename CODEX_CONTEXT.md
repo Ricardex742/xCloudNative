@@ -8,6 +8,8 @@ Em **Configurações › Rede › Oferta de nuvem**, **CLOUDGAMING — experimen
 
 O diagnóstico do `0.50.8-cloud-diagnostics` mostra e copia a oferta, a etapa, o tipo de falha, o status HTTP e o código do serviço quando disponíveis. A mensagem aparece também antes do catálogo e mantém as opções de voltar ao XGPUWEB e entrar novamente. O diagnóstico de abertura identifica `DeviceTypeNotAllowed` como recusa do tipo de dispositivo e permite copiar o código. A classificação usa os campos sanitizados da resposta. O acesso continua condicionado à autorização do serviço.
 
+**Ajuda e diagnóstico › Testar ofertas de nuvem** também aparece quando uma conexão falha e há login salvo. O teste consulta o código de país da conexão pela Cloudflare e compara as respostas de autorização do Xbox na rede atual. Usa a mesma conta nas duas consultas, sem alterar a oferta selecionada ou abrir jogo. O resultado copiável inclui código de país, origem da estimativa e resultado por oferta. A estimativa é independente da classificação usada pelo Xbox.
+
 ## Nitidez simples nos perfis de imagem
 
 O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre os perfis. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
