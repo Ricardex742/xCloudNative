@@ -1,12 +1,12 @@
 package com.xcloud.tclnative.capture
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
+import com.xcloud.tclnative.storage.publishMediaStoreFile
 import java.io.File
 import java.io.IOException
 
@@ -28,20 +28,8 @@ internal fun publishCapture(context: Context, file: File) {
     val video = file.extension == "mp4"
     val collection = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-        put(MediaStore.MediaColumns.MIME_TYPE, captureMime(file))
-        put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/xCLOUD")
-        put(MediaStore.MediaColumns.IS_PENDING, 1)
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(collection, values) ?: throw IOException("CAPTURE_MEDIASTORE")
-    try {
-        copyCapture(context, file, uri)
-        val published = resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        if (published == 0) throw IOException("CAPTURE_PUBLISH")
-    } catch (error: Exception) {
-        runCatching { resolver.delete(uri, null, null) }
-        throw error
+    val directory = if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+    publishMediaStoreFile(context.contentResolver, collection, file.name, captureMime(file), "$directory/xCLOUD") {
+        copyCapture(context, file, it)
     }
 }

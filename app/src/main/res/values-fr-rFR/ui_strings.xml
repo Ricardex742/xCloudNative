@@ -1692,4 +1692,5 @@
     <string name="ui_121ef01aaccff401" formatted="false">"Protection de la fluidité"</string>
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Tester les offres cloud"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare estime le pays de la connexion. Xbox vérifie l’accès à chaque offre sans lancer de jeu."</string>
+    <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostic enregistré dans Téléchargements/xCLOUD.\n{0}"</string>
 </resources>

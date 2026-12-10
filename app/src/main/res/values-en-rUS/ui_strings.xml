@@ -1692,4 +1692,5 @@
     <string name="ui_121ef01aaccff401" formatted="false">"Frame rate protection"</string>
     <string name="ui_2709c05e1df6ca3c" formatted="false">"Test cloud offers"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare estimates the connection country. Xbox checks access to each offer without starting a game."</string>
+    <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostics saved in Downloads/xCLOUD.\n{0}"</string>
 </resources>

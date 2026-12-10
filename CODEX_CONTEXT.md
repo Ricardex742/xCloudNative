@@ -445,3 +445,5 @@ Esta seção registra a revisão anterior, entregue no código 96. A composiçã
 ## Menu da partida, imagem por jogo e recentes na TV
 
 O seletor de resolução usa o canal de controle WebRTC ativo. A resolução recebida vem das estatísticas da transmissão. O perfil do jogo pode herdar os ajustes do aparelho ou guardar uma combinação própria por conta e título. A ficha do catálogo consulta a estimativa de fila por GET na região da partida. O histórico combina recebimento, decodificação e apresentação. A entrada do catálogo na TV permite abrir o último jogo disponível pelo fluxo de atalhos. O comportamento do encoder Xbox e a navegação física do launcher exigem validação em aparelho.
+
+A exportação de diagnóstico em TVs Android 10 ou mais recentes publica JSON em Downloads/xCLOUD pelo MediaStore. O Android móvel continua oferecendo o seletor de documentos e pode gravar em Downloads se o seletor estiver ausente. A exportação ao vivo inclui resolução pedida, recebida e estado do renderer. O comportamento no gerenciador de arquivos de cada TV precisa de validação em aparelho.

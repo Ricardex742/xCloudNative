@@ -1692,4 +1692,5 @@
     <string name="ui_121ef01aaccff401" formatted="false">"帧率保护"</string>
     <string name="ui_2709c05e1df6ca3c" formatted="false">"测试云游戏服务"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare 估算连接所在的国家或地区。Xbox 会在不启动游戏的情况下检查各项服务的访问权限。"</string>
+    <string name="ui_02f1c11f0c5ea202" formatted="false">"诊断已保存至下载/xCLOUD。\n{0}"</string>
 </resources>

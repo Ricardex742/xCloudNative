@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 178
-        versionName = "0.50.10-offer-diagnostics"
+        versionCode = 179
+        versionName = "0.50.11-tv-diagnostic-export"
     }
 
     signingConfigs {

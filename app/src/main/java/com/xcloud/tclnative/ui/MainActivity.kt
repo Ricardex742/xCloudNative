@@ -118,6 +118,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.*
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 open class MainActivity : Activity() {
     protected open fun createAuthenticator() = XalAuthenticator(this)
@@ -325,6 +326,7 @@ open class MainActivity : Activity() {
     private val startupReportStore by lazy { StartupDiagnosticsStore(applicationContext) }
     private var lastSessionReport: SessionReport?=null
     private var pendingDiagnosticExport: String?=null
+    private var diagnosticExportJob: Job? = null
     private var hudLibraryPanel: GameHudLibraryPanel? = null
     private var pendingHudExport: String? = null
     private var pendingHudImport: ((String) -> Unit)? = null
@@ -1743,7 +1745,11 @@ open class MainActivity : Activity() {
         }
     }
     private fun exportDiagnostic(payload: String) {
-        if (pendingDiagnosticExport != null) return
+        if (pendingDiagnosticExport != null || diagnosticExportJob?.isActive == true) return
+        if (Build.VERSION.SDK_INT >= 29 && devicePlatform.television) {
+            saveDiagnosticToDownloads(payload)
+            return
+        }
         pendingDiagnosticExport = payload
         val request = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/json").putExtra(Intent.EXTRA_TITLE, "xcloud-diagnostics.json")
@@ -1751,23 +1757,36 @@ open class MainActivity : Activity() {
             startActivityForResult(request, REQUEST_DIAGNOSTIC_EXPORT)
         } catch (_: android.content.ActivityNotFoundException) {
             pendingDiagnosticExport = null
-            val clipboard = getSystemService(ClipboardManager::class.java)
-            if (clipboard == null) {
-                showDiagnosticExportError()
-                return
-            }
-            ConsoleDialogs.message(this, UiText.text("Exportar diagnóstico"),
-                UiText.text("Não foi possível salvar o diagnóstico neste aparelho."), listOf(
-                    ConsoleAction(UiText.text("Copiar")) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), payload))
-                        Toast.makeText(this, UiText.text("Diagnóstico copiado."), Toast.LENGTH_SHORT).show()
-                    }, ConsoleAction(UiText.text("Fechar")) {}
-                ))
+            if (Build.VERSION.SDK_INT >= 29) saveDiagnosticToDownloads(payload)
+            else showDiagnosticCopyFallback(payload)
         }
     }
 
-    private fun showDiagnosticExportError() {
-        Toast.makeText(this, UiText.text("Não foi possível salvar o diagnóstico neste aparelho."), Toast.LENGTH_LONG).show()
+    @androidx.annotation.RequiresApi(29)
+    private fun saveDiagnosticToDownloads(payload: String) {
+        diagnosticExportJob = mainScope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) { publishDiagnostic(contentResolver, payload) }
+                if (!isFinishing && !isDestroyed) ConsoleDialogs.message(this@MainActivity,
+                    UiText.text("Exportar diagnóstico"),
+                    UiText.text("Diagnóstico salvo em Downloads/xCLOUD.\n{0}", UiText.nested(name)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showDiagnosticCopyFallback(payload)
+            }
+        }
+    }
+
+    private fun showDiagnosticCopyFallback(payload: String) {
+        if (isFinishing || isDestroyed) return
+        val actions = listOfNotNull(
+            ConsoleAction(UiText.text("Copiar")) { copyDiagnostic(payload) }
+                .takeIf { getSystemService(ClipboardManager::class.java) != null },
+            ConsoleAction(UiText.text("Fechar")) {}
+        )
+        ConsoleDialogs.message(this, UiText.text("Exportar diagnóstico"),
+            UiText.text("Não foi possível salvar o diagnóstico neste aparelho."), actions)
     }
 
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
@@ -1785,14 +1804,14 @@ open class MainActivity : Activity() {
             pendingDiagnosticExport = null
             val uri = data?.data
             if (resultCode == RESULT_OK && payload != null && uri != null) {
-                mainScope.launch {
+                diagnosticExportJob = mainScope.launch {
                     try {
-                        withContext(Dispatchers.IO) {
-                            val stream = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
-                            stream.bufferedWriter(Charsets.UTF_8).use { it.write(payload) }
-                        }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { showDiagnosticExportError() }
+                        withContext(Dispatchers.IO) { writeDiagnostic(contentResolver, uri, payload) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        showDiagnosticCopyFallback(payload)
+                    }
                 }
             }
             return
@@ -2340,7 +2359,16 @@ open class MainActivity : Activity() {
         val session = listOfNotNull(controllerPath.buttonDiagnostics(), gyro.diagnostics(),
             playbackSignaling?.keepAliveDiagnostics(), webrtcClient?.inputDiagnostics(), webrtcClient?.iceDiagnostics(),
             transmissionRecovery?.diagnostics(), officialTouch?.diagnostics()).joinToString("\n")
-        showCopyableErrorDialog(UiText.text("Áudio e vídeo"),UiText.text("{0} {1} | Android {2} | {3}\n{4}\n{5}\n{6}\n{7}",UiText.nested(Build.MANUFACTURER),UiText.nested(Build.MODEL),UiText.nested(Build.VERSION.RELEASE),UiText.nested(Build.HARDWARE),UiText.nested(videoDiagnostics()),UiText.nested(playbackSignaling?.profileDiagnostics() ?: ""),UiText.nested(webrtcClient?.audioDiagnostics() ?: ""),UiText.nested(streamHistory.report()))+"\n"+session,onBack=onBack)
+        val video = videoDiagnostics()
+        val received = latestMetrics
+        val requested = sessionSettings?.resolution
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val diagnostic = JSONObject().put("schema", 1).put("version", version).put("kind", "live-video")
+            .put("requestedResolution", requested?.name)
+            .put("receivedWidth", received?.width).put("receivedHeight", received?.height)
+            .put("renderer", video)
+        showCopyableErrorDialog(UiText.text("Áudio e vídeo"),UiText.text("{0} {1} | Android {2} | {3}\n{4}\n{5}\n{6}\n{7}",UiText.nested(Build.MANUFACTURER),UiText.nested(Build.MODEL),UiText.nested(Build.VERSION.RELEASE),UiText.nested(Build.HARDWARE),UiText.nested(video),UiText.nested(playbackSignaling?.profileDiagnostics() ?: ""),UiText.nested(webrtcClient?.audioDiagnostics() ?: ""),UiText.nested(streamHistory.report()))+"\n"+session,onBack=onBack,
+            export = { exportDiagnostic(diagnostic.toString(2)) })
     }
     private fun pressXboxButton() {
         controllerPath.xboxMenuRequested()

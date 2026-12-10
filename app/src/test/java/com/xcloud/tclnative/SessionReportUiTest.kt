@@ -3,12 +3,17 @@ package com.xcloud.tclnative
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.Cursor
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -28,9 +33,40 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.ByteArrayOutputStream
 import org.json.JSONObject
+
+class DiagnosticDownloadProvider : ContentProvider() {
+    val bytes = ByteArrayOutputStream()
+    lateinit var entry: ContentValues
+    lateinit var collection: Uri
+    @Volatile var published = false
+    @Volatile var removed = false
+    var rejectPublication = false
+
+    override fun onCreate() = true
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        collection = uri
+        entry = ContentValues(values)
+        assertEquals(1, entry.getAsInteger(MediaStore.MediaColumns.IS_PENDING).toInt())
+        return uri.buildUpon().appendPath("1").build()
+    }
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int {
+        if (rejectPublication) return 0
+        assertEquals(0, values?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+        published = true
+        return 1
+    }
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
+        removed = true
+        return 1
+    }
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?,
+                       sortOrder: String?): Cursor? = null
+    override fun getType(uri: Uri) = "application/json"
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],qualifiers="w1280dp-h720dp-land-mdpi")
@@ -165,6 +201,67 @@ class SessionReportUiTest {
             c.pause().stop().destroy()
         }
     }
+
+    @Test @Config(sdk=[29, 34])
+    fun tvExportsToDownloadsEvenWithoutADocumentPicker() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val provider = Robolectric.buildContentProvider(DiagnosticDownloadProvider::class.java).create(MediaStore.AUTHORITY).get()
+        val controller = Robolectric.buildActivity(NoDocumentPickerActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            shadowOf(activity.contentResolver).registerOutputStream(diagnosticDownloadUri(), provider.bytes)
+            ReflectionHelpers.setField(activity, "latestMetrics", StreamMetrics(width = 1920, height = 1080))
+            ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings(resolution = StreamResolution.HD_1080_HQ))
+            MainActivity::class.java.getDeclaredMethod("showLiveDiagnostics", Function0::class.java).apply {
+                isAccessible = true
+            }.invoke(activity, {})
+            val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
+            label(dialog.panel, "EXPORTAR DIAGNÓSTICO").performClick()
+            val deadline = System.nanoTime() + 3_000_000_000L
+            while (!provider.published && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(provider.published)
+            assertEquals(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), provider.collection)
+            assertEquals("Download/xCLOUD", provider.entry.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+            assertTrue(provider.entry.getAsString(MediaStore.MediaColumns.DISPLAY_NAME).matches(Regex("xcloud-diagnostics-[0-9]+[.]json")))
+            val content = provider.bytes.toString(Charsets.UTF_8.name())
+            val diagnostic = JSONObject(content)
+            assertEquals("live-video", diagnostic.getString("kind"))
+            assertEquals("HD_1080_HQ", diagnostic.getString("requestedResolution"))
+            assertEquals(1920, diagnostic.getInt("receivedWidth"))
+            assertEquals(1080, diagnostic.getInt("receivedHeight"))
+            assertTrue(diagnostic.getString("renderer").contains("Surface"))
+            assertFalse(diagnostic.has("input"))
+            assertNull(shadowOf(activity).nextStartedActivityForResult)
+            dialog.dismiss()
+        } finally {
+            ShadowDialog.getLatestDialog()?.dismiss()
+            controller.pause().stop().destroy()
+            shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, false)
+        }
+    }
+
+    @Test @Config(sdk=[29, 34])
+    fun failedDownloadPublicationRemovesItsPendingFile() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val provider = Robolectric.buildContentProvider(DiagnosticDownloadProvider::class.java).create(MediaStore.AUTHORITY).get()
+        provider.rejectPublication = true
+        shadowOf(app.contentResolver).registerOutputStream(diagnosticDownloadUri(), provider.bytes)
+        assertThrows(java.io.IOException::class.java) {
+            publishDiagnostic(app.contentResolver, """{"text":"vídeo"}""")
+        }
+        assertEquals("""{"text":"vídeo"}""", provider.bytes.toString(Charsets.UTF_8.name()))
+        assertTrue(provider.removed)
+        assertFalse(provider.published)
+    }
+
+    @android.annotation.SuppressLint("NewApi") // Called only by tests configured for API 29 and newer.
+    private fun diagnosticDownloadUri(): Uri =
+        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY).buildUpon().appendPath("1").build()
 
     @Test fun devicesWithoutADocumentPickerCanExplicitlyCopyTheStructuredExport() {
         val controller = Robolectric.buildActivity(NoDocumentPickerActivity::class.java).setup()

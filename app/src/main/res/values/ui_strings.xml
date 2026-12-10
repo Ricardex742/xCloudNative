@@ -1694,4 +1694,5 @@
     <string name="ui_121ef01aaccff401" formatted="false" tools:ignore="UnusedResources">"Proteção de fluidez"</string>
     <string name="ui_2709c05e1df6ca3c" formatted="false" tools:ignore="UnusedResources">"Testar ofertas de nuvem"</string>
     <string name="ui_bdfb2abce34e8022" formatted="false" tools:ignore="UnusedResources">"A Cloudflare estima o país da conexão. O Xbox verifica a autorização de cada oferta sem abrir um jogo."</string>
+    <string name="ui_02f1c11f0c5ea202" formatted="false" tools:ignore="UnusedResources">"Diagnóstico salvo em Downloads/xCLOUD.\n{0}"</string>
 </resources>
