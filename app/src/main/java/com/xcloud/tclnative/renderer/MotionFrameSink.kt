@@ -19,6 +19,11 @@ interface MotionInterpolationBackend {
     /** Keep shared output textures alive until the renderer returns every retained buffer. */
     fun close(released: () -> Unit)
 }
+internal interface NativeThirtyMotionBackend {
+    /** Prepares both frames for a GPU-only cut check. Returns false while history is being primed. */
+    fun prepareNativeThirty(frame: VideoFrame): Boolean
+}
+
 internal class ImageLabGlScheduler: FramePacingScheduler {
     private val thread=HandlerThread("image-lab-motion",Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     val handler=Handler(thread.looper)
@@ -42,6 +47,10 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private var retiring=0
     private var schedulerClosed=false
     private val cadence=ContentFrameCadence(sourceFps)
+    private val nativeThirtyCadence = NativeThirtyCadence()
+    private var timingTimestampNs = 0L
+    private var nativeThirtyPath = false
+    private var consecutiveNativeMisses = 0
     private val probeGate = FrameSignatureProbeGate()
     private val waiting = if (sourceFps == 60) FrameGenerationPhase.WAITING_60 else FrameGenerationPhase.WAITING
     private val workBudgetMs = if (sourceFps == 60) 5.0 else 8.0
@@ -66,6 +75,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private val work=DoubleArray(32)
     private val sortedWork = DoubleArray(work.size)
     @Volatile private var signatureProbes = 0L
+    @Volatile private var gpuCadenceFrames = 0L
     @Volatile private var bypassedProbes = 0L
     @Volatile private var arrivalTimedFrames = 0L
     @Volatile private var workloadReductions = 0
@@ -116,6 +126,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 backend?.reset()
                 cadence.reset()
                 probeGate.reset()
+                nativeThirtyCadence.reset()
+                timingTimestampNs = 0L
                 expired++
                 phase=FrameGenerationPhase.LATE
                 reason="input frame too late"
@@ -130,6 +142,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     backend?.reset()
                     cadence.reset()
                     probeGate.reset()
+                    nativeThirtyCadence.reset()
+                    timingTimestampNs = 0L
                     lastTimestamp = Long.MIN_VALUE
                     phase = waiting
                     reason = "frame timing source changed"
@@ -148,8 +162,40 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             }
             val start=scheduler.nowNs()
             val engine=backend ?: backendFactory().also { backend=it;protectionOverride?.let(it::updateProtection) }
-            signatureProbes++
-            val decision=cadence.observe(frame.timestampNs,engine.prepare(frame), arrivalTimed = useArrival)
+            val nativeBackend = if (sourceFps == 30) engine as? NativeThirtyMotionBackend else null
+            val intervalNs = frame.timestampNs - timingTimestampNs
+            timingTimestampNs = frame.timestampNs
+            val useGpuCadence = nativeBackend != null && nativeThirtyCadence.observe(intervalNs, useArrival)
+            if (nativeThirtyPath != useGpuCadence) {
+                flushHeld(true)
+                nativeThirtyPath = useGpuCadence
+                engine.reset()
+                cadence.reset()
+                probeGate.reset()
+                consecutiveNativeMisses = 0
+                samples = 0
+                at = 0
+            }
+            if (nativeBackend != null && !useGpuCadence && intervalNs !in ContentFrameCadence.FAST_INTERVAL_NS) {
+                // Until 30 fps is stable, only the 60 fps duplicate detector needs the signature.
+                engine.reset()
+                cadence.reset()
+                phase = waiting
+                reason = "waiting for stable 30 fps delivery"
+                deliver(frame, false)
+                return
+            }
+            val decision = if (useGpuCadence && nativeBackend != null) {
+                gpuCadenceFrames++
+                val ready = nativeBackend.prepareNativeThirty(frame)
+                ContentFrameCadence.Decision(
+                    if (ready) ContentFrameCadence.Action.INTERPOLATE else ContentFrameCadence.Action.PASS,
+                    intervalNs
+                )
+            } else {
+                signatureProbes++
+                cadence.observe(frame.timestampNs, engine.prepare(frame), arrivalTimed = useArrival)
+            }
             when(decision.action){
                 ContentFrameCadence.Action.RESET -> {flushHeld(sourceFps==60);lastTimestamp=Long.MIN_VALUE;engine.commit();deliver(frame,false);phase=waiting;reason="history reset/cut"}
                 ContentFrameCadence.Action.PASS -> {flushHeld(true);engine.commit();deliver(frame,false);phase=waiting;reason="source not confirmed as moving $sourceFps fps"}
@@ -164,7 +210,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                         engine.commit()
                         if(synthesized==null||scheduler.nowNs()>deadline-1_000_000L){
                             synthesized?.release();expired++;deliver(frame,false);phase=FrameGenerationPhase.LATE;reason="generated frame unavailable/late"
+                            if (useGpuCadence) consecutiveNativeMisses++
                         }else{
+                            consecutiveNativeMisses = 0
                             try {deliver(synthesized,true)}finally{synthesized.release()}
                             frame.retain();held=frame;heldDue=deadline
                             scheduler.post(present,((deadline-scheduler.nowNs()+999_999L)/1_000_000L).coerceAtLeast(0))
@@ -187,19 +235,25 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 for (index in 0 until samples) sum += sortedWork[index]
                 workMeanMs = sum / samples
                 workP95Ms = sortedWork[((samples-1)*.95).toInt()]
-                if (samples >= 12 && (workP95Ms > workBudgetMs || ms > 100)) {
+                val missedDeadlines = useGpuCadence && consecutiveNativeMisses >= 6
+                val overBudget = workP95Ms > workBudgetMs
+                if (samples >= 12 && (overBudget || missedDeadlines || ms > 100)) {
                     if (ms <= 100 && sourceFps == 30 && engine.reduceWorkload()) {
                         workloadReductions++
                         cadence.reset()
                         probeGate.reset()
+                        consecutiveNativeMisses = 0
                         samples = 0
                         warmup = 0
                         at = 0
                         phase = waiting
                         reason = "processing budget exceeded; retrying with smaller interpolation textures"
-                    } else {
-                        disable("processing budget exceeded; original frames preserved")
+                    } else if (!useGpuCadence || missedDeadlines || ms > 100) {
+                        val cause = if (missedDeadlines) "repeated synthesis deadline misses" else "processing budget exceeded"
+                        disable("$cause; original frames preserved")
                     }
+                    // For native 30 fps, meeting the midpoint deadline and keeping real-frame
+                    // cadence are required. A P95 above the 8 ms target alone selects lower quality.
                 }
             }
         }catch(error: Exception){
@@ -233,8 +287,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}

@@ -1,7 +1,8 @@
 // Original xCloudNative bidirectional midpoint reconstruction, MIT.
 precision highp float;
 varying vec2 tc;
-uniform sampler2D source,history_tex,flow_forward,flow_backward;
+uniform sampler2D source,history_tex,flow_forward,flow_backward,scene_mask;
+uniform int gate_scene;
 uniform vec2 frame_size;
 uniform int protection;
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
@@ -9,6 +10,10 @@ vec2 decode(vec2 v){return (v*255.-vec2(128.))*(32./127.);}
 vec3 current(vec2 uv){return texture2D(source,clamp(uv,.5/frame_size,1.-.5/frame_size)).rgb;}
 float box(vec2 p,vec2 lo,vec2 hi){vec2 a=smoothstep(lo-.015,lo+.015,p),b=1.-smoothstep(hi-.015,hi+.015,p);return a.x*a.y*b.x*b.y;}
 void main(){
+ if(gate_scene!=0 && texture2D(scene_mask,vec2(.5)).r<.5){
+  // Hold the older frame until the new scene's real presentation time.
+  gl_FragColor=vec4(texture2D(history_tex,tc).rgb,1.);return;
+ }
  vec4 f=texture2D(flow_forward,tc),b=texture2D(flow_backward,tc);
  vec2 forward=decode(f.xy),backward=decode(b.xy);
  vec2 uvA=clamp(tc-.5*forward/frame_size,.5/frame_size,1.-.5/frame_size);

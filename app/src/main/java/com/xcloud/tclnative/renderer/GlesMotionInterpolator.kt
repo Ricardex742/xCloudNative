@@ -25,7 +25,7 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
 
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
-    private var protection: Int, useFence: Boolean = false): MotionInterpolationBackend {
+    private var protection: Int, useFence: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
     private var egl: EglBase?=null
     private val frameDrawer=VideoFrameDrawer()
     private val copy=GlRectDrawer()
@@ -33,6 +33,11 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var previous: GlTextureFrameBuffer?=null
     private var current: GlTextureFrameBuffer?=null
     private var signature: GlTextureFrameBuffer?=null
+    private var previousSignature: GlTextureFrameBuffer? = null
+    private var motionGate: GlTextureFrameBuffer? = null
+    private var sceneCheck: LabGlPass? = null
+    private var gpuCadence = false
+    private var pendingSourceRead = false
     private var forward: GlTextureFrameBuffer?=null
     private var backward: GlTextureFrameBuffer?=null
     private var flow: LabGlPass?=null
@@ -61,6 +66,23 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         }catch(error: Exception){runCatching {created.release()};throw error}
     }
     override fun prepare(frame: VideoFrame): ByteArray {
+        gpuCadence = false
+        prepareTextures(frame)
+        pixels.clear()
+        GLES20.glReadPixels(0, 0, 32, 18, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+        pendingSourceRead = false
+        repeat(luma.size) { luma[it] = pixels.get(it * 4) }
+        GlUtil.checkNoGLES2Error("motion signature readback")
+        return luma
+    }
+
+    override fun prepareNativeThirty(frame: VideoFrame): Boolean {
+        gpuCadence = true
+        prepareTextures(frame)
+        return valid
+    }
+
+    private fun prepareTextures(frame: VideoFrame) {
         check(!closing)
         val w=frame.rotatedWidth;val h=frame.rotatedHeight
         require(w>0&&h>0&&w<=4096&&h<=4096&&w.toLong()*h<=2_500_000L){"frame generation requires at most 2.5 MP"}
@@ -75,17 +97,15 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         previous!!.setSize(size.width, size.height)
         current!!.setSize(size.width, size.height)
         if(signature==null)signature=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(32,18)}
+        if(previousSignature==null)previousSignature=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(32,18)}
         if(thumbnail==null)thumbnail=LabGlPass(assets,"fg-signature.frag")
         copyTimer?.begin()
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,current!!.frameBufferId)
+            pendingSourceRead = true
             frameDrawer.drawFrame(frame, copy, null, 0, 0, size.width, size.height)
             thumbnail!!.draw(signature!!, size.width, size.height, mapOf("source" to current!!.textureId))
-            pixels.clear();GLES20.glReadPixels(0,0,32,18,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixels)
-            repeat(luma.size){luma[it]=pixels.get(it*4)}
-            GlUtil.checkNoGLES2Error("motion signature")
         }finally{copyTimer?.end()}
-        return luma
     }
     override fun interpolate(timestampNs: Long): VideoFrame? {
         if(!valid||closing)return null
@@ -101,13 +121,24 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         if(midpoint==null)midpoint=LabGlPass(assets,"fg-interpolate.frag")
         flowTimer?.begin()
         try {
+            val gateTextures = if (gpuCadence) {
+                if (motionGate == null) motionGate = GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(1, 1) }
+                if (sceneCheck == null) sceneCheck = LabGlPass(assets, "fg-motion-gate.frag")
+                val gate = checkNotNull(motionGate)
+                sceneCheck!!.draw(gate, width, height, mapOf(
+                    "source" to signature!!.textureId, "history_tex" to previousSignature!!.textureId))
+                mapOf("scene_mask" to gate.textureId)
+            } else emptyMap()
+            val before = previous!!.textureId
+            val now = current!!.textureId
             // Keep vector search and reconstruction in source pixels at every quality.
-            flow!!.draw(forward!!,width,height,mapOf("history_tex" to previous!!.textureId,"source" to current!!.textureId))
-            flow!!.draw(backward!!,width,height,mapOf("history_tex" to current!!.textureId,"source" to previous!!.textureId))
-            midpoint!!.draw(slot.target!!,width,height,mapOf("source" to current!!.textureId,"history_tex" to previous!!.textureId,
-                "flow_forward" to forward!!.textureId,"flow_backward" to backward!!.textureId),protection)
+            flow!!.draw(forward!!, width, height, mapOf("history_tex" to before, "source" to now) + gateTextures)
+            flow!!.draw(backward!!, width, height, mapOf("history_tex" to now, "source" to before) + gateTextures)
+            midpoint!!.draw(slot.target!!, width, height, mapOf("source" to now, "history_tex" to before,
+                "flow_forward" to forward!!.textureId, "flow_backward" to backward!!.textureId) + gateTextures, protection)
         }finally{flowTimer?.end()}
         if (!producerReady()) return null
+        pendingSourceRead = false
         slot.busy=true
         val buffer=TextureBufferImpl(workWidth,workHeight,VideoFrame.TextureBuffer.Type.RGB,slot.target!!.textureId,
             Matrix(),handler,yuv){
@@ -152,7 +183,24 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         GlUtil.checkNoGLES2Error("motion interpolation handoff")
         return true
     }
-    override fun commit(){val old=previous;previous=current;current=old;valid=true}
+    private fun finishSourceRead() {
+        // The decoder can reuse the source as soon as the Java frame is released. Normally
+        // the synthesis handoff has already signaled; priming and dropped frames still need it.
+        if (!pendingSourceRead) return
+        GLES20.glFinish()
+        pendingSourceRead = false
+    }
+
+    override fun commit() {
+        finishSourceRead()
+        val old = previous
+        previous = current
+        current = old
+        val oldSignature = previousSignature
+        previousSignature = signature
+        signature = oldSignature
+        valid = true
+    }
     override fun updateProtection(value: Int){protection=value}
     override fun reset(){valid=false}
 
@@ -163,13 +211,15 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     }
 
     override fun diagnostics()=String.format(Locale.US,
-        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature readback=32x18 | GPU_HANDOFF/%s; timeout=%d",
+        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
         width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
+        if (gpuCadence) "GPU-only 32x18" else "readback 32x18",
         if (fenceEnabled) "FENCE" else if (fenceFallback) "FINISH_FALLBACK" else "FINISH", fenceTimeouts)
     override fun close(released: () -> Unit){
         if(this.released){released();return}
         if(closing)return
+        finishSourceRead()
         closing=true;valid=false;closeCallback=released;finishClose()
     }
     private fun finishClose(){
@@ -177,9 +227,9 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         released=true
         runCatching {
             egl?.makeCurrent()
-            listOf(previous,current,signature,forward,backward).forEach {it?.release()}
+            listOf(previous,current,signature,previousSignature,motionGate,forward,backward).forEach {it?.release()}
             slots.forEach {it.target?.release();it.target=null}
-            flow?.release();midpoint?.release();thumbnail?.release();copy.release();frameDrawer.release();yuv.release()
+            flow?.release();midpoint?.release();thumbnail?.release();sceneCheck?.release();copy.release();frameDrawer.release();yuv.release()
             copyTimer?.release();flowTimer?.release()
         }
         runCatching {egl?.release()};egl=null
@@ -197,6 +247,7 @@ internal class LabGlPass(context: Context,asset: String){
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.frameBufferId);GLES20.glViewport(0,0,target.width,target.height)
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);shader.useProgram()
         GLES20.glUniform2f(u("frame_size"),w.toFloat(),h.toFloat());GLES20.glUniform1i(u("protection"),protection)
+        GLES20.glUniform1i(u("gate_scene"), if ("scene_mask" in textures) 1 else 0)
         textures.entries.forEachIndexed {index,(name,texture)->
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0+index);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);GLES20.glUniform1i(u(name),index)
         }

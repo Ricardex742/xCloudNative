@@ -11,9 +11,7 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
     private var previousDuplicate: Boolean?=null
     private var alternations=0
     private var nativeRun=0
-    private val nativeIntervals = LongArray(5)
-    private var nativeIntervalAt = 0
-    private var nativeWindowNs = 0L
+    private val nativeThirty = NativeThirtyCadence()
     var duplicateCadence=false;private set
     fun reset(){previous=null;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
     fun observe(timestampNs: Long,signature: ByteArray, arrivalTimed: Boolean = false): Decision {
@@ -32,12 +30,11 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
             nativeRun = if (delta in FAST_INTERVAL_NS && difference > 3.0) nativeRun + 1 else 0
             return Decision(if (nativeRun >= 5) Action.INTERPOLATE else Action.PASS, delta, difference)
         }
-        val nativeRange = if (arrivalTimed) ARRIVAL_INTERVAL_NS else 31_000_000L..39_000_000L
-        if(delta in nativeRange){
+        val stable = nativeThirty.observe(delta, arrivalTimed)
+        if(delta in NativeThirtyCadence.intervalRange(arrivalTimed)){
             duplicateCadence=false;alternations=0;previousDuplicate=null
-            val stable = if (arrivalTimed) observeNativeArrival(delta) else ++nativeRun >= 5
             val interval=timestampNs-contentTimestamp;contentTimestamp=timestampNs
-            val validInterval = if (arrivalTimed) ARRIVAL_INTERVAL_NS else 31_000_000L..40_000_000L
+            val validInterval = if (arrivalTimed) NativeThirtyCadence.intervalRange(true) else 31_000_000L..40_000_000L
             return Decision(if(stable&&difference>1.0&&interval in validInterval) Action.INTERPOLATE else Action.PASS,interval,difference)
         }
         resetNativeCadence()
@@ -57,24 +54,42 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
     }
     private fun resetNativeCadence() {
         nativeRun = 0
-        nativeIntervalAt = 0
-        nativeWindowNs = 0
-    }
-
-    private fun observeNativeArrival(intervalNs: Long): Boolean {
-        if (nativeRun == nativeIntervals.size) nativeWindowNs -= nativeIntervals[nativeIntervalAt]
-        else nativeRun++
-        nativeIntervals[nativeIntervalAt] = intervalNs
-        nativeWindowNs += intervalNs
-        nativeIntervalAt = (nativeIntervalAt + 1) % nativeIntervals.size
-        // Judge local delivery over five intervals. A burst at 60 fps and a sustained slow
-        // source still fail the cadence check even when delivery jitter is small.
-        return nativeRun == nativeIntervals.size &&
-            nativeWindowNs / nativeIntervals.size in 31_000_000L..37_000_000L
+        nativeThirty.reset()
     }
 
     companion object {
-        private val ARRIVAL_INTERVAL_NS = 24_000_000L..44_000_000L
         internal val FAST_INTERVAL_NS = 13_000_000L..20_000_000L
+    }
+}
+
+/** Decoder timing qualifies the simpler native 30 fps path before any GPU readback. */
+internal class NativeThirtyCadence {
+    private val intervals = LongArray(5)
+    private var count = 0
+    private var next = 0
+    private var sumNs = 0L
+
+    fun reset() {
+        count = 0
+        next = 0
+        sumNs = 0
+    }
+
+    fun observe(deltaNs: Long, arrivalTimed: Boolean): Boolean {
+        if (deltaNs !in intervalRange(arrivalTimed)) {
+            reset()
+            return false
+        }
+        if (count == intervals.size) sumNs -= intervals[next] else count++
+        intervals[next] = deltaNs
+        sumNs += deltaNs
+        next = (next + 1) % intervals.size
+        // Delivery jitter can average out. Require several consecutive 30 fps gaps.
+        return count == intervals.size && (!arrivalTimed || sumNs / intervals.size in 31_000_000L..37_000_000L)
+    }
+
+    companion object {
+        fun intervalRange(arrivalTimed: Boolean) =
+            if (arrivalTimed) 24_000_000L..44_000_000L else 31_000_000L..39_000_000L
     }
 }

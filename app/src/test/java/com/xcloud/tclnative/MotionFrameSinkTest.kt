@@ -34,7 +34,7 @@ class MotionFrameSinkTest {
         }
         fun flush(){advance(0)}
     }
-    private class Backend(private val clock: Clock): MotionInterpolationBackend {
+    private open class Backend(private val clock: Clock): MotionInterpolationBackend {
         var signature=20;var costNs=0L;var fail=false;var prepared=0;var committed=0;var leases=0;var closes=0;var resets=0
         var callback: (()->Unit)?=null
         var onReduce: () -> Boolean = { false }
@@ -56,6 +56,22 @@ class MotionFrameSinkTest {
         override fun diagnostics()="synthetic test backend"
         override fun close(released: ()->Unit){closes++;if(leases==0)released()else callback=released}
     }
+    private class NativeBackend(private val clock: Clock) : Backend(clock), NativeThirtyMotionBackend {
+        private var history = false
+        var gpuFrames = 0
+        override fun prepareNativeThirty(frame: VideoFrame): Boolean {
+            gpuFrames++
+            clock.now += costNs
+            val ready = history
+            history = true
+            return ready
+        }
+        override fun reset() {
+            super.reset()
+            history = false
+        }
+    }
+
     private fun push(sink: MotionFrameSink,timestamp: Long): Buffer {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
@@ -242,6 +258,87 @@ class MotionFrameSinkTest {
         assertEquals(originals, seen)
         assertEquals(0L, sink.snapshot().generated)
         assertTrue(backend.prepared < originals.size)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun nativeThirtyAvoidsReadbackAndKeepsTimelyIntermediatesAboveTheSoftBudget() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 9_000_000L }
+        val originals = mutableListOf<Long>()
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        val step = 33_333_333L
+        var next = clock.now
+
+        repeat(60) {
+            clock.advance(next - clock.now)
+            originals += next
+            push(sink, -1_000L)
+            clock.flush()
+            next += step
+        }
+        clock.advance(next - clock.now)
+
+        assertEquals(55, backend.gpuFrames)
+        assertEquals(0, backend.prepared)
+        assertEquals(54L, sink.snapshot().generated)
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (a, b) -> a < b })
+        assertTrue(sink.acceptingGeneration)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun nativeThirtySuspendsAfterRepeatedMissedDeadlinesAndKeepsTheOriginals() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 18_000_000L }
+        val originals = mutableListOf<Long>()
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        val step = 33_333_333L
+        var next = clock.now
+
+        repeat(62) {
+            clock.advance(next - clock.now)
+            originals += next
+            push(sink, next)
+            clock.flush()
+            next += step
+        }
+
+        assertEquals(originals, seen)
+        assertEquals(0L, sink.snapshot().generated)
+        assertEquals(FrameGenerationPhase.PROTECTED, sink.snapshot().phase)
+        assertTrue(sink.diagnostics().contains("repeated synthesis deadline misses"))
+        assertEquals(0, backend.prepared)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun nativeThirtyExitsImmediatelyWhenDistinctSixtyFpsReturns() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        repeat(25) {
+            push(sink, clock.now)
+            clock.flush()
+            clock.advance(33_333_333L)
+        }
+        val generatedBefore = sink.snapshot().generated
+        val originals = (0 until 60).map { clock.now + it * 16_666_667L }
+        originals.forEachIndexed { index, timestamp ->
+            backend.signature = if (index % 2 == 0) 32 else 64
+            push(sink, timestamp)
+            clock.flush()
+            clock.advance(16_666_667L)
+        }
+
+        // The first frame can still be in the previous timing window. The very next
+        // 60 fps frame leaves the GPU-only path and the former history is discarded.
+        assertEquals(generatedBefore + 1, sink.snapshot().generated)
+        assertEquals(originals, seen.takeLast(originals.size))
         sink.close()
         clock.flush()
     }

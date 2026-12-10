@@ -38,7 +38,7 @@ def draw(p,textures,w,h,params=None):
     target=texture(None,w,h);f=uint();gen_fbo(1,C.byref(f));bind_fbo(0x8D40,f);attach(0x8D40,0x8CE0,0x0DE1,target,0)
     assert status(0x8D40)==0x8CD5
     use_program(p);viewport(0,0,w,h)
-    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,
+    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,
             'frame_size':(w,h),'stage_size':(w,h),'output_size':(w,h)}|(params or {})
     for key,value in params.items():
         u=uniform_location(p,key.encode())
@@ -125,6 +125,27 @@ for work_w,work_h,flow_w,flow_h in [(86,64,48,27),(64,48,32,18)]:
     _,shown=draw(composite,{'source':generated,'processed':generated},w,h,{'comparison':1})
     reduced_error=mse(shown,reference,20,w,h)
     verify(reduced_error<min(25,blend_error*.35),f'Reduced {work_w}x{work_h} motion tier lost the pan: {reduced_error}')
+# For native 30 fps the scene decision stays in a GPU texture. The same mask
+# skips flow work and makes the midpoint hold the previous frame across a cut.
+scene=program('fg-motion-gate.frag')
+checks+=1
+thumb_a,_=draw(signature,{'source':ta},32,18,{'frame_size':(w,h)})
+thumb_b,_=draw(signature,{'source':tb},32,18,{'frame_size':(w,h)})
+thumb_white=texture([255,255,255,255]*(32*18),32,18)
+mask_pan,pan=draw(scene,{'history_tex':thumb_a,'source':thumb_b},1,1)
+mask_cut,cut=draw(scene,{'history_tex':thumb_a,'source':thumb_white},1,1)
+_,still=draw(scene,{'history_tex':thumb_a,'source':thumb_a},1,1)
+verify(pan[0]==255 and cut[0]==0 and still[0]==0,'GPU scene gate did not distinguish movement, cuts and still images')
+params={'frame_size':(w,h),'gate_scene':1}
+_,masked_flow=draw(flow,{'history_tex':ta,'source':tb,'scene_mask':mask_cut},64,36,params)
+verify(all(masked_flow[i:i+3]==[128,128,0] for i in range(0,len(masked_flow),4)),
+       'The flow shader did not skip a rejected scene')
+_,masked_cut=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf,'scene_mask':mask_cut},
+                  w,h,params)
+verify(max(abs(x-y) for x,y in zip(masked_cut,a))<=1,'Scene cut crossed the previous frame')
+_,masked_pan=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf,'scene_mask':mask_pan},
+                  w,h,params)
+verify(mse(masked_pan,reference,20,w,h)<min(25,blend_error*.35),'GPU scene gate masked stable motion')
 report={'checks':checks,'failures':0,'renderer':get_string(0x1F01).decode(),'motion_midpoint_mse':motion_error,'naive_blend_mse':blend_error,
         'scope':'synthetic GLES correctness and quality; not Android device FPS or latency'}
 out=root/'app/build/reports/image-lab';out.mkdir(parents=True,exist_ok=True)

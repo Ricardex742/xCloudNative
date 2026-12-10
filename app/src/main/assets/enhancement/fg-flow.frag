@@ -1,7 +1,8 @@
 // Original xCloudNative block matching, MIT. Image motion, not engine vectors.
 precision highp float;
 varying vec2 tc;
-uniform sampler2D source,history_tex;
+uniform sampler2D source,history_tex,scene_mask;
+uniform int gate_scene;
 uniform vec2 frame_size;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 float a(vec2 uv){return luma(texture2D(history_tex,clamp(uv,.5/frame_size,1.-.5/frame_size)).rgb);}
@@ -13,6 +14,9 @@ float cost(vec2 v){
   abs(a(tc-vec2(0,d.y))-b(tc+q-vec2(0,d.y))))*.2;
 }
 void main(){
+ if(gate_scene!=0 && texture2D(scene_mask,vec2(.5)).r<.5){
+  gl_FragColor=vec4(vec2(128./255.),0.,1.);return;
+ }
  vec2 best=vec2(0);float score=cost(best),bestCost=score;
  for(int y=-4;y<=4;y++)for(int x=-4;x<=4;x++){
   vec2 v=vec2(float(x),float(y))*8.;float c=cost(v),rank=c+length(v)*.000025;
