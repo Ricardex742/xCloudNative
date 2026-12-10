@@ -1702,5 +1702,4 @@
     <string name="ui_021daf5db13cc55c">"Kein Videobild zur Bestätigung der Anfrage."</string>
     <string name="ui_cbef699bb0ed0345">"Dieselbe Sitzung mit dieser Auflösung neu verbinden"</string>
     <string name="ui_15c013eb865d6444">"Lokale Ausgabe: {0} Bilder/s"</string>
-    <string name="ui_b3695f4b6f25fe92" formatted="false">"Wartezeit ≈ {0}"</string>
 </resources>

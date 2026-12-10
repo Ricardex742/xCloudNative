@@ -1702,5 +1702,4 @@
     <string name="ui_021daf5db13cc55c">"Нет видеоданных для подтверждения запроса."</string>
     <string name="ui_cbef699bb0ed0345">"Переподключиться к той же сессии с этим разрешением"</string>
     <string name="ui_15c013eb865d6444">"Локальный вывод: {0} кадр/с"</string>
-    <string name="ui_b3695f4b6f25fe92" formatted="false">"Очередь ≈ {0}"</string>
 </resources>

@@ -22,6 +22,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -2612,14 +2613,23 @@ class GameDashboardView(
             val card = boundCard
             val estimate = selectedEstimate?.takeIf { card?.key == selectedCard?.key &&
                 card?.playableGame()?.titleId == estimateTitle }
+            val duration = estimate?.let { QueueStatus.duration(it.seconds) }
             val list = designScene == ConsoleScene.XBOX_360 || designScene == ConsoleScene.XBOX_ORIGINAL
             if (list && card != null) {
-                val text = if (estimate == null) card.name else UiText.join(card.name, "   ·   ", estimateLabel(estimate))
-                if (caption.text.toString() != text) caption.text = text
+                if (duration == null) {
+                    if (caption.text.toString() != card.name) caption.text = card.name
+                } else {
+                    val prefix = "${card.name}   ·   "
+                    val size = (16 * scale).roundToInt().coerceAtLeast(1)
+                    val icon = ConsoleIconDrawable(ConsoleGlyph.RECENT, size, caption.textColors).apply { setBounds(0, 0, size, size) }
+                    caption.text = SpannableString("$prefix\uFFFC $duration").apply {
+                        setSpan(ImageSpan(icon, ImageSpan.ALIGN_BASELINE), prefix.length, prefix.length + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
                 queueBadge?.visibility = GONE
                 return
             }
-            if (estimate == null) {
+            if (duration == null) {
                 queueBadge?.visibility = GONE
                 return
             }
@@ -2637,14 +2647,15 @@ class GameDashboardView(
             }
             badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(18).toFloat())
             badge.setTextColor(Color.WHITE)
+            badge.setCompoundDrawablesWithIntrinsicBounds(ConsoleIconDrawable(ConsoleGlyph.RECENT, px(16), badge.textColors), null, null, null)
+            badge.compoundDrawablePadding = px(4)
             badge.background = rounded(0xeb111f1d.toInt(), px(5).toFloat())
             badge.setPadding(px(6), px(3), px(6), px(3))
-            badge.text = estimateLabel(estimate)
+            badge.text = duration
+            badge.contentDescription = UiText.text("Estimativa do Xbox: cerca de {0}.", duration)
             badge.visibility = VISIBLE
         }
 
-        private fun estimateLabel(estimate: QueueEstimate) = UiText.text("Fila ≈ {0}",
-            UiText.nested(QueueStatus.duration(estimate.seconds)))
         private fun bindConsole(game: CatalogCard) {
             val s=scale;val list=designScene==ConsoleScene.XBOX_360 || designScene==ConsoleScene.XBOX_ORIGINAL
             cardScene=designScene;geometryScale=-1f

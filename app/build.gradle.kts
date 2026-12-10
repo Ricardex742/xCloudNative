@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 184
-        versionName = "0.50.16-stats-hud"
+        versionCode = 185
+        versionName = "0.50.17-queue-clock"
     }
 
     signingConfigs {

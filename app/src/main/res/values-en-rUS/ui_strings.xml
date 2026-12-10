@@ -1702,5 +1702,4 @@
     <string name="ui_021daf5db13cc55c">"No video sample to confirm the request."</string>
     <string name="ui_cbef699bb0ed0345">"Reconnect to the same session at this resolution"</string>
     <string name="ui_15c013eb865d6444">"Local presentation: {0} frames/s"</string>
-    <string name="ui_b3695f4b6f25fe92" formatted="false">"Queue ≈ {0}"</string>
 </resources>
