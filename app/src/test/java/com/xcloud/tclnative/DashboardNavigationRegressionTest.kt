@@ -10,7 +10,11 @@ import com.xcloud.tclnative.catalog.*
 import com.xcloud.tclnative.i18n.*
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.signaling.QueueEstimate
 import com.xcloud.tclnative.ui.dashboard.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -51,6 +55,53 @@ class DashboardNavigationRegressionTest {
         val b=Bitmap.createBitmap(v.width,v.height,Bitmap.Config.ARGB_8888);v.draw(Canvas(b))
         File("build/reports/themes/regression-$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) };b.recycle()
     }
+    @Test fun onlyTheSelectedCoverShowsAFreshQueueEstimate() {
+        val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = lifecycle.get()
+        DashboardTheme.apply(activity, UiTheme.XBOX_SERIES)
+        val calls = mutableListOf<String>()
+        val late = CompletableDeferred<Unit>()
+        val view = GameDashboardView(activity, GameLibrary(activity, "queue-tiles"), {}, {}, {}, {}, onEstimate = {
+            calls += it.titleId
+            when (it.titleId) {
+                "NAV-0" -> withContext(NonCancellable) { late.await(); QueueEstimate(50) }
+                "NAV-1" -> QueueEstimate(17)
+                else -> null
+            }
+        })
+        try {
+            activity.setContentView(view)
+            lifecycle.windowFocusChanged(true)
+            view.setGames(games())
+            view.selectTab(LibraryTab.ALL)
+            layout(view)
+            val main = shadowOf(Looper.getMainLooper())
+            fun estimates() = all(view).filterIsInstance<TextView>().filter { it.tag == "catalog-wait-estimate" && it.isShown }
+            fun focus(index: Int) {
+                val cover = checkNotNull(grid(view).findViewHolderForAdapterPosition(index)).itemView
+                assertTrue(cover.requestFocus())
+                main.idleFor(java.time.Duration.ofMillis(450))
+            }
+            focus(0)
+            assertTrue(estimates().isEmpty())
+            focus(1)
+            assertEquals(listOf("NAV-0", "NAV-1"), calls)
+            assertEquals("Fila ≈ 17s", estimates().single().text.toString())
+            assertTrue(estimates().none { it.isFocusable || it.isClickable })
+            late.complete(Unit)
+            main.idle()
+            assertEquals("Fila ≈ 17s", estimates().single().text.toString())
+            layout(view)
+            capture(view,"catalog-queue-estimate")
+            view.pauseArtwork()
+            assertTrue(estimates().isEmpty())
+        } finally {
+            late.complete(Unit)
+            view.close()
+            lifecycle.pause().stop().destroy()
+        }
+    }
+
     @Test fun onePhoneTapActivatesAnUnfocusedSettingsRowAndGameCover() {
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         instrumentation.setInTouchMode(true)

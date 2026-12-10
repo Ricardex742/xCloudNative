@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 183
-        versionName = "0.50.15-framegen-gpu"
+        versionCode = 184
+        versionName = "0.50.16-stats-hud"
     }
 
     signingConfigs {

@@ -182,6 +182,9 @@ class GameTouchView(context: Context,
             }
         }
     }
+    val menuCornerWidth: Int get() = if (visibility == VISIBLE && menuButton.visibility == VISIBLE) {
+        (menuButton.layoutParams.width + 4 * resources.displayMetrics.density).toInt()
+    } else 0
     fun setMenuCovered(covered: Boolean) { menuButton.visibility=if(isEditing) GONE else if(covered) INVISIBLE else VISIBLE }
 
     fun suspendGameplayTouch(suspended: Boolean) {

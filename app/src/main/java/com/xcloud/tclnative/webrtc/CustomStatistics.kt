@@ -2,16 +2,17 @@ package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.*
-import com.xcloud.tclnative.catalog.CloudPlaytime
 import java.util.Locale
 
 /** Actual receive/decoder counters; no resolution request or quality score is substituted. */
 object CustomStatistics {
-    fun format(metrics: StreamMetrics,input: InputMetrics,settings: StatisticsSettings,playtime: CloudPlaytime=CloudPlaytime()): String {
-        fun number(value: Double?,decimals: Int=1)=value?.takeIf { it.isFinite() && it>=0 }
-            ?.let { String.format(Locale.US,"%.${decimals}f",it) } ?: "n/d"
-        val selected=settings.normalized().fields
-        val measurements=StatisticField.entries.filter { it in selected && it!=StatisticField.PLAYTIME }.map { field ->
+    data class Readout(val field: StatisticField, val value: String)
+
+    private fun number(value: Double?, decimals: Int = 1) = value?.takeIf { it.isFinite() && it >= 0 }
+        ?.let { String.format(Locale.US, "%.${decimals}f", it) } ?: "n/d"
+
+    fun readouts(metrics: StreamMetrics, input: InputMetrics, fields: Set<StatisticField>): List<Readout> =
+        StatisticField.entries.filter { it in fields && it != StatisticField.PLAYTIME }.map { field ->
             val value=when(field) {
                 StatisticField.FPS -> number(metrics.fps,0)
                 StatisticField.RTT -> number(metrics.rttMs)+" ms"
@@ -26,11 +27,10 @@ object CustomStatistics {
                 StatisticField.INPUT -> number(input.maxSchedulerDelayMs)+" ms"
                 StatisticField.PLAYTIME -> error("Playtime has its own line")
             }
-            UiText.text("{0}: {1}",UiText.nested(field.label),UiText.nested(value))
-        }.chunked(3).map { it.joinToString("  ·  ") }
-        val local = metrics.localPresentationFps?.takeIf { StatisticField.FPS in selected }
-            ?.let { UiText.text("Apresentação local: {0} quadros/s", UiText.nested(number(it, 0))) }
-        return ((if(StatisticField.PLAYTIME in selected) listOf(playtime.label) else emptyList())+
-            measurements + listOfNotNull(local)).joinToString("\n")
+            Readout(field, value)
+        }
+
+    fun localPresentation(metrics: StreamMetrics) = metrics.localPresentationFps?.let {
+        UiText.text("Apresentação local: {0} quadros/s", UiText.nested(number(it, 0)))
     }
 }

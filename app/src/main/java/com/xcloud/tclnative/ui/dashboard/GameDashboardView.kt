@@ -60,6 +60,8 @@ import com.xcloud.tclnative.catalog.XboxFriend
 import com.xcloud.tclnative.catalog.FriendPresence
 import com.xcloud.tclnative.catalog.ownershipProductKey
 import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.signaling.QueueEstimate
+import com.xcloud.tclnative.signaling.QueueStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +103,7 @@ class GameDashboardView(
     private val onTouchSettings: ((() -> Unit) -> Unit)? = null,
     private val onControlSettings: ((() -> Unit) -> Unit)? = null,
     private val onPlayLast: ((String) -> Unit)? = null,
-    private val onEstimate: (suspend (GameTitle) -> com.xcloud.tclnative.signaling.QueueEstimate?)? = null
+    private val onEstimate: (suspend (GameTitle) -> QueueEstimate?)? = null
 ) : FrameLayout(context) {
     private val devicePolicy=DevicePerformancePolicy.read(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -191,6 +193,9 @@ class GameDashboardView(
     }
     private var selectedCard: CatalogCard? = null
     val selectedGame: GameTitle? get() = selectedCard?.playableGame()
+    private var estimateJob: Job? = null
+    private var estimateTitle: String? = null
+    private var selectedEstimate: QueueEstimate? = null
     private var homePresenceJob: Job? = null
     private var homePresenceAt: Long? = null
     private var homeFriendsByGame: Map<String, List<XboxFriend>>? = null
@@ -527,6 +532,7 @@ class GameDashboardView(
         consoleBackdrop.setArtwork(null)
         shortcutSkins.forEach { it.clear() }
         artworkPaused=true
+        updateQueueEstimate()
         homePresenceAt = null
         homeFriendsByGame = null
         updateHomePresence()
@@ -542,6 +548,7 @@ class GameDashboardView(
         officialGalleries.putAll(pendingGalleries); pendingGalleries.clear()
         refresh()
         posters.resume(); renderProfile()
+        updateQueueEstimate()
         updateHomePresence()
         selectedCard?.let { loadHeaderArtwork(it) }
         adapter.notifyItemRangeChanged(0,adapter.itemCount,"artwork")
@@ -1130,6 +1137,7 @@ class GameDashboardView(
     private fun updateSelected(game: CatalogCard?) {
         val previous = selectedCard
         selectedCard = game
+        updateQueueEstimate()
         updateHomePresence()
         if(previous?.key!=game?.key) refreshSeriesSelection()
         if (previous?.key==game?.key && previous?.name==game?.name && previous?.tileUrl==game?.tileUrl &&
@@ -1164,6 +1172,32 @@ class GameDashboardView(
 
     private fun isPlayingHome() = !artworkPaused && activeTab == LibraryTab.RECENT &&
         searchQuery.isBlank() && !playStationGrid
+
+    private fun updateQueueEstimate() {
+        val load = onEstimate ?: return
+        val game = selectedGame?.takeIf {
+            !closed && !artworkPaused && isAttachedToWindow && hasWindowFocus() && grid.visibility == VISIBLE
+        }
+        if (estimateTitle == game?.titleId) return
+        estimateJob?.cancel()
+        estimateTitle = game?.titleId
+        displayQueueEstimate(null)
+        estimateJob = game?.let {
+            scope.launch {
+                delay(400)
+                val estimate = load(game) ?: return@launch
+                if (!isActive || estimateTitle != game.titleId) return@launch
+                displayQueueEstimate(estimate)
+                delay(90_000)
+                displayQueueEstimate(null)
+            }
+        }
+    }
+
+    private fun displayQueueEstimate(estimate: QueueEstimate?) {
+        selectedEstimate = estimate
+        for (index in 0 until grid.childCount) (grid.getChildAt(index) as? GameCard)?.bindQueueEstimate()
+    }
 
     private fun playingFriends(title: String): List<XboxFriend>? {
         val checked = homePresenceAt ?: return null
@@ -1286,7 +1320,7 @@ class GameDashboardView(
     private fun showGameDetails(card: CatalogCard) {
         if (closed || gameDetails?.isShowing == true) return
         val game = card.playableGame()
-        val estimate: (suspend () -> com.xcloud.tclnative.signaling.QueueEstimate?)? =
+        val estimate: (suspend () -> QueueEstimate?)? =
             if (game != null && onEstimate != null) ({ onEstimate.invoke(game) }) else null
         val shortcut = onGameShortcut
         val options = onGameOptions
@@ -2452,6 +2486,7 @@ class GameDashboardView(
             if(position!=RecyclerView.NO_POSITION) {
                 holder.card.bindArtwork(items[position])
                 holder.card.bindPresence()
+                holder.card.bindQueueEstimate()
             }
         }
         override fun onViewDetachedFromWindow(holder: CoverHolder) {
@@ -2505,6 +2540,7 @@ class GameDashboardView(
         private val purchase = CoverMarkerView(context, CoverMark.PURCHASE)
         private val touchBadge = CoverMarkerView(context, CoverMark.TOUCH)
         private var presenceBadge: HomePresenceBadge? = null
+        private var queueBadge: TextView? = null
         private var descriptionWithoutPresence: String? = null
         var focused = false
             set(value) {
@@ -2552,7 +2588,8 @@ class GameDashboardView(
             if(isAttachedToWindow) bindArtwork(game)
             val s = scale
             badges.bind(game.gamePass, game.seriesOptimized, s)
-            if(designScene!=ConsoleScene.NONE) { bindConsole(game);return }
+            if(designScene!=ConsoleScene.NONE) { bindConsole(game);bindQueueEstimate();return }
+            bindQueueEstimate()
             rowBadges.visibility=GONE;caption.visibility=GONE;caption.background=null;caption.setPadding(0,0,0,0);background=null
             if(cardScene!=ConsoleScene.NONE) {
                 geometryScale=-1f
@@ -2570,6 +2607,44 @@ class GameDashboardView(
             favorite.layoutParams = LayoutParams((31*s).roundToInt(), (31*s).roundToInt(), Gravity.TOP or Gravity.END)
                 .apply { topMargin = (16*s).roundToInt(); marginEnd = (18*s).roundToInt() }
         }
+
+        fun bindQueueEstimate() {
+            val card = boundCard
+            val estimate = selectedEstimate?.takeIf { card?.key == selectedCard?.key &&
+                card?.playableGame()?.titleId == estimateTitle }
+            val list = designScene == ConsoleScene.XBOX_360 || designScene == ConsoleScene.XBOX_ORIGINAL
+            if (list && card != null) {
+                val text = if (estimate == null) card.name else UiText.join(card.name, "   ·   ", estimateLabel(estimate))
+                if (caption.text.toString() != text) caption.text = text
+                queueBadge?.visibility = GONE
+                return
+            }
+            if (estimate == null) {
+                queueBadge?.visibility = GONE
+                return
+            }
+            val s = if (cardHorizontal) carouselScale else scale
+            val px = { dp: Int -> (dp * s).roundToInt().coerceAtLeast(1) }
+            val badge = queueBadge ?: label(16f, false).apply {
+                tag = "catalog-wait-estimate"
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                isFocusable = false
+                isClickable = false
+            }.also { queueBadge = it; cover.addView(it) }
+            badge.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                marginStart = px(6); marginEnd = px(6); topMargin = px(34)
+            }
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(18).toFloat())
+            badge.setTextColor(Color.WHITE)
+            badge.background = rounded(0xeb111f1d.toInt(), px(5).toFloat())
+            badge.setPadding(px(6), px(3), px(6), px(3))
+            badge.text = estimateLabel(estimate)
+            badge.visibility = VISIBLE
+        }
+
+        private fun estimateLabel(estimate: QueueEstimate) = UiText.text("Fila ≈ {0}",
+            UiText.nested(QueueStatus.duration(estimate.seconds)))
         private fun bindConsole(game: CatalogCard) {
             val s=scale;val list=designScene==ConsoleScene.XBOX_360 || designScene==ConsoleScene.XBOX_ORIGINAL
             cardScene=designScene;geometryScale=-1f
@@ -2842,6 +2917,7 @@ class GameDashboardView(
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (!hasWindowFocus) searchKey.cancel()
+        updateQueueEstimate()
         updateHomePresence()
     }
     override fun onDetachedFromWindow() {
@@ -2849,6 +2925,10 @@ class GameDashboardView(
         closeServiceMenu()
         homePresenceJob?.cancel()
         homePresenceJob = null
+        estimateJob?.cancel()
+        estimateJob = null
+        estimateTitle = null
+        displayQueueEstimate(null)
         if (appearanceListening) {
             appearancePrefs.unregisterOnSharedPreferenceChangeListener(appearanceListener)
             appearanceListening = false

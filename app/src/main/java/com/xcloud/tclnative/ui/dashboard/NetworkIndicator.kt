@@ -29,6 +29,8 @@ internal val NetworkQuality.label: String get() = when (this) {
 internal class NetworkIndicator(context: Context, onOpen: () -> Unit) : ImageButton(context) {
     private val density = resources.displayMetrics.density
     private val signal = NetworkSignalDrawable((24 * density).roundToInt())
+    var cornerWidth = 0
+        private set
 
     init {
         background = DashboardTheme.panel(10 * density)
@@ -52,6 +54,7 @@ internal class NetworkIndicator(context: Context, onOpen: () -> Unit) : ImageBut
     fun setCutout(cutout: Rect, rightOffset: Int = 0) {
         val size = (48 * density).roundToInt()
         val margin = (8 * density).roundToInt()
+        cornerWidth = size + margin + rightOffset
         layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.RIGHT).apply {
             topMargin = margin + cutout.top
             rightMargin = margin + cutout.right + rightOffset

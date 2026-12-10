@@ -80,6 +80,7 @@ import com.xcloud.tclnative.ui.dashboard.StartupTimingPanel
 import com.xcloud.tclnative.ui.dashboard.StartupFailurePanel
 import com.xcloud.tclnative.ui.dashboard.TransmissionRecoveryPanel
 import com.xcloud.tclnative.ui.dashboard.NetworkIndicator
+import com.xcloud.tclnative.ui.dashboard.StatisticsOverlay
 import com.xcloud.tclnative.ui.dashboard.SessionOptionsPanel
 import com.xcloud.tclnative.ui.dashboard.ConsoleLoginView
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
@@ -131,7 +132,7 @@ open class MainActivity : Activity() {
     private var immediateJoystickForSession=false
     private lateinit var surfaceRenderer: AiPqSurfaceRenderer
     private lateinit var hudTextView: TextView
-    private lateinit var statsView: TextView
+    private lateinit var statsView: StatisticsOverlay
     private lateinit var networkIndicator: NetworkIndicator
     private val shortcutSettings by lazy { GameShortcutSettings(this) }
     private var shortcutEditor: GameShortcutEditor? = null
@@ -169,7 +170,7 @@ open class MainActivity : Activity() {
     private var directImageAllowed = false
     private var directCaptureJob: Job? = null
     private var latestInput=InputMetrics()
-    private var resumedForGameplayNotifications = false
+    private var activityResumed = false
     private var transmissionReady = false
         set(value) {
             field = value
@@ -471,19 +472,9 @@ open class MainActivity : Activity() {
         queuePanel = GameLoadingView(this) { cancelPlayback() }
         rootLayout.addView(queuePanel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        statsView = com.xcloud.tclnative.i18n.LocalizedTextView(this).apply {
-            textSize = 12f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(190, 0, 0, 0))
-            setPadding(14, 10, 14, 10)
-            visibility = View.GONE
-            isFocusable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        rootLayout.addView(statsView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START
-        ).apply { topMargin = (56 * resources.displayMetrics.density).toInt(); marginStart = 12 })
+        statsView = StatisticsOverlay(this)
+        statsView.place(statisticsSettings, displayCutout)
+        rootLayout.addView(statsView)
         networkWarningsEnabled = shortcutSettings.networkWarnings
         networkIndicator = NetworkIndicator(this) {
             if (gameplayInputEnabled()) { resetController(); showNetworkDetails {} }
@@ -510,7 +501,6 @@ open class MainActivity : Activity() {
                     params.bottomMargin = (18 * resources.displayMetrics.density).toInt() + cutout.bottom
                     sessionStartNotice.layoutParams = params
                 }
-                com.xcloud.tclnative.ui.dashboard.StatisticsOverlayStyle.apply(statsView,statisticsSettings,displayCutout)
                 renderStatistics()
             }
         }
@@ -744,6 +734,7 @@ open class MainActivity : Activity() {
             if (requestedOrientation != desired) requestedOrientation = desired
         }
         updatePortraitLayout()
+        renderStatisticsOverlay()
     }
 
     private fun updatePortraitLayout() {
@@ -2060,6 +2051,7 @@ open class MainActivity : Activity() {
             }
         }
     }
+
     private fun showNetworkDetails(back: () -> Unit) {
         val panel = GameNetworkPanel(this, back, dataUsage = { showDataUsage { showNetworkDetails(back) } }) { showNetworkAnalysis(null, "", { showNetworkDetails(back) }) }
         panel.dialog.setNetworkCutout(displayCutout)
@@ -2363,7 +2355,6 @@ open class MainActivity : Activity() {
             webrtcClient?.setAudioForeground(false)
             rumble.enabled = false; rumble.stop()
             touchView.visibility = View.INVISIBLE
-            statsView.visibility = View.GONE
             networkIndicator.visibility = View.GONE
             hudTextView.visibility = View.GONE
             hideSessionTimeNotice()
@@ -2967,7 +2958,7 @@ open class MainActivity : Activity() {
         val fresh=currentGames.firstOrNull { it.titleId==game?.titleId } ?: game
         if (remotePlayReturn != null) transitionPanel.showRemotePlayExit(fresh)
         else transitionPanel.showExit(fresh,wasPlaying)
-        controlPanel.visibility=View.GONE; statsView.visibility=View.GONE; hudTextView.visibility=View.GONE
+        controlPanel.visibility=View.GONE; hudTextView.visibility=View.GONE
     }
     private suspend fun allowTransitionFrame() {
         if(!activityVisible || !transitionPanel.isAttachedToWindow || !transitionPanel.exiting) return
@@ -3134,8 +3125,6 @@ open class MainActivity : Activity() {
             officialTouch = official
             loadOfficialTouch = null
             controlPanel.visibility = View.GONE
-            statsView.visibility = View.GONE
-            statsView.text = UiText.text("Estatísticas: aguardando amostras WebRTC...")
             hudTextView.visibility = View.GONE
             beginLoading(game, remote)
             hudTextView.text = "PLAY: Solicitando sessão para [$gameName]. Voltar cancela."
@@ -3276,8 +3265,10 @@ open class MainActivity : Activity() {
                         }
                         hudTextView.text = UiText.text("Vídeo nativo ativo [{0}]",UiText.nested(gameName))
                         hudTextView.setTextColor(Color.GREEN)
-                        transmissionReady=true;renderStatistics();resynchronizeUsbInput()
+                        transmissionReady=true
                         setGamePresentation(true)
+                        renderNetworkStatus()
+                        resynchronizeUsbInput()
                         if (nanoTest != null) {
                             nanoTest.noteVideo()
                             if (localControllerPresent()) nanoTest.noteLocalController()
@@ -3783,7 +3774,6 @@ open class MainActivity : Activity() {
                     if (generation == playbackGeneration) {
                         if (!expiredWhileSaved) showCatalogReturn(game,pendingLoadingGame==null)
                         finishLoading()
-                        statsView.visibility = View.GONE
                         hideSessionTimeNotice()
                         officialTouch = null
                         loadOfficialTouch = null
@@ -3949,7 +3939,6 @@ open class MainActivity : Activity() {
         touchView.installOfficialControls(null)
         touchView.configure(TouchMode.OFF)
         finishLoading()
-        statsView.visibility = View.GONE
         hudTextView.visibility = View.GONE
         catalogReturnJob=mainScope.launch {
             val released = withTimeoutOrNull(PlaybackCoordinator.CLEANUP_WAIT_MS) {
@@ -4190,24 +4179,43 @@ open class MainActivity : Activity() {
     }
     private fun refreshStatisticsSettings() {
         statisticsSettings=statisticsStore.read();statistics.configure(statisticsSettings.detailed)
-        if(::statsView.isInitialized) { com.xcloud.tclnative.ui.dashboard.StatisticsOverlayStyle.apply(statsView,statisticsSettings,displayCutout);renderStatistics() }
+        renderStatistics()
     }
     private fun renderStatistics() {
         renderNetworkStatus()
-        if(!::statsView.isInitialized) return
-        statsView.visibility=if(statistics.mode!=0 && transmissionReady && !sessionSaved && !isInPictureInPictureMode) View.VISIBLE else View.GONE
-        if(statsView.visibility!=View.VISIBLE) return
-        val metrics=latestMetrics ?: return
-        val settings=sessionSettings ?: playbackSettings
+        renderStatisticsOverlay()
+    }
+    private fun renderStatisticsOverlay() {
+        if (!::statsView.isInitialized) return
+        if (statistics.mode == 0 || !activityVisible || !activityResumed || !gamePresentationActive || !transmissionReady ||
+            !hasPlaybackBehindPanels() || controlPanel.visibility == View.VISIBLE || queuePanel.visibility == View.VISIBLE ||
+            transitionPanel.visibility == View.VISIBLE || portraitPip || isInPictureInPictureMode) {
+            statsView.visibility = View.GONE
+            return
+        }
+        val rightControl = if (networkIndicator.visibility == View.VISIBLE) networkIndicator.cornerWidth
+            else if (guideTouchControls.active) guideTouchControls.cornerControlSize else 0
+        statsView.place(statisticsSettings, displayCutout, touchView.menuCornerWidth, rightControl)
+        val metrics = latestMetrics
+        if (metrics == null) {
+            statsView.show(emptyList(), UiText.text("Estatísticas: aguardando amostras WebRTC..."), "")
+            return
+        }
+        val detailed = statistics.mode == 2
+        val settings = sessionSettings ?: playbackSettings
         val remote = remotePlayReturn != null
-        val showPlaytime=!remote && (statistics.mode==2 || StatisticField.PLAYTIME in statisticsSettings.fields)
-        if(showPlaytime) dashboard?.let { refreshCloudPlaytime(it,duringPlayback=true) }
-        val playtime=dashboard?.cloudPlaytimeSnapshot() ?: CloudPlaytime()
-        com.xcloud.tclnative.ui.dashboard.StatisticsOverlayStyle.constrain(statsView,rootLayout.width,rootLayout.height)
-        statsView.text=surfaceRenderer.frameGenerationSummary()?.let { "$it\n" }.orEmpty()+if(statistics.mode==2) (if (remote) "" else playtime.label+"\n")+metrics.overlay(latestInput,"",settings.resolution,settings.videoMode==VideoMode.COMPATIBILITY,webrtcClient?.maxBitrateKbps ?: 0)+
-            surfaceRenderer.diagnostics()+"\n"+(webrtcClient?.latencyDiagnostics() ?: "")
-            else CustomStatistics.format(metrics,latestInput,
-                if (remote) statisticsSettings.copy(fields = statisticsSettings.fields - StatisticField.PLAYTIME) else statisticsSettings,playtime)
+        val fields = statisticsSettings.fields
+        val showPlaytime = !remote && (detailed || StatisticField.PLAYTIME in fields)
+        if (showPlaytime) dashboard?.let { refreshCloudPlaytime(it, duringPlayback = true) }
+        val status = listOfNotNull(
+            surfaceRenderer.frameGenerationSummary(),
+            if (showPlaytime) (dashboard?.cloudPlaytimeSnapshot() ?: CloudPlaytime()).label else null,
+            if (StatisticField.FPS in fields) CustomStatistics.localPresentation(metrics) else null
+        ).joinToString("\n")
+        val details = if (detailed) metrics.overlay(latestInput, "", settings.resolution,
+            settings.videoMode == VideoMode.COMPATIBILITY, webrtcClient?.maxBitrateKbps ?: 0) +
+            surfaceRenderer.diagnostics() + "\n" + (webrtcClient?.latencyDiagnostics() ?: "") else ""
+        statsView.show(CustomStatistics.readouts(metrics, latestInput, fields), status, details)
     }
     private fun renderNetworkStatus() {
         if (!::networkIndicator.isInitialized) return
@@ -4419,7 +4427,7 @@ open class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        renderNetworkStatus()
+        renderStatistics()
         updateJoystickDispatch()
         if (!hasFocus) {
             hideSessionTimeNotice()
@@ -4465,14 +4473,14 @@ open class MainActivity : Activity() {
     private fun syncGameplayNotificationCondition(inMiniPlayer: Boolean = isInPictureInPictureMode) {
         if (Build.VERSION.SDK_INT >= 29) {
             GameplayNotificationConditionProvider.setGameplayActive(
-                resumedForGameplayNotifications && transmissionReady && !sessionSaved && !inMiniPlayer
+                activityResumed && transmissionReady && !sessionSaved && !inMiniPlayer
             )
         }
     }
 
     override fun onResume() {
         super.onResume()
-        resumedForGameplayNotifications = true
+        activityResumed = true
         syncGameplayNotificationCondition()
         offerCaptureDocument()
         if (!isInPictureInPictureMode) {
@@ -4486,7 +4494,8 @@ open class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        resumedForGameplayNotifications = false
+        activityResumed = false
+        renderStatisticsOverlay()
         syncGameplayNotificationCondition()
         super.onPause()
     }
@@ -4518,7 +4527,7 @@ open class MainActivity : Activity() {
         dashboard?.pauseArtwork()
         hideSessionTimeNotice()
         dashboard?.closeServiceMenu()
-        renderNetworkStatus()
+        renderStatistics()
         videoVisibilityEpoch++
         shortcutSwitchDialog?.dismiss()
         friendsPanel?.close();friendsPanel=null

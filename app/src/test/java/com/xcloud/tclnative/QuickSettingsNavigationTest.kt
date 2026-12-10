@@ -213,6 +213,7 @@ class QuickSettingsNavigationTest {
         }
         click(panel.showVideo(),"Ajustes avançados")
         check(latest(),"advanced-settings-icons")
+        latest().cancel()
         click(latest(),"Codec:")
         check(latest(),"codec-settings-icons")
         click(panel.showAppearance(),"Tema do aplicativo:")

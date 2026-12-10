@@ -3,7 +3,6 @@ package com.xcloud.tclnative
 import com.xcloud.tclnative.i18n.*
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.webrtc.*
-import com.xcloud.tclnative.catalog.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,38 +15,29 @@ class CustomStatisticsTest {
     private val app get()=RuntimeEnvironment.getApplication()
     @Test fun defaultShowsOnlyTheThreeRequestedMeasurements() {
         UiText.apply(app,AppLanguage.PORTUGUESE)
-        val text=CustomStatistics.format(StreamMetrics(width=1280,height=720,fps=59.0,rttMs=43.0,bitrateMbps=5.5,codec="H264 Main",decodeMs=11.0),InputMetrics(),StatisticsSettings())
-        assertTrue(text.contains("FPS do vídeo: 59"));assertTrue(text.contains("Ping (RTT): 43.0 ms"));assertTrue(text.contains("Bitrate: 5.50 Mbps"))
-        assertFalse(text.contains("1280"));assertFalse(text.contains("H264"));assertFalse(text.contains("decodificação"));assertFalse(text.contains("\n"))
+        val readouts = CustomStatistics.readouts(StreamMetrics(width=1280,height=720,fps=59.0,rttMs=43.0,bitrateMbps=5.5,codec="H264 Main",decodeMs=11.0),
+            InputMetrics(), StatisticsSettings.DEFAULT_FIELDS)
+        assertEquals(listOf(StatisticField.FPS, StatisticField.RTT, StatisticField.BITRATE), readouts.map { it.field })
+        assertEquals(listOf("59", "43.0 ms", "5.50 Mbps"), readouts.map { it.value })
     }
     @Test fun selectionUsesActualReceivedValuesAndUnknownCountersStayUnknown() {
         UiText.apply(app,AppLanguage.PORTUGUESE)
-        val selection=StatisticsSettings(fields=setOf(StatisticField.RESOLUTION,StatisticField.CODEC,StatisticField.RTT))
-        val text=CustomStatistics.format(StreamMetrics(width=1280,height=720,codec="H264 Baseline",rttMs=Double.NaN),InputMetrics(),selection)
-        assertTrue(text.contains("1280×720"));assertTrue(text.contains("H264 Baseline"));assertTrue(text.contains("n/d ms"))
-        assertFalse(text.contains("FPS"));assertFalse(text.contains("NaN"));assertFalse(text.contains("1920"))
+        val selection = setOf(StatisticField.RESOLUTION, StatisticField.CODEC, StatisticField.RTT)
+        val readouts = CustomStatistics.readouts(StreamMetrics(width=1280,height=720,codec="H264 Baseline",rttMs=Double.NaN),
+            InputMetrics(), selection)
+        assertEquals(listOf("n/d ms", "1280×720", "H264 Baseline"), readouts.map { it.value })
     }
-    @Test fun cloudTimeCanBeShownAloneAndPreservesUnlimitedLimitedAndUnavailableServerStates() {
+    @Test fun cloudTimeCanBeSelectedWithoutAddingAnyMeasurementCards() {
         UiText.apply(app,AppLanguage.PORTUGUESE)
-        val selected=StatisticsSettings(fields=setOf(StatisticField.PLAYTIME))
-        for(value in listOf(CloudPlaytime(CloudPlaytimeStatus.UNLIMITED),CloudPlaytime(CloudPlaytimeStatus.LIMITED,45000),
-            CloudPlaytime(CloudPlaytimeStatus.LIMITED,30),CloudPlaytime(failure=PlaytimeFailure.HTTP,httpStatus=400))) {
-            val text=CustomStatistics.format(StreamMetrics(),InputMetrics(),selected,value)
-            assertEquals(value.label,text);assertFalse(text.contains("HTTP"));assertFalse(text.contains("FPS"))
-        }
-    }
-    @Test fun cloudTimeHasItsOwnLineAndRemainsAbsentFromTheDefaultThreeMeasurements() {
-        UiText.apply(app,AppLanguage.PORTUGUESE)
-        val quota=CloudPlaytime(CloudPlaytimeStatus.UNLIMITED)
-        val metrics=StreamMetrics(fps=60.0,rttMs=40.0,bitrateMbps=10.0)
-        val plain=CustomStatistics.format(metrics,InputMetrics(),StatisticsSettings(),quota)
-        assertFalse(plain.contains("Tempo restante"));assertFalse(plain.contains("\n"))
-        val selected=StatisticsSettings(fields=StatisticsSettings.DEFAULT_FIELDS+StatisticField.PLAYTIME)
-        val text=CustomStatistics.format(metrics,InputMetrics(),selected,quota)
-        assertEquals(quota.label,text.lineSequence().first());assertEquals(2,text.lineSequence().count())
-        assertTrue(text.contains("FPS do vídeo: 60"));assertTrue(text.contains("Ping (RTT): 40.0 ms"))
+        val selected = StatisticsSettings(fields = setOf(StatisticField.PLAYTIME))
         StatisticsSettingsStore(app).save(selected)
-        assertTrue(StatisticField.PLAYTIME in StatisticsSettingsStore(app).read().fields)
+        assertEquals(selected.fields, StatisticsSettingsStore(app).read().fields)
+        assertTrue(CustomStatistics.readouts(StreamMetrics(fps=60.0), InputMetrics(), selected.fields).isEmpty())
+    }
+    @Test fun localPresentationUsesTheLocalCadence() {
+        UiText.apply(app,AppLanguage.PORTUGUESE)
+        assertEquals("Apresentação local: 59 quadros/s", CustomStatistics.localPresentation(StreamMetrics(fps=30.0,localPresentationFps=59.0)))
+        assertNull(CustomStatistics.localPresentation(StreamMetrics(fps=30.0)))
     }
     @Test fun savedLayoutSurvivesRestartAndDoesNotChangeVideoOrControllerPreferences() {
         val prefs=app.getSharedPreferences("stream_statistics",0);prefs.edit().clear().commit()

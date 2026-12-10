@@ -177,6 +177,12 @@ class PlaybackSettingsPanel(
         if (sessionPanel != null) sessionPanel.appendTransmission(this, { showVideo() })
         else addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
             UiText.text("Qualidade do vídeo recebido. Vale na próxima partida."),ConsoleGlyph.DISPLAY) { chooseResolution() }
+        addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(value.videoCodec.label))) { chooseCodec() }
+        addMenuItem(ConsoleGlyph.SPEED,UiText.text("Fluidez: {0}",UiText.nested(value.presentationPacing.label))) { choosePacing() }
+        addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Ajuste automático da tela: {0}", UiText.nested(
+            if(value.matchDisplayMode) UiText.text("Ativado") else UiText.text("Desativado")))) {
+            save(value,value.copy(matchDisplayMode=!value.matchDisplayMode)) { showVideo() }
+        }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
         if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         if(!compatibility(value)) {
@@ -217,12 +223,6 @@ class PlaybackSettingsPanel(
         return settingsDialog(UiText.text("Ajustes avançados")).apply {
             if (sessionPanel != null) addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Resolução: {0}",
                 UiText.nested(value.forSession().resolution.label))) { chooseResolution() }
-            addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(value.videoCodec.label))) { chooseCodec() }
-            addMenuItem(ConsoleGlyph.SPEED,UiText.text("Fluidez: {0}",UiText.nested(value.presentationPacing.label))) { choosePacing() }
-            addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Ajuste automático da tela: {0}", UiText.nested(
-                if(value.matchDisplayMode) UiText.text("Ativado") else UiText.text("Desativado")))) {
-                save(value,value.copy(matchDisplayMode=!value.matchDisplayMode)) { showAdvancedVideo() }
-            }
             addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Avançado — métodos e filtros")) { showAdvancedImage { showAdvancedVideo() } }
             addMenuItem(ConsoleGlyph.DIAGNOSTICS,UiText.text("Testes de desempenho")) { showPerformanceTrials() }
             addAction(UiText.text("Voltar")) { showVideo() }
@@ -607,7 +607,7 @@ class PlaybackSettingsPanel(
         }
     }
     fun chooseCodec(): ConsoleDialog {
-        enter(SettingsPage.VIDEO_ADVANCED)
+        enter(SettingsPage.VIDEO)
         val current=store.read()
         return choices(UiText.text("Codec de vídeo"),UiText.join(UiText.text("Padrão mantém a negociação H.264 habitual. Leve oferece somente Baseline, solicita 720p e até 6 Mbps no Automático. O teto manual da partida pode substituir esse orçamento. É um perfil do H.264, sem garantia de ganho se o jogo já usava Baseline. A resolução e o bitrate recebidos dependem do serviço. Compatibilidade também usa Baseline. Aplica-se à próxima partida."),"\n\n",
             UiText.text("Experimentos: High, HEVC, VP9 e AV1 exigem decoder de hardware e suporte do serviço. Se indisponíveis, usamos H.264. Confira o codec recebido no diagnóstico."),"\n\n",UiText.text("Para comparar codecs, use Restaurar imagem original em Upscaling e tratamento. Mais compressão não garante imagem melhor.")),
@@ -617,7 +617,7 @@ class PlaybackSettingsPanel(
         }
     }
     fun choosePacing(): ConsoleDialog {
-        enter(SettingsPage.VIDEO_ADVANCED);val value=store.read()
+        enter(SettingsPage.VIDEO);val value=store.read()
         return choices(UiText.text("Fluidez da apresentação"),UiText.text("Suave agenda os quadros com uma pequena espera e pode aumentar o atraso do controle. Mantém apenas o quadro pendente mais recente; não gera novos quadros. Só atua em Adaptativo. Menor atraso e Compatibilidade mantêm a apresentação imediata. Vale na próxima partida."),
             PresentationPacing.entries.map { it.label to (it==value.presentationPacing) }) { save(value,value.copy(presentationPacing=PresentationPacing.entries[it])) }
     }

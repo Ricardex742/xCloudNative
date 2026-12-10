@@ -1702,4 +1702,5 @@
     <string name="ui_021daf5db13cc55c">"Aucun échantillon vidéo pour confirmer la demande."</string>
     <string name="ui_cbef699bb0ed0345">"Reconnecter la même session à cette résolution"</string>
     <string name="ui_15c013eb865d6444">"Affichage local : {0} images/s"</string>
+    <string name="ui_b3695f4b6f25fe92" formatted="false">"Attente ≈ {0}"</string>
 </resources>

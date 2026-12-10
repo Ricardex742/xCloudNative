@@ -7,6 +7,8 @@ import android.view.*
 import android.widget.*
 import com.xcloud.tclnative.i18n.*
 import com.xcloud.tclnative.settings.*
+import com.xcloud.tclnative.signaling.GameTitle
+import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.dashboard.*
 import com.xcloud.tclnative.ui.streamingHoursPurchaseUrl
 import com.xcloud.tclnative.webrtc.*
@@ -19,6 +21,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.util.Locale
 
@@ -241,24 +244,93 @@ class SessionToolsUiTest {
             latest().dismiss()
         } finally { c.pause().stop().destroy() }
     }
-    @Test fun overlayPositionsFitPhoneAndTvAndTheDefaultIsOnlyOneLine() {
+    @Test fun videoSettingsExposeStreamingControlsImmediatelyAfterTheProfile() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val a = c.get()
+        UiText.apply(a, AppLanguage.PORTUGUESE)
+        val store = PlaybackSettingsStore(a)
+        val session = SessionOptionsPanel(a, SessionOptionsStore(a, "video-rows"), emptyList()) {}
+        val panel = PlaybackSettingsPanel(a, store, {}, {}, {}, {}, sessionPanel = session)
+        try {
+            val dialog = panel.showVideo()
+            val labels = all(dialog.panel).filterIsInstance<TextView>().map { it.text.toString() }
+            val index = labels.indexOfFirst { it.startsWith("Perfil da transmissão:") }
+            assertTrue(index >= 0)
+            assertEquals(listOf("Codec", "Fluidez", "Ajuste automático da tela"),
+                labels.drop(index + 1).take(3).map { it.substringBefore(':') })
+            click(dialog, "Codec:")
+            click(latest(), "VOLTAR")
+            click(latest(), "Fluidez:")
+            click(latest(), "VOLTAR")
+            val before = store.read().matchDisplayMode
+            click(latest(), "Ajuste automático da tela:")
+            assertEquals(!before, store.read().matchDisplayMode)
+            click(latest(), "Ajustes avançados")
+            val advanced = all(latest().panel).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(advanced.none { it.startsWith("Codec:") || it.startsWith("Fluidez:") || it.startsWith("Ajuste automático da tela:") })
+            latest().dismiss()
+        } finally { c.pause().stop().destroy() }
+    }
+
+    @Test fun overlayUsesTheSafeCornerAndWrapsMetricsOnlyWhenNeeded() {
         val c=Robolectric.buildActivity(Activity::class.java).setup();val a=c.get()
         try {
-            for((w,h) in listOf(1280 to 720,1452 to 689)) for(position in StatisticsPosition.entries) {
+            UiText.apply(a,AppLanguage.PORTUGUESE)
+            for((w,h) in listOf(1280 to 720, 1520 to 720, 310 to 680)) for(position in StatisticsPosition.entries) {
                 val settings=StatisticsSettings(position=position,textSize=14)
                 val root=FrameLayout(a).apply { setBackgroundColor(0xff18302b.toInt()) }
-                val overlay=TextView(a).apply { typeface=Typeface.MONOSPACE;setTextColor(Color.WHITE)
-                    text=CustomStatistics.format(StreamMetrics(fps=60.0,rttMs=43.0,bitrateMbps=10.5),InputMetrics(),settings)
-                    isClickable=false;isFocusable=false
-                }
-                root.addView(overlay);StatisticsOverlayStyle.apply(overlay,settings);StatisticsOverlayStyle.constrain(overlay,w,h);a.setContentView(root);layout(root,w,h)
-                assertTrue(overlay.left>=0);assertTrue(overlay.right<=w);assertTrue(overlay.top>=0);assertTrue(overlay.bottom<=h)
-                assertEquals(1,overlay.lineCount);assertFalse(overlay.isClickable)
-                if(position==StatisticsPosition.BOTTOM_LEFT || position==StatisticsPosition.BOTTOM_RIGHT) assertTrue(overlay.top>h/2)
-                else assertTrue(overlay.bottom<h/2)
-                if(position==StatisticsPosition.TOP_RIGHT || position==StatisticsPosition.BOTTOM_RIGHT) assertTrue(overlay.right>w/2)
+                val overlay=StatisticsOverlay(a)
+                val cutout = if (w == 1280) Rect() else Rect(30, 12, 4, 8)
+                overlay.place(settings, cutout, leftControl = if (w == 1280) 0 else 52)
+                overlay.show(CustomStatistics.readouts(StreamMetrics(fps=60.0,rttMs=43.0,bitrateMbps=10.5),
+                    InputMetrics(),settings.fields), "", "")
+                root.addView(overlay);a.setContentView(root);layout(root,w,h)
+                val measuredText = all(overlay).filterIsInstance<TextView>().filter { it.isShown }
+                assertEquals(listOf("FPS do vídeo", "60", "Ping (RTT)", "43.0 ms", "Bitrate", "10.50 Mbps"),
+                    measuredText.map { it.text.toString() })
+                assertTrue(measuredText.none { it.isClickable || it.isFocusable })
+                val rows = overlay.getChildAt(0) as ViewGroup
+                assertEquals(w <= 310, rows.getChildAt(2).top > rows.getChildAt(0).top)
+                val top = position in setOf(StatisticsPosition.TOP_LEFT, StatisticsPosition.TOP_RIGHT)
+                val left = position in setOf(StatisticsPosition.TOP_LEFT, StatisticsPosition.BOTTOM_LEFT)
+                if (top) assertEquals(8 + cutout.top, overlay.top) else assertEquals(h - 8 - cutout.bottom, overlay.bottom)
+                if (left) assertEquals(8 + cutout.left + if (top && w != 1280) 52 else 0, overlay.left)
+                else assertEquals(w - 8 - cutout.right, overlay.right)
                 capture(root,"overlay-${w}x$h-${position.name.lowercase()}")
             }
+        } finally { c.pause().stop().destroy() }
+    }
+
+    @Test fun lateSamplesCannotRestoreStatisticsAfterExitAndReturningToTheApp() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = c.get()
+        fun call(name: String) = MainActivity::class.java.getDeclaredMethod(name).apply { isAccessible = true }.invoke(activity)
+        val overlay = ReflectionHelpers.getField<StatisticsOverlay>(activity, "statsView")
+        val catalog = ReflectionHelpers.getField<View>(activity, "controlPanel")
+        val game = GameTitle("FORZA", "Forza")
+        try {
+            ReflectionHelpers.setField(activity, "activeGame", game)
+            ReflectionHelpers.setField(activity, "gamePresentationActive", true)
+            ReflectionHelpers.setField(activity, "transmissionReady", true)
+            ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings())
+            ReflectionHelpers.setField(activity, "latestMetrics", StreamMetrics(fps=60.0))
+            catalog.visibility = View.GONE
+            call("toggleStatistics")
+            assertEquals(View.VISIBLE, overlay.visibility)
+            c.pause().stop()
+            call("renderStatistics")
+            assertEquals(View.GONE, overlay.visibility)
+            c.restart().resume()
+            assertEquals(View.VISIBLE, overlay.visibility)
+            MainActivity::class.java.getDeclaredMethod("showCatalogReturn", GameTitle::class.java, Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }.invoke(activity, game, true)
+            assertEquals(View.GONE, overlay.visibility)
+            catalog.visibility = View.VISIBLE
+            call("renderStatistics")
+            assertEquals(View.GONE, overlay.visibility)
+            c.pause().stop().restart().resume()
+            call("renderStatistics")
+            assertEquals(View.GONE, overlay.visibility)
         } finally { c.pause().stop().destroy() }
     }
     @Test fun recoveryRequiresAnExplicitReloadAndBackNeverDisconnectsTheGame() {
@@ -292,11 +364,12 @@ class SessionToolsUiTest {
         val c=Robolectric.buildActivity(Activity::class.java).setup();val a=c.get()
         try {
             val root=FrameLayout(a)
-            val overlay=TextView(a).apply { text=(1..50).joinToString("\n") { "Diagnostic line $it" };typeface=Typeface.MONOSPACE }
-            root.addView(overlay);StatisticsOverlayStyle.apply(overlay,StatisticsSettings(detailed=true,textSize=24,position=StatisticsPosition.BOTTOM_RIGHT))
-            StatisticsOverlayStyle.constrain(overlay,1280,320);a.setContentView(root);layout(root,1280,320)
-            assertTrue(overlay.maxLines in 1..12);assertTrue(overlay.top>=0);assertTrue(overlay.bottom<=320)
-            assertTrue(overlay.lineCount<50)
+            val overlay=StatisticsOverlay(a)
+            overlay.place(StatisticsSettings(detailed=true,textSize=24,position=StatisticsPosition.BOTTOM_RIGHT), Rect())
+            overlay.show(emptyList(), "Status", (1..50).joinToString("\n") { "Diagnostic line $it" })
+            root.addView(overlay);a.setContentView(root);layout(root,1280,320)
+            assertTrue(overlay.top>=0);assertEquals(312, overlay.bottom)
+            assertTrue(overlay.getChildAt(2).bottom <= overlay.height)
         } finally { c.pause().stop().destroy() }
     }
 }
