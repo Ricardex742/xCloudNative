@@ -13,6 +13,7 @@ interface MotionInterpolationBackend {
     fun interpolate(timestampNs: Long): VideoFrame?
     fun commit()
     fun reset()
+    fun reduceWorkload(): Boolean = false
     fun diagnostics(): String
     fun updateProtection(value: Int) {}
     /** Keep shared output textures alive until the renderer returns every retained buffer. */
@@ -67,6 +68,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     @Volatile private var signatureProbes = 0L
     @Volatile private var bypassedProbes = 0L
     @Volatile private var arrivalTimedFrames = 0L
+    @Volatile private var workloadReductions = 0
     private var usingArrivalTime: Boolean? = null
     private var samples=0;private var at=0;private var warmup=0
     private var lastTimestamp=Long.MIN_VALUE
@@ -147,7 +149,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             val start=scheduler.nowNs()
             val engine=backend ?: backendFactory().also { backend=it;protectionOverride?.let(it::updateProtection) }
             signatureProbes++
-            val decision=cadence.observe(frame.timestampNs,engine.prepare(frame))
+            val decision=cadence.observe(frame.timestampNs,engine.prepare(frame), arrivalTimed = useArrival)
             when(decision.action){
                 ContentFrameCadence.Action.RESET -> {flushHeld(sourceFps==60);lastTimestamp=Long.MIN_VALUE;engine.commit();deliver(frame,false);phase=waiting;reason="history reset/cut"}
                 ContentFrameCadence.Action.PASS -> {flushHeld(true);engine.commit();deliver(frame,false);phase=waiting;reason="source not confirmed as moving $sourceFps fps"}
@@ -185,7 +187,20 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 for (index in 0 until samples) sum += sortedWork[index]
                 workMeanMs = sum / samples
                 workP95Ms = sortedWork[((samples-1)*.95).toInt()]
-                if(samples>=12&&(workP95Ms>workBudgetMs||ms>100))disable("processing budget exceeded; original frames preserved")
+                if (samples >= 12 && (workP95Ms > workBudgetMs || ms > 100)) {
+                    if (ms <= 100 && sourceFps == 30 && engine.reduceWorkload()) {
+                        workloadReductions++
+                        cadence.reset()
+                        probeGate.reset()
+                        samples = 0
+                        warmup = 0
+                        at = 0
+                        phase = waiting
+                        reason = "processing budget exceeded; retrying with smaller interpolation textures"
+                    } else {
+                        disable("processing budget exceeded; original frames preserved")
+                    }
+                }
             }
         }catch(error: Exception){
             errors++;enabled=false;phase=FrameGenerationPhase.ERROR;reason="fallback: ${error.javaClass.simpleName}";flushHeld(false)
@@ -218,8 +233,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | arrival-timed frames=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,arrivalTimedFrames,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}

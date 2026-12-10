@@ -37,6 +37,7 @@ class MotionFrameSinkTest {
     private class Backend(private val clock: Clock): MotionInterpolationBackend {
         var signature=20;var costNs=0L;var fail=false;var prepared=0;var committed=0;var leases=0;var closes=0;var resets=0
         var callback: (()->Unit)?=null
+        var onReduce: () -> Boolean = { false }
         val buffers=mutableListOf<Buffer>()
         override fun prepare(frame: VideoFrame): ByteArray {
             prepared++;clock.now+=costNs
@@ -51,6 +52,7 @@ class MotionFrameSinkTest {
         }
         override fun commit(){committed++}
         override fun reset(){resets++}
+        override fun reduceWorkload() = onReduce()
         override fun diagnostics()="synthetic test backend"
         override fun close(released: ()->Unit){closes++;if(leases==0)released()else callback=released}
     }
@@ -157,6 +159,69 @@ class MotionFrameSinkTest {
         sink.close()
         clock.flush()
         assertTrue((buffers + backend.buffers).all { it.refs == 0 })
+    }
+
+    @Test fun arrivalTimingInterpolatesStableThirtyFpsWithUnevenDelivery() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val seen = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+
+        repeat(30) { index ->
+            backend.signature = 32 + index % 2 * 12
+            originals += clock.now
+            push(sink, -1_000L)
+            clock.flush()
+            clock.advance(if (index % 2 == 0) 27_000_000L else 39_600_000L)
+        }
+
+        assertTrue(sink.snapshot().generated >= 20)
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun moderateBudgetOverrunRetriesWithSmallerTexturesAndKeepsEveryOriginal() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        var reductions = 0
+        backend.costNs = 8_020_000L
+        backend.onReduce = {
+            reductions++
+            backend.costNs = 3_000_000L
+            true
+        }
+        val timestamps = (0 until 80).map { 1_000_000_000L + it * 33_333_333L }
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        timestamps.forEachIndexed { index, timestamp ->
+            clock.advance(timestamp - clock.now)
+            // The original budget is exceeded even before motion resumes.
+            backend.signature = if (index < 40) 32 else 32 + index % 2 * 12
+            push(sink, timestamp)
+            clock.flush()
+        }
+        clock.advance(33_333_333L)
+
+        assertEquals(1, reductions)
+        assertTrue(sink.snapshot().generated > 20)
+        assertTrue(sink.diagnostics().contains("enabled=true"))
+        assertTrue(sink.diagnostics().contains("workload reductions=1"))
+        assertTrue(seen.containsAll(timestamps))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun reducedMotionQualityPreservesAspectAndFitsSmallAndPortraitFrames() {
+        assertEquals(VideoViewport(1920, 1080), MotionQuality.FULL.workingSize(1920, 1080))
+        assertEquals(VideoViewport(1280, 720), MotionQuality.HD.workingSize(1920, 1080))
+        assertEquals(VideoViewport(720, 1280), MotionQuality.HD.workingSize(1080, 1920))
+        assertEquals(VideoViewport(960, 540), MotionQuality.COMPACT.workingSize(1920, 1080))
+        assertEquals(VideoViewport(480, 320), MotionQuality.COMPACT.workingSize(480, 320))
+        assertEquals(VideoViewport(32, 18), MotionQuality.COMPACT.flow)
     }
 
     @Test fun arrivalTimingStillPassesThroughDistinctSixtyFpsContent() {

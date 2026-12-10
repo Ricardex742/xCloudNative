@@ -108,6 +108,23 @@ verify(all(abs(hud[4*(y*w+x)+c]-b[4*(y*w+x)+c])<=1 for y in range(3,15) for x in
 bad=texture([255,255,0,255]*(64*36),64,36)
 _,fallback=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':bad,'flow_backward':bad},w,h)
 verify(max(abs(x-y) for x,y in zip(fallback,b))<=1,'Uncertain flow did not preserve latest source')
+# Lower interpolation tiers compute motion and synthesize on a smaller texture.
+# Presentation samples that texture at the original output dimensions.
+def resample(tex,w,h):
+    scaled,_=draw(composite,{'source':tex,'processed':tex},w,h,{'comparison':1})
+    return scaled
+
+for work_w,work_h,flow_w,flow_h in [(86,64,48,27),(64,48,32,18)]:
+    small_a=resample(ta,work_w,work_h)
+    small_b=resample(tb,work_w,work_h)
+    params={'frame_size':(w,h)}
+    forward,_=draw(flow,{'history_tex':small_a,'source':small_b},flow_w,flow_h,params)
+    backward,_=draw(flow,{'history_tex':small_b,'source':small_a},flow_w,flow_h,params)
+    generated,_=draw(interpolate,{'history_tex':small_a,'source':small_b,'flow_forward':forward,'flow_backward':backward},
+                     work_w,work_h,params)
+    _,shown=draw(composite,{'source':generated,'processed':generated},w,h,{'comparison':1})
+    reduced_error=mse(shown,reference,20,w,h)
+    verify(reduced_error<min(25,blend_error*.35),f'Reduced {work_w}x{work_h} motion tier lost the pan: {reduced_error}')
 report={'checks':checks,'failures':0,'renderer':get_string(0x1F01).decode(),'motion_midpoint_mse':motion_error,'naive_blend_mse':blend_error,
         'scope':'synthetic GLES correctness and quality; not Android device FPS or latency'}
 out=root/'app/build/reports/image-lab';out.mkdir(parents=True,exist_ok=True)

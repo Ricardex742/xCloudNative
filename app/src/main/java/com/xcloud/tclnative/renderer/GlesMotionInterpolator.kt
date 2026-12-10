@@ -9,6 +9,19 @@ import android.os.Handler
 import org.webrtc.*
 import java.nio.ByteBuffer
 import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Bounds only interpolation textures, in landscape or portrait, without upscaling small inputs. */
+internal enum class MotionQuality(private val maxSide: Int, private val maxShortSide: Int, val flow: VideoViewport) {
+    FULL(Int.MAX_VALUE, Int.MAX_VALUE, VideoViewport(64, 36)),
+    HD(1280, 720, VideoViewport(48, 27)),
+    COMPACT(960, 540, VideoViewport(32, 18));
+
+    fun workingSize(width: Int, height: Int): VideoViewport {
+        val scale = minOf(1.0, maxSide.toDouble() / maxOf(width, height), maxShortSide.toDouble() / minOf(width, height))
+        return VideoViewport((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+    }
+}
 
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
@@ -34,6 +47,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private val pixels=ByteBuffer.allocateDirect(32*18*4)
     private val luma=ByteArray(32*18)
     private var width=0;private var height=0;private var rotation=0
+    private var quality = MotionQuality.FULL
+    private var workingSize = VideoViewport(0, 0)
     private var valid=false;private var closing=false;private var released=false
     private var closeCallback: (() -> Unit)?=null
     private data class Slot(var target: GlTextureFrameBuffer?=null,var busy: Boolean=false)
@@ -50,16 +65,22 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         val w=frame.rotatedWidth;val h=frame.rotatedHeight
         require(w>0&&h>0&&w<=4096&&h<=4096&&w.toLong()*h<=2_500_000L){"frame generation requires at most 2.5 MP"}
         if(width!=w||height!=h||rotation!=frame.rotation){valid=false;width=w;height=h;rotation=frame.rotation}
+        val size = quality.workingSize(w, h)
+        if (size != workingSize) {
+            workingSize = size
+            valid = false
+        }
         if(previous==null)previous=GlTextureFrameBuffer(GLES20.GL_RGBA)
         if(current==null)current=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        previous!!.setSize(w,h);current!!.setSize(w,h)
+        previous!!.setSize(size.width, size.height)
+        current!!.setSize(size.width, size.height)
         if(signature==null)signature=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(32,18)}
         if(thumbnail==null)thumbnail=LabGlPass(assets,"fg-signature.frag")
         copyTimer?.begin()
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,current!!.frameBufferId)
-            frameDrawer.drawFrame(frame,copy,null,0,0,w,h)
-            thumbnail!!.draw(signature!!,w,h,mapOf("source" to current!!.textureId))
+            frameDrawer.drawFrame(frame, copy, null, 0, 0, size.width, size.height)
+            thumbnail!!.draw(signature!!, size.width, size.height, mapOf("source" to current!!.textureId))
             pixels.clear();GLES20.glReadPixels(0,0,32,18,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixels)
             repeat(luma.size){luma[it]=pixels.get(it*4)}
             GlUtil.checkNoGLES2Error("motion signature")
@@ -70,13 +91,17 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         if(!valid||closing)return null
         val slot=slots.firstOrNull {!it.busy} ?: return null
         if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        slot.target!!.setSize(width,height)
-        if(forward==null)forward=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(64,36)}
-        if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(64,36)}
+        val (workWidth, workHeight) = workingSize
+        slot.target!!.setSize(workWidth, workHeight)
+        if(forward==null)forward=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        forward!!.setSize(quality.flow.width, quality.flow.height)
+        backward!!.setSize(quality.flow.width, quality.flow.height)
         if(flow==null)flow=LabGlPass(assets,"fg-flow.frag")
         if(midpoint==null)midpoint=LabGlPass(assets,"fg-interpolate.frag")
         flowTimer?.begin()
         try {
+            // Keep vector search and reconstruction in source pixels at every quality.
             flow!!.draw(forward!!,width,height,mapOf("history_tex" to previous!!.textureId,"source" to current!!.textureId))
             flow!!.draw(backward!!,width,height,mapOf("history_tex" to current!!.textureId,"source" to previous!!.textureId))
             midpoint!!.draw(slot.target!!,width,height,mapOf("source" to current!!.textureId,"history_tex" to previous!!.textureId,
@@ -84,14 +109,20 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         }finally{flowTimer?.end()}
         if (!producerReady()) return null
         slot.busy=true
-        val buffer=TextureBufferImpl(width,height,VideoFrame.TextureBuffer.Type.RGB,slot.target!!.textureId,
+        val buffer=TextureBufferImpl(workWidth,workHeight,VideoFrame.TextureBuffer.Type.RGB,slot.target!!.textureId,
             Matrix(),handler,yuv){
             // A rendered buffer is released on the renderer's current EGL context.
             // A dropped, never-drawn pending frame may be released without a context.
             if(EGL14.eglGetCurrentContext()!=EGL14.EGL_NO_CONTEXT)GLES20.glFinish()
             handler.post {slot.busy=false;finishClose()}
         }
-        return VideoFrame(buffer,0,timestampNs)
+        // Scale the texture view at presentation, keeping the track's dimensions and Surface stable.
+        if (workWidth == width && workHeight == height) return VideoFrame(buffer, 0, timestampNs)
+        try {
+            return VideoFrame(buffer.cropAndScale(0, 0, workWidth, workHeight, width, height), 0, timestampNs)
+        } finally {
+            buffer.release()
+        }
     }
     /** Publish shared texture only after producer GPU work completes. A timeout drops this synthetic frame. */
     private fun producerReady(): Boolean {
@@ -124,9 +155,16 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     override fun commit(){val old=previous;previous=current;current=old;valid=true}
     override fun updateProtection(value: Int){protection=value}
     override fun reset(){valid=false}
+
+    override fun reduceWorkload(): Boolean {
+        quality = MotionQuality.entries.getOrNull(quality.ordinal + 1) ?: return false
+        reset()
+        return true
+    }
+
     override fun diagnostics()=String.format(Locale.US,
-        "GLES motion: %dx%d | flow=64x36 bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature readback=32x18 | GPU_HANDOFF/%s; timeout=%d",
-        width,height,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
+        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature readback=32x18 | GPU_HANDOFF/%s; timeout=%d",
+        width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         if (fenceEnabled) "FENCE" else if (fenceFallback) "FINISH_FALLBACK" else "FINISH", fenceTimeouts)
     override fun close(released: () -> Unit){
