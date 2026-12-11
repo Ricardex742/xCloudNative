@@ -474,3 +474,8 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 - FSR, Linha Clara e Pulso de Cor usam o ajuste gradual quando a saída do escalador está em Automático e a proteção de desempenho está ligada. A base fica até 1080p. O vídeo compacto começa limitado também pelo quadro recebido. A escala preserva a geometria da imagem.
 - A política considera memória, dimensão disponível da tela e cadência de submissão EGL em relação ao vídeo recebido. Pode experimentar saídas maiores durante a partida. Em TV compacta, a exceção de QHD usa o caminho espacial de uma passagem com margem de memória. A tentativa automática de 4K é reservada aos perfis espaciais em TVs com margem para os buffers. Filtros adicionais e geração de quadros restringem os testes.
 - Queda sustentada de cadência, erro de tamanho da Surface e limites de energia, temperatura ou memória podem reduzir a saída. Um degrau reprovado fica bloqueado até reinicializar o perfil ou a sessão. O relatório registra `VIDEO_AUTO_QUALITY`, o tamanho solicitado, a Surface e a escala do filtro. As medidas são do app. A qualidade e a cadência do painel ainda exigem teste físico.
+
+## Ciclo de captura do microfone
+
+- A trilha negociada do WebRTC é responsável por iniciar e encerrar o gravador. O app controla o acesso ao microfone físico, o estado mudo e a codificação da trilha. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e uma sessão em primeiro plano. Silenciar, ir para segundo plano ou encerrar a partida bloqueia a captura antes de pausar o envio ou liberar o transporte.
+- A validação física precisa cobrir a primeira ativação, alternâncias de mudo e o encerramento da partida com o microfone ativo.

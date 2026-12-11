@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 189
-        versionName = "0.50.21-auto-image"
+        versionCode = 190
+        versionName = "0.50.22-mic-lifecycle"
     }
 
     signingConfigs {

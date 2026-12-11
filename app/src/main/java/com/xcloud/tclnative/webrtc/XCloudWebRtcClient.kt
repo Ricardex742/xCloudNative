@@ -174,6 +174,7 @@ class XCloudWebRtcClient(
         microphoneForeground = false
         microphoneActive = false
         audioDevice.setMicrophoneMute(true)
+        audioDevice.setAudioRecordEnabled(false)
     }
 
     fun setMicrophoneMuted(muted: Boolean) {
@@ -184,12 +185,12 @@ class XCloudWebRtcClient(
         microphoneActive=false
         audioDevice.setMicrophoneMute(true)
         if(silent) {
+            audioDevice.setAudioRecordEnabled(false)
             micTrack?.setEnabled(false)
             val paused=setMicrophoneEncoding(false)
-            audioDevice.setAudioRecordEnabled(false)
-            if(micTrack!=null) audioDevice.requestStopRecording()
             microphoneStatus=if(paused) UiText.text("Microfone: mudo; envio pausado") else UiText.text("Microfone: mudo; encoder recusou pausa")
         } else {
+            // The negotiated WebRTC sender owns the recorder lifecycle. This only allows mic input.
             audioDevice.setAudioRecordEnabled(true)
             if(!setMicrophoneEncoding(true)) {
                 audioDevice.setAudioRecordEnabled(false)
@@ -199,7 +200,6 @@ class XCloudWebRtcClient(
             micTrack?.setEnabled(true)
             audioDevice.setMicrophoneMute(false)
             microphoneActive=true
-            audioDevice.requestStartRecording()
             microphoneStatus="Microfone: captura solicitada"
         }
     }
@@ -754,7 +754,6 @@ class XCloudWebRtcClient(
             cleanup.step("recording") { audioDevice.setAudioRecordEnabled(false) }
             if (micTrack != null) {
                 cleanup.step("audio-encoding") { setMicrophoneEncoding(false) }
-                cleanup.step("audio-stop") { audioDevice.requestStopRecording() }
                 cleanup.step("mic-disable") { micTrack?.setEnabled(false) }
             }
             microphoneActive = false
