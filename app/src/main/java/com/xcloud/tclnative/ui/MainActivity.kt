@@ -1127,6 +1127,17 @@ open class MainActivity : Activity() {
                 onControlSettings={ back -> if (currentSession === session) showSettings(session, SettingsPage.CONTROLS, back) })
             if (!activityVisible) view.pauseArtwork()
             dashboard = view
+            view.connectXboxCloudContent(com.xcloud.tclnative.catalog.XboxCloudContent(
+                account = {
+                    check(currentSession === session && dashboard === view)
+                    val grant = authenticator.loadXboxSocialAccount().getOrThrow()
+                    val xuid = session.xuid ?: view.profileSnapshot().xuid ?: grant.xuid
+                        ?: authenticator.loadXboxProfile().getOrNull()?.xuid
+                    check(currentSession === session && dashboard === view)
+                    grant.copy(xuid = xuid)
+                },
+                stillCurrent = { currentSession === session && dashboard === view && !isDestroyed }
+            ))
             controlPanel.removeAllViews()
             controlPanel.setPadding(0, 0, 0, 0)
             controlPanel.setBackgroundColor(Color.TRANSPARENT)

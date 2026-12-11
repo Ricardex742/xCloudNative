@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.xcloud.tclnative.catalog.CatalogCard
 import com.xcloud.tclnative.catalog.LibraryTab
+import com.xcloud.tclnative.catalog.XboxCampaign
 import com.xcloud.tclnative.catalog.XboxFriend
 import com.xcloud.tclnative.i18n.LocalizedTextView
 import com.xcloud.tclnative.i18n.UiText
@@ -37,7 +38,7 @@ internal const val xboxCloudShell = 0xff08090a.toInt()
 private const val xboxCloudSurface = 0xff202124.toInt()
 private const val xboxCloudHover = 0xff303235.toInt()
 
-private fun Context.cloudDp(dp: Int) = (dp * resources.displayMetrics.density).roundToInt()
+internal fun Context.cloudDp(dp: Int) = (dp * resources.displayMetrics.density).roundToInt()
 
 internal fun xboxCloudPlate(context: Context, color: Int, radius: Int): GradientDrawable =
     GradientDrawable().apply { setColor(color); cornerRadius = context.cloudDp(radius).toFloat() }
@@ -101,7 +102,8 @@ internal data class XboxCloudShelf(
     val category: LibraryTab?,
     val games: List<CatalogCard>,
     val style: XboxCloudShelfStyle = XboxCloudShelfStyle.PORTRAIT,
-    val friends: Map<String, XboxFriend> = emptyMap()
+    val friends: Map<String, XboxFriend> = emptyMap(),
+    val campaigns: Map<String, XboxCampaign> = emptyMap()
 )
 
 internal class XboxCloudDashboardBackground(context: Context) : View(context) {
@@ -201,7 +203,8 @@ internal class XboxCloudHome(
     private val posters: PosterLoader,
     private val onSelect: (CatalogCard) -> Unit,
     private val onDetails: (CatalogCard) -> Unit,
-    private val onBrowse: (LibraryTab) -> Unit
+    private val onBrowse: (LibraryTab) -> Unit,
+    private val onCampaign: (XboxCampaign) -> Unit = {}
 ) : ScrollView(context) {
     private data class Art(val view: ImageView, val url: String, val size: ArtworkSize, val placeholder: View?, var loaded: Boolean = false)
     private data class Row(val covers: LinearLayout, val style: XboxCloudShelfStyle)
@@ -329,12 +332,13 @@ internal class XboxCloudHome(
         val wide = shelf.style == XboxCloudShelfStyle.CAROUSEL
         val square = shelf.style == XboxCloudShelfStyle.SQUARE || shelf.style == XboxCloudShelfStyle.FRIENDS
         val friend = shelf.friends[card.key]
+        val campaign = shelf.campaigns[card.key]
         val preferences = XboxCloudPreferences(context)
         val art = FrameLayout(context)
         val tile = FrameLayout(context).apply {
             id = View.generateViewId()
             tag = TileKey(shelf.style, shelf.category, card.key)
-            contentDescription = listOfNotNull(card.name, friend?.gamertag).joinToString(" · ")
+            contentDescription = listOfNotNull(card.name, campaign?.subtitle, friend?.gamertag).joinToString(" · ")
             background = xboxCloudPlate(context, xboxCloudSurface, 10)
             clipToOutline = true
             isFocusable = true
@@ -348,8 +352,13 @@ internal class XboxCloudHome(
                 })
                 addState(intArrayOf(), xboxCloudPlate(context, Color.TRANSPARENT, 10))
             }
-            setOnClickListener { onSelect(card); onDetails(card) }
-            setOnFocusChangeListener { _, focused -> if (focused) onSelect(card) }
+            setOnClickListener {
+                if (campaign != null) onCampaign(campaign) else {
+                    onSelect(card)
+                    onDetails(card)
+                }
+            }
+            setOnFocusChangeListener { _, focused -> if (focused && campaign == null) onSelect(card) }
             addView(art, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT,
                 if (friend == null) LayoutParams.MATCH_PARENT else dp(136)))
         }
@@ -402,13 +411,19 @@ internal class XboxCloudHome(
             }
             tile.addView(panel, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(92), Gravity.BOTTOM))
         } else if (wide) {
-            art.addView(xboxCloudLabel(context, card.name, 20f, true).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
+            val labels = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
                 setPadding(dp(15), 0, dp(15), dp(17))
-                gravity = Gravity.BOTTOM
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                addView(xboxCloudLabel(context, card.name, 20f, true).apply { singleLine() })
+                campaign?.subtitle?.let { subtitle ->
+                    addView(xboxCloudLabel(context, subtitle, 14f).apply {
+                        singleLine()
+                        setTextColor(0xffcfcdcd.toInt())
+                    })
+                }
+            }
+            art.addView(labels, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         return tile
     }

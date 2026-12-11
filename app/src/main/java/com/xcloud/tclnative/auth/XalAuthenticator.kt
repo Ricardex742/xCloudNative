@@ -428,7 +428,12 @@ class XalAuthenticator(
     }
 
     /** Read-only social services require the Xbox Live audience, never the streaming bearer. */
-    suspend fun loadXboxSocialAuthorization(): Result<String> = result {
+    suspend fun loadXboxSocialAuthorization(): Result<String> =
+        loadXboxSocialAccount().map { it.authorization }
+
+    internal data class XboxSocialAccount(val authorization: String, val xuid: String?)
+
+    internal suspend fun loadXboxSocialAccount(): Result<XboxSocialAccount> = result {
         val profile = currentProfile()
         val (token, hash) = profile
         val response=JSONObject(post(endpoints.xstsAuthorizeUrl,"SOCIAL_XSTS",json(JSONObject()
@@ -436,8 +441,9 @@ class XalAuthenticator(
                 .put("SandboxId","RETAIL").put("UserTokens",JSONArray().put(token))))))
         requireCurrent(profile)
         val user=response.optJSONObject("DisplayClaims")?.optJSONArray("xui")?.optJSONObject(0)
-            ?.optString("uhs")?.takeIf { it.isNotBlank() } ?: hash
-        "XBL3.0 x=$user;${response.getString("Token")}"
+        val userHash = user?.optString("uhs")?.takeIf { it.isNotBlank() } ?: hash
+        val xuid = user?.optString("xid")?.takeIf { it.matches(Regex("[0-9]{1,20}")) }
+        XboxSocialAccount("XBL3.0 x=$userHash;${response.getString("Token")}", xuid)
     }
 
     /** Optional Xbox profile grant is separate from GSSV/console transfer and never blocks playing. */

@@ -1738,4 +1738,41 @@
     <string name="ui_04f9f0a78dbe13be" formatted="false" tools:ignore="UnusedResources">"Aparência"</string>
     <string name="ui_a951c5945635e2d3" formatted="false" tools:ignore="UnusedResources">"Streaming"</string>
     <string name="ui_b40b2944d0e8d52f" formatted="false" tools:ignore="UnusedResources">"Entrada"</string>
+    <string name="ui_6cc1bbba0f84d197" formatted="false" tools:ignore="UnusedResources">"Carregando…"</string>
+    <string name="ui_733911e81870c0df" formatted="false" tools:ignore="UnusedResources">"Não foi possível carregar agora."</string>
+    <string name="ui_59afe47d9d377267" formatted="false" tools:ignore="UnusedResources">"Rewards"</string>
+    <string name="ui_a9e3206e50a41987" formatted="false" tools:ignore="UnusedResources">"Rewards indisponível para esta conta."</string>
+    <string name="ui_df038efd7da53163" formatted="false" tools:ignore="UnusedResources">"{0} pontos disponíveis"</string>
+    <string name="ui_de346dc9136b422d" formatted="false" tools:ignore="UnusedResources">"Coletar {0} pontos ganhos"</string>
+    <string name="ui_dff6624256ba2a95" formatted="false" tools:ignore="UnusedResources">"Atividades"</string>
+    <string name="ui_1701a66528929e7c" formatted="false" tools:ignore="UnusedResources">"{0} pontos"</string>
+    <string name="ui_734601b1cdc91cf1" formatted="false" tools:ignore="UnusedResources">"Concluída"</string>
+    <string name="ui_fd5c8710e790161d" formatted="false" tools:ignore="UnusedResources">"Catálogo de recompensas"</string>
+    <string name="ui_97ecbfe25e226f4c" formatted="false" tools:ignore="UnusedResources">"Pontos coletados."</string>
+    <string name="ui_68b081c323f4ffb7" formatted="false" tools:ignore="UnusedResources">"{0} · {1} pontos"</string>
+    <string name="ui_68eb45b45505a813" formatted="false" tools:ignore="UnusedResources">"Usar {0} pontos para resgatar esta recompensa?"</string>
+    <string name="ui_093ae9123e305a9a" formatted="false" tools:ignore="UnusedResources">"Confirmar resgate"</string>
+    <string name="ui_5514b136d1e75392" formatted="false" tools:ignore="UnusedResources">"Resgate confirmado."</string>
+    <string name="ui_137d0be4c8b05751" formatted="false" tools:ignore="UnusedResources">"A Microsoft exige verificação para este resgate."</string>
+    <string name="ui_1ef3fb03f71104a0" formatted="false" tools:ignore="UnusedResources">"Rewards · {0} pontos"</string>
+    <string name="ui_6b8e9ecbc2ba3ad6" formatted="false" tools:ignore="UnusedResources">"Notificações"</string>
+    <string name="ui_006c591ffe59ff1c" formatted="false" tools:ignore="UnusedResources">"Você não tem notificações."</string>
+    <string name="ui_475474115a3b6f7c" formatted="false" tools:ignore="UnusedResources">"Marcar todas como lidas"</string>
+    <string name="ui_a01a5fce396edb61" formatted="false" tools:ignore="UnusedResources">"Abrir"</string>
+    <string name="ui_310dc83ffb661d6f" formatted="false" tools:ignore="UnusedResources">"Não foi possível marcar como lida."</string>
+    <string name="ui_3db68c8ece81c1d3" formatted="false" tools:ignore="UnusedResources">"Ver jogo"</string>
+    <string name="ui_5cb78e6f2e3f461f" formatted="false" tools:ignore="UnusedResources">"Nenhuma pessoa encontrada."</string>
+    <string name="ui_0cb139ea5e9099c0" formatted="false" tools:ignore="UnusedResources">"Novo seguidor"</string>
+    <string name="ui_bb668e715d563b79" formatted="false" tools:ignore="UnusedResources">"Pedido de amizade"</string>
+    <string name="ui_21ba6fa89fbe4f21" formatted="false" tools:ignore="UnusedResources">"Pedido de amizade aceito"</string>
+    <string name="ui_bdab8995fa01c5a4" formatted="false" tools:ignore="UnusedResources">"Convite do Xbox"</string>
+    <string name="ui_aa1706415310d640" formatted="false" tools:ignore="UnusedResources">"Notificação do Xbox"</string>
+    <string name="ui_a9c636485976bf46" formatted="false" tools:ignore="UnusedResources">"Status indisponível"</string>
+    <string name="ui_066b5780b4038e2a" formatted="false" tools:ignore="UnusedResources">"Pessoas"</string>
+    <string name="ui_33e0735eacd80614" formatted="false" tools:ignore="UnusedResources">"Digite um gamertag para encontrar pessoas."</string>
+    <string name="ui_5f055db8966ef648" formatted="false" tools:ignore="UnusedResources">"Buscando pessoas…"</string>
+    <string name="ui_d60ed18375b31d4c" formatted="false" tools:ignore="UnusedResources">"Não foi possível buscar pessoas."</string>
+    <string name="ui_6e5bb27ce2d99312" formatted="false" tools:ignore="UnusedResources">"Notificações novas ({0})"</string>
+    <string name="ui_c0510dede8eb0599" formatted="false" tools:ignore="UnusedResources">"Buscar pessoas"</string>
+    <string name="ui_ad5ba82bc419fd9d" formatted="false" tools:ignore="UnusedResources">"Pesquisar jogos e pessoas"</string>
 </resources>

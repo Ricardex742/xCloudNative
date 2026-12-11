@@ -29,13 +29,14 @@ internal fun normalizeXboxTitleId(value: String?): String? {
 }
 
 object XboxFriends {
-    fun parse(json: JSONObject): List<XboxFriend> {
+    fun parse(json: JSONObject, sortByPresence: Boolean = true): List<XboxFriend> {
         val people=json.optJSONArray("people") ?: throw IOException("FRIENDS_INVALID_RESPONSE")
         require(people.length()<=2000) { "FRIENDS_RESPONSE_TOO_LARGE" }
-        return (0 until people.length()).mapNotNull { index ->
+        val results = (0 until people.length()).mapNotNull { index ->
             val person=people.optJSONObject(index) ?: return@mapNotNull null
             val xuid=person.optString("xuid").takeIf { it.matches(Regex("[0-9]{1,20}")) } ?: return@mapNotNull null
-            val tag=person.optString("gamertag").ifBlank { person.optString("modernGamertag") }.trim()
+            val tag=(if (sortByPresence) "" else person.optString("uniqueModernGamertag"))
+                .ifBlank { person.optString("gamertag") }.ifBlank { person.optString("modernGamertag") }.trim()
                 .takeIf { it.isNotEmpty() && it!="null" }?.take(100) ?: return@mapNotNull null
             val state=when(person.optString("presenceState").lowercase(Locale.ROOT)) {
                 "online" -> FriendPresence.ONLINE
@@ -54,7 +55,9 @@ object XboxFriends {
                 ?: text(person.optString("presenceText"))
             val avatar = CatalogService.imageUrl(text(person.optString("displayPicRaw")))
             XboxFriend(xuid,tag,state,activity,primary?.let { normalizeXboxTitleId(it.optString("TitleId")) },avatar)
-        }.distinctBy { it.xuid }.sortedWith(compareBy<XboxFriend> { it.presence.ordinal }.thenBy { it.gamertag.lowercase(Locale.ROOT) })
+        }.distinctBy { it.xuid }
+        return if (sortByPresence) results.sortedWith(compareBy<XboxFriend> { it.presence.ordinal }
+            .thenBy { it.gamertag.lowercase(Locale.ROOT) }) else results
     }
 }
 

@@ -1736,4 +1736,41 @@
     <string name="ui_04f9f0a78dbe13be" formatted="false" tools:ignore="UnusedResources">"모양"</string>
     <string name="ui_a951c5945635e2d3" formatted="false" tools:ignore="UnusedResources">"스트리밍"</string>
     <string name="ui_b40b2944d0e8d52f" formatted="false" tools:ignore="UnusedResources">"입력"</string>
+    <string name="ui_6cc1bbba0f84d197" formatted="false">"로드 중…"</string>
+    <string name="ui_733911e81870c0df" formatted="false">"지금은 불러올 수 없습니다."</string>
+    <string name="ui_59afe47d9d377267" formatted="false">"Rewards"</string>
+    <string name="ui_a9e3206e50a41987" formatted="false">"이 계정에서는 Rewards를 이용할 수 없습니다."</string>
+    <string name="ui_df038efd7da53163" formatted="false">"사용 가능한 포인트 {0}"</string>
+    <string name="ui_de346dc9136b422d" formatted="false">"획득한 포인트 {0}개 받기"</string>
+    <string name="ui_dff6624256ba2a95" formatted="false">"활동"</string>
+    <string name="ui_1701a66528929e7c" formatted="false">"{0}포인트"</string>
+    <string name="ui_734601b1cdc91cf1" formatted="false">"완료"</string>
+    <string name="ui_fd5c8710e790161d" formatted="false">"보상 카탈로그"</string>
+    <string name="ui_97ecbfe25e226f4c" formatted="false">"포인트를 받았습니다."</string>
+    <string name="ui_68b081c323f4ffb7" formatted="false">"{0} · {1}포인트"</string>
+    <string name="ui_68eb45b45505a813" formatted="false">"포인트 {0}개를 사용해 이 보상을 받으시겠습니까?"</string>
+    <string name="ui_093ae9123e305a9a" formatted="false">"보상 사용 확인"</string>
+    <string name="ui_5514b136d1e75392" formatted="false">"보상 사용이 확인되었습니다."</string>
+    <string name="ui_137d0be4c8b05751" formatted="false">"이 보상을 사용하려면 Microsoft 확인이 필요합니다."</string>
+    <string name="ui_1ef3fb03f71104a0" formatted="false">"Rewards · {0}포인트"</string>
+    <string name="ui_6b8e9ecbc2ba3ad6" formatted="false">"알림"</string>
+    <string name="ui_006c591ffe59ff1c" formatted="false">"알림이 없습니다."</string>
+    <string name="ui_475474115a3b6f7c" formatted="false">"모두 읽음으로 표시"</string>
+    <string name="ui_a01a5fce396edb61" formatted="false">"열기"</string>
+    <string name="ui_310dc83ffb661d6f" formatted="false">"읽음으로 표시할 수 없습니다."</string>
+    <string name="ui_3db68c8ece81c1d3" formatted="false">"게임 보기"</string>
+    <string name="ui_5cb78e6f2e3f461f" formatted="false">"사람을 찾을 수 없습니다."</string>
+    <string name="ui_0cb139ea5e9099c0" formatted="false">"새 팔로워"</string>
+    <string name="ui_bb668e715d563b79" formatted="false">"친구 요청"</string>
+    <string name="ui_21ba6fa89fbe4f21" formatted="false">"친구 요청 수락됨"</string>
+    <string name="ui_bdab8995fa01c5a4" formatted="false">"Xbox 초대"</string>
+    <string name="ui_aa1706415310d640" formatted="false">"Xbox 알림"</string>
+    <string name="ui_a9c636485976bf46" formatted="false">"상태를 확인할 수 없음"</string>
+    <string name="ui_066b5780b4038e2a" formatted="false">"사람"</string>
+    <string name="ui_33e0735eacd80614" formatted="false">"게이머태그를 입력해 사람을 찾으세요."</string>
+    <string name="ui_5f055db8966ef648" formatted="false">"사람 검색 중…"</string>
+    <string name="ui_d60ed18375b31d4c" formatted="false">"사람을 검색할 수 없습니다."</string>
+    <string name="ui_6e5bb27ce2d99312" formatted="false">"새 알림 ({0})"</string>
+    <string name="ui_c0510dede8eb0599" formatted="false">"사람 찾기"</string>
+    <string name="ui_ad5ba82bc419fd9d" formatted="false">"게임 및 사람 검색"</string>
 </resources>

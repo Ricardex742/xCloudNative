@@ -6,7 +6,7 @@ import android.graphics.drawable.Drawable
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal enum class ConsoleGlyph { HOME,FAVORITE,GAME_PASS,PURCHASED,RECENT,LIBRARY,SEARCH,SETTINGS,DISPLAY,IMAGE,PALETTE,NETWORK,CONTROLLER,GYROSCOPE,AUDIO,DIAGNOSTICS,ACCOUNT,XBOX,CLOUD,GRID,CHEVRON_LEFT,CHEVRON_RIGHT,CHEVRON_DOWN,FILTER,MORE,EXIT,SHORTCUT,TROPHY,TOUCH,SLIDERS,LANGUAGE,LOCATION,SPEED,REFRESH,KEYBOARD,MICROPHONE,VIDEO,CLOUD_HOME,CLOUD_LIBRARY,CLOUD_CONTROLLER_OFF }
+internal enum class ConsoleGlyph { HOME,FAVORITE,GAME_PASS,PURCHASED,RECENT,LIBRARY,SEARCH,SETTINGS,DISPLAY,IMAGE,PALETTE,NETWORK,CONTROLLER,GYROSCOPE,AUDIO,DIAGNOSTICS,ACCOUNT,XBOX,CLOUD,GRID,CHEVRON_LEFT,CHEVRON_RIGHT,CHEVRON_DOWN,FILTER,MORE,EXIT,SHORTCUT,TROPHY,TOUCH,SLIDERS,LANGUAGE,LOCATION,SPEED,REFRESH,KEYBOARD,MICROPHONE,VIDEO,CLOUD_HOME,CLOUD_LIBRARY,CLOUD_CONTROLLER_OFF,BELL }
 
 internal class ConsoleIconDrawable(private val glyph: ConsoleGlyph,private val size: Int,private val colors: android.content.res.ColorStateList): Drawable() {
     private val icons=ConsoleIcons()
@@ -90,6 +90,15 @@ internal class ConsoleIcons {
                 path.moveTo(4f,14f);path.lineTo(4f,21f);path.lineTo(20f,21f);path.lineTo(20f,14f)
                 path.moveTo(12f,16f);path.lineTo(12f,3f)
                 path.moveTo(7f,8f);path.lineTo(12f,3f);path.lineTo(17f,8f)
+                c.drawPath(path,p)
+            }
+            ConsoleGlyph.BELL -> {
+                path.moveTo(4f,18f)
+                path.cubicTo(6f,16f,6f,13f,6f,10f)
+                path.cubicTo(6f,2f,18f,2f,18f,10f)
+                path.cubicTo(18f,13f,18f,16f,20f,18f)
+                path.close()
+                path.moveTo(10f,21f);path.quadTo(12f,23f,14f,21f)
                 c.drawPath(path,p)
             }
             ConsoleGlyph.TROPHY -> {

@@ -308,3 +308,5 @@ As dependências EGL/Mesa/ffmpeg do CI usam uma lista temporária dos mirrors HT
 ## Tema Xbox Cloud Gaming e navegação do site
 
 A árvore de ajustes deste tema acompanha o play.xbox.com em janela Android própria. Conta, Segurança e privacidade, Idioma e região, Áudio e Vídeo, Acessibilidade, Aparência, Streaming e Entrada são seções nativas. Streaming expõe os ajustes avançados do aplicativo. A Biblioteca usa o histórico da conta e compras reconhecidas no catálogo. As grades de coleções e busca têm navegação própria. A validação autenticada em aparelho físico continua necessária.
+
+Busca por gamertag, caixa Xbox e Rewards ficam em Views Android, com serviço limitado à conta atual. O carrossel editorial usa a seleção pública do site e renderiza as artes e os textos em cartões nativos. Os testes de serviço usam respostas locais simuladas e não leem nem alteram uma conta Xbox real.

@@ -23,6 +23,7 @@ internal class XboxCloudSearchField(
     onSearch: () -> Unit
 ) : LinearLayout(context), LocaleAwareView {
     private var applyingQuery = false
+    private var canSearchPeople = false
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
     val field = EditText(context).apply {
         id = View.generateViewId()
@@ -67,8 +68,13 @@ internal class XboxCloudSearchField(
     }
 
     override fun refreshLanguage() {
-        field.hint = UiText.text("Pesquisar jogos")
+        field.hint = if (canSearchPeople) UiText.text("Pesquisar jogos e pessoas") else UiText.text("Pesquisar jogos")
         clear.contentDescription = UiText.text("Limpar pesquisa")
+    }
+
+    fun enablePeopleHint() {
+        canSearchPeople = true
+        refreshLanguage()
     }
 
     fun setQuery(query: String) {
