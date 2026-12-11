@@ -286,20 +286,21 @@ class PlaybackSettingsPanel(
             addAction(UiText.text("Voltar")) { showAppearance() };setOnCancelListener { showAppearance() };show()
         }
     }
-    fun chooseTheme(): ConsoleDialog {
+    fun chooseTheme(onBack: (() -> Unit)? = null): ConsoleDialog {
         val preferences=AppearanceSettingsStore(context)
         return chooseAppearanceStyle(UiText.text("Tema do aplicativo"),UiTheme.layouts,preferences.read().layout,
-            showColors=false,select=preferences::selectLayout)
+            showColors=false,select=preferences::selectLayout, returnFromPicker=onBack ?: { showAppearance(); Unit })
     }
     private fun chooseColors(): ConsoleDialog {
         val preferences=AppearanceSettingsStore(context)
         val selected=preferences.read()
-        return chooseAppearanceStyle(UiText.text("Cores"),selected.colors,selected,showColors=true) {
+        return chooseAppearanceStyle(UiText.text("Cores"),selected.colors,selected,showColors=true, select={
             it.also(preferences::save)
-        }
+        })
     }
     private fun chooseAppearanceStyle(
-        title: String, choices: List<UiTheme>, selected: UiTheme, showColors: Boolean, select: (UiTheme) -> UiTheme
+        title: String, choices: List<UiTheme>, selected: UiTheme, showColors: Boolean,
+        select: (UiTheme) -> UiTheme, returnFromPicker: () -> Unit = { showAppearance() }
     ): ConsoleDialog {
         enter(SettingsPage.APPEARANCE)
         val host=context
@@ -319,7 +320,7 @@ class PlaybackSettingsPanel(
                     val applied=select(theme)
                     val root=(host as? android.app.Activity)?.findViewById<android.view.View>(android.R.id.content)
                     DashboardTheme.apply(host,applied,root)
-                    showAppearance()
+                    returnFromPicker()
                 }
                 val swatch=row.text.indexOf('■')
                 if(showColors && swatch>=0) row.text=android.text.SpannableString(row.text).apply {
@@ -329,7 +330,7 @@ class PlaybackSettingsPanel(
                 row.contentDescription=UiText.text("{0}{1}",UiText.nested(label),UiText.nested(if(theme==selected) UiText.text(", selecionado") else ""))
                 if(theme==selected) focusFirst(row)
             }
-            addAction(UiText.text("Voltar")) { showAppearance() };setOnCancelListener { showAppearance() };show()
+            addAction(UiText.text("Voltar"),returnFromPicker);setOnCancelListener { returnFromPicker() };show()
         }
     }
     fun showImage(): ConsoleDialog = showVideo()

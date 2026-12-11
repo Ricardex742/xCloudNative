@@ -300,11 +300,11 @@ class PlaybackSettingsStore(context: Context,
     }
 }
 
-/** Every new game starts hidden. Only an explicit controller/keyboard action changes visibility. */
+/** Visibility starts from the explicit overlay preference and can change during the session. */
 class StatisticsVisibility {
     @Volatile var mode = 0
         private set
-    fun beginSession() { mode = 0 }
+    fun beginSession(showOverlay: Boolean = false) { mode = if (showOverlay) 1 else 0 }
     fun cycle(): Int { mode = (mode+1)%3; return mode }
     fun toggle(detailed: Boolean=false): Int { mode=if(mode==0) { if(detailed) 2 else 1 } else 0;return mode }
     fun configure(detailed: Boolean) { if(mode!=0) mode=if(detailed) 2 else 1 }

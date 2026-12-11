@@ -21,7 +21,8 @@ internal data class CatalogInput(
     val ownership: Map<String,Ownership> = emptyMap(),
     val limit: Int? = null,
     val genre: CatalogGenre? = null,
-    val touchOnly: Boolean = false
+    val touchOnly: Boolean = false,
+    val personalOnly: Boolean = false
 )
 
 internal data class CatalogPresentation(
@@ -45,8 +46,12 @@ internal class CatalogPresentationEngine {
         val catalog=data?.takeIf { it.matches(input) } ?: IndexedCatalog(input).also { data=it }
         val search=CatalogQuery(input.query)
         fun ownership(card: CatalogCard) = input.ownership[card.ownershipProductId()] ?: Ownership.UNKNOWN
+        val recentTitles = if (input.personalOnly) catalog.select(input.copy(tab = LibraryTab.RECENT))
+            .mapNotNull { it.game?.titleId }.toHashSet() else emptySet()
         val eligible=catalog.select(input).asSequence().filter { card ->
-            search.matches(card) && input.ownershipFilter.accepts(ownership(card)) &&
+            val personal = !input.personalOnly || card.game?.titleId in recentTitles || ownership(card) == Ownership.OWNED
+
+            personal && search.matches(card) && input.ownershipFilter.accepts(ownership(card)) &&
                 (!input.tab.hasBrowseTools || input.genre == null || input.genre in card.genres) &&
                 (!input.touchOnly || catalog.inTouchGallery(card))
         }

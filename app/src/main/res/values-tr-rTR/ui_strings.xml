@@ -1709,4 +1709,31 @@
     <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"Arkadaşlarınla oyna"</string>
     <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"Tümü"</string>
     <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"{0} oyun"</string>
+    <string name="ui_d6501bf08c40d8a1" formatted="false" tools:ignore="UnusedResources">"Android ayarlarını açın."</string>
+    <string name="ui_a62a23f69188878b" formatted="false" tools:ignore="UnusedResources">"Android erişilebilirliği"</string>
+    <string name="ui_2b801c6dc4c9fd3b" formatted="false" tools:ignore="UnusedResources">"Kumandamı bağla"</string>
+    <string name="ui_ff5f05f463392df0" formatted="false" tools:ignore="UnusedResources">"Uyumlu bir kumandayı Bluetooth veya USB ile bağlayın."</string>
+    <string name="ui_26ce199e4a4d984d" formatted="false" tools:ignore="UnusedResources">"Kumanda algılanmadı"</string>
+    <string name="ui_aae30ffad84d13ee" formatted="false" tools:ignore="UnusedResources">"Aboneliği yönet"</string>
+    <string name="ui_62d2b951d481a292" formatted="false" tools:ignore="UnusedResources">"Yüksek karşıtlığı etkinleştir"</string>
+    <string name="ui_be344330947d8b57" formatted="false" tools:ignore="UnusedResources">"Gezinme seslerini etkinleştir"</string>
+    <string name="ui_298f165d9d9ea2e0" formatted="false" tools:ignore="UnusedResources">"Ağ kalitesi göstergesi"</string>
+    <string name="ui_5e74df739e6f9846" formatted="false" tools:ignore="UnusedResources">"Aramayı temizle"</string>
+    <string name="ui_a3ab96252ab24997" formatted="false" tools:ignore="UnusedResources">"Oyun bulunamadı."</string>
+    <string name="ui_57be39b79edee30e" formatted="false" tools:ignore="UnusedResources">"Kumandam yok"</string>
+    <string name="ui_92383592b89ae236" formatted="false" tools:ignore="UnusedResources">"Güvenlik ve gizlilikle ilgili yardım alın"</string>
+    <string name="ui_0ebf35ccfd307bc6" formatted="false" tools:ignore="UnusedResources">"Kılavuz"</string>
+    <string name="ui_00d551e63dd540fc" formatted="false" tools:ignore="UnusedResources">"Profil"</string>
+    <string name="ui_c93f2d93b510b6b2" formatted="false" tools:ignore="UnusedResources">"Diliniz"</string>
+    <string name="ui_722ed8a069fefddc" formatted="false" tools:ignore="UnusedResources">"Son oynadığınız ve sahip olduğunuz oyunlar burada görünür."</string>
+    <string name="ui_3acbeb298d07ea2d" formatted="false" tools:ignore="UnusedResources">"Akış istatistikleri yer paylaşımı"</string>
+    <string name="ui_d5df3708bc688543" formatted="false" tools:ignore="UnusedResources">"Tema"</string>
+    <string name="ui_dcdcf499c2bd315b" formatted="false" tools:ignore="UnusedResources">"Tüm diller"</string>
+    <string name="ui_f898388501b33da9" formatted="false" tools:ignore="UnusedResources">"Güvenlik ve gizlilik"</string>
+    <string name="ui_fee6bec55ae3a9d6" formatted="false" tools:ignore="UnusedResources">"Dil ve bölge"</string>
+    <string name="ui_026762acffc86e34" formatted="false" tools:ignore="UnusedResources">"Ses ve video"</string>
+    <string name="ui_337d8f8e868ff944" formatted="false" tools:ignore="UnusedResources">"Erişilebilirlik"</string>
+    <string name="ui_04f9f0a78dbe13be" formatted="false" tools:ignore="UnusedResources">"Görünüm"</string>
+    <string name="ui_a951c5945635e2d3" formatted="false" tools:ignore="UnusedResources">"Akış"</string>
+    <string name="ui_b40b2944d0e8d52f" formatted="false" tools:ignore="UnusedResources">"Giriş"</string>
 </resources>

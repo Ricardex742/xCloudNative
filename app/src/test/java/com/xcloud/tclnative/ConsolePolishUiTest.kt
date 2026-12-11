@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.xcloud.tclnative.catalog.*
@@ -193,7 +194,10 @@ class ConsolePolishUiTest {
             val controller=Robolectric.buildActivity(Activity::class.java).setup();val a=controller.get();val v=dashboard(a)
             try {
                 v.setMetadataProgress(CatalogService.Progress(2,8,true,false));layout(v,1452,689)
-                val search=all(v).single { it.isShown && it.contentDescription=="Pesquisar jogos" }
+                val search=all(v).single {
+                    it.isShown && (it.contentDescription=="Pesquisar jogos" ||
+                        theme.scene==ConsoleScene.XBOX_CLOUD && it is EditText && it.hint=="Pesquisar jogos")
+                }
                 val hit=if(theme.scene.playStation) ConsoleHitTargets.bounds(v,search) else Rect(0,0,search.width,search.height)
                 val minimumHeight = if (theme.scene == ConsoleScene.XBOX_CLOUD)
                     (48 * search.resources.displayMetrics.density).roundToInt() else 72

@@ -1709,4 +1709,31 @@
     <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"与好友同玩"</string>
     <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"全部"</string>
     <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"{0} 款游戏"</string>
+    <string name="ui_d6501bf08c40d8a1" formatted="false" tools:ignore="UnusedResources">"请打开 Android 设置。"</string>
+    <string name="ui_a62a23f69188878b" formatted="false" tools:ignore="UnusedResources">"Android 无障碍功能"</string>
+    <string name="ui_2b801c6dc4c9fd3b" formatted="false" tools:ignore="UnusedResources">"连接我的控制器"</string>
+    <string name="ui_ff5f05f463392df0" formatted="false" tools:ignore="UnusedResources">"通过蓝牙或 USB 连接兼容的控制器。"</string>
+    <string name="ui_26ce199e4a4d984d" formatted="false" tools:ignore="UnusedResources">"未检测到控制器"</string>
+    <string name="ui_aae30ffad84d13ee" formatted="false" tools:ignore="UnusedResources">"管理订阅"</string>
+    <string name="ui_62d2b951d481a292" formatted="false" tools:ignore="UnusedResources">"启用高对比度"</string>
+    <string name="ui_be344330947d8b57" formatted="false" tools:ignore="UnusedResources">"启用导航声音"</string>
+    <string name="ui_298f165d9d9ea2e0" formatted="false" tools:ignore="UnusedResources">"网络质量指示器"</string>
+    <string name="ui_5e74df739e6f9846" formatted="false" tools:ignore="UnusedResources">"清除搜索"</string>
+    <string name="ui_a3ab96252ab24997" formatted="false" tools:ignore="UnusedResources">"未找到游戏。"</string>
+    <string name="ui_57be39b79edee30e" formatted="false" tools:ignore="UnusedResources">"我没有控制器"</string>
+    <string name="ui_92383592b89ae236" formatted="false" tools:ignore="UnusedResources">"获取安全和隐私帮助"</string>
+    <string name="ui_0ebf35ccfd307bc6" formatted="false" tools:ignore="UnusedResources">"指南"</string>
+    <string name="ui_00d551e63dd540fc" formatted="false" tools:ignore="UnusedResources">"个人资料"</string>
+    <string name="ui_c93f2d93b510b6b2" formatted="false" tools:ignore="UnusedResources">"你的语言"</string>
+    <string name="ui_722ed8a069fefddc" formatted="false" tools:ignore="UnusedResources">"你最近玩过和拥有的游戏会显示在这里。"</string>
+    <string name="ui_3acbeb298d07ea2d" formatted="false" tools:ignore="UnusedResources">"流式传输统计信息叠加层"</string>
+    <string name="ui_d5df3708bc688543" formatted="false" tools:ignore="UnusedResources">"主题"</string>
+    <string name="ui_dcdcf499c2bd315b" formatted="false" tools:ignore="UnusedResources">"所有语言"</string>
+    <string name="ui_f898388501b33da9" formatted="false" tools:ignore="UnusedResources">"安全和隐私"</string>
+    <string name="ui_fee6bec55ae3a9d6" formatted="false" tools:ignore="UnusedResources">"语言和区域"</string>
+    <string name="ui_026762acffc86e34" formatted="false" tools:ignore="UnusedResources">"音频和视频"</string>
+    <string name="ui_337d8f8e868ff944" formatted="false" tools:ignore="UnusedResources">"辅助功能"</string>
+    <string name="ui_04f9f0a78dbe13be" formatted="false" tools:ignore="UnusedResources">"外观"</string>
+    <string name="ui_a951c5945635e2d3" formatted="false" tools:ignore="UnusedResources">"流式传输"</string>
+    <string name="ui_b40b2944d0e8d52f" formatted="false" tools:ignore="UnusedResources">"输入"</string>
 </resources>

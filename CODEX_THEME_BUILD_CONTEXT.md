@@ -57,7 +57,7 @@ Os caminhos abaixo partem de `app/src/main/java/com/xcloud/tclnative/`.
 | `ui/dashboard/GameLoadingView.kt` | Fila, estimativa real, tempo aguardado, etapas e cancelamento |
 | `ui/dashboard/SessionTransitionView.kt` | Telas de preparação inicial e retorno ao catálogo, separadas da fila |
 | `ui/dashboard/GameMenuPanel.kt` | Atalhos reais durante a partida e encerramento explícito |
-| `ui/dashboard/PlaybackSettingsPanel.kt` | Categorias e ajustes reais; o tema não deve criar outra árvore de configurações |
+| `ui/dashboard/PlaybackSettingsPanel.kt` | Categorias e ajustes gerais do app. O tema Xbox Cloud Gaming usa `XboxCloudSettingsPanel.kt` como entrada e reaproveita os ajustes nativos que aparecem em suas seções |
 | `ui/dashboard/AccountStatusBadge.kt` | Plano e tempo de nuvem confirmados, apresentados conforme o tema |
 | `ui/MainActivity.kt` | Integra catálogo, fila, janelas, sessão e renderização; não concentra os desenhos dos temas |
 
@@ -304,3 +304,7 @@ A suíte completa usa um único processo de testes por vez, heap máximo de 1 Gi
 
 
 As dependências EGL/Mesa/ffmpeg do CI usam uma lista temporária dos mirrors HTTPS oficiais do Ubuntu, com a chave de arquivo padrão preservada. Atualização e download têm limites de tempo; a instalação usa somente os pacotes já baixados. Isso evita esperas prolongadas de um espelho regional sem desativar verificações de pacotes ou de shaders.
+
+## Tema Xbox Cloud Gaming e navegação do site
+
+A árvore de ajustes deste tema acompanha o play.xbox.com em janela Android própria. Conta, Segurança e privacidade, Idioma e região, Áudio e Vídeo, Acessibilidade, Aparência, Streaming e Entrada são seções nativas. Streaming expõe os ajustes avançados do aplicativo. A Biblioteca usa o histórico da conta e compras reconhecidas no catálogo. As grades de coleções e busca têm navegação própria. A validação autenticada em aparelho físico continua necessária.

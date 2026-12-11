@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.widget.HorizontalScrollView
+import android.widget.EditText
+import android.widget.Switch
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -13,12 +15,16 @@ import androidx.core.view.allViews
 import androidx.recyclerview.widget.RecyclerView
 import com.xcloud.tclnative.catalog.GameLibrary
 import com.xcloud.tclnative.catalog.LibraryTab
+import com.xcloud.tclnative.catalog.Ownership
 import com.xcloud.tclnative.i18n.AppLanguage
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.AppearanceSettingsStore
 import com.xcloud.tclnative.settings.BackgroundMotion
 import com.xcloud.tclnative.settings.ConsoleScene
 import com.xcloud.tclnative.settings.UiTheme
+import com.xcloud.tclnative.settings.PlaybackSettingsStore
+import com.xcloud.tclnative.settings.StatisticsVisibility
+import com.xcloud.tclnative.settings.XboxCloudPreferences
 import com.xcloud.tclnative.signaling.GameTitle
 import com.xcloud.tclnative.ui.dashboard.ArtworkBackend
 import com.xcloud.tclnative.ui.dashboard.ArtworkRequest
@@ -28,6 +34,8 @@ import com.xcloud.tclnative.ui.dashboard.FixedArtworkView
 import com.xcloud.tclnative.ui.dashboard.GameDashboardView
 import com.xcloud.tclnative.ui.dashboard.XboxCloudDock
 import com.xcloud.tclnative.ui.dashboard.XboxCloudHome
+import com.xcloud.tclnative.ui.dashboard.XboxCloudSettingsPanel
+import com.xcloud.tclnative.ui.dashboard.XboxCloudSection
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,7 +80,7 @@ class XboxCloudThemeTest {
         }
         val game = games.first()
         val library = GameLibrary(activity, "xbox-cloud-native-theme-test")
-        library.saveCloudRecent(games.map { it.titleId })
+        library.saveCloudRecent(games.take(4).map { it.titleId })
         val played = mutableListOf<GameTitle>()
         var openedSearch = 0
         val dashboard = GameDashboardView(activity,library,played::add,{ openedSearch++ },{},{})
@@ -89,9 +97,8 @@ class XboxCloudThemeTest {
             assertTrue(home.isShown)
             assertTrue(dock.isShown)
             assertFalse(grid.isShown)
-            assertEquals(640, (dock.left + dock.right) / 2)
+            assertTrue("The desktop dock is beside the content", dock.right < home.left)
             val recent = home.allViews.filterIsInstance<HorizontalScrollView>().first()
-            assertTrue(recent.top > dock.bottom)
             val card = recent.allViews.first { it.contentDescription == game.name && it.isClickable }
             assertEquals(card.width, card.height)
             shadowOf(Looper.getMainLooper()).idleFor(64,TimeUnit.MILLISECONDS)
@@ -112,24 +119,36 @@ class XboxCloudThemeTest {
             assertTrue(historyButton.layout.height <= historyButton.height - historyButton.totalPaddingTop - historyButton.totalPaddingBottom)
             settle(dashboard,752,328)
             capture(dashboard,"xbox-cloud-history")
+            dashboard.updateOwnership(mapOf(games.last().productId!! to Ownership.OWNED))
             click(dashboard,"Meus jogos")
             settle(dashboard,1280,720)
             assertEquals(LibraryTab.ALL,dashboard.activeTab)
             assertFalse(home.isShown)
             assertTrue(grid.isShown)
-            assertEquals(games.size,grid.adapter!!.itemCount)
+            assertEquals(5,grid.adapter!!.itemCount)
             capture(dashboard,"xbox-cloud-library")
             openFirstGame(grid)
             assertEquals(listOf(game.titleId), played.map { it.titleId })
-            click(dock,"Pesquisar jogos")
-            settle(dashboard,1280,720)
-            assertTrue(home.isShown)
-            capture(dashboard,"xbox-cloud-search")
-            click(dashboard,"Pesquise jogos, pessoas e muito mais")
-            assertEquals(1,openedSearch)
-            dashboard.setSearch("007")
+            val field = dashboard.allViews.filterIsInstance<EditText>().single { it.isShown }
+            field.requestFocus()
+            field.setText("007")
             settle(dashboard,1280,720)
             assertTrue(grid.isShown)
+            assertEquals(1,grid.adapter!!.itemCount)
+            assertTrue(field.isFocused)
+            assertEquals(0,openedSearch)
+            capture(dashboard,"xbox-cloud-search")
+            click(dashboard, "Limpar pesquisa")
+            settle(dashboard,1280,720)
+            assertTrue(home.isShown)
+            settle(dashboard,752,328)
+            click(dock,"Biblioteca")
+            settle(dashboard,752,328)
+            click(dock,"Pesquisar jogos")
+            settle(dashboard,752,328)
+            assertTrue(field.isShown)
+            field.setText("Immortals")
+            settle(dashboard,752,328)
             assertEquals(1,grid.adapter!!.itemCount)
             dashboard.back()
             dashboard.back()
@@ -147,6 +166,50 @@ class XboxCloudThemeTest {
             dashboard.close()
             appearance.save(UiTheme.GREEN)
             DashboardTheme.apply(activity,UiTheme.GREEN)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun streamingControlsAreBoundToTheirRealPreferences() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        UiText.apply(activity, AppLanguage.PORTUGUESE)
+        val prefs = XboxCloudPreferences(activity)
+        var network = false
+        var closes = 0
+        val panel = XboxCloudSettingsPanel(activity, PlaybackSettingsStore(activity), {},
+            "Player", "ULTIMATE", { network }, { network = it }, {},
+            openLink = {}, openNative = { _, _ -> fail("Expected a native Xbox Cloud section") },
+            selectTheme = {}, switchAccount = null, pairController = {}, openAccessibility = {}, back = { closes++ })
+        val dialog = panel.show(XboxCloudSection.STREAMING)
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val decor = requireNotNull(dialog.window).decorView
+            decor.measure(View.MeasureSpec.makeMeasureSpec(1180, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, 1180, 720)
+            assertEquals(8, XboxCloudSection.entries.count { section ->
+                decor.allViews.any { it is TextView && it.isShown && it.isClickable && it.text == section.label }
+            })
+            val streaming = decor.allViews.filterIsInstance<Switch>().single { it.text == "Sobreposição de estatísticas de streaming" }
+            assertFalse(streaming.isChecked)
+            streaming.performClick()
+            assertTrue(prefs.streamingStatistics)
+            val overlay = StatisticsVisibility()
+            overlay.beginSession(prefs.streamingStatistics)
+            assertEquals(1, overlay.mode)
+            click(decor, "Indicador de qualidade de rede")
+            assertTrue(network)
+            capture(decor, "xbox-cloud-settings")
+            click(decor, "Idioma e região")
+            assertTrue(decor.allViews.filterIsInstance<TextView>().any { it.text == "Todos os idiomas" && it.isShown })
+            click(decor, "Fechar")
+            assertFalse(dialog.isShowing)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, closes)
+        } finally {
+            dialog.dismiss()
+            prefs.streamingStatistics = false
             controller.pause().stop().destroy()
         }
     }

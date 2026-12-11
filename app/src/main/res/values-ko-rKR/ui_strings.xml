@@ -1709,4 +1709,31 @@
     <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"친구와 플레이"</string>
     <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"전체"</string>
     <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"게임 {0}개"</string>
+    <string name="ui_d6501bf08c40d8a1" formatted="false" tools:ignore="UnusedResources">"Android 설정을 여세요."</string>
+    <string name="ui_a62a23f69188878b" formatted="false" tools:ignore="UnusedResources">"Android 접근성"</string>
+    <string name="ui_2b801c6dc4c9fd3b" formatted="false" tools:ignore="UnusedResources">"컨트롤러 연결"</string>
+    <string name="ui_ff5f05f463392df0" formatted="false" tools:ignore="UnusedResources">"호환 컨트롤러를 Bluetooth 또는 USB로 연결하세요."</string>
+    <string name="ui_26ce199e4a4d984d" formatted="false" tools:ignore="UnusedResources">"컨트롤러를 찾을 수 없음"</string>
+    <string name="ui_aae30ffad84d13ee" formatted="false" tools:ignore="UnusedResources">"구독 관리"</string>
+    <string name="ui_62d2b951d481a292" formatted="false" tools:ignore="UnusedResources">"고대비 사용"</string>
+    <string name="ui_be344330947d8b57" formatted="false" tools:ignore="UnusedResources">"탐색 소리 사용"</string>
+    <string name="ui_298f165d9d9ea2e0" formatted="false" tools:ignore="UnusedResources">"네트워크 품질 표시기"</string>
+    <string name="ui_5e74df739e6f9846" formatted="false" tools:ignore="UnusedResources">"검색 지우기"</string>
+    <string name="ui_a3ab96252ab24997" formatted="false" tools:ignore="UnusedResources">"게임을 찾을 수 없습니다."</string>
+    <string name="ui_57be39b79edee30e" formatted="false" tools:ignore="UnusedResources">"컨트롤러가 없어요"</string>
+    <string name="ui_92383592b89ae236" formatted="false" tools:ignore="UnusedResources">"안전 및 개인 정보 도움말"</string>
+    <string name="ui_0ebf35ccfd307bc6" formatted="false" tools:ignore="UnusedResources">"가이드"</string>
+    <string name="ui_00d551e63dd540fc" formatted="false" tools:ignore="UnusedResources">"프로필"</string>
+    <string name="ui_c93f2d93b510b6b2" formatted="false" tools:ignore="UnusedResources">"내 언어"</string>
+    <string name="ui_722ed8a069fefddc" formatted="false" tools:ignore="UnusedResources">"최근 플레이한 게임과 보유한 게임이 여기에 표시됩니다."</string>
+    <string name="ui_3acbeb298d07ea2d" formatted="false" tools:ignore="UnusedResources">"스트리밍 통계 오버레이"</string>
+    <string name="ui_d5df3708bc688543" formatted="false" tools:ignore="UnusedResources">"테마"</string>
+    <string name="ui_dcdcf499c2bd315b" formatted="false" tools:ignore="UnusedResources">"모든 언어"</string>
+    <string name="ui_f898388501b33da9" formatted="false" tools:ignore="UnusedResources">"안전 및 개인 정보"</string>
+    <string name="ui_fee6bec55ae3a9d6" formatted="false" tools:ignore="UnusedResources">"언어 및 지역"</string>
+    <string name="ui_026762acffc86e34" formatted="false" tools:ignore="UnusedResources">"오디오 및 비디오"</string>
+    <string name="ui_337d8f8e868ff944" formatted="false" tools:ignore="UnusedResources">"접근성"</string>
+    <string name="ui_04f9f0a78dbe13be" formatted="false" tools:ignore="UnusedResources">"모양"</string>
+    <string name="ui_a951c5945635e2d3" formatted="false" tools:ignore="UnusedResources">"스트리밍"</string>
+    <string name="ui_b40b2944d0e8d52f" formatted="false" tools:ignore="UnusedResources">"입력"</string>
 </resources>

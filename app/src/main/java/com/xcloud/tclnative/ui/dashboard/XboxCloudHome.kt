@@ -29,6 +29,7 @@ import com.xcloud.tclnative.catalog.LibraryTab
 import com.xcloud.tclnative.catalog.XboxFriend
 import com.xcloud.tclnative.i18n.LocalizedTextView
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.settings.XboxCloudPreferences
 import kotlin.math.roundToInt
 
 internal const val xboxCloudBackground = 0xff1b1d20.toInt()
@@ -44,8 +45,9 @@ internal fun xboxCloudPlate(context: Context, color: Int, radius: Int): Gradient
 internal fun xboxCloudFocus(context: Context, base: Int, radius: Int, highlight: Int = xboxCloudHover,
                             selected: Int = xboxCloudSurface): StateListDrawable =
     StateListDrawable().apply {
+        val contrast = XboxCloudPreferences(context).highContrast
         fun active() = xboxCloudPlate(context, highlight, radius).apply {
-            setStroke(context.cloudDp(2).coerceAtLeast(1), Color.WHITE)
+            setStroke(context.cloudDp(if (contrast) 3 else 2).coerceAtLeast(1), if (contrast) Color.YELLOW else Color.WHITE)
         }
         addState(intArrayOf(android.R.attr.state_focused), active())
         addState(intArrayOf(android.R.attr.state_pressed), active())
@@ -66,6 +68,7 @@ internal fun xboxCloudButton(
     gravity = Gravity.CENTER
     isFocusable = true
     isFocusableInTouchMode = true
+    isSoundEffectsEnabled = XboxCloudPreferences(context).navigationSounds
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
     val padding = context.cloudDp(if (label.isEmpty()) 3 else 12)
@@ -105,7 +108,18 @@ internal class XboxCloudDashboardBackground(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        rebuild(w, h)
+    }
+
+    fun refreshPresentation() { rebuild(width, height); invalidate() }
+
+    private fun rebuild(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
+        if (XboxCloudPreferences(context).highContrast) {
+            paint.shader = null
+            paint.color = Color.BLACK
+            return
+        }
         paint.shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xff39473b.toInt(), 0xff202823.toInt(),
             xboxCloudShell), floatArrayOf(0f, .44f, 1f), Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply {
@@ -120,7 +134,7 @@ internal class XboxCloudDashboardBackground(context: Context) : View(context) {
 
 @SuppressLint("ViewConstructor")
 internal class XboxCloudDock(
-    context: Context, home: () -> Unit, library: () -> Unit, search: () -> Unit
+    context: Context, home: () -> Unit, library: () -> Unit, search: () -> Unit, friends: () -> Unit
 ) : LinearLayout(context) {
     val homeButton = xboxCloudButton(context, "", ConsoleGlyph.CLOUD_HOME, prominent = false, iconSize = 22, action = home)
         .apply { contentDescription = UiText.text("Início") }
@@ -128,25 +142,42 @@ internal class XboxCloudDock(
         .apply { contentDescription = UiText.text("Biblioteca") }
     val searchButton = xboxCloudButton(context, "", ConsoleGlyph.SEARCH, prominent = false, iconSize = 22, action = search)
         .apply { contentDescription = UiText.text("Pesquisar jogos") }
+    private val friendsButton = xboxCloudButton(context, "", ConsoleGlyph.ACCOUNT, prominent = false, iconSize = 22, action = friends)
+        .apply { contentDescription = UiText.text("Amigos") }
+    private var rail: Boolean? = null
     private var wasHome: Boolean? = null
     private var wasLibrary: Boolean? = null
 
     init {
-        for (item in listOf(homeButton, libraryButton, searchButton)) {
+        for (item in listOf(homeButton, libraryButton, searchButton, friendsButton)) {
             item.background = xboxCloudFocus(context, Color.TRANSPARENT, 20, selected = Color.TRANSPARENT)
             addView(item, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
     }
 
-    fun select(home: Boolean, searching: Boolean) {
+    fun setRail(enabled: Boolean) {
+        if (rail == enabled) return
+        rail = enabled
+        orientation = if (enabled) VERTICAL else HORIZONTAL
+        background = if (enabled) xboxCloudPlate(context, 0xff151618.toInt(), 12) else null
+        val padding = if (enabled) context.cloudDp(5) else 0
+        setPadding(padding, padding, padding, padding)
+        searchButton.visibility = if (enabled) GONE else VISIBLE
+        friendsButton.visibility = if (enabled) VISIBLE else GONE
+        for (item in listOf(homeButton, libraryButton, searchButton, friendsButton)) {
+            item.layoutParams = if (enabled) LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+                else LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+        }
+    }
+
+    fun select(home: Boolean, searching: Boolean, library: Boolean) {
         homeButton.isSelected = home
-        libraryButton.isSelected = !home && !searching
+        libraryButton.isSelected = library
         searchButton.isSelected = searching
         if (wasHome != home) {
             wasHome = home
             homeButton.setXboxCloudIcon(if (home) ConsoleGlyph.CLOUD_HOME else ConsoleGlyph.HOME, 22)
         }
-        val library = !home && !searching
         if (wasLibrary != library) {
             wasLibrary = library
             libraryButton.setXboxCloudIcon(if (library) ConsoleGlyph.CLOUD_LIBRARY else ConsoleGlyph.LIBRARY, 22)
@@ -298,6 +329,7 @@ internal class XboxCloudHome(
         val wide = shelf.style == XboxCloudShelfStyle.CAROUSEL
         val square = shelf.style == XboxCloudShelfStyle.SQUARE || shelf.style == XboxCloudShelfStyle.FRIENDS
         val friend = shelf.friends[card.key]
+        val preferences = XboxCloudPreferences(context)
         val art = FrameLayout(context)
         val tile = FrameLayout(context).apply {
             id = View.generateViewId()
@@ -308,9 +340,11 @@ internal class XboxCloudHome(
             isFocusable = true
             isFocusableInTouchMode = true
             isClickable = true
+            isSoundEffectsEnabled = preferences.navigationSounds
             foreground = StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_focused), xboxCloudPlate(context, Color.TRANSPARENT, 10).apply {
-                    setStroke(dp(2).coerceAtLeast(1), Color.WHITE)
+                    val high = preferences.highContrast
+                    setStroke(dp(if (high) 3 else 2).coerceAtLeast(1), if (high) Color.YELLOW else Color.WHITE)
                 })
                 addState(intArrayOf(), xboxCloudPlate(context, Color.TRANSPARENT, 10))
             }

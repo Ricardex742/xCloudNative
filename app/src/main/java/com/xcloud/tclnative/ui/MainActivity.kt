@@ -45,6 +45,9 @@ import com.xcloud.tclnative.diagnostics.*
 import com.xcloud.tclnative.ui.dashboard.SessionReportPanel
 import com.xcloud.tclnative.ui.dashboard.SessionTransitionView
 import com.xcloud.tclnative.ui.dashboard.PlaybackSettingsPanel
+import com.xcloud.tclnative.ui.dashboard.XboxCloudSection
+import com.xcloud.tclnative.ui.dashboard.XboxCloudSettingsPanel
+import com.xcloud.tclnative.settings.XboxCloudPreferences
 import com.xcloud.tclnative.ui.dashboard.SettingsPage
 import com.xcloud.tclnative.catalog.CatalogCard
 import com.xcloud.tclnative.catalog.OfficialGalleryCards
@@ -1092,13 +1095,14 @@ open class MainActivity : Activity() {
                     if (currentSession === session) signaling.catalogWaitTime(game.titleId, region) else null
                 },
                 onSearch = { showCatalogSearch() },
-                onOptions = { showSettings(session) },
+                onOptions = { openDashboardSettings(session) },
                 onExit = { if (sessionSaved) resumeSavedSession() else showExitDialog() },
                 onFavoritesChanged = { syncHomeShortcuts() },
                 onPlayProduct = { product -> playGalleryProduct(signaling,product) },
                 onOwnershipNeeded = { requestOwnership() },onGameShortcut={ showGameShortcut(it) },
                 onFriends={ showFriends { dashboard?.restoreFocus() } },
-                onThemeSettings={ page -> showSettings(session,page) { dashboard?.restoreFocus() } },
+                onThemeSettings={ page -> openDashboardSettings(session, page) },
+                onPairController={ openAndroidSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
                 onRemotePlay={ showRemotePlay() }, onLoadGameDetails=catalog::gameDetails,
                 onLoadGameProgress={ title ->
                     check(currentSession === session)
@@ -1322,6 +1326,58 @@ open class MainActivity : Activity() {
             } finally {
                 if(dashboard===view) { ownershipJob=null;view.finishOwnershipRequest() }
             }
+        }
+    }
+
+    private fun usesXboxCloudTheme() =
+        DashboardTheme.palette.theme.scene == com.xcloud.tclnative.settings.ConsoleScene.XBOX_CLOUD
+
+    private fun openDashboardSettings(session: XCloudSession, page: SettingsPage = SettingsPage.ROOT) {
+        if (usesXboxCloudTheme()) {
+            val section = when (page) {
+                SettingsPage.CONTROLS -> XboxCloudSection.INPUT
+                SettingsPage.DIAGNOSTICS, SettingsPage.NETWORK -> XboxCloudSection.STREAMING
+                else -> null
+            }
+            showXboxCloudSettings(session, section)
+        } else showSettings(session, page) { dashboard?.restoreFocus() }
+    }
+
+    private fun showXboxCloudSettings(session: XCloudSession, section: XboxCloudSection? = null) {
+        if (currentSession !== session || !usesXboxCloudTheme()) return
+        val profile = dashboard?.profileSnapshot()
+        val restore = { dashboard?.restoreFocus(refreshCatalog = false); Unit }
+        fun returnTo(section: XboxCloudSection) {
+            if (usesXboxCloudTheme() && currentSession === session) showXboxCloudSettings(session, section)
+            else restore()
+        }
+        XboxCloudSettingsPanel(this, settingsStore, ::applyPlaybackSettings,
+            profile?.gamertag, profile?.subscription,
+            networkIndicator = { networkWarningsEnabled },
+            setNetworkIndicator = {
+                networkWarningsEnabled = it
+                shortcutSettings.networkWarnings = it
+                renderNetworkStatus()
+            },
+            presentationChanged = { dashboard?.refreshXboxCloudPresentation() },
+            openLink = ::openAccountPage,
+            openNative = { page, origin ->
+                val back = { returnTo(origin) }
+                if (page == SettingsPage.AUDIO) settingsPanel(session, back).showAudio(back)
+                else showSettings(session, page, back)
+            },
+            selectTheme = { settingsPanel(session).chooseTheme { returnTo(XboxCloudSection.APPEARANCE) } },
+            switchAccount = if (activeGame == null) ({ showAccountSwitcher { returnTo(XboxCloudSection.ACCOUNT) } }) else null,
+            pairController = { openAndroidSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
+            openAccessibility = { openAndroidSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+            back = restore
+        ).show(section)
+    }
+
+    private fun openAndroidSettings(action: String) {
+        try { startActivity(Intent(action)) }
+        catch (_: android.content.ActivityNotFoundException) {
+            ConsoleDialogs.message(this, UiText.text("Configurações"), UiText.text("Abra as configurações do Android."))
         }
     }
 
@@ -3081,7 +3137,8 @@ open class MainActivity : Activity() {
             preserveManualLayoutOnHide = touchMode == TouchMode.NATIVE && MinecraftDungeonsTouchLayout.appliesTo(game)) else null
         currentTouchMode=TouchMode.OFF
         touchView.configure(TouchMode.OFF)
-        statistics.beginSession();transmissionReady=false;latestMetrics=null;latestInput=InputMetrics()
+        statistics.beginSession(usesXboxCloudTheme() && XboxCloudPreferences(this).streamingStatistics)
+        transmissionReady=false;latestMetrics=null;latestInput=InputMetrics()
         liveResolutionAttempt = null
         recoverImage=null;reloadTransmission=null;sessionCompatibility=null
         refreshStatisticsSettings()
