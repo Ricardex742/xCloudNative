@@ -379,7 +379,7 @@ open class MainActivity : Activity() {
         val pressure = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
         if (pressure && ::surfaceRenderer.isInitialized) {
-            surfaceRenderer.revokeTvQhdHeadroom()
+            surfaceRenderer.onVideoMemoryPressure()
         }
     }
 

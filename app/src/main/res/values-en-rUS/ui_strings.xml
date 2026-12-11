@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptive RCAS — luminance"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminance"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Smooth — experimental"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"The incoming video keeps its resolution. Auto limits FSR output to 1080p. Output respects the aspect ratio and display limits. Protection can reduce the output resolution if playback slows. 1440p and 4K require more processing."</string>
+    <string name="ui_7932320500d19442" formatted="false">"With performance protection on, Auto starts with a lighter output and tests higher resolutions when playback is smooth. It steps down if rendering slows. The incoming Xbox resolution stays the same."</string>
     <string name="ui_8555935b67caf434" formatted="false">"Experimental processing to clean and define the video, including at 1080p without enlargement. It does not change Xbox resolution or bitrate. Start with Auto quality, 50% strength and Auto output. Other optional filters keep your existing settings."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Enable with Auto output"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Processing quality: {0}"</string>

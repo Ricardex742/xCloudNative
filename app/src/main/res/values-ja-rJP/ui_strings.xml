@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"アダプティブ RCAS — 輝度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 輝度"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"スムーズ — 実験的"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"受信する映像の解像度は維持されます。自動では FSR の出力を 1080p までに制限します。アスペクト比と画面の上限を守ります。再生が重くなると保護機能が出力解像度を下げることがあります。1440p と 4K はより多くの処理を必要とします。"</string>
+    <string name="ui_7932320500d19442" formatted="false">"パフォーマンス保護が有効なとき、自動モードは負荷の軽い出力から始め、描画が安定すると高解像度を試します。描画が遅くなると出力解像度を下げます。Xbox から受信する解像度は変わりません。"</string>
     <string name="ui_8555935b67caf434" formatted="false">"映像を整え、細部を明瞭にする実験的な処理です。拡大しない1080pでも使えます。Xboxの解像度やビットレートは変えません。まずは品質を自動、強度を50%、出力を自動にしてください。他の任意フィルターの設定は維持されます。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"自動出力で有効にする"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"処理品質: {0}"</string>

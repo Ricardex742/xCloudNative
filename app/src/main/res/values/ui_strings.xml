@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"RCAS adaptativo — luminância"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminância"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Suave — experimental"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"A resolução do vídeo recebido é mantida. O modo Automático limita a saída do FSR a 1080p. A proporção e os limites da tela são respeitados. A proteção pode reduzir a saída se a imagem perder fluidez. 1440p e 4K exigem mais processamento."</string>
+    <string name="ui_7932320500d19442" formatted="false">"Com a proteção de desempenho ativa, o modo Automático começa leve e testa uma saída maior quando a imagem está fluida. Se a cadência cair, volta a uma saída mais leve. A resolução recebida do Xbox é mantida."</string>
     <string name="ui_8555935b67caf434" formatted="false">"Modo experimental para limpar e definir o vídeo, inclusive em 1080p sem ampliação. Não muda a resolução ou o bitrate do Xbox. Comece em Automático, intensidade 50% e saída automática. Outros filtros opcionais continuam respeitando suas escolhas."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Ativar com saída automática"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Qualidade do processamento: {0}"</string>

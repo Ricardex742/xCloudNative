@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"RCAS adattivo: luminanza"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminanza"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Liscio: sperimentale"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"Il video ricevuto mantiene la sua risoluzione. La modalità automatica limita l’uscita FSR a 1080p. Le proporzioni e i limiti dello schermo vengono rispettati. La protezione può ridurre la risoluzione di uscita se la riproduzione rallenta. 1440p e 4K richiedono più risorse."</string>
+    <string name="ui_7932320500d19442" formatted="false">"Con la protezione delle prestazioni attiva, il modo Automatico parte con una risoluzione di uscita più leggera e prova risoluzioni superiori se le immagini sono fluide. Se cala la frequenza dei fotogrammi, riduce l’uscita. La risoluzione ricevuta da Xbox rimane invariata."</string>
     <string name="ui_8555935b67caf434" formatted="false">"Elaborazione sperimentale per un video più pulito e definito, anche a 1080p senza ingrandimento. Non cambia la risoluzione o il bitrate di Xbox. Inizia con qualità automatica, intensità al 50% e uscita automatica. Gli altri filtri facoltativi mantengono le tue impostazioni."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Attiva con uscita automatica"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Qualità di elaborazione: {0}"</string>

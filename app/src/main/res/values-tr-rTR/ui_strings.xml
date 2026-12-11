@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"Uyarlanabilir RCAS — parlaklık"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — parlaklık"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Pürüzsüz — deneysel"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"Alınan videonun çözünürlüğü korunur. Otomatik mod, FSR çıkışını 1080p ile sınırlar. En boy oranı ve ekran sınırları korunur. Görüntü akıcılığı düşerse koruma çıkış çözünürlüğünü azaltabilir. 1440p ve 4K daha fazla işlem gerektirir."</string>
+    <string name="ui_7932320500d19442" formatted="false">"Performans koruması açıkken Otomatik mod düşük bir çıkış çözünürlüğüyle başlar ve görüntü akıcıysa daha yüksek çözünürlükleri dener. Kare hızı düşerse çıkış çözünürlüğünü azaltır. Xbox’tan alınan çözünürlük aynı kalır."</string>
     <string name="ui_8555935b67caf434" formatted="false">"1080p görüntüyü büyütmeden de temizleyip ayrıntıları geliştiren deneysel işleme. Xbox çözünürlüğünü veya bit hızını değiştirmez. Otomatik kalite, %50 güç ve otomatik çıkışla başlayın. Diğer isteğe bağlı filtrelerin mevcut ayarları korunur."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Otomatik çıkışla etkinleştir"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"İşleme kalitesi: {0}"</string>

@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptiv RCAS – Leuchtdichte"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM – Leuchtdichte"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Sanft – experimentell"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"Die Auflösung des empfangenen Videos bleibt erhalten. Der Automatikmodus begrenzt die FSR-Ausgabe auf 1080p. Seitenverhältnis und Bildschirmgrenzen bleiben gewahrt. Bei ruckelnder Wiedergabe kann der Schutz die Ausgabeauflösung senken. 1440p und 4K erfordern mehr Rechenleistung."</string>
+    <string name="ui_7932320500d19442" formatted="false">"Mit aktivem Leistungsschutz startet der Automatikmodus mit einer niedrigen Ausgabeauflösung und testet höhere Stufen bei flüssiger Wiedergabe. Sinkt die Bildrate, wird die Ausgabeauflösung gesenkt. Die von Xbox empfangene Auflösung bleibt gleich."</string>
     <string name="ui_8555935b67caf434" formatted="false">"Experimentelle Verarbeitung für ein klareres Videobild, auch bei 1080p ohne Vergrößerung. Xbox-Auflösung und Bitrate bleiben unverändert. Beginnen Sie mit automatischer Qualität, 50% Stärke und automatischer Ausgabe. Andere optionale Filter behalten Ihre Einstellungen."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Mit automatischer Ausgabe aktivieren"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Verarbeitungsqualität: {0}"</string>

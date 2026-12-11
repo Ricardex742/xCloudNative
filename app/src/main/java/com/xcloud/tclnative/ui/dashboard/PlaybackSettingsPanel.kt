@@ -642,7 +642,7 @@ class PlaybackSettingsPanel(
     fun chooseFsrOutput(): ConsoleDialog {
         enter(SettingsPage.IMAGE_ADVANCED)
         val current=store.read()
-        return choices(UiText.text("Saída do escalador"),UiText.text("A resolução do vídeo recebido é mantida. O modo Automático limita a saída do FSR a 1080p. A proporção e os limites da tela são respeitados. A proteção pode reduzir a saída se a imagem perder fluidez. 1440p e 4K exigem mais processamento."),
+        return choices(UiText.text("Saída do escalador"),UiText.text("Com a proteção de desempenho ativa, o modo Automático começa leve e testa uma saída maior quando a imagem está fluida. Se a cadência cair, volta a uma saída mais leve. A resolução recebida do Xbox é mantida."),
             FsrOutput.entries.map { it.label to (it==current.fsrOutput) }) { save(current,current.copy(fsrOutput=FsrOutput.entries[it])) }
     }
     fun chooseAspect(onBack: () -> Unit = { showImage() }): ConsoleDialog {

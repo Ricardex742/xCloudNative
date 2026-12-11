@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptatif RCAS — luminance"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminance"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Lisse – expérimental"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"La vidéo reçue conserve sa résolution. Le mode automatique limite la sortie FSR à 1080p. Les proportions et les limites de l’écran sont respectées. La protection peut réduire la résolution de sortie si la lecture ralentit. Le 1440p et la 4K demandent plus de ressources."</string>
+    <string name="ui_7932320500d19442" formatted="false">"Avec la protection des performances, le mode Auto commence par une sortie légère et teste une résolution supérieure si l’image reste fluide. Si la cadence baisse, il réduit la sortie. La résolution reçue de Xbox reste la même."</string>
     <string name="ui_8555935b67caf434" formatted="false">"Traitement expérimental pour nettoyer et préciser la vidéo, y compris en 1080p sans agrandissement. Il ne modifie ni la résolution ni le débit Xbox. Commencez avec la qualité automatique, une intensité de 50% et une sortie automatique. Les autres filtres facultatifs conservent vos réglages."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Activer avec sortie automatique"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Qualité de traitement: {0}"</string>

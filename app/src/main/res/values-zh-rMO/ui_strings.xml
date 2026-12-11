@@ -849,7 +849,7 @@
     <string name="ui_9b01d2edc42e9906" formatted="false">"自適應 RCAS — 亮度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 亮度"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"平滑——實驗性的"</string>
-    <string name="ui_c905c7efd3f7b201" formatted="false">"保留接收影片的解析度。自動模式將 FSR 輸出限制為 1080p，並遵循長寬比和螢幕限制。如果播放變得不流暢，保護功能可以降低輸出解析度。1440p 和 4K 需要更多處理資源。"</string>
+    <string name="ui_7932320500d19442" formatted="false">"啟用效能保護後，自動模式會先以較低負載輸出，畫面流暢時再嘗試提高輸出解像度。若畫面渲染變慢，便降低輸出解像度。Xbox 串流的解像度維持不變。"</string>
     <string name="ui_8555935b67caf434" formatted="false">"這是一項用於清理視頻並改善細節的實驗性處理，在不放大的 1080p 下也能使用。它不會更改 Xbox 分辨率或碼率。建議從自動畫質、50% 強度和自動輸出開始。其他可選濾鏡會保留已有設定。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"啓用自動輸出"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"加工質量：{0}"</string>
