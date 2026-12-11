@@ -94,7 +94,8 @@ class ConsoleThemeTest {
                 return pixels
             }
             val still=capture(0f);val moved=capture(.25f)
-            assertFalse("$theme artwork did not move",still.contentEquals(moved))
+            if (theme.scene == ConsoleScene.XBOX_CLOUD) assertArrayEquals("Xbox Cloud Gaming art is static",still,moved)
+            else assertFalse("$theme artwork did not move",still.contentEquals(moved))
             assertArrayEquals("$theme cycle must be deterministic",still,capture(0f))
             signatures.add(still.contentHashCode())
         }

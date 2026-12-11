@@ -239,6 +239,7 @@ class GameDashboardView(
     private val xboxCloudSearch = lazy {
         xboxCloudButton(context, UiText.text("Pesquisar jogos"), ConsoleGlyph.SEARCH, action = onSearch).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            contentDescription = text
         }.also { addView(it) }
     }
     private val xboxCloudAccount = lazy {
@@ -1621,7 +1622,7 @@ class GameDashboardView(
         val padding = 14f * density
         val left = dockWidth + padding
         val contentWidth = (w - left - padding).coerceAtLeast(1f)
-        val header = 50f * density
+        val header = 56f * density
         val bodyBottom = h - dockHeight
         val home = xboxCloudHome.value
         val dock = xboxCloudDock.value
@@ -1637,7 +1638,7 @@ class GameDashboardView(
         dock.layoutFor(bottomDock, xboxCloudOnHome, search.id)
         if (bottomDock) place(dock, 0f, bodyBottom, w.toFloat(), dockHeight)
         else place(dock, 0f, 0f, dockWidth, h.toFloat())
-        val topAction = 42f * density
+        val topAction = 48f * density
         val service = serviceSelector?.button
         val serviceWidth = if (service != null && contentWidth > 330f * density) 104f * density else 0f
         place(search, left, 4f * density, minOf(420f * density, contentWidth - topAction - padding - serviceWidth), topAction)
@@ -1882,6 +1883,9 @@ class GameDashboardView(
         val changed=designScene!=next
         val switchingXboxCloud=changed && (xboxCloudTheme || next==ConsoleScene.XBOX_CLOUD)
         if(changed) { closeServiceMenu();catalogFocus.cancelLayout();originalBrowsing=next==ConsoleScene.XBOX_ORIGINAL && focused }
+        if (switchingXboxCloud && next == ConsoleScene.XBOX_CLOUD) {
+            xboxCloudLibrary = activeTab != LibraryTab.RECENT || searchQuery.isNotBlank()
+        }
         if (next != ConsoleScene.XBOX_CLOUD) {
             if (xboxCloudHome.isInitialized()) xboxCloudHome.value.apply { visibility=GONE;releaseArtwork() }
             if (xboxCloudDock.isInitialized()) xboxCloudDock.value.visibility=GONE
@@ -1968,11 +1972,8 @@ class GameDashboardView(
         val selected=selectedCard;selectedCard=null;updateSelected(selected)
         renderProfile();updateTabs();renderCatalogState(adapter.itemCount,isCatalogUpdating);lastGeometry=0L;requestLayout()
         adapter.notifyItemRangeChanged(0,adapter.itemCount,"skin")
-        if (switchingXboxCloud && next == ConsoleScene.XBOX_CLOUD) showXboxCloudHome()
-        else {
-            if(switchingXboxCloud || changed && renderedLimit!=homeCoverLimit()) refresh()
-            if(changed && focused) grid.post { if(!closed) focusCoverAt(position) }
-        }
+        if(switchingXboxCloud || changed && renderedLimit!=homeCoverLimit()) refresh()
+        if(changed && focused) grid.post { if(!closed) focusCoverAt(position) }
         consoleBackdrop.refreshStructure()
     }
     private fun configureCardLayout() {

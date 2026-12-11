@@ -215,7 +215,8 @@ class AppearanceUiTest {
             val options=ShadowDialog.getLatestDialog() as ConsoleDialog
             capture(options,"theme-picker")
             val entries = all(options.body).filterIsInstance<TextView>().filter { it.isClickable }.map { it.text.toString() }
-            assertEquals(9, entries.size)
+            assertEquals(UiTheme.layouts.size, entries.size)
+            assertEquals(1, entries.count { it.contains("Xbox Cloud Gaming") })
             assertEquals(1, entries.count { it.contains("PlayStation 4") })
             assertEquals(1, entries.count { it.contains("PlayStation 5") })
             assertFalse(entries.any { it.contains("Noturno") || it.contains("Prata Platina") })
