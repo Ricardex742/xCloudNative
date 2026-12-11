@@ -48,7 +48,7 @@ internal object DashboardTheme {
         UiTheme.XBOX_360_NXE -> R.style.PaletteXboxNxe
         UiTheme.XBOX_360_METRO -> R.style.PaletteXboxMetro
         UiTheme.XBOX_ONE -> R.style.PaletteXboxOne
-        UiTheme.XBOX_SERIES -> R.style.PaletteXboxSeries
+        UiTheme.XBOX_SERIES, UiTheme.XBOX_CLOUD -> R.style.PaletteXboxSeries
         UiTheme.SERIES_BLUE -> R.style.PaletteBlue
         UiTheme.SERIES_RED -> R.style.PaletteRed
         UiTheme.SERIES_PURPLE -> R.style.PalettePurple

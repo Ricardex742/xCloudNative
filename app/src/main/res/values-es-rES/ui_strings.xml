@@ -1696,4 +1696,7 @@
     <string name="ui_cbef699bb0ed0345">"Reconectar a la misma sesión con esta resolución"</string>
     <string name="ui_15c013eb865d6444">"Presentación local: {0} fotogramas/s"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → hasta 60 FPS — sin suspensión por rendimiento"</string>
+    <string name="ui_325dfc37c9ba0aaa" formatted="false">"Inicio"</string>
+    <string name="ui_2fc9a0d29fdd7a90" formatted="false">"Ver todo"</string>
+    <string name="ui_76ea505bb6e75759" formatted="false">"Xbox Cloud Gaming"</string>
 </resources>

@@ -56,7 +56,7 @@ internal class AccountStatusBadge(context: Context,private val plan: Boolean): L
             ConsoleScene.XBOX_ONE -> intArrayOf(if(plan) 0xff107c10.toInt() else 0xff15251a.toInt(),if(plan) 0xff107c10.toInt() else 0xff15251a.toInt())
             ConsoleScene.XBOX_SERIES -> intArrayOf(if(plan) 0xff20382b.toInt() else 0xff142b1d.toInt(),if(plan) 0xff17271e.toInt() else 0xff142b1d.toInt())
             ConsoleScene.XBOX_ORIGINAL -> intArrayOf(0xff233a0e.toInt(),0xff101f08.toInt())
-            ConsoleScene.NONE -> intArrayOf(DashboardTheme.color(if(plan) UiColor.SUBSCRIPTION else UiColor.PANEL_TOP),DashboardTheme.color(UiColor.PANEL_BOTTOM))
+            ConsoleScene.XBOX_CLOUD, ConsoleScene.NONE -> intArrayOf(DashboardTheme.color(if(plan) UiColor.SUBSCRIPTION else UiColor.PANEL_TOP),DashboardTheme.color(UiColor.PANEL_BOTTOM))
         }
         val radius=when(scene) {
             ConsoleScene.XBOX_ONE,ConsoleScene.XBOX_360_METRO -> 0f

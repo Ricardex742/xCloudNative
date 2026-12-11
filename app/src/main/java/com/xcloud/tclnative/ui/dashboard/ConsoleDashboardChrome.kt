@@ -117,6 +117,14 @@ internal class ConsoleControlPlate(private val scene: ConsoleScene,private val c
                     canvas.drawCircle(rect.left+rect.height()*.5f,rect.centerY(),rect.height()*.19f,paint)
                 }
             }
+            ConsoleScene.XBOX_CLOUD -> {
+                paint.color = if (focused || selected) 0xff3e434b.toInt() else 0xff2f3238.toInt()
+                canvas.drawRoundRect(rect,8f,8f,paint)
+                if (focused) {
+                    paint.style=Paint.Style.STROKE;paint.color=Color.WHITE;paint.strokeWidth=2f
+                    canvas.drawRoundRect(rect,8f,8f,paint)
+                }
+            }
             ConsoleScene.NONE -> Unit
         }
         paint.shader=null;paint.style=Paint.Style.FILL
@@ -159,7 +167,7 @@ internal class ConsoleDashboardChrome(private val selected: () -> Int): Drawable
     }
     override fun draw(canvas: Canvas) {
         val scene=DashboardTheme.palette.theme.scene
-        if(scene==ConsoleScene.NONE || bounds.width()==0 || bounds.height()==0) return
+        if(scene==ConsoleScene.NONE || scene==ConsoleScene.XBOX_CLOUD || bounds.width()==0 || bounds.height()==0) return
         val s=minOf(bounds.width()/1280f,bounds.height()/720f);val w=bounds.width()/s
         val index=selected()
         if(scene!=cachedScene || index!=cachedIndex || cachedTheme!=DashboardTheme.palette.theme) configure(w,bounds.height()/s,scene,index)

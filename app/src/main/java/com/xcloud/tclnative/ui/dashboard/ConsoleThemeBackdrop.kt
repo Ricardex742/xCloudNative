@@ -22,7 +22,7 @@ import java.util.WeakHashMap
 internal object BackgroundMotionPolicy {
     fun interval(mode: BackgroundMotion,scene: ConsoleScene,lowRam: Boolean,largeUi: Boolean,
                  powerSave: Boolean,animations: Boolean,presented: Boolean,independentAnimation: Boolean=false): Long? {
-        if(!presented || scene==ConsoleScene.NONE || mode==BackgroundMotion.OFF) return null
+        if(!presented || scene==ConsoleScene.NONE || scene==ConsoleScene.XBOX_CLOUD || mode==BackgroundMotion.OFF) return null
         if(mode==BackgroundMotion.AUTO && (powerSave || !animations || lowRam || largeUi)) return null
         // TV drawing uses fewer elements; being a TV alone must not halve animation cadence.
         return if(powerSave) 250L else if(independentAnimation) { if(lowRam || largeUi) 100L else 33L }

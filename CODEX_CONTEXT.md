@@ -479,3 +479,8 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 
 - A trilha negociada do WebRTC é responsável por iniciar e encerrar o gravador. O app controla o acesso ao microfone físico, o estado mudo e a codificação da trilha. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e uma sessão em primeiro plano. Silenciar, ir para segundo plano ou encerrar a partida bloqueia a captura antes de pausar o envio ou liberar o transporte.
 - A validação física precisa cobrir a primeira ativação, alternâncias de mudo e o encerramento da partida com o microfone ativo.
+
+## Tema nativo Xbox Cloud Gaming
+
+- Em **Configurações › Aparência e temas › Tema do aplicativo**, a opção Xbox Cloud Gaming seleciona o novo dashboard. A home usa navegação lateral, busca, destaque e fileiras. Em telas estreitas, a navegação fica na base. Biblioteca, busca, amigos, ficha e ação de jogar reutilizam os fluxos nativos e dados da sessão.
+- O tema usa Views Android e o catálogo autenticado existente. As fileiras têm quantidade limitada de cartões e pedem capas somente enquanto visíveis. O tema usa fundo estático. O visual do site pode variar por conta, janela e versão. A fluidez em hardware de TV precisa ser medida no aparelho.

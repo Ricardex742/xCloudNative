@@ -241,7 +241,7 @@ class GameLoadingView(context: Context, private val cancel: () -> Unit) : FrameL
             v.setTextColor(ink)
         }
         listOf(estimateLabel,elapsedLabel,explanation,heartbeat,freshness,note).forEach { it.typeface=Typeface.create("sans-serif",Typeface.NORMAL);it.setTextColor(secondaryColor()) }
-        eyebrow.text=when(scene) { ConsoleScene.XBOX_360,ConsoleScene.XBOX_360_NXE,ConsoleScene.XBOX_360_METRO -> "XBOX 360";ConsoleScene.XBOX_ONE -> "Xbox One";ConsoleScene.XBOX_SERIES -> "Xbox Series X|S";ConsoleScene.PS4,ConsoleScene.PS5 -> "xCLOUD";else -> "XBOX" }
+        eyebrow.text=when(scene) { ConsoleScene.XBOX_360,ConsoleScene.XBOX_360_NXE,ConsoleScene.XBOX_360_METRO -> "XBOX 360";ConsoleScene.XBOX_ONE -> "Xbox One";ConsoleScene.XBOX_SERIES -> "Xbox Series X|S";ConsoleScene.XBOX_CLOUD -> "Xbox Cloud Gaming";ConsoleScene.PS4,ConsoleScene.PS5 -> "xCLOUD";else -> "XBOX" }
         eyebrow.setTextColor(if(scene==ConsoleScene.XBOX_ORIGINAL) 0xffb8ee4c.toInt() else ink)
         panel.background=when(scene) {
             ConsoleScene.PS4,ConsoleScene.PS5 -> null
@@ -250,6 +250,7 @@ class GameLoadingView(context: Context, private val cancel: () -> Unit) : FrameL
             ConsoleScene.XBOX_360_NXE -> GradientDrawable().apply { setColor(0xdf263324.toInt());cornerRadius=5f;setStroke(1,0xffa3b39b.toInt()) }
             ConsoleScene.XBOX_360_METRO -> GradientDrawable().apply { setColor(0xffeff1ec.toInt()) }
             ConsoleScene.XBOX_SERIES -> null
+            ConsoleScene.XBOX_CLOUD -> xboxCloudPlate(context, 0xff24272c.toInt(), 12)
             else -> GradientDrawable().apply { setColor(0xc60b1d03.toInt());cornerRadius=12f;setStroke(1,0xff6d952c.toInt()) }
         }
         cancelButton.background=ConsoleControlPlate(scene,ConsoleControl.ACTION,true)

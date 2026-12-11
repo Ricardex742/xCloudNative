@@ -1696,4 +1696,7 @@
     <string name="ui_cbef699bb0ed0345">"以此解析度重新連線至同一工作階段"</string>
     <string name="ui_15c013eb865d6444">"本機呈現：每秒 {0} 影格"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 最高 60 FPS — 不因效能而暫停"</string>
+    <string name="ui_325dfc37c9ba0aaa" formatted="false">"首頁"</string>
+    <string name="ui_2fc9a0d29fdd7a90" formatted="false">"查看全部"</string>
+    <string name="ui_76ea505bb6e75759" formatted="false">"Xbox Cloud Gaming"</string>
 </resources>

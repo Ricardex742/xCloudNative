@@ -255,7 +255,8 @@ class PlaybackSettingsPanel(
             settingAction(ConsoleGlyph.DISPLAY,UiText.text("Tema do aplicativo: {0}",UiText.nested(appearanceTheme.layoutLabel))) { chooseTheme() }
         )
         if(appearanceTheme.colors.size>1) rows+=settingAction(ConsoleGlyph.PALETTE,UiText.text("Cores: {0}",UiText.nested(appearanceTheme.colorLabel))) { chooseColors() }
-        if(appearanceTheme.scene!=ConsoleScene.NONE) rows+=settingAction(ConsoleGlyph.IMAGE,UiText.text("Fundo dinâmico: {0}",UiText.nested(appearance.motion().label))) { chooseBackgroundMotion() }
+        if(appearanceTheme.scene!=ConsoleScene.NONE && appearanceTheme.scene!=ConsoleScene.XBOX_CLOUD)
+            rows+=settingAction(ConsoleGlyph.IMAGE,UiText.text("Fundo dinâmico: {0}",UiText.nested(appearance.motion().label))) { chooseBackgroundMotion() }
         if(appearanceTheme.scene==ConsoleScene.XBOX_SERIES) rows+=settingAction(ConsoleGlyph.SLIDERS,UiText.text("Personalizar Series X|S")) {
             SeriesPersonalizationPanel(context,backgrounds) { showAppearance() }.show()
         }

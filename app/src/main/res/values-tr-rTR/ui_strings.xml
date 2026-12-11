@@ -1696,4 +1696,7 @@
     <string name="ui_cbef699bb0ed0345">"Aynı oturuma bu çözünürlükle yeniden bağlan"</string>
     <string name="ui_15c013eb865d6444">"Yerel görüntüleme: {0} kare/sn"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 60 FPS’ye kadar — performansa bağlı askıya alma yok"</string>
+    <string name="ui_325dfc37c9ba0aaa" formatted="false">"Ana sayfa"</string>
+    <string name="ui_2fc9a0d29fdd7a90" formatted="false">"Tümünü göster"</string>
+    <string name="ui_76ea505bb6e75759" formatted="false">"Xbox Cloud Gaming"</string>
 </resources>

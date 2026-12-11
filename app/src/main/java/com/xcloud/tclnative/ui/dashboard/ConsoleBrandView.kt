@@ -33,7 +33,7 @@ internal class ConsoleBrandView(context: Context): FrameLayout(context) {
                 mark.setImageResource(R.drawable.console_logo_360_sphere);word.setImageResource(R.drawable.console_logo_360_wordmark);word.visibility=View.VISIBLE
                 word.imageTintList=ColorStateList.valueOf(if(scene==ConsoleScene.XBOX_360_NXE) Color.WHITE else 0xff4c583c.toInt())
             }
-            ConsoleScene.XBOX_ONE -> { mark.setImageResource(R.drawable.console_logo_one);mark.imageTintList=ColorStateList.valueOf(Color.WHITE) }
+            ConsoleScene.XBOX_ONE, ConsoleScene.XBOX_CLOUD -> { mark.setImageResource(R.drawable.console_logo_one);mark.imageTintList=ColorStateList.valueOf(Color.WHITE) }
             ConsoleScene.XBOX_SERIES -> {
                 mark.setImageResource(R.drawable.console_logo_xbox_wordmark);word.setImageDrawable(CatalogMarkDrawable(resources,R.drawable.badge_series_xs_vector));word.visibility=View.VISIBLE
                 mark.imageTintList=ColorStateList.valueOf(Color.WHITE);word.imageTintList=ColorStateList.valueOf(Color.WHITE)

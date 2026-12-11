@@ -5,7 +5,7 @@ import com.xcloud.tclnative.i18n.UiText
 import android.content.Context
 
 enum class ConsoleScene {
-    NONE, XBOX_360, XBOX_ONE, XBOX_SERIES, XBOX_ORIGINAL, XBOX_360_NXE, XBOX_360_METRO, PS4, PS5;
+    NONE, XBOX_360, XBOX_ONE, XBOX_SERIES, XBOX_ORIGINAL, XBOX_360_NXE, XBOX_360_METRO, PS4, PS5, XBOX_CLOUD;
     val playStation: Boolean get()=this==PS4 || this==PS5
 }
 enum class BackgroundMotion(private val sourceLabel: String) {
@@ -35,7 +35,8 @@ enum class UiTheme(private val sourceLabel: String,val accent: Int,val hue: Floa
     SERIES_RED("Vermelho Vulcânico",0xffff7883.toInt(),355f,.85f,ConsoleScene.XBOX_SERIES),
     SERIES_PURPLE("Roxo Galáxia",0xffc4a2ff.toInt(),266f,.82f,ConsoleScene.XBOX_SERIES),
     SERIES_ORANGE("Laranja Industrial",0xffffb26e.toInt(),29f,.85f,ConsoleScene.XBOX_SERIES),
-    SERIES_SILVER("Prata Platina",0xffd1dce4.toInt(),207f,.16f,ConsoleScene.XBOX_SERIES);
+    SERIES_SILVER("Prata Platina",0xffd1dce4.toInt(),207f,.16f,ConsoleScene.XBOX_SERIES),
+    XBOX_CLOUD("Xbox Cloud Gaming",0xff6fdc94.toInt(),143f,.15f,ConsoleScene.XBOX_CLOUD);
     val label: String get()=UiText.text(sourceLabel)
     val night: Boolean get()=this==PS4_NIGHT || this==PS5_NIGHT
     val layout: UiTheme get()=when(scene) {

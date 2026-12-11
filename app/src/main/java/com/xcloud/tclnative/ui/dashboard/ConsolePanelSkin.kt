@@ -51,7 +51,7 @@ internal class ConsolePanelSkin(val scene: ConsoleScene=DashboardTheme.palette.t
             ConsoleScene.XBOX_ORIGINAL -> 0xff182c0d.toInt()
             ConsoleScene.XBOX_SERIES -> DashboardTheme.seriesColor(0xff1d2d35.toInt(), UiColor.SURFACE)
             ConsoleScene.PS4, ConsoleScene.PS5 -> DashboardTheme.color(UiColor.EDIT_FILL)
-            ConsoleScene.NONE -> DashboardTheme.color(UiColor.SURFACE)
+            ConsoleScene.XBOX_CLOUD, ConsoleScene.NONE -> DashboardTheme.color(UiColor.SURFACE)
         }
         val radius = when (scene) {
             ConsoleScene.XBOX_ORIGINAL, ConsoleScene.XBOX_360 -> 13f
@@ -93,6 +93,7 @@ private class ConsolePanelChrome(private val scene: ConsoleScene): Drawable() {
                 DashboardTheme.seriesColor(0xfa18252c.toInt(), UiColor.SURFACE),
                 DashboardTheme.seriesColor(0xfa10191f.toInt(), UiColor.PANEL_TOP),
                 DashboardTheme.seriesColor(0xfa0a1116.toInt(), UiColor.PANEL_BOTTOM))
+            ConsoleScene.XBOX_CLOUD -> intArrayOf(0xff24272c.toInt(), xboxCloudBackground)
             else -> intArrayOf(0xff132707.toInt(),0xff071701.toInt(),0xff102600.toInt())
         }
         fill=LinearGradient(0f,0f,b.width().toFloat(),b.height().toFloat(),colors,null,Shader.TileMode.CLAMP)
@@ -153,6 +154,7 @@ private class ConsolePanelRow(private val scene: ConsoleScene,private val tile: 
             ConsoleScene.XBOX_ONE -> if(tile) 0xff107c10.toInt() else 0xff232323.toInt()
             ConsoleScene.XBOX_SERIES -> if(focused) DashboardTheme.seriesColor(0xff2b414a.toInt(), UiColor.SEARCH_ACTIVE)
                 else DashboardTheme.seriesColor(0xff1d2d35.toInt(), UiColor.SURFACE)
+            ConsoleScene.XBOX_CLOUD -> if(focused) 0xff3e434b.toInt() else 0xff2f3238.toInt()
             else -> if(focused) 0xff91c92a.toInt() else 0xff183307.toInt()
         }
         val radius=when(scene) { ConsoleScene.XBOX_360,ConsoleScene.XBOX_ORIGINAL -> r.height()*.27f;ConsoleScene.XBOX_ONE,ConsoleScene.XBOX_360_METRO,ConsoleScene.PS4,ConsoleScene.PS5 -> 0f;ConsoleScene.XBOX_360_NXE -> 4f;else -> 8f }

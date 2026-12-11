@@ -24,7 +24,7 @@ internal class ConsoleScenePainter {
 
     fun configure(palette: UiPalette,width: Int,height: Int) {
         scene=palette.theme.scene
-        if(width<=0 || height<=0 || scene==ConsoleScene.NONE) return
+        if(width<=0 || height<=0 || scene==ConsoleScene.NONE || scene==ConsoleScene.XBOX_CLOUD) return
         scale=width/1000f;this.height=height/scale
         val h=this.height
         blueWave=LinearGradient(0f,h*.42f,0f,h,intArrayOf(if(palette.theme.night) 0x1a5dc9ff else 0x2c68d5ff,0x0057cfff),null,Shader.TileMode.CLAMP)
@@ -77,7 +77,7 @@ internal class ConsoleScenePainter {
 
     /** phase is a wrapping 0..1 cycle, independent of stream frames. */
     fun draw(canvas: Canvas,phase: Float) {
-        if(scene==ConsoleScene.NONE) return
+        if(scene==ConsoleScene.NONE || scene==ConsoleScene.XBOX_CLOUD) return
         val wave=sin(phase*2f*Math.PI).toFloat()
         val other=sin(phase*2f*Math.PI+1.5f).toFloat()
         val saved=canvas.save();canvas.scale(scale,scale)
@@ -156,7 +156,7 @@ internal class ConsoleScenePainter {
                 paint.style=Paint.Style.STROKE;paint.strokeWidth=1.5f;paint.color=0xaae1ff86.toInt();canvas.drawPath(cross,paint)
                 paint.style=Paint.Style.FILL;canvas.restoreToCount(core)
             }
-            ConsoleScene.NONE -> Unit
+            ConsoleScene.XBOX_CLOUD, ConsoleScene.NONE -> Unit
         }
         paint.shader=null;paint.style=Paint.Style.FILL;paint.alpha=255
         canvas.restoreToCount(saved)
