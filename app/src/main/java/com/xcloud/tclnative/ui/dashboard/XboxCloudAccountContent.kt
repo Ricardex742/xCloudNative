@@ -167,7 +167,24 @@ internal class XboxCloudAccountContent(
 
     fun showInbox() {
         val dialog = panel(UiText.text("Notificações"))
-        load(dialog, { service.inbox(language) }, result = ::renderInbox)
+        load(dialog, { service.inbox(language) }) { items ->
+            renderInbox(this, items)
+            markInboxSeen(dialog, items)
+        }
+    }
+
+    private fun markInboxSeen(dialog: ConsoleDialog, items: List<XboxInboxItem>) {
+        if (items.none { !it.seen }) return
+        work = scope.launch {
+            try {
+                service.markInboxSeen(items, language)
+                if (dialog.isShowing) refreshBadge()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Seen state is independent of whether the user can browse or mark notifications as read.
+            }
+        }
     }
 
     private fun renderInbox(dialog: ConsoleDialog, items: List<XboxInboxItem>) {
@@ -206,7 +223,10 @@ internal class XboxCloudAccountContent(
         dialog.actionInBody(UiText.text("Abrir")) {
             if (item.category == "Microsoft.Xbox.Rewards") showRewards()
             else if (openNotification(item)) dialog.dismiss()
-        }.visibility = if (item.productId != null || item.xboxTitleId != null || item.category == "Microsoft.Xbox.Rewards")
+            else android.widget.Toast.makeText(context, UiText.text("Não foi possível carregar agora."),
+                android.widget.Toast.LENGTH_SHORT).show()
+        }.visibility = if (item.productId != null || item.xboxTitleId != null || item.actor != null ||
+            item.category == "Microsoft.Xbox.Rewards")
             View.VISIBLE else View.GONE
         dialog.addAction(UiText.text("Voltar"), ::showInbox)
         if (!item.read) work = scope.launch {

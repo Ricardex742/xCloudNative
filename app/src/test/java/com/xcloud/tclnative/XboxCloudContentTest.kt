@@ -76,6 +76,9 @@ class XboxCloudContentTest {
         assertEquals("LastRead", payload.getString("UpdateType"))
         assertEquals(1, payload.getJSONArray("Items").length())
         assertEquals("real-id", payload.getJSONArray("Items").getJSONObject(0).getString("SubscriptionId"))
+        service.markInboxSeen(listOf(item), "pt-BR")
+        val seen = JSONObject(Buffer().apply { received.last().body!!.writeTo(this) }.readUtf8())
+        assertEquals("LastSeen", seen.getString("UpdateType"))
         assertEquals(1, grantCalls)
     }
 

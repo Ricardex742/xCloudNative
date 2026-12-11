@@ -89,12 +89,20 @@ internal class XboxCloudContent(
     }
 
     suspend fun markInboxRead(items: Collection<XboxInboxItem>, language: String) {
-        val unread = items.filterNot { it.read }.distinctBy { Triple(it.category, it.type, it.subscriptionId) }
-        if (unread.isEmpty()) return
+        updateInbox(items.filterNot(XboxInboxItem::read), "LastRead", language)
+    }
+
+    suspend fun markInboxSeen(items: Collection<XboxInboxItem>, language: String) {
+        updateInbox(items.filterNot(XboxInboxItem::seen), "LastSeen", language)
+    }
+
+    private suspend fun updateInbox(items: Collection<XboxInboxItem>, update: String, language: String) {
+        val subscriptions = items.distinctBy { Triple(it.category, it.type, it.subscriptionId) }
+        if (subscriptions.isEmpty()) return
         val grant = grant()
         val url = inboxUrl(grant).newBuilder().addPathSegments("subscriptions/batch").build()
-        post(url, "XBOX_INBOX_READ", language, grant.authorization, JSONObject()
-            .put("Items", JSONArray(unread.map(XboxInboxItem::subscription))).put("UpdateType", "LastRead"))
+        post(url, "XBOX_INBOX_UPDATE", language, grant.authorization, JSONObject()
+            .put("Items", JSONArray(subscriptions.map(XboxInboxItem::subscription))).put("UpdateType", update))
     }
 
     suspend fun rewards(language: String, summaryOnly: Boolean = false): XboxRewardsOverview {

@@ -1212,8 +1212,13 @@ class GameDashboardView(
         }
         val card = game?.let { CatalogCard(game = it) }
             ?: notification.productId?.let { CatalogCard(product = GalleryProduct(it, notification.location ?: notification.title)) }
-            ?: return false
-        showGameDetails(card)
+        if (card != null) {
+            showGameDetails(card)
+            return true
+        }
+        val actor = notification.actor ?: return false
+        showXboxCloudSearch(people = true)
+        setSearch(actor)
         return true
     }
 
