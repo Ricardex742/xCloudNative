@@ -778,7 +778,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
             MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,lab.protection.ordinal,useFence=useFence)},scheduler,
-                sourceFps = lab.frameGeneration.sourceFps)
+                sourceFps = lab.frameGeneration.sourceFps,
+                suspendOnPerformance = lab.frameGeneration != ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION)
         }else null
         frameInterpolation=motion
         interpolationSession = motion != null

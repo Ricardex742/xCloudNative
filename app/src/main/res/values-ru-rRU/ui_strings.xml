@@ -1702,4 +1702,5 @@
     <string name="ui_021daf5db13cc55c">"Нет видеоданных для подтверждения запроса."</string>
     <string name="ui_cbef699bb0ed0345">"Переподключиться к той же сессии с этим разрешением"</string>
     <string name="ui_15c013eb865d6444">"Локальный вывод: {0} кадр/с"</string>
+    <string name="ui_460f81be224aa9e1" formatted="false">"30 → до 60 FPS — без приостановки из-за нагрузки"</string>
 </resources>

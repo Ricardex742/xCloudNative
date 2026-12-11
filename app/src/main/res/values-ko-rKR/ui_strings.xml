@@ -1702,4 +1702,5 @@
     <string name="ui_021daf5db13cc55c">"요청을 확인할 영상 샘플이 없습니다."</string>
     <string name="ui_cbef699bb0ed0345">"이 해상도로 같은 세션에 다시 연결"</string>
     <string name="ui_15c013eb865d6444">"로컬 표시: 초당 {0}프레임"</string>
+    <string name="ui_460f81be224aa9e1" formatted="false">"30 → 최대 60 FPS — 성능에 따른 중단 없음"</string>
 </resources>

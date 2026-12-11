@@ -4,7 +4,7 @@ package com.xcloud.tclnative.settings
 enum class HudProtection { OFF, AUTO, CORNERS }
 enum class ImageSupersampling(val scale: Float) { OFF(1f), X125(1.25f), X150(1.5f), X200(2f) }
 enum class ExperimentalFrameGeneration(val sourceFps: Int) {
-    OFF(0), AUTO_30_TO_60(30), TRIAL_60_TO_120(60)
+    OFF(0), AUTO_30_TO_60(30), TRIAL_30_TO_60_NO_SUSPENSION(30), TRIAL_60_TO_120(60)
 }
 data class ImageLabSettings(val enabled: Boolean=false,val restoration: Int=35,
     val protection: HudProtection=HudProtection.AUTO,val supersampling: ImageSupersampling=ImageSupersampling.OFF,

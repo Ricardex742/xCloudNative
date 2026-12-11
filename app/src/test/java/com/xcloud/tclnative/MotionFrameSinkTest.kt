@@ -343,6 +343,47 @@ class MotionFrameSinkTest {
         clock.flush()
     }
 
+    @Test fun trialKeepsTryingAfterMissedDeadlinesAndRendererPressure() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 18_000_000L }
+        val originals = mutableListOf<Long>()
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock, suspendOnPerformance = false)
+        val step = 33_333_333L
+        var next = clock.now
+        fun feed(count: Int) {
+            repeat(count) {
+                clock.advance(next - clock.now)
+                originals += next
+                push(sink, next)
+                clock.flush()
+                next += step
+            }
+            clock.advance(next - clock.now)
+        }
+        feed(64)
+        assertEquals(originals, seen)
+        assertEquals(0L, sink.snapshot().generated)
+        assertEquals(FrameGenerationPhase.LATE, sink.snapshot().phase)
+        assertTrue(sink.acceptingGeneration)
+
+        backend.costNs = 2_000_000L
+        sink.observePresentation(0, 1000)
+        clock.flush()
+        repeat(3) { second ->
+            feed(30)
+            sink.observePresentation(30L * (second + 1), 2000L + second * 1000L)
+            clock.flush()
+        }
+        assertTrue(sink.snapshot().generated > 0)
+        assertTrue(sink.acceptingGeneration)
+        assertTrue(sink.diagnostics().contains("performance suspension=false"))
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun weakDrawingCadenceOfOriginalFramesAloneDoesNotSuspendGeneration() {
         val clock = Clock()
         val backend = NativeBackend(clock)

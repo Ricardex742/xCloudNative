@@ -1704,4 +1704,5 @@
     <string name="ui_021daf5db13cc55c" formatted="false" tools:ignore="UnusedResources">"Sem amostra de vídeo para confirmar o pedido."</string>
     <string name="ui_cbef699bb0ed0345" formatted="false" tools:ignore="UnusedResources">"Reconectar à mesma sessão com esta resolução"</string>
     <string name="ui_15c013eb865d6444" formatted="false" tools:ignore="UnusedResources">"Apresentação local: {0} quadros/s"</string>
+    <string name="ui_460f81be224aa9e1" formatted="false" tools:ignore="UnusedResources">"30 → até 60 FPS — sem suspensão por desempenho"</string>
 </resources>

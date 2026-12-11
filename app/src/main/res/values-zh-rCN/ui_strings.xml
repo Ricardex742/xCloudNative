@@ -1702,4 +1702,5 @@
     <string name="ui_021daf5db13cc55c">"没有可用于确认请求的视频样本。"</string>
     <string name="ui_cbef699bb0ed0345">"以此分辨率重新连接同一会话"</string>
     <string name="ui_15c013eb865d6444">"本地呈现：{0} 帧/秒"</string>
+    <string name="ui_460f81be224aa9e1" formatted="false">"30 → 最高 60 FPS — 不因性能而暂停"</string>
 </resources>

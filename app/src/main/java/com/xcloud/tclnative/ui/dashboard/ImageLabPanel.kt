@@ -16,6 +16,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
     private fun generation(v: ExperimentalFrameGeneration) = when (v) {
         ExperimentalFrameGeneration.OFF -> UiText.text("Desativado")
         ExperimentalFrameGeneration.AUTO_30_TO_60 -> UiText.text("30 → até 60 FPS — experimental")
+        ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION -> UiText.text("30 → até 60 FPS — sem suspensão por desempenho")
         ExperimentalFrameGeneration.TRIAL_60_TO_120 -> UiText.text("60 → até 120 FPS — teste")
     }
     private fun scale(v: ImageSupersampling)=if(v==ImageSupersampling.OFF)UiText.text("Desativado")else String.format(UiText.locale,"%.2f×",v.scale)

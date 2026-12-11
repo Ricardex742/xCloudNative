@@ -43,6 +43,8 @@ class ImageLabUiTest {
             assertEquals(ImageSupersampling.X150,store.read().imageLab.supersampling)
             click("Geração de quadros:");click("experimental")
             assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
+            click("Geração de quadros:");click("sem suspensão por desempenho")
+            assertEquals(ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Geração de quadros:");click("60 → até 120")
             assertEquals(ExperimentalFrameGeneration.TRIAL_60_TO_120, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Reconstrução neural:");assertTrue(store.read().imageLab.neural)

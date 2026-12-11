@@ -1702,4 +1702,5 @@
     <string name="ui_021daf5db13cc55c">"沒有可用於確認請求的影片樣本。"</string>
     <string name="ui_cbef699bb0ed0345">"以此解析度重新連線至同一工作階段"</string>
     <string name="ui_15c013eb865d6444">"本機呈現：每秒 {0} 影格"</string>
+    <string name="ui_460f81be224aa9e1" formatted="false">"30 → 最高 60 FPS — 不因效能而暫停"</string>
 </resources>

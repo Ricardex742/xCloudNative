@@ -35,7 +35,8 @@ internal class ImageLabGlScheduler: FramePacingScheduler {
 
 /** One latest input, one delayed original, two GPU history textures, two leased output slots. */
 class MotionFrameSink(private val target: VideoSink,private val backendFactory: () -> MotionInterpolationBackend,
-    private val scheduler: FramePacingScheduler,private val eligible: Boolean=true,private val sourceFps: Int=30): VideoSink,AutoCloseable {
+    private val scheduler: FramePacingScheduler, private val eligible: Boolean = true, private val sourceFps: Int = 30,
+    private val suspendOnPerformance: Boolean = true): VideoSink,AutoCloseable {
     private val lock=Any()
     private var pending: VideoFrame?=null
     private var pendingAt=0L
@@ -256,8 +257,10 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 val overBudget = workP95Ms > workBudgetMs
                 if (samples >= 12 && (overBudget || missedDeadlines || ms > 100)) {
                     val cause = if (missedDeadlines) "repeated synthesis deadline misses" else "processing budget exceeded"
-                    val reduced = ms <= 100 && reduceThirtyWorkload(cause)
-                    if (!reduced && (!useGpuCadence || missedDeadlines || ms > 100)) disable("$cause; original frames preserved")
+                    val reduced = (ms <= 100 || !suspendOnPerformance) && reduceThirtyWorkload(cause)
+                    if (suspendOnPerformance && !reduced && (!useGpuCadence || missedDeadlines || ms > 100)) {
+                        disable("$cause; original frames preserved")
+                    }
                     // For native 30 fps, meeting the midpoint deadline and keeping real-frame
                     // cadence are required. A P95 above the 8 ms target alone selects lower quality.
                 }
@@ -283,8 +286,11 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 generatedRate=generatedSinceLast.coerceAtLeast(0)*1000.0/elapsed
                 slowMs = if (enabled && foreground && generatedSinceLast > 0 && expected >= 10 &&
                     shown >= 0 && shown < expected * .85) slowMs + elapsed else 0
-                val cause = "renderer cadence budget exceeded"
-                if (slowMs >= 2000 && !reduceThirtyWorkload(cause)) disable("$cause; generation stopped")
+                if (slowMs >= 2000) {
+                    slowMs = 0
+                    val cause = "renderer cadence budget exceeded"
+                    if (!reduceThirtyWorkload(cause) && suspendOnPerformance) disable("$cause; generation stopped")
+                }
             }else { submittedRate=null;drawRate=null;generatedRate=null;slowMs=0 }
             lastObservation=nowMs;observedDraws=draws;observedSent=sent;observedGenerated=generated
             backend?.let { backendInfo = runCatching { it.diagnostics() }.getOrDefault("") }
@@ -296,8 +302,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}
