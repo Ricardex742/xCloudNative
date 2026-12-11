@@ -1701,4 +1701,14 @@
     <string name="ui_325dfc37c9ba0aaa" formatted="false" tools:ignore="UnusedResources">"Início"</string>
     <string name="ui_2fc9a0d29fdd7a90" formatted="false" tools:ignore="UnusedResources">"Ver tudo"</string>
     <string name="ui_76ea505bb6e75759" formatted="false" tools:ignore="UnusedResources">"Xbox Cloud Gaming"</string>
+    <string name="ui_93a60bed53a6786d" formatted="false" tools:ignore="UnusedResources">"Pesquise jogos, pessoas e muito mais"</string>
+    <string name="ui_fe0b252c986a9754" formatted="false" tools:ignore="UnusedResources">"Jogados recentemente"</string>
+    <string name="ui_08fc537ba513c737" formatted="false" tools:ignore="UnusedResources">"Meus jogos"</string>
+    <string name="ui_5481688fa762fcc1" formatted="false" tools:ignore="UnusedResources">"Jogar com o Game Pass"</string>
+    <string name="ui_1478120476d46d85" formatted="false" tools:ignore="UnusedResources">"Adições recentes"</string>
+    <string name="ui_2d49bb1e4d436538" formatted="false" tools:ignore="UnusedResources">"Transmita seu jogo"</string>
+    <string name="ui_ae0e4ee69dff6390" formatted="false" tools:ignore="UnusedResources">"Todos os jogos"</string>
+    <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"Jogar com amigos"</string>
+    <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"Tudo"</string>
+    <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"{0} jogos"</string>
 </resources>

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.widget.HorizontalScrollView
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -64,8 +65,10 @@ class XboxCloudThemeTest {
         }
         val games = listOf("007 First Light","1000xRESIST","15 in 1 Solitaire","If You're a Ghost Call Me Here",
             "30 Birds","33 Immortals").mapIndexed { index, name ->
-            GameTitle("xbox-cloud-$index",name,posterUrl=artwork("poster-$index.png",240,360),
-                heroUrl=if(index==0) artwork("hero-0.jpg",1024,512) else null)
+            artwork("poster-$index.png",160,160)
+            GameTitle("xbox-cloud-$index",name,productId="9N%010d".format(index),posterUrl=artwork("poster-$index.png",240,360),
+                tileUrl=artwork("poster-$index.png",320,320),
+                heroUrl=if(index==0) artwork("hero-0.jpg",576,324) else null)
         }
         val game = games.first()
         val library = GameLibrary(activity, "xbox-cloud-native-theme-test")
@@ -76,6 +79,8 @@ class XboxCloudThemeTest {
         try {
             activity.setContentView(dashboard)
             dashboard.setGames(games)
+            dashboard.setAddedGallery(games.mapNotNull { it.productId })
+            dashboard.setGamePassProducts(games.drop(2).mapNotNull { it.productId }.toSet())
             settle(dashboard,1280,720)
             assertEquals(UiTheme.XBOX_CLOUD, appearance.read())
             val home = dashboard.allViews.filterIsInstance<XboxCloudHome>().single()
@@ -84,21 +89,49 @@ class XboxCloudThemeTest {
             assertTrue(home.isShown)
             assertTrue(dock.isShown)
             assertFalse(grid.isShown)
-            assertEquals(0, dock.left)
-            assertTrue(home.left >= dock.right)
-            click(dashboard,"Jogar na nuvem")
-            assertEquals(listOf(game), played)
-            click(dashboard,"Pesquisar jogos")
-            assertEquals(1, openedSearch)
+            assertEquals(640, (dock.left + dock.right) / 2)
+            val recent = home.allViews.filterIsInstance<HorizontalScrollView>().first()
+            assertTrue(recent.top > dock.bottom)
+            val card = recent.allViews.first { it.contentDescription == game.name && it.isClickable }
+            assertEquals(card.width, card.height)
             shadowOf(Looper.getMainLooper()).idleFor(64,TimeUnit.MILLISECONDS)
             assertTrue(home.allViews.filterIsInstance<FixedArtworkView>().any { it.drawable is BitmapDrawable })
             capture(dashboard,"xbox-cloud-landscape")
+            settle(dashboard,752,328)
+            capture(dashboard,"xbox-cloud-phone-landscape")
+            val carousel = home.allViews.filterIsInstance<HorizontalScrollView>().drop(1).first()
+            val feature = carousel.allViews.first { it.contentDescription == game.name && it.isClickable }
+            assertTrue(feature.width > card.width * 2)
+            assertEquals(feature.width * 9f / 16,feature.height.toFloat(),1f)
             click(dock,"Biblioteca")
+            settle(dashboard,1280,720)
+            assertEquals(LibraryTab.RECENT,dashboard.activeTab)
+            assertTrue(grid.isShown)
+            assertEquals(1, (grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+            val historyButton = dashboard.allViews.filterIsInstance<TextView>().single { it.text.toString() == "Jogados recentemente" }
+            assertTrue(historyButton.layout.height <= historyButton.height - historyButton.totalPaddingTop - historyButton.totalPaddingBottom)
+            settle(dashboard,752,328)
+            capture(dashboard,"xbox-cloud-history")
+            click(dashboard,"Meus jogos")
             settle(dashboard,1280,720)
             assertEquals(LibraryTab.ALL,dashboard.activeTab)
             assertFalse(home.isShown)
             assertTrue(grid.isShown)
             assertEquals(games.size,grid.adapter!!.itemCount)
+            capture(dashboard,"xbox-cloud-library")
+            openFirstGame(grid)
+            assertEquals(listOf(game.titleId), played.map { it.titleId })
+            click(dock,"Pesquisar jogos")
+            settle(dashboard,1280,720)
+            assertTrue(home.isShown)
+            capture(dashboard,"xbox-cloud-search")
+            click(dashboard,"Pesquise jogos, pessoas e muito mais")
+            assertEquals(1,openedSearch)
+            dashboard.setSearch("007")
+            settle(dashboard,1280,720)
+            assertTrue(grid.isShown)
+            assertEquals(1,grid.adapter!!.itemCount)
+            dashboard.back()
             dashboard.back()
             settle(dashboard,420,720)
             assertTrue(home.isShown)
@@ -124,8 +157,14 @@ class XboxCloudThemeTest {
     }
 
     private fun click(root: View,label: String) {
-        root.allViews.filterIsInstance<TextView>().first { it.isShown && it.isClickable && it.text.toString() == label }
+        root.allViews.first { it.isShown && it.isClickable &&
+            (it.contentDescription == label || (it as? TextView)?.text?.toString() == label) }
             .performClick()
+    }
+
+    private fun openFirstGame(grid: RecyclerView) {
+        val item = requireNotNull(grid.findViewHolderForAdapterPosition(0))
+        item.itemView.performClick()
     }
 
     private fun settle(view: GameDashboardView,width: Int,height: Int) {

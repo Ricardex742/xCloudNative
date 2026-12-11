@@ -1699,4 +1699,14 @@
     <string name="ui_325dfc37c9ba0aaa" formatted="false">"主页"</string>
     <string name="ui_2fc9a0d29fdd7a90" formatted="false">"查看全部"</string>
     <string name="ui_76ea505bb6e75759" formatted="false">"Xbox Cloud Gaming"</string>
+    <string name="ui_93a60bed53a6786d" formatted="false" tools:ignore="UnusedResources">"搜索游戏、用户等"</string>
+    <string name="ui_fe0b252c986a9754" formatted="false" tools:ignore="UnusedResources">"最近玩过"</string>
+    <string name="ui_08fc537ba513c737" formatted="false" tools:ignore="UnusedResources">"我的游戏"</string>
+    <string name="ui_5481688fa762fcc1" formatted="false" tools:ignore="UnusedResources">"使用 Game Pass 游玩"</string>
+    <string name="ui_1478120476d46d85" formatted="false" tools:ignore="UnusedResources">"最近新增"</string>
+    <string name="ui_2d49bb1e4d436538" formatted="false" tools:ignore="UnusedResources">"流式传输你的游戏"</string>
+    <string name="ui_ae0e4ee69dff6390" formatted="false" tools:ignore="UnusedResources">"所有游戏"</string>
+    <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"与好友同玩"</string>
+    <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"全部"</string>
+    <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"{0} 款游戏"</string>
 </resources>

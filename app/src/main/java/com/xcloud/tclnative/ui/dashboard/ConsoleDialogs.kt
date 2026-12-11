@@ -612,6 +612,12 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
                 setGravity(Gravity.CENTER_VERTICAL or if(side==SeriesGuideSide.RIGHT) Gravity.RIGHT else Gravity.LEFT)
                 attributes=attributes.apply { x=px(12) }
                 setLayout(minOf(px(410),(screenWidth*.90f).roundToInt()),(screenHeight*.90f).roundToInt())
+            } else if (purpose == ConsolePanelPurpose.PROFILE && skin.scene == ConsoleScene.XBOX_CLOUD) {
+                setGravity(Gravity.END or Gravity.TOP)
+                val width = (320 * context.resources.displayMetrics.density).roundToInt()
+                setLayout(if (screenHeight > screenWidth) screenWidth else minOf(width, screenWidth),
+                    WindowManager.LayoutParams.MATCH_PARENT)
+                setDimAmount(.18f)
             } else if(purpose==ConsolePanelPurpose.PROFILE && skin.scene==ConsoleScene.PS5) {
                 setGravity(Gravity.CENTER_VERTICAL or Gravity.RIGHT)
                 attributes=attributes.apply { x=px(40) }

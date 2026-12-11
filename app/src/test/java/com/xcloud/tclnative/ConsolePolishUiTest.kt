@@ -197,7 +197,8 @@ class ConsolePolishUiTest {
                 val hit=if(theme.scene.playStation) ConsoleHitTargets.bounds(v,search) else Rect(0,0,search.width,search.height)
                 val minimumHeight = if (theme.scene == ConsoleScene.XBOX_CLOUD)
                     (48 * search.resources.displayMetrics.density).roundToInt() else 72
-                assertTrue("$theme phone search must have a larger target",hit.width()>=72 && hit.height()>=minimumHeight)
+                val minimumWidth = if (theme.scene == ConsoleScene.XBOX_CLOUD) minimumHeight else 72
+                assertTrue("$theme phone search must have a larger target",hit.width()>=minimumWidth && hit.height()>=minimumHeight)
                 if(theme==UiTheme.XBOX_SERIES) {
                     fun area(child: View)=Rect(0,0,child.width,child.height).also { v.offsetDescendantRectToMyCoords(child,it) }
                     val notice=all(v).filterIsInstance<TextView>().single { it.text.startsWith("ALGUMAS CAPAS INDISPONÍVEIS") }

@@ -32,6 +32,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.TextClock
 import androidx.recyclerview.widget.GridLayoutManager
@@ -73,7 +74,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
@@ -93,7 +96,7 @@ class GameDashboardView(
     private val onGameShortcut: ((GameTitle) -> Unit)?=null,
     private val onFriends: (() -> Unit)?=null,
     private val onThemeSettings: (SettingsPage) -> Unit={ onOptions() },
-    onRemotePlay: (() -> Unit)? = null,
+    private val onRemotePlay: (() -> Unit)? = null,
     private val onLoadGameDetails: (suspend (String) -> StoreGameDetails?)? = null,
     private val onLoadGameProgress: (suspend (String) -> XboxGameProgress?)? = null,
     private val onGameOptions: ((GameTitle) -> Unit)? = null,
@@ -226,25 +229,97 @@ class GameDashboardView(
     internal val isCatalogUpdating: Boolean get() = catalogJob?.isActive == true || metadataJob?.isActive == true
     private var designScene=DashboardTheme.palette.theme.scene
     private var xboxCloudLibrary = false
+    private var xboxCloudSearchPage = false
     private val xboxCloudTheme get() = designScene == ConsoleScene.XBOX_CLOUD
-    private val xboxCloudOnHome get() = xboxCloudTheme && !xboxCloudLibrary && searchQuery.isBlank()
+    private val xboxCloudOnHome get() = xboxCloudTheme && !xboxCloudLibrary && !xboxCloudSearchPage && searchQuery.isBlank()
+    private val xboxCloudOnSearch get() = xboxCloudTheme && (xboxCloudSearchPage || searchQuery.isNotBlank())
+    private val xboxCloudShowShelves get() = xboxCloudOnHome || xboxCloudOnSearch && searchQuery.isBlank()
+    private val xboxCloudHistory get() = xboxCloudTheme && xboxCloudLibrary && !xboxCloudOnSearch && activeTab == LibraryTab.RECENT
+    private var xboxCloudRows = emptyList<XboxCloudShelf>()
+    private var xboxCloudHistoryTimes = emptyMap<String, com.xcloud.tclnative.catalog.PlayRecord>()
+    private val xboxCloudAchievements = linkedMapOf<String, XboxGameProgress>()
+    private val xboxCloudProgressRequests = Semaphore(2)
     private val xboxCloudHome = lazy {
-        XboxCloudHome(context, posters, ::updateSelected, ::showGameDetails, ::playCard, ::browseXboxCloud)
-            .also { addView(it, indexOfChild(resumeSessionButton)) }
+        XboxCloudHome(context, posters, ::updateSelected, ::showGameDetails, ::browseXboxCloud)
+            .also { home ->
+                addView(home, indexOfChild(resumeSessionButton))
+                home.setOnScrollChangeListener { _, _, y, _, _ -> placeXboxCloudHeaderForScroll(y) }
+            }
     }
+    private val xboxCloudBackgroundView = lazy { XboxCloudDashboardBackground(context).also { addView(it, 0) } }
     private val xboxCloudDock = lazy {
-        XboxCloudDock(context, ::showXboxCloudHome, { browseXboxCloud(LibraryTab.ALL) },
-            { onFriends?.invoke() ?: onOptions() }, onOptions).also { addView(it) }
+        XboxCloudDock(context, ::showXboxCloudHome, { browseXboxCloud(LibraryTab.RECENT) },
+            ::showXboxCloudSearch).also { dock ->
+                addView(dock)
+                listOf(dock.homeButton, dock.libraryButton, dock.searchButton).forEach { button ->
+                    button.setOnFocusChangeListener { _, focused ->
+                        if (focused && xboxCloudShowShelves) xboxCloudHome.value.scrollTo(0, 0)
+                    }
+                }
+            }
     }
     private val xboxCloudSearch = lazy {
-        xboxCloudButton(context, UiText.text("Pesquisar jogos"), ConsoleGlyph.SEARCH, action = onSearch).apply {
+        xboxCloudButton(context, UiText.text("Pesquise jogos, pessoas e muito mais"), ConsoleGlyph.SEARCH, action = onSearch).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setTextColor(0xffbabbbd.toInt())
             contentDescription = text
+            background = xboxCloudFocus(context, 0xd9141618.toInt(), 100)
         }.also { addView(it) }
     }
+    private val xboxCloudGuide = lazy {
+        FrameLayout(context).apply {
+            id = generateViewId()
+            contentDescription = UiText.text("Guia")
+            isFocusable = true
+            background = xboxCloudFocus(context, 0x33141618, 100)
+            addView(ImageView(context).apply {
+                setImageResource(com.xcloud.tclnative.R.drawable.xbox_cloud_guide)
+                setColorFilter(Color.WHITE)
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+                val inset = (13 * resources.displayMetrics.density).roundToInt()
+                setMargins(inset,inset,inset,inset)
+            })
+            setOnClickListener { showXboxCloudAccount() }
+        }.also { addView(it) }
+    }
+    private var xboxCloudHasController: Boolean? = null
+    private val xboxCloudController = lazy {
+        xboxCloudButton(context, "", ConsoleGlyph.CONTROLLER, prominent = false, iconSize = 22,
+            action = { onThemeSettings(SettingsPage.CONTROLS) }).apply { contentDescription = UiText.text("Controles e toque") }
+            .also { addView(it) }
+    }
+    private val xboxCloudAvatar = lazy {
+        FixedArtworkView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = xboxCloudPlate(context, 0xff28372f.toInt(), 100)
+            clipToOutline = true
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
     private val xboxCloudAccount = lazy {
-        xboxCloudButton(context, "", ConsoleGlyph.ACCOUNT, prominent = false, action = ::showAccountPanel).apply {
+        FrameLayout(context).apply {
+            id = generateViewId()
+            isFocusable = true
             contentDescription = UiText.text("Conta e amigos")
+            background = xboxCloudFocus(context, Color.TRANSPARENT, 100)
+            val edge = (22 * resources.displayMetrics.density).roundToInt()
+            addView(xboxCloudAvatar.value, LayoutParams(edge, edge, Gravity.CENTER))
+            setOnClickListener { showXboxCloudAccount() }
+        }.also { addView(it) }
+    }
+    private val xboxCloudLibraryTabs = lazy {
+        LinearLayout(context).apply {
+            background = xboxCloudPlate(context, 0x991b1d20.toInt(), 100)
+            val pad = (4 * resources.displayMetrics.density).roundToInt()
+            setPadding(pad, pad, pad, pad)
+            listOf(LibraryTab.RECENT to UiText.text("Jogados recentemente"), LibraryTab.ALL to UiText.text("Meus jogos"))
+                .forEach { (tab, label) ->
+                    addView(xboxCloudButton(context, label, prominent = false) { browseXboxCloud(tab) }.apply {
+                        background = xboxCloudFocus(context, Color.TRANSPARENT, 100)
+                    }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+                }
         }.also { addView(it) }
     }
     private var originalBrowsing=false
@@ -476,7 +551,7 @@ class GameDashboardView(
                     else { selectTab(tab);focusFirstCover() }
                 }
                 setOnFocusChangeListener { _, focused ->
-                    if (focused) selectTab(tab)
+                    if (focused && !xboxCloudTheme) selectTab(tab)
                     if(designScene.playStation) { lastGeometry=0L;this@GameDashboardView.requestLayout() }
                 }
                 nextFocusUpId = profilePanel.id
@@ -572,7 +647,7 @@ class GameDashboardView(
         officialGalleries.putAll(pendingGalleries); pendingGalleries.clear()
         refresh()
         posters.resume(); renderProfile()
-        if (xboxCloudOnHome) xboxCloudHome.value.refreshArtwork()
+        if (xboxCloudShowShelves) xboxCloudHome.value.refreshArtwork()
         updateQueueEstimate()
         updateHomePresence()
         selectedCard?.let { loadHeaderArtwork(it) }
@@ -669,7 +744,10 @@ class GameDashboardView(
             else UiText.text("{0}, {1}. Abrir configurações",UiText.nested(profile.displayName),UiText.nested(profile.gamertag))
         val avatarSize=((if(designScene==ConsoleScene.NONE) 64 else 80)*scale).roundToInt()
         val size=ArtworkSize.forDisplay(avatarSize,avatarSize)
-        posters.load(avatar, profile.avatarUrl, size.width, size.height) { ready -> avatarLetter.visibility = if (ready) View.GONE else View.VISIBLE }
+        if (xboxCloudTheme) {
+            posters.cancel(avatar)
+            posters.load(xboxCloudAvatar.value, profile.avatarUrl, 96, 96)
+        } else posters.load(avatar, profile.avatarUrl, size.width, size.height) { ready -> avatarLetter.visibility = if (ready) View.GONE else View.VISIBLE }
     }
     private fun updateAvatarShortcut() {
         val available=onSwitchAccount!=null && resumeSession==null
@@ -686,6 +764,7 @@ class GameDashboardView(
         refresh()
     }
     fun setSearch(query: String) {
+        if (xboxCloudTheme) xboxCloudSearchPage = true
         searchQuery=query.trim()
         // The main search must also find games outside the account's recent history.
         if(searchQuery.isNotBlank() && activeTab!=LibraryTab.ALL) selectTab(LibraryTab.ALL) else refresh()
@@ -727,16 +806,20 @@ class GameDashboardView(
                 val input=pendingCatalog ?: break
                 pendingCatalog=null
                 val before=adapter.items
-                val buildXboxHome = xboxCloudOnHome
+                val buildXboxRows = xboxCloudShowShelves
                 val (presentation,changes,shelves)=withContext(Dispatchers.Default) {
                     val result=catalogEngine.build(input)
-                    val rows = if (buildXboxHome) {
-                        listOf(LibraryTab.RECENT, LibraryTab.ADDED, LibraryTab.GAME_PASS, LibraryTab.PURCHASED,
-                            LibraryTab.FAVORITES, LibraryTab.ALL).map { tab ->
-                            val cards = if (tab == LibraryTab.RECENT) result.cards.take(8)
-                                else catalogEngine.build(input.copy(tab=tab,limit=8,genre=null,touchOnly=false)).cards
-                            XboxCloudShelf(tab, cards)
-                        }
+                    val rows = if (buildXboxRows) {
+                        fun cards(tab: LibraryTab, count: Int) =
+                            catalogEngine.build(input.copy(tab=tab,limit=count,genre=null,touchOnly=false)).cards
+                        listOf(
+                            XboxCloudShelf(UiText.text("Voltar a jogar"), LibraryTab.RECENT, cards(LibraryTab.RECENT,8), XboxCloudShelfStyle.SQUARE),
+                            XboxCloudShelf(null, LibraryTab.ADDED, cards(LibraryTab.ADDED,5), XboxCloudShelfStyle.CAROUSEL),
+                            XboxCloudShelf(UiText.text("Jogar com o Game Pass"), LibraryTab.GAME_PASS, cards(LibraryTab.GAME_PASS,8)),
+                            XboxCloudShelf(UiText.text("Adições recentes"), LibraryTab.ADDED, cards(LibraryTab.ADDED,8)),
+                            XboxCloudShelf(UiText.text("Transmita seu jogo"), LibraryTab.PURCHASED, cards(LibraryTab.PURCHASED,8)),
+                            XboxCloudShelf(UiText.text("Todos os jogos"), LibraryTab.ALL, cards(LibraryTab.ALL,8))
+                        )
                     } else emptyList()
                     Triple(result,CatalogChanges.between(before,result.cards),rows)
                 }
@@ -745,11 +828,9 @@ class GameDashboardView(
                     input.ownershipFilter==ownershipFilter && input.limit==homeCoverLimit() &&
                     input.genre==genre && input.touchOnly==touchOnly) {
                     applyCatalog(presentation,if(adapter.items!==before) CatalogChanges(true,emptyList()) else changes)
-                    if (xboxCloudOnHome && buildXboxHome) {
-                        val featured = listOf(LibraryTab.ADDED, LibraryTab.RECENT, LibraryTab.ALL).firstNotNullOfOrNull { tab ->
-                            shelves.firstOrNull { it.category == tab }?.games?.firstOrNull { it.playableGame() != null }
-                        }
-                        xboxCloudHome.value.submit(featured,shelves)
+                    if (xboxCloudShowShelves && buildXboxRows) {
+                        xboxCloudRows = shelves
+                        renderXboxCloudShelves()
                     }
                 }
             }
@@ -789,7 +870,7 @@ class GameDashboardView(
         val kind=when(activeTab) { LibraryTab.GAME_PASS -> OfficialGalleryKind.GAME_PASS; LibraryTab.PURCHASED -> OfficialGalleryKind.PURCHASED; else -> null }
         val gallery=kind?.let { officialGalleries[it] }
         val originalHome=designScene==ConsoleScene.XBOX_ORIGINAL && !originalBrowsing
-        emptyState.visibility = if (count==0 && !originalHome && !xboxCloudOnHome) View.VISIBLE else View.GONE
+        emptyState.visibility = if (count==0 && !originalHome && !xboxCloudShowShelves) View.VISIBLE else View.GONE
         emptyState.text = when {
             preparing -> UiText.text("Carregando catálogo…")
             touchOnly && !officialGalleries.containsKey(OfficialGalleryKind.TOUCH) -> UiText.text("Carregando jogos com toque…")
@@ -875,22 +956,53 @@ class GameDashboardView(
 
     private fun showXboxCloudHome() {
         xboxCloudLibrary = false
+        xboxCloudSearchPage = false
         searchQuery = ""
         selectTab(LibraryTab.RECENT)
         refresh()
         lastGeometry = 0L
         requestLayout()
+        xboxCloudHome.value.scrollTo(0, 0)
         xboxCloudHome.value.post { if (xboxCloudOnHome) xboxCloudHome.value.focusContent() }
+        updateHomePresence()
+    }
+
+    private fun showXboxCloudSearch() {
+        xboxCloudSearchPage = true
+        xboxCloudLibrary = false
+        searchQuery = ""
+        selectTab(LibraryTab.ALL)
+        refresh()
+        lastGeometry = 0L
+        requestLayout()
+        xboxCloudHome.value.scrollTo(0, 0)
+        xboxCloudSearch.value.post { if (xboxCloudOnSearch) xboxCloudSearch.value.requestFocus() }
     }
 
     private fun browseXboxCloud(tab: LibraryTab) {
         xboxCloudLibrary = true
+        xboxCloudSearchPage = false
         searchQuery = ""
+        if (tab == LibraryTab.RECENT) xboxCloudHistoryTimes = library.records()
         selectTab(tab)
         refresh()
         lastGeometry = 0L
         requestLayout()
         grid.post { if (xboxCloudTheme && !xboxCloudOnHome) focusFirstCover() }
+    }
+
+    private fun renderXboxCloudShelves() {
+        if (!xboxCloudShowShelves) return
+        if (xboxCloudOnSearch) {
+            xboxCloudHome.value.submit(xboxCloudRows.filter { it.category == LibraryTab.ALL })
+            return
+        }
+        val entries = homeFriendsByGame.orEmpty().values.mapNotNull { it.firstOrNull() }.mapNotNull { friend ->
+            friend.cloudGame(games)?.let { CatalogCard(game=it) to friend }
+        }.take(8)
+        val friends = XboxCloudShelf(UiText.text("Jogar com amigos"), null, entries.map { it.first },
+            XboxCloudShelfStyle.FRIENDS, entries.associate { (card, friend) -> card.key to friend })
+        xboxCloudHome.value.submit(xboxCloudRows.take(2) + friends + xboxCloudRows.drop(2))
     }
     private fun bindAlphabet(value: Map<Char, Int>) {
         if (alphabetPositions == value) return
@@ -1000,6 +1112,8 @@ class GameDashboardView(
     private val playStationTabs get()=listOf(LibraryTab.RECENT,LibraryTab.ALL,LibraryTab.FAVORITES)
     private fun categoryFocus()=when {
         xboxCloudOnHome -> xboxCloudDock.value.homeButton
+        xboxCloudOnSearch -> xboxCloudSearch.value
+        xboxCloudTheme -> xboxCloudLibraryTabs.value.getChildAt(if (xboxCloudHistory) 0 else 1)
         designScene.playStation && activeTab !in playStationTabs -> playStationBrowseTab
         else -> tabs[activeTab.ordinal]
     }
@@ -1045,7 +1159,7 @@ class GameDashboardView(
         focusCoverAt(0)
     }
     private fun focusCoverAt(position: Int) {
-        if (xboxCloudOnHome) { xboxCloudHome.value.focusContent();return }
+        if (xboxCloudShowShelves) { xboxCloudHome.value.focusContent();return }
         if(designScene==ConsoleScene.XBOX_ORIGINAL && !originalBrowsing) {
             originalBrowsing=true;navigation.visibility=GONE;grid.visibility=VISIBLE;consoleBack.visibility=VISIBLE
             lastGeometry=0L;requestLayout();updateConsoleTitle()
@@ -1176,7 +1290,7 @@ class GameDashboardView(
     }
 
     private fun updatePlayButton() {
-        val visible = resumeSession != null || lastPlayedGame != null
+        val visible = resumeSession != null || lastPlayedGame != null && !xboxCloudTheme
         resumeSessionButton.text = if (resumeSession == null) UiText.text("Jogar o último") else UiText.text("Retomar sessão")
         resumeSessionButton.contentDescription = if (resumeSession == null) lastPlayedGame?.name?.let {
             "${resumeSessionButton.text} · $it"
@@ -1198,6 +1312,7 @@ class GameDashboardView(
 
     fun restoreFocus(refreshCatalog: Boolean = true) {
         if(refreshCatalog) refresh()
+        if (xboxCloudShowShelves) { xboxCloudHome.value.focusContent(selectedCard?.key); return }
         if(designScene==ConsoleScene.XBOX_ORIGINAL && !originalBrowsing) { categoryFocus().requestFocus();return }
         val position = positions[selectedCard?.key] ?: 0
         focusCoverAt(position)
@@ -1282,7 +1397,7 @@ class GameDashboardView(
         for (index in 0 until grid.childCount) (grid.getChildAt(index) as? GameCard)?.bindPresence()
         val load = onLoadFriends
         val canCheck = !closed && isPlayingHome() && isAttachedToWindow && hasWindowFocus() &&
-            normalizeXboxTitleId(selectedGame?.xboxTitleId) != null
+            (xboxCloudOnHome || normalizeXboxTitleId(selectedGame?.xboxTitleId) != null)
         if (!canCheck || load == null) {
             homePresenceJob?.cancel()
             homePresenceJob = null
@@ -1303,6 +1418,7 @@ class GameDashboardView(
                 homeFriendsByGame = people?.filter { it.presence == FriendPresence.ONLINE && it.xboxTitleId != null }
                     ?.groupBy { checkNotNull(it.xboxTitleId) }
                 homePresenceAt = SystemClock.elapsedRealtime()
+                if (xboxCloudOnHome) renderXboxCloudShelves()
                 for (index in 0 until grid.childCount) (grid.getChildAt(index) as? GameCard)?.bindPresence()
             }
         }
@@ -1447,7 +1563,7 @@ class GameDashboardView(
         if(designScene==ConsoleScene.XBOX_ORIGINAL && originalBrowsing) { showOriginalCategories();return }
         when {
             searchQuery.isNotBlank() -> setSearch("")
-            xboxCloudTheme && xboxCloudLibrary -> showXboxCloudHome()
+            xboxCloudTheme && (xboxCloudLibrary || xboxCloudSearchPage) -> showXboxCloudHome()
             xboxCloudOnHome && xboxCloudHome.value.hasFocus() -> xboxCloudDock.value.homeButton.requestFocus()
             playStationGrid -> closePlayStationCatalog()
             grid.hasFocus() || browseTools.hasFocus() -> categoryFocus().requestFocus()
@@ -1530,6 +1646,11 @@ class GameDashboardView(
     }
     private fun textSize(view: TextView, value: Float) = view.setTextSize(TypedValue.COMPLEX_UNIT_PX, value * scale)
     private fun layoutBrowseTools() {
+        if (xboxCloudTheme && xboxCloudOnSearch) {
+            browseTools.visibility = GONE
+            xboxCloudSearch.value.nextFocusDownId = if (xboxCloudShowShelves) View.NO_ID else grid.id
+            return
+        }
         carouselScale = scale
         val visible = activeTab.hasBrowseTools && grid.visibility == VISIBLE && homeCoverLimit() == null &&
             (designScene != ConsoleScene.PS5 || playStationGrid)
@@ -1537,7 +1658,7 @@ class GameDashboardView(
         val search = if (xboxCloudTheme) xboxCloudSearch.value else searchButton
         search.nextFocusDownId = when {
             visible -> genreButton.id
-            xboxCloudOnHome -> View.NO_ID
+            xboxCloudTheme -> View.NO_ID
             else -> tabs.first().id
         }
         if (designScene == ConsoleScene.NONE || designScene == ConsoleScene.XBOX_SERIES)
@@ -1614,96 +1735,152 @@ class GameDashboardView(
     private fun installDashboardHitTargets(controls: List<View>) {
         ConsoleHitTargets.install(this, controls + listOf(alphabetButton, genreButton))
     }
+    private fun placeXboxCloudHeaderForScroll(scroll: Int) {
+        if (!xboxCloudTheme || !xboxCloudDock.isInitialized()) return
+        val d = resources.displayMetrics.density
+        val shifted = -scroll.coerceAtLeast(0).toFloat()
+        val header = shifted.coerceAtLeast(-64f * d)
+        xboxCloudGuide.value.translationY = header
+        xboxCloudAccount.value.translationY = header
+        xboxCloudController.value.translationY = header
+        xboxCloudDock.value.translationY = if (height > width) 0f else header
+        xboxCloudSearch.value.translationY = shifted.coerceAtLeast(-114f * d)
+    }
+
     private fun layoutXboxCloud(w: Int, h: Int) {
-        val density = resources.displayMetrics.density
-        val bottomDock = w / density < 600 || h > w
-        val dockWidth = if (bottomDock) 0f else 76f * density
-        val dockHeight = if (bottomDock) 56f * density else 0f
-        val padding = 14f * density
-        val left = dockWidth + padding
-        val contentWidth = (w - left - padding).coerceAtLeast(1f)
-        val header = 56f * density
-        val bodyBottom = h - dockHeight
+        val d = resources.displayMetrics.density
+        val portrait = h > w
+        val side = minOf(24f * d, w * .06f)
+        val contentWidth = (w - 2 * side).coerceAtLeast(1f)
+        val header = 60f * d
+        val dockHeight = 48f * d
+        val bodyBottom = h - if (portrait) dockHeight else 0f
         val home = xboxCloudHome.value
         val dock = xboxCloudDock.value
+        val guide = xboxCloudGuide.value
         val search = xboxCloudSearch.value
         val account = xboxCloudAccount.value
+        val controller = xboxCloudController.value
+        val roots = xboxCloudLibraryTabs.value
+        val library = !xboxCloudOnHome && !xboxCloudOnSearch
+        val background = xboxCloudBackgroundView.value
         listOf(headerIcon, headerTitle, profilePanel, searchButton, consoleBrand, dashboardClock, launchButton,
-            consoleBack, shortcuts, lb, rb, footer, catalogNote, metadataNote).forEach { it.visibility = GONE }
+            settingsButton, consoleBack, shortcuts, lb, rb, footer, catalogNote, metadataNote).forEach { it.visibility = GONE }
         heroBackdrop.visibility = INVISIBLE
-        consoleBackdrop.visibility = VISIBLE
-        search.visibility = VISIBLE
-        account.visibility = VISIBLE
+        consoleBackdrop.visibility = INVISIBLE
+        background.visibility = VISIBLE
+        place(background, 0f, 0f, w.toFloat(), h.toFloat())
         dock.visibility = VISIBLE
-        dock.layoutFor(bottomDock, xboxCloudOnHome, search.id)
-        if (bottomDock) place(dock, 0f, bodyBottom, w.toFloat(), dockHeight)
-        else place(dock, 0f, 0f, dockWidth, h.toFloat())
-        val topAction = 48f * density
-        val service = serviceSelector?.button
-        val serviceWidth = if (service != null && contentWidth > 330f * density) 104f * density else 0f
-        place(search, left, 4f * density, minOf(420f * density, contentWidth - topAction - padding - serviceWidth), topAction)
-        place(account, left + contentWidth - topAction, 4f * density, topAction, topAction)
-        if (service != null) {
-            service.visibility = if (serviceWidth > 0f) VISIBLE else GONE
-            if (serviceWidth > 0f) place(service, left + contentWidth - topAction - serviceWidth, 4f * density,
-                serviceWidth - 6f * density, topAction)
+        guide.visibility = VISIBLE
+        controller.visibility = VISIBLE
+        val controllerConnected = localControllerPresent?.invoke() == true
+        if (xboxCloudHasController != controllerConnected) {
+            xboxCloudHasController = controllerConnected
+            controller.setXboxCloudIcon(if (controllerConnected) ConsoleGlyph.CONTROLLER else ConsoleGlyph.CLOUD_CONTROLLER_OFF, 22)
         }
-        search.nextFocusLeftId = dock.homeButton.id
-        val firstAccountAction = if (service != null && serviceWidth > 0f) service.id else account.id
-        search.nextFocusRightId = firstAccountAction
-        account.nextFocusLeftId = if (firstAccountAction == account.id) search.id else firstAccountAction
-        if (service != null && serviceWidth > 0f) {
-            service.nextFocusRightId = account.id
-            service.nextFocusLeftId = search.id
-        }
-        val reserved = if (resumeSessionButton.visibility == VISIBLE) 44f * density else 0f
+        account.visibility = VISIBLE
+        roots.visibility = if (library) VISIBLE else GONE
+        dock.select(xboxCloudOnHome, xboxCloudOnSearch)
+        val dockWidth = minOf(if (portrait) 280f * d else 160f * d, (w - if (portrait) 2 * side else side * 2 + 144f * d).coerceAtLeast(96f * d))
+        place(dock, (w - dockWidth) / 2, if (portrait) bodyBottom else 11f * d, dockWidth, dockHeight)
+        val actionSize = 48f * d
+        place(guide, side - 6 * d, 11f * d, actionSize, actionSize)
+        place(controller, w - side - 2 * actionSize, 11f * d, actionSize, actionSize)
+        place(account, w - side - actionSize, 11f * d, actionSize, actionSize)
+        serviceSelector?.button?.visibility = GONE
+        guide.nextFocusRightId = dock.homeButton.id
+        dock.homeButton.nextFocusLeftId = guide.id
+        dock.searchButton.nextFocusRightId = controller.id
+        controller.nextFocusLeftId = dock.searchButton.id
+        controller.nextFocusRightId = account.id
+        account.nextFocusLeftId = controller.id
+
+        search.visibility = if (xboxCloudOnSearch) VISIBLE else GONE
+        if (xboxCloudOnSearch) {
+            search.text = searchQuery.takeIf(String::isNotBlank) ?: UiText.text("Pesquise jogos, pessoas e muito mais")
+            place(search, side, header + 8f * d, contentWidth, 40f * d)
+            dock.searchButton.nextFocusDownId = search.id
+        } else dock.searchButton.nextFocusDownId = View.NO_ID
+
+        val reserved = if (resumeSessionButton.visibility == VISIBLE) 44f * d else 0f
         if (reserved > 0f) {
-            val width = minOf(208f * density, contentWidth)
+            val actionWidth = minOf(208f * d, contentWidth)
             resumeSessionButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            place(resumeSessionButton, left + contentWidth - width, bodyBottom - reserved, width, 40f * density)
+            place(resumeSessionButton, w - side - actionWidth, bodyBottom - reserved, actionWidth, 40f * d)
         }
-        if (xboxCloudOnHome) {
+        val usedBottom = bodyBottom - reserved
+        placeXboxCloudHeaderForScroll(if (xboxCloudShowShelves) home.scrollY else 0)
+        if (xboxCloudShowShelves) {
             navigation.visibility = GONE
             grid.visibility = GONE
             emptyState.visibility = GONE
             sectionTitle.visibility = GONE
             home.visibility = VISIBLE
-            place(home, left, header, contentWidth, bodyBottom - header - reserved)
+            val top = if (xboxCloudOnSearch) header + 74f * d else if (portrait) 84f * d else 128f * d
+            home.setTopInset(top.roundToInt())
+            place(home, 0f, 0f, w.toFloat(), usedBottom)
             return
         }
         if (home.visibility == VISIBLE) home.releaseArtwork()
         home.visibility = GONE
-        sectionTitle.visibility = VISIBLE
-        sectionTitle.text = if (searchQuery.isBlank()) UiText.text("Biblioteca") else searchQuery
-        sectionTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
-        place(sectionTitle, left, header, contentWidth, 28f * density)
-        navigation.visibility = VISIBLE
+        val rootTabHeight = 40f * d
+        if (library) {
+            place(roots, side, header, contentWidth, rootTabHeight)
+            roots.getChildAt(0).isSelected = xboxCloudHistory
+            roots.getChildAt(1).isSelected = !xboxCloudHistory
+        }
+        val tabsTop = header + rootTabHeight + 14f * d
+        val tabsHeight = 36f * d
+        val filters = library && !xboxCloudHistory
+        navigation.visibility = if (filters) VISIBLE else GONE
         consoleTabRow.visibility = VISIBLE
-        val tabsTop = header + 32f * density
-        val tabsHeight = 42f * density
-        place(navigation, left, tabsTop, contentWidth, tabsHeight)
-        place(consoleTabRow, 0f, 0f, contentWidth, tabsHeight)
-        val tabWidth = contentWidth / tabs.size
-        tabs.forEachIndexed { index, tab ->
-            place(tab, index * tabWidth, 0f, tabWidth - 4f * density, tabsHeight)
-            tab.background = xboxCloudFocus(context, Color.TRANSPARENT, 8)
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (bottomDock) 10f else 13f)
-            tab.nextFocusUpId = search.id
+        if (filters) {
+            place(navigation, side, tabsTop, contentWidth, tabsHeight)
+            place(consoleTabRow, 0f, 0f, contentWidth, tabsHeight)
+            val options = listOf(LibraryTab.ALL, LibraryTab.PURCHASED, LibraryTab.GAME_PASS, LibraryTab.ADDED, LibraryTab.FAVORITES)
+            val tabWidth = contentWidth / options.size
+            for ((index, tab) in tabs.withIndex()) {
+                val category = LibraryTab.entries[index]
+                val position = options.indexOf(category)
+                tab.visibility = if (position >= 0) VISIBLE else GONE
+                if (position < 0) continue
+                place(tab, position * tabWidth, 0f, tabWidth - 3f * d, tabsHeight)
+                tab.background = xboxCloudFocus(context, Color.TRANSPARENT, 40)
+                tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (portrait) 10f else 14f)
+                tab.text = when (category) {
+                    LibraryTab.ALL -> UiText.text("Tudo")
+                    LibraryTab.GAME_PASS -> "XBOX Game Pass"
+                    else -> category.label.lowercase(UiText.locale).replaceFirstChar { it.titlecase(UiText.locale) }
+                }
+                tab.nextFocusUpId = roots.getChildAt(1).id
+            }
+        }
+        sectionTitle.visibility = if (xboxCloudHistory || filters && !activeTab.hasBrowseTools) VISIBLE else GONE
+        if (sectionTitle.visibility == VISIBLE) {
+            sectionTitle.text = UiText.text("{0} jogos", adapter.itemCount)
+            sectionTitle.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            sectionTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            sectionTitle.setTextColor(0xffaaa9ab.toInt())
+            place(sectionTitle, w - side - 128f * d, if (filters) tabsTop + tabsHeight + 7 * d else tabsTop, 128f * d, 36f * d)
         }
         grid.visibility = VISIBLE
-        val columns = (contentWidth / (132 * density)).toInt().coerceIn(2, 8)
+        val columns = if (xboxCloudHistory) 1 else if (contentWidth >= 592f * d) 4 else if (contentWidth >= 392f * d) 3 else 2
         val manager = grid.layoutManager as GridLayoutManager
         if (columns != manager.spanCount) manager.spanCount = columns
         cardColumns = columns
         cardWidth = 0
         cardHorizontal = false
-        coverVerticalPadding = 4 * density
-        val cardSize = (contentWidth / columns).roundToInt()
-        coverHeight = (cardSize * 1.5f).roundToInt()
-        coverArtSize = ArtworkSize.forDisplay(cardSize, coverHeight)
-        val top = tabsTop + tabsHeight + 4f * density
-        place(grid, left, top, contentWidth, bodyBottom - top - padding - reserved)
-        place(emptyState, left, top, contentWidth, bodyBottom - top - padding - reserved)
+        coverVerticalPadding = 4 * d
+        val cardSize = (contentWidth / columns - 12 * d).roundToInt().coerceAtLeast(1)
+        coverHeight = if (xboxCloudHistory) (96 * d).roundToInt() else (cardSize * 1.5f).roundToInt()
+        coverArtSize = if (xboxCloudHistory) ArtworkSize(160,160) else ArtworkSize.forDisplay(cardSize,coverHeight)
+        val top = when {
+            xboxCloudOnSearch -> header + 58f * d
+            xboxCloudHistory -> tabsTop + 51f * d
+            else -> tabsTop + tabsHeight + 26f * d
+        }
+        place(grid, side - 8 * d, top, contentWidth + 16 * d, usedBottom - top)
+        place(emptyState, side, top, contentWidth, usedBottom - top)
         emptyState.visibility = if (adapter.itemCount == 0) VISIBLE else GONE
         emptyState.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     }
@@ -1884,16 +2061,28 @@ class GameDashboardView(
         val switchingXboxCloud=changed && (xboxCloudTheme || next==ConsoleScene.XBOX_CLOUD)
         if(changed) { closeServiceMenu();catalogFocus.cancelLayout();originalBrowsing=next==ConsoleScene.XBOX_ORIGINAL && focused }
         if (switchingXboxCloud && next == ConsoleScene.XBOX_CLOUD) {
-            xboxCloudLibrary = activeTab != LibraryTab.RECENT || searchQuery.isNotBlank()
+            xboxCloudLibrary = activeTab != LibraryTab.RECENT && searchQuery.isBlank()
+            xboxCloudSearchPage = searchQuery.isNotBlank()
         }
         if (next != ConsoleScene.XBOX_CLOUD) {
+            xboxCloudSearchPage = false
+            if (xboxCloudBackgroundView.isInitialized()) xboxCloudBackgroundView.value.visibility=GONE
+            if (xboxCloudGuide.isInitialized()) xboxCloudGuide.value.visibility=GONE
+            if (xboxCloudController.isInitialized()) xboxCloudController.value.visibility=GONE
+            if (xboxCloudLibraryTabs.isInitialized()) xboxCloudLibraryTabs.value.visibility=GONE
+            if (xboxCloudAvatar.isInitialized()) posters.cancel(xboxCloudAvatar.value)
             if (xboxCloudHome.isInitialized()) xboxCloudHome.value.apply { visibility=GONE;releaseArtwork() }
             if (xboxCloudDock.isInitialized()) xboxCloudDock.value.visibility=GONE
             if (xboxCloudSearch.isInitialized()) xboxCloudSearch.value.visibility=GONE
             if (xboxCloudAccount.isInitialized()) xboxCloudAccount.value.visibility=GONE
+            if (switchingXboxCloud) {
+                sectionTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                tabs.forEach { it.visibility = VISIBLE }
+            }
         }
         if(next!=ConsoleScene.PS5) playStationHome=null
         designScene=next
+        if (switchingXboxCloud) updatePlayButton()
         seriesPreferences=seriesStore.read()
         val console=next!=ConsoleScene.NONE
         accountName.visibility=VISIBLE;gamertag.visibility=VISIBLE;connected.visibility=VISIBLE;footer.visibility=VISIBLE;catalogNote.visibility=VISIBLE
@@ -2016,6 +2205,39 @@ class GameDashboardView(
         dialog.addMenuItem(UiText.text("Configurações"),onOptions)
         dialog.addAction(UiText.text("Voltar")) { restoreFocus() }
         dialog.setOnCancelListener { restoreFocus() };dialog.show()
+    }
+
+    private fun showXboxCloudAccount() {
+        val dialog = ConsoleDialog(context, UiText.text("Conta e amigos"), ConsolePanelPurpose.PROFILE)
+        val identity = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dialog.px(8), 0, dialog.px(18))
+        }
+        val face = FixedArtworkView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = xboxCloudPlate(context, 0xff243830.toInt(), 100)
+            clipToOutline = true
+        }
+        identity.addView(face, LinearLayout.LayoutParams(dialog.px(66), dialog.px(66)))
+        val name = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dialog.px(16), 0, 0, 0)
+            addView(xboxCloudLabel(context, profile.gamertag, 18f, true))
+            subscriptionTier()?.let { tier -> addView(xboxCloudLabel(context, tier, 14f, true)) }
+        }
+        identity.addView(name, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        dialog.body.addView(identity)
+        dialog.body.addView(xboxCloudLabel(context, cloudPlaytime.label, 14f).apply {
+            setPadding(0, dialog.px(6), 0, dialog.px(14))
+        })
+        onRemotePlay?.let { dialog.addMenuItem(UiText.text("Reprodução remota"), it) }
+        dialog.addMenuItem(UiText.text("Configurações"), onOptions)
+        onFriends?.let { dialog.addMenuItem(UiText.text("Amigos"), it) }
+        dialog.addMenuItem(UiText.text("Ajuda e diagnóstico")) { onThemeSettings(SettingsPage.DIAGNOSTICS) }
+        if (resumeSession == null) onSwitchAccount?.let { dialog.addMenuItem(UiText.text("Trocar conta"), it) }
+        dialog.setOnDismissListener { posters.cancel(face) }
+        dialog.show()
+        posters.load(face, profile.avatarUrl, 160, 160)
     }
     private fun showPlayStationOptions() {
         ConsoleDialogs.menu(context,selectedCard?.name ?: UiText.text("Jogos"),listOf(
@@ -2678,15 +2900,18 @@ class GameDashboardView(
                 holder.card.bindArtwork(items[position])
                 holder.card.bindPresence()
                 holder.card.bindQueueEstimate()
+                holder.card.bindXboxCloudProgress()
             }
         }
         override fun onViewDetachedFromWindow(holder: CoverHolder) {
             posters.cancel(holder.card.image)
             holder.card.clearPresence()
+            holder.card.clearXboxCloudProgress()
         }
         override fun onViewRecycled(holder: CoverHolder) {
             posters.cancel(holder.card.image)
             holder.card.clearPresence()
+            holder.card.clearXboxCloudProgress()
         }
     }
     private class CoverHolder(val card: GameCard) : RecyclerView.ViewHolder(card)
@@ -2720,6 +2945,9 @@ class GameDashboardView(
         private val badges = GameBadgesView(context)
         private val rowBadges=GameBadgesView(context)
         private val caption=label(22f,false).apply { maxLines=1 }
+        private var xboxCloudSubtitle: TextView? = null
+        private var xboxCloudProgress: LinearLayout? = null
+        private var xboxCloudProgressJob: Job? = null
         private var cardScene=ConsoleScene.NONE
         private var boundCard: CatalogCard?=null
         private var failedTileHero: String?=null
@@ -2759,6 +2987,9 @@ class GameDashboardView(
         }
         fun bind(game: CatalogCard) {
             boundCard=game
+            clearXboxCloudProgress()
+            xboxCloudSubtitle?.visibility = GONE
+            if (!xboxCloudTheme && cardScene == ConsoleScene.XBOX_CLOUD) fallback.setPadding(12,12,12,12)
             if(!designScene.playStation) {
                 if(android.os.Build.VERSION.SDK_INT>=26) fallback.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 fallback.maxLines=4;fallback.typeface=DashboardTheme.font(context)
@@ -2779,6 +3010,7 @@ class GameDashboardView(
             if(isAttachedToWindow) bindArtwork(game)
             val s = scale
             badges.bind(game.gamePass, game.seriesOptimized, s)
+            if (xboxCloudTheme) { bindXboxCloudCard(game); bindQueueEstimate(); return }
             if(designScene!=ConsoleScene.NONE) { bindConsole(game);bindQueueEstimate();return }
             bindQueueEstimate()
             rowBadges.visibility=GONE;caption.visibility=GONE;caption.background=null;caption.setPadding(0,0,0,0);background=null
@@ -2797,6 +3029,112 @@ class GameDashboardView(
             }
             favorite.layoutParams = LayoutParams((31*s).roundToInt(), (31*s).roundToInt(), Gravity.TOP or Gravity.END)
                 .apply { topMargin = (16*s).roundToInt(); marginEnd = (18*s).roundToInt() }
+        }
+
+        private fun bindXboxCloudCard(game: CatalogCard) {
+            val d = resources.displayMetrics.density
+            fun px(value: Int) = (value * d).roundToInt()
+            cardScene = ConsoleScene.XBOX_CLOUD
+            geometryScale = -1f
+            favorite.visibility = GONE
+            purchase.visibility = GONE
+            touchBadge.visibility = GONE
+            badges.visibility = GONE
+            rowBadges.visibility = GONE
+            cover.background = xboxCloudPlate(context, 0xff202124.toInt(), 10)
+            fallback.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (xboxCloudHistory) 10f else 16f)
+            fallback.setPadding(px(4), px(4), px(4), px(4))
+            caption.setTextColor(Color.WHITE)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            caption.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            caption.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            caption.letterSpacing = 0f
+            caption.text = game.name
+            background = xboxCloudFocus(context, Color.TRANSPARENT, 10, 0xff18191b.toInt())
+            if (!xboxCloudHistory) {
+                caption.visibility = GONE
+                cover.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+                    setMargins(px(8), px(5), px(8), px(5))
+                }
+                return
+            }
+            cover.layoutParams = LayoutParams(px(72), px(72), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = px(8) }
+            caption.visibility = VISIBLE
+            caption.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, px(22)).apply {
+                marginStart = px(88); marginEnd = if (resources.configuration.screenWidthDp >= 580) px(230) else px(10)
+                topMargin = px(25)
+            }
+            val subtitle = xboxCloudSubtitle ?: xboxCloudLabel(context, "", 14f).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(0xffaaa9ab.toInt())
+            }.also { xboxCloudSubtitle = it; addView(it) }
+            val date = game.game?.titleId?.let { xboxCloudHistoryTimes[it]?.lastPlayed }?.takeIf { it > 0 }?.let {
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, UiText.locale).format(java.util.Date(it))
+            }
+            subtitle.text = listOfNotNull(date, "XBOX Cloud Gaming").joinToString(" • ")
+            subtitle.visibility = VISIBLE
+            subtitle.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, px(24)).apply {
+                marginStart = px(88); marginEnd = if (resources.configuration.screenWidthDp >= 580) px(230) else px(10)
+                topMargin = px(48)
+            }
+            if (isAttachedToWindow) bindXboxCloudProgress()
+        }
+
+        fun clearXboxCloudProgress() {
+            xboxCloudProgressJob?.cancel()
+            xboxCloudProgressJob = null
+            xboxCloudProgress?.visibility = GONE
+        }
+
+        fun bindXboxCloudProgress() {
+            if (!xboxCloudHistory || grid.width / resources.displayMetrics.density < 550 || xboxCloudProgressJob?.isActive == true) return
+            val title = normalizeXboxTitleId(boundCard?.game?.xboxTitleId) ?: return
+            val load = onLoadGameProgress ?: return
+            val progress = xboxCloudAchievements[title]
+            if (progress != null) { showXboxCloudProgress(progress); return }
+            xboxCloudProgressJob = scope.launch {
+                val result = xboxCloudProgressRequests.withPermit {
+                    xboxCloudAchievements[title] ?: try { load(title) } catch (error: CancellationException) { throw error }
+                    catch (_: Exception) { null }
+                } ?: return@launch
+                if (!isActive || !xboxCloudHistory || normalizeXboxTitleId(boundCard?.game?.xboxTitleId) != title) return@launch
+                if (xboxCloudAchievements.size >= 24) xboxCloudAchievements.remove(xboxCloudAchievements.keys.first())
+                xboxCloudAchievements[title] = result
+                showXboxCloudProgress(result)
+            }
+        }
+
+        private fun showXboxCloudProgress(progress: XboxGameProgress) {
+            if (progress.totalAchievements <= 0) return
+            val d = resources.displayMetrics.density
+            fun px(value: Int) = (value * d).roundToInt()
+            val progressPanel = xboxCloudProgress ?: LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                val muted = ColorStateList.valueOf(0xffaaa9ab.toInt())
+                addView(xboxCloudLabel(context, "", 14f).apply {
+                    setTextColor(muted)
+                    val trophy = ConsoleIconDrawable(ConsoleGlyph.TROPHY, px(14), muted)
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(trophy, null, null, null)
+                    compoundDrawablePadding = px(6)
+                })
+                addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progressTintList = ColorStateList.valueOf(Color.WHITE)
+                    progressBackgroundTintList = ColorStateList.valueOf(0xff444547.toInt())
+                }, LinearLayout.LayoutParams(0, px(6), 1f).apply { setMargins(px(9), 0, px(6), 0) })
+                addView(xboxCloudLabel(context, "", 14f).apply { setTextColor(muted) })
+            }.also {
+                xboxCloudProgress = it
+                addView(it, LayoutParams(px(196), px(26), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(18) })
+            }
+            val percent = (100.0 * progress.achievements / progress.totalAchievements).roundToInt().coerceIn(0, 100)
+            val count = java.text.NumberFormat.getIntegerInstance(UiText.locale)
+            (progressPanel.getChildAt(0) as TextView).text =
+                "%s/%s".format(UiText.locale, count.format(progress.achievements), count.format(progress.totalAchievements))
+            (progressPanel.getChildAt(1) as ProgressBar).progress = percent
+            (progressPanel.getChildAt(2) as TextView).text = java.text.NumberFormat.getPercentInstance(UiText.locale).format(percent / 100.0)
+            progressPanel.visibility = VISIBLE
         }
 
         fun bindQueueEstimate() {
@@ -3011,7 +3349,7 @@ class GameDashboardView(
 
         fun bindPresence() {
             val card = boundCard
-            val title = if (isPlayingHome() && card?.key == selectedCard?.key)
+            val title = if (!xboxCloudTheme && isPlayingHome() && card?.key == selectedCard?.key)
                 normalizeXboxTitleId(card?.playableGame()?.xboxTitleId) else null
             val friends = title?.let(::playingFriends).orEmpty()
             if (friends.isEmpty()) {
@@ -3065,7 +3403,8 @@ class GameDashboardView(
                 return
             }
             image.scaleType=if(designScene==ConsoleScene.XBOX_360_METRO) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-            val url=if(designScene==ConsoleScene.NONE) game.posterUrl ?: game.tileUrl else game.tileUrl ?: game.posterUrl
+            val url=if (designScene==ConsoleScene.NONE || xboxCloudTheme && !xboxCloudHistory)
+                game.posterUrl ?: game.tileUrl else game.tileUrl ?: game.posterUrl
             posters.load(image,url,coverArtSize.width,coverArtSize.height) { artworkReady(game,it) }
         }
         private fun artworkReady(game: CatalogCard,ready: Boolean) {

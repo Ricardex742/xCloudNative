@@ -6,7 +6,7 @@ import android.graphics.drawable.Drawable
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal enum class ConsoleGlyph { HOME,FAVORITE,GAME_PASS,PURCHASED,RECENT,LIBRARY,SEARCH,SETTINGS,DISPLAY,IMAGE,PALETTE,NETWORK,CONTROLLER,GYROSCOPE,AUDIO,DIAGNOSTICS,ACCOUNT,XBOX,CLOUD,GRID,CHEVRON_LEFT,CHEVRON_DOWN,FILTER,MORE,EXIT,SHORTCUT,TROPHY,TOUCH,SLIDERS,LANGUAGE,LOCATION,SPEED,REFRESH,KEYBOARD,MICROPHONE,VIDEO }
+internal enum class ConsoleGlyph { HOME,FAVORITE,GAME_PASS,PURCHASED,RECENT,LIBRARY,SEARCH,SETTINGS,DISPLAY,IMAGE,PALETTE,NETWORK,CONTROLLER,GYROSCOPE,AUDIO,DIAGNOSTICS,ACCOUNT,XBOX,CLOUD,GRID,CHEVRON_LEFT,CHEVRON_RIGHT,CHEVRON_DOWN,FILTER,MORE,EXIT,SHORTCUT,TROPHY,TOUCH,SLIDERS,LANGUAGE,LOCATION,SPEED,REFRESH,KEYBOARD,MICROPHONE,VIDEO,CLOUD_HOME,CLOUD_LIBRARY,CLOUD_CONTROLLER_OFF }
 
 internal class ConsoleIconDrawable(private val glyph: ConsoleGlyph,private val size: Int,private val colors: android.content.res.ColorStateList): Drawable() {
     private val icons=ConsoleIcons()
@@ -58,8 +58,10 @@ internal class ConsoleIcons {
         p.shader=null;p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=1.65f;p.strokeCap=Paint.Cap.ROUND;p.strokeJoin=Paint.Join.ROUND
         path.reset()
         when(icon) {
-            ConsoleGlyph.CHEVRON_LEFT -> {
-                path.moveTo(15f,5f);path.lineTo(8f,12f);path.lineTo(15f,19f);c.drawPath(path,p)
+            ConsoleGlyph.CHEVRON_LEFT, ConsoleGlyph.CHEVRON_RIGHT -> {
+                val left = icon == ConsoleGlyph.CHEVRON_LEFT
+                val edge = if(left) 15f else 9f
+                path.moveTo(edge,5f);path.lineTo(if(left) 8f else 16f,12f);path.lineTo(edge,19f);c.drawPath(path,p)
             }
             ConsoleGlyph.CHEVRON_DOWN -> {
                 path.moveTo(5f,9f);path.lineTo(12f,16f);path.lineTo(19f,9f);c.drawPath(path,p)
@@ -105,11 +107,23 @@ internal class ConsoleIcons {
             }
             ConsoleGlyph.GRID -> { c.drawRect(3f,3f,10f,10f,p);c.drawRect(14f,3f,21f,10f,p);c.drawRect(3f,14f,10f,21f,p);c.drawRect(14f,14f,21f,21f,p) }
             ConsoleGlyph.HOME -> { path.moveTo(3f,11f);path.lineTo(12f,3f);path.lineTo(21f,11f);path.moveTo(5f,9f);path.lineTo(5f,21f);path.lineTo(10f,21f);path.lineTo(10f,15f);path.lineTo(14f,15f);path.lineTo(14f,21f);path.lineTo(19f,21f);path.lineTo(19f,9f);c.drawPath(path,p) }
+            ConsoleGlyph.CLOUD_HOME -> {
+                p.style=Paint.Style.FILL
+                path.moveTo(2.5f,10.5f);path.lineTo(12f,2f);path.lineTo(21.5f,10.5f);path.lineTo(21.5f,20f)
+                path.quadTo(21.5f,22f,19.5f,22f);path.lineTo(14.5f,22f);path.lineTo(14.5f,16f)
+                path.lineTo(9.5f,16f);path.lineTo(9.5f,22f);path.lineTo(4.5f,22f);path.quadTo(2.5f,22f,2.5f,20f)
+                path.close();c.drawPath(path,p)
+            }
             ConsoleGlyph.FAVORITE -> { path.moveTo(12f,21f);path.cubicTo(9f,17f,2f,13f,2f,7f);path.cubicTo(2f,1f,10f,1f,12f,7f);path.cubicTo(14f,1f,22f,1f,22f,7f);path.cubicTo(22f,13f,15f,17f,12f,21f);c.drawPath(path,p) }
             ConsoleGlyph.GAME_PASS -> { rect.set(2f,3f,22f,21f);c.drawRoundRect(rect,2f,2f,p);p.style=Paint.Style.FILL;p.typeface=font;p.textAlign=Paint.Align.CENTER;p.textSize=6.2f;c.drawText("GAME",12f,11f,p);c.drawText("PASS",12f,18f,p) }
             ConsoleGlyph.PURCHASED -> { rect.set(3f,8f,21f,22f);c.drawRoundRect(rect,1.2f,1.2f,p);rect.set(8f,2f,16f,14f);c.drawArc(rect,180f,180f,false,p);c.drawLine(8f,7f,8f,10f,p);c.drawLine(16f,7f,16f,10f,p) }
             ConsoleGlyph.RECENT -> { c.drawCircle(12f,12f,9f,p);c.drawLine(12f,6f,12f,12f,p);c.drawLine(12f,12f,17f,15f,p) }
             ConsoleGlyph.LIBRARY -> { c.drawRect(2f,3f,6f,21f,p);c.drawRect(10f,3f,14f,21f,p);val v=c.save();c.rotate(-12f,19f,12f);c.drawRect(18f,3f,22f,21f,p);c.restoreToCount(v) }
+            ConsoleGlyph.CLOUD_LIBRARY -> {
+                p.style=Paint.Style.FILL
+                c.drawRoundRect(2f,3f,6f,21f,1f,1f,p);c.drawRoundRect(9f,3f,13f,21f,1f,1f,p)
+                val v=c.save();c.rotate(-15f,19f,12f);c.drawRoundRect(17f,4f,21f,21f,1f,1f,p);c.restoreToCount(v)
+            }
             ConsoleGlyph.SEARCH -> { c.drawCircle(10f,10f,7f,p);c.drawLine(15f,15f,22f,22f,p) }
             ConsoleGlyph.SETTINGS -> { c.drawPath(gear,p);c.drawCircle(12f,12f,3.2f,p) }
             ConsoleGlyph.DISPLAY -> { rect.set(2f,3f,22f,17f);c.drawRoundRect(rect,1f,1f,p);c.drawLine(8f,21f,16f,21f,p);c.drawLine(12f,17f,12f,21f,p) }
@@ -117,6 +131,12 @@ internal class ConsoleIcons {
             ConsoleGlyph.PALETTE -> { rect.set(2f,2f,22f,22f);c.drawOval(rect,p);c.drawCircle(8f,7f,1f,p);c.drawCircle(15f,7f,1f,p);c.drawCircle(18f,13f,1f,p);c.drawCircle(7f,14f,1f,p);c.drawCircle(12f,18f,2f,p) }
             ConsoleGlyph.NETWORK -> { c.drawCircle(12f,5f,3f,p);c.drawRect(1f,17f,7f,23f,p);c.drawRect(17f,17f,23f,23f,p);c.drawLine(12f,8f,12f,13f,p);c.drawLine(4f,13f,20f,13f,p);c.drawLine(4f,13f,4f,17f,p);c.drawLine(20f,13f,20f,17f,p) }
             ConsoleGlyph.CONTROLLER -> { path.moveTo(6f,5f);path.lineTo(18f,5f);path.cubicTo(23f,7f,25f,21f,20f,20f);path.lineTo(16f,16f);path.lineTo(8f,16f);path.cubicTo(1f,24f,0f,18f,2f,11f);path.quadTo(3f,5f,6f,5f);c.drawPath(path,p);c.drawLine(5f,9f,5f,14f,p);c.drawLine(3f,11.5f,7f,11.5f,p);c.drawCircle(18f,10f,1f,p);c.drawCircle(20f,13f,1f,p) }
+            ConsoleGlyph.CLOUD_CONTROLLER_OFF -> {
+                path.moveTo(21f,9f);path.quadTo(19f,3.5f,16f,4f);path.lineTo(8f,4f)
+                path.quadTo(4f,3.5f,2.5f,8f);path.quadTo(-.5f,18f,3f,18f);path.lineTo(8f,13f)
+                path.lineTo(11f,13f);c.drawPath(path,p);c.drawCircle(11f,8f,.7f,p)
+                c.drawCircle(17.5f,16.5f,5f,p);c.drawLine(14f,20f,21f,13f,p)
+            }
             ConsoleGlyph.TOUCH -> {
                 c.drawArc(4f,1.5f,15f,12.5f,190f,160f,false,p)
                 path.moveTo(8f,15f);path.lineTo(8f,7f);path.quadTo(8f,4f,10f,4f);path.quadTo(12f,4f,12f,7f)

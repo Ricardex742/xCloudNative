@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 191
-        versionName = "0.50.23-xbox-cloud-theme"
+        versionCode = 192
+        versionName = "0.50.24-xbox-cloud-layout"
     }
 
     signingConfigs {

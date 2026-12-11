@@ -1699,4 +1699,14 @@
     <string name="ui_325dfc37c9ba0aaa" formatted="false">"홈"</string>
     <string name="ui_2fc9a0d29fdd7a90" formatted="false">"모두 보기"</string>
     <string name="ui_76ea505bb6e75759" formatted="false">"Xbox Cloud Gaming"</string>
+    <string name="ui_93a60bed53a6786d" formatted="false" tools:ignore="UnusedResources">"게임, 사용자 등 검색"</string>
+    <string name="ui_fe0b252c986a9754" formatted="false" tools:ignore="UnusedResources">"최근 플레이한 게임"</string>
+    <string name="ui_08fc537ba513c737" formatted="false" tools:ignore="UnusedResources">"내 게임"</string>
+    <string name="ui_5481688fa762fcc1" formatted="false" tools:ignore="UnusedResources">"Game Pass로 플레이"</string>
+    <string name="ui_1478120476d46d85" formatted="false" tools:ignore="UnusedResources">"최근 추가된 게임"</string>
+    <string name="ui_2d49bb1e4d436538" formatted="false" tools:ignore="UnusedResources">"내 게임 스트리밍"</string>
+    <string name="ui_ae0e4ee69dff6390" formatted="false" tools:ignore="UnusedResources">"모든 게임"</string>
+    <string name="ui_4cab082a07901725" formatted="false" tools:ignore="UnusedResources">"친구와 플레이"</string>
+    <string name="ui_a929d4f0a71677e9" formatted="false" tools:ignore="UnusedResources">"전체"</string>
+    <string name="ui_bcc6317b07603af0" formatted="false" tools:ignore="UnusedResources">"게임 {0}개"</string>
 </resources>
