@@ -1,5 +1,7 @@
 package com.xcloud.tclnative.ui.dashboard
 
+import android.annotation.SuppressLint
+
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -71,6 +73,7 @@ internal fun xboxCloudButton(
 internal data class XboxCloudShelf(val category: LibraryTab, val games: List<CatalogCard>)
 
 /** Native dock for wide displays and the bottom navigation for narrow ones. */
+@SuppressLint("ViewConstructor") // Programmatic view with required navigation callbacks.
 internal class XboxCloudDock(
     context: Context, home: () -> Unit, library: () -> Unit, friends: () -> Unit, options: () -> Unit
 ) : LinearLayout(context) {
@@ -119,6 +122,7 @@ internal class XboxCloudDock(
 }
 
 /** The shelves have bounded cards and only request artwork visible in both scroll directions. */
+@SuppressLint("ViewConstructor") // Programmatic view with the dashboard's catalog and artwork callbacks.
 internal class XboxCloudHome(
     context: Context,
     private val posters: PosterLoader,
