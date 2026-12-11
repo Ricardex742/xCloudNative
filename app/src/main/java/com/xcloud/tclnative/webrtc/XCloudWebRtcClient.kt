@@ -9,6 +9,7 @@ import com.xcloud.tclnative.settings.VideoCodecMode
 import com.xcloud.tclnative.settings.IpPreference
 import com.xcloud.tclnative.settings.AudioPlaybackMode
 import com.xcloud.tclnative.settings.StreamNetworkMode
+import com.xcloud.tclnative.settings.DevicePerformancePolicy
 import com.xcloud.tclnative.touch.OfficialTouchNotice
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -52,11 +53,8 @@ class XCloudWebRtcClient(
     internal val fixedNetworkOnly: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
-    private val lowPlayout = when (network) {
-        StreamNetworkMode.DEFAULT -> lowLatencyVideo
-        StreamNetworkMode.LATENCY -> true
-        else -> false
-    }
+    private val lowPlayout = VideoLatencyPolicy.forceShortPlayout(network, lowLatencyVideo,
+        DevicePerformancePolicy.read(context).compactVideo)
     private val appContext=context.applicationContext
     private val factory: PeerConnectionFactory
     private var peerConnection: PeerConnection? = null
@@ -274,6 +272,7 @@ class XCloudWebRtcClient(
             (inputPump?.officialTouchDiagnostics() ?: "TOUCH_HUD_CHANNEL/NONE") else "")
     fun latencyDiagnostics(): String = (if (lowPlayout) "Playout solicitado: 0–40 ms" else "Playout: adaptativo") +
         " | " + (if (lowLatencyVideo) decoderLatency.get() else UiText.text("codec padrão")) +
+        " | CODEC_MEASUREMENT_STALE=${decoderMeasurements.snapshot().staleFrames}" +
         if(nativeTouch) UiText.text(" | Toque: {0}, {1}, {2} eventos enviados",UiText.nested(if(touchEnabled) UiText.text("ativo") else UiText.text("desativado")),UiText.nested(inputDimensions?.let { "${it.width}×${it.height}" } ?: UiText.text("aguardando metadata")),UiText.nested(inputPump?.metrics?.pointerEventsSent ?: 0)) else ""
 
     init {

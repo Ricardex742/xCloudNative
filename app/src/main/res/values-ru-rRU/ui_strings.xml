@@ -1665,12 +1665,7 @@
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Простая резкость: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Эта настройка действует во всех профилях. При 0% каждый профиль использует свою обычную резкость."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Стандарт (XGPUWEB)"</string>
-    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — экспериментально"</string>
-    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Облачное предложение"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Облачное предложение: {0}"</string>
-    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Проверить GTA VI"</string>
-    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING использует другое предложение Xbox. Доступность игр зависит от учётной записи и службы."</string>
-    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"Не удалось подключиться к CLOUDGAMING. Сохранённые данные входа не изменились."</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Недавние игры · xCLOUD"</string>
     <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"Недавние игры на ТВ"</string>
     <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Запросить канал на главном экране"</string>
@@ -1690,8 +1685,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Запустить последнюю игру"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Запрошено: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Защита частоты кадров"</string>
-    <string name="ui_2709c05e1df6ca3c" formatted="false">"Проверить облачные предложения"</string>
-    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare определяет примерную страну подключения. Xbox проверяет доступ к каждому предложению без запуска игры."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Диагностика сохранена в Загрузки/xCLOUD.\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"Прямой вывод — экспериментально"</string>
     <string name="ui_a9f856f22a924ad3">"Выберите исходное изображение с нейтральными цветами и резкостью. Фильтры и захват возвращают стандартный рендерер."</string>

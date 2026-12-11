@@ -1665,12 +1665,7 @@
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Basit keskinlik: %{0}"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Bu ayar tüm profiller için geçerlidir. %0 değerinde her profil kendi keskinlik ayarını kullanır."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Varsayılan (XGPUWEB)"</string>
-    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — deneysel"</string>
-    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Bulut hizmeti"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Bulut hizmeti: {0}"</string>
-    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"GTA VI’yı dene"</string>
-    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING farklı bir Xbox hizmeti kullanır. Oyunların kullanılabilirliği hesabınıza ve hizmete bağlıdır."</string>
-    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING bağlantısı kurulamadı. Kaydedilmiş oturum bilgileriniz korundu."</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Son oynananlar · xCLOUD"</string>
     <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"TV’de son oynananlar"</string>
     <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Ana ekrana kanal eklemeyi iste"</string>
@@ -1690,8 +1685,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Son oyunu oyna"</string>
     <string name="ui_3e308bc118637954" formatted="false">"İstenen: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Kare hızı koruması"</string>
-    <string name="ui_2709c05e1df6ca3c" formatted="false">"Bulut tekliflerini test et"</string>
-    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare bağlantının ülkesini tahmin eder. Xbox, oyun başlatmadan her teklife erişimi kontrol eder."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Tanılama İndirilenler/xCLOUD konumuna kaydedildi.\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"Doğrudan çıkış — deneysel"</string>
     <string name="ui_a9f856f22a924ad3">"Renk ve keskinlik varsayılan değerlerdeyken Orijinal Görüntü’yü kullanın. Filtreler ve yakalama standart görüntüleyiciye döner."</string>

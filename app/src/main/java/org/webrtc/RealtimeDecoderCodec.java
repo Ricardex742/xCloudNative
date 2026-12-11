@@ -57,12 +57,16 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
     }
   }
 
-  @Override public void flush() { codec.flush(); if (inputs != null) inputs.clear(); }
+  @Override public void flush() {
+    codec.flush();
+    if (inputs != null) inputs.clear();
+    synchronized (this) { decodeTimes.clear(); }
+  }
   @Override public void stop() { codec.stop(); }
   @Override public void release() { codec.release(); }
   @Override public int dequeueInputBuffer(long timeoutUs) { return codec.dequeueInputBuffer(timeoutUs); }
   @Override public void queueInputBuffer(int index, int offset, int size, long timeUs, int flags) {
-    if (inputs != null) inputs.queue(timeUs);
+    if (inputs != null && (flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) inputs.queue(timeUs);
     try { codec.queueInputBuffer(index, offset, size, timeUs, flags); }
     catch (RuntimeException rejected) {
       if (inputs != null) inputs.discard(timeUs);

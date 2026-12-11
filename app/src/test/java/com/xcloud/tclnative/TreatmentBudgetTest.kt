@@ -35,6 +35,18 @@ class TreatmentBudgetTest {
         assertEquals(100,requested.neural);assertEquals(50,requested.temporal)
         assertNull(effective.reduce(1080))
     }
+
+    @Test fun compactVideoKeepsSimpleSharpnessWhileReducingCostlyPassesAndOutput() {
+        val image = ImageTreatmentSettings(sharpening = ImageSharpening.RCAS_LUMA, temporal = 50,
+            neural = 80, antialias = 40, deband = 20, simpleSharpness = 100)
+        val requested = TreatmentBudget(image, FsrOutput.UHD_4K, true)
+        val compact = requested.forCompactVideo()
+        assertEquals(1080, compact.maxOutputHeight)
+        assertEquals(image.copy(sharpening = ImageSharpening.LEGACY, temporal = 0, neural = 0, antialias = 0), compact.image)
+        val withoutScaling = compact.copy(scaling = false, image = image.copy(temporal = 0, antialias = 0, neural = 0, deband = 0))
+        assertEquals(ImageTreatmentSettings(simpleSharpness = 100), withoutScaling.reduce(1080)?.effective?.image)
+        assertEquals(2160, requested.maxOutputHeight)
+    }
     @Test fun automaticTabletOutputCanBeReducedWithoutRepeatingTheSameCutForever() {
         val auto=TreatmentBudget(ImageTreatmentSettings(),FsrOutput.AUTO,true)
         val cut=auto.reduce(1440)!!

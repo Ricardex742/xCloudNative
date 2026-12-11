@@ -24,12 +24,10 @@ class RegionBypassAuthTest {
         tokens = MemoryTokens(OAuthToken("t=access", "refresh", 3_600_000, XalAuthenticator.XCLOUD_CLIENT_ID))
     }
     @After fun cleanup() { server.shutdown() }
-    private fun auth(offering: () -> CloudOffering = { CloudOffering.XGPUWEB },
-                     mode: () -> RegionBypass = { RegionBypass.OFF }) = XalAuthenticator(tokens, client,
+    private fun auth(mode: () -> RegionBypass = { RegionBypass.OFF }) = XalAuthenticator(tokens, client,
         AuthEndpoints(server.url("/device").toString(), server.url("/token").toString(), server.url("/user").toString(),
-            server.url("/xsts").toString(), server.url("/cloud").toString(), server.url("/transfer").toString(), server.url("/profile").toString(),
-            cloudGamingLoginUrl = server.url("/cloudgaming").toString()),
-        clockMs = { 100 }, regionBypass = mode, cloudOffering = offering)
+            server.url("/xsts").toString(), server.url("/cloud").toString(), server.url("/transfer").toString(), server.url("/profile").toString()),
+        clockMs = { 100 }, regionBypass = mode)
     private fun enqueue(body: String, status: Int = 200) { server.enqueue(MockResponse().setResponseCode(status).setBody(body)) }
     private fun exchange(status: Int = 200) {
         enqueue("""{"Token":"user","DisplayClaims":{"xui":[{"uhs":"hash"}]}}""")
@@ -37,39 +35,23 @@ class RegionBypassAuthTest {
         enqueue(if (status == 200) """{"gsToken":"cloud","offeringSettings":{"regions":[{"name":"available-region","isDefault":true,"baseUri":"${server.url("/")}"}]}}"""
             else """{"code":"RegionNotSupported","private":"must-not-appear"}""", status)
     }
-    @Test fun offerProbeUsesOneGrantAndKeepsTheExistingDashboardAndLogin() = runBlocking {
+    @Test fun cloudProbeKeepsTheExistingDashboardAndSavedLogin() = runBlocking {
         val saved = tokens.read()
-        val login = auth(offering = { CloudOffering.CLOUDGAMING }, mode = { RegionBypass.JAPAN })
+        val login = auth { RegionBypass.JAPAN }
         exchange()
-        val active = login.authenticateToXCloud().getOrThrow()
-        assertEquals(CloudOffering.CLOUDGAMING, active.offering)
+        assertEquals(CloudOffering.XGPUWEB, login.authenticateToXCloud().getOrThrow().offering)
         repeat(3) { server.takeRequest() }
 
-        exchange()
-        enqueue("""{"code":"InvalidCountry","message":"private body"}""", 403)
-        val outcomes = login.probeCloudOfferings()
-        assertTrue(outcomes.getValue(CloudOffering.XGPUWEB).isSuccess)
-        val rejection = outcomes.getValue(CloudOffering.CLOUDGAMING).exceptionOrNull() as CloudHttpException
-        assertEquals("InvalidCountry", rejection.serviceCode)
-        assertEquals(7, server.requestCount)
-        val requests = List(4) { server.takeRequest() }
-        assertEquals(listOf("/user", "/xsts", "/cloud", "/cloudgaming"), requests.map { it.path })
+        exchange(403)
+        val failure = login.probeCloudAuthorization().exceptionOrNull() as CloudHttpException
+        assertEquals("RegionNotSupported", failure.serviceCode)
+        val requests = List(3) { server.takeRequest() }
+        assertEquals(listOf("/user", "/xsts", "/cloud"), requests.map { it.path })
+        assertEquals("xgpuweb", JSONObject(requests.last().body.readUtf8()).getString("offeringId"))
         requests.forEach { assertNull(it.getHeader("X-Forwarded-For")) }
         assertEquals(saved, tokens.read())
-
         enqueue("""{"Token":"store-grant"}""")
         assertTrue(login.loadStoreAuthorization().isSuccess)
-    }
-
-    @Test fun offerProbeReportsSharedLoginFailureWithoutContactingEitherOffer() = runBlocking {
-        enqueue("""{"code":"Unavailable"}""", 503)
-        val outcomes = auth().probeCloudOfferings()
-        for (offer in CloudOffering.entries) {
-            val failure = outcomes.getValue(offer).exceptionOrNull() as CloudHttpException
-            assertEquals("AUTH_XBL", failure.stage)
-            assertEquals(503, failure.status)
-        }
-        assertEquals(1, server.requestCount)
     }
 
     @Test fun disabledIsTheDefaultAndDoesNotSendAnyForwardedHeader() = runBlocking {
@@ -79,35 +61,20 @@ class RegionBypassAuthTest {
         assertEquals(CloudOffering.XGPUWEB, first.offering)
         repeat(3) { assertNull(server.takeRequest().getHeader("X-Forwarded-For")) }
     }
-    @Test fun experimentalOfferingUsesItsOwnLoginAndRenewalWithoutAForwardedAddress() = runBlocking {
-        var picked = CloudOffering.CLOUDGAMING
-        val login = auth(offering = { picked }) { RegionBypass.JAPAN }
+    @Test fun renewalStaysOnXgpuwebWithTheOriginalRegionPreference() = runBlocking {
+        val login = auth { RegionBypass.JAPAN }
         exchange()
         val session = login.authenticateToXCloud().getOrThrow()
-        assertEquals(CloudOffering.CLOUDGAMING, session.offering)
-        assertEquals(RegionBypass.OFF, session.regionBypass)
-        picked = CloudOffering.XGPUWEB
         exchange()
-        assertEquals(CloudOffering.CLOUDGAMING, login.renewCloudAuthorization(session).offering)
+        assertEquals(CloudOffering.XGPUWEB, login.renewCloudAuthorization(session).offering)
         repeat(2) {
             repeat(2) { assertNull(server.takeRequest().getHeader("X-Forwarded-For")) }
             val request = server.takeRequest()
-            assertEquals("/cloudgaming", request.path)
-            assertEquals("cloudgaming", JSONObject(request.body.readUtf8()).getString("offeringId"))
-            assertNull(request.getHeader("X-Forwarded-For"))
-            assertEquals("AFD", request.getHeader("X-GSSV-Routing"))
+            assertEquals("/cloud", request.path)
+            assertEquals("xgpuweb", JSONObject(request.body.readUtf8()).getString("offeringId"))
+            assertEquals(RegionBypass.JAPAN.forwardedFor, request.getHeader("X-Forwarded-For"))
+            assertNull(request.getHeader("X-GSSV-Routing"))
         }
-    }
-    @Test fun experimentalRejectionPreservesTheAccountAndDoesNotRetryTheDefaultOffering() = runBlocking {
-        val before = tokens.read()
-        exchange(403)
-        val login = auth(offering = { CloudOffering.CLOUDGAMING })
-        val failure = login.authenticateToXCloud().exceptionOrNull() as CloudHttpException
-        assertEquals(403, failure.status)
-        assertEquals(3, server.requestCount)
-        assertEquals(before, tokens.read())
-        repeat(2) { server.takeRequest() }
-        assertEquals("/cloudgaming", server.takeRequest().path)
     }
     @Test fun eachCountryAffectsOnlyCloudLoginAndNeverMicrosoftProfileTransferOrCatalog() = runBlocking {
         for (mode in RegionBypass.entries.filter { it != RegionBypass.OFF }) {

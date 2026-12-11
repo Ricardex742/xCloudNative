@@ -73,10 +73,8 @@ class PlaybackSettingsPanel(
     private val sessionData: ((() -> Unit) -> Unit)? = null,
     private val startupTiming: (() -> Unit)? = null,
     private val gyroControllerId: () -> Int? = { null },
-    private val cloudOfferingChanged: (() -> Unit)? = null,
-    private val trialGtaVi: ((() -> Unit) -> Unit)? = null,
     private val recentHomeChannel: (() -> Unit)? = null,
-    private val cloudOfferingTest: ((() -> Unit) -> Unit)? = null,
+    private val cloudConnectionTest: ((() -> Unit) -> Unit)? = null,
     private val gameImageScope: (() -> Boolean)? = null,
     private val switchImageScope: (() -> Unit)? = null,
     private val imageStatus: (() -> String)? = null,
@@ -206,14 +204,6 @@ class PlaybackSettingsPanel(
         dialog.addMenuItem(ConsoleGlyph.NETWORK,UiText.text("IPv4 / IPv6: {0}",UiText.nested(value.ipPreference.label))) { chooseNetwork() }
         dialog.addMenuItem(ConsoleGlyph.LOCATION,UiText.text("Bypass de região: {0}",UiText.nested(RegionBypassStore(context).read().label))) {
             RegionBypassPanel.show(context) { showNetwork() }
-        }
-        cloudOfferingChanged?.let { reconnect ->
-            dialog.addMenuItem(ConsoleGlyph.NETWORK, CloudOfferingPanel.label(context)) {
-                CloudOfferingPanel.show(context) { changed -> if (changed) reconnect() else showNetwork() }
-            }
-        }
-        trialGtaVi?.let { trial ->
-            dialog.addMenuItem(ConsoleGlyph.CONTROLLER, UiText.text("Testar GTA VI")) { trial { showNetwork() } }
         }
     }
 
@@ -515,8 +505,8 @@ class PlaybackSettingsPanel(
             if (allowAccountChanges) settingAction(ConsoleGlyph.REFRESH, UiText.text("Verificar atualização")) {
                 AppUpdatePanel(context).show { showDiagnostics() }
             } else null,
-            cloudOfferingTest?.let { test ->
-                settingAction(ConsoleGlyph.NETWORK, UiText.text("Testar ofertas de nuvem")) { test { showDiagnostics() } }
+            cloudConnectionTest?.let { test ->
+                settingAction(ConsoleGlyph.NETWORK, UiText.text("Testar conexão")) { test { showDiagnostics() } }
             },
             recovery?.let { settingAction(ConsoleGlyph.REFRESH,UiText.text("Recuperar / recarregar transmissão"),it) },
             currentDiagnostics?.let { settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Diagnóstico da partida"),it) },

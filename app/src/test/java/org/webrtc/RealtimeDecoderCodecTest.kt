@@ -85,8 +85,10 @@ class RealtimeDecoderCodecTest {
         ShadowSystemClock.advanceBy(Duration.ofMillis(8))
         assertEquals(8, inputs.output(200))
         assertNull(inputs.output(200))
+        assertNull(inputs.output(100))
         assertEquals(1L, measurements.snapshot().frames)
         assertEquals(8_000_000L, measurements.snapshot().totalNs)
+        assertEquals(1L, measurements.snapshot().staleFrames)
     }
 
     @Test fun rejectedConfigurationUsesTheFailurePathCaughtByThePinnedWebRtcDecoder() {

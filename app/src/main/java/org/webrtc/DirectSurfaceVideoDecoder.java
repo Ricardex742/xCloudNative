@@ -24,6 +24,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private volatile boolean failed;
   private volatile long lastOutputMs;
   private long firstInputMs;
+  private long lastCodecPtsUs;
   private int initialWidth;
   private int initialHeight;
 
@@ -62,6 +63,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       codec.configure(format, target.surface(), null, 0);
       codec.start();
       firstInputMs = 0;
+      lastCodecPtsUs = 0;
       lastOutputMs = 0;
       failed = false;
       running = true;
@@ -100,7 +102,10 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       input.clear();
       int size = data.remaining();
       input.put(data);
-      long ptsUs = TimeUnit.NANOSECONDS.toMicros(image.captureTimeNs);
+      // Capture timestamps can repeat or be unavailable. Keep the original for WebRTC,
+      // but give MediaCodec a unique timestamp in the local presentation clock.
+      long ptsUs = Math.max(lastCodecPtsUs + 1, TimeUnit.NANOSECONDS.toMicros(System.nanoTime()));
+      lastCodecPtsUs = ptsUs;
       synchronized (timestamps) {
         if (timestamps.size() >= 128) timestamps.remove(timestamps.keySet().iterator().next());
         timestamps.put(ptsUs, image.captureTimeNs);
@@ -126,11 +131,14 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           if (width > 0 && height > 0) dimensions = new SurfaceFrame(width, height);
         }
         if (index < 0) continue;
+        if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+          decoder.releaseOutputBuffer(index, false);
+          continue;
+        }
         Long timestamp;
         synchronized (timestamps) { timestamp = timestamps.remove(info.presentationTimeUs); }
         Integer decodeMs = measurement.output(info.presentationTimeUs);
-        boolean render = timestamp != null && running && target.available() &&
-            (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0;
+        boolean render = timestamp != null && running && target.available();
         decoder.releaseOutputBuffer(index, render);
         if (render) {
           lastOutputMs = SystemClock.elapsedRealtime();

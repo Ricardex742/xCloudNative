@@ -51,6 +51,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var fsrMode=FsrMode.FSR1
     @Volatile var fsrSharpness=50
     @Volatile var preferLightTvScaling = false
+    @Volatile var compactSpatialProfile = false
     fun isCalibratedTvQhd() = (fsr as? org.webrtc.SpatialProfileDrawer)?.isCalibratedTvQhd == true
     @Volatile var fsrDetailLevel=0
     @Volatile var fsrDetailStrength=50
@@ -90,7 +91,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         if(mode==FsrMode.OFF) return null
         if(fsr==null) fsr=if(mode.spatialProfile) spatialFactory?.invoke(mode) else fsrFactory?.invoke()
         return fsr?.also {
-            if (it is org.webrtc.SpatialProfileDrawer) it.setPreferLightTvScaling(preferLightTvScaling)
+            if (it is org.webrtc.SpatialProfileDrawer) it.setPreferLightScaling(compactSpatialProfile, preferLightTvScaling)
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
             it.setSimpleSharpness(treatment.simpleSharpness)
             it.setColorAdjustments(brightness,contrast)

@@ -54,8 +54,9 @@ internal fun controllerMotionNodes(devices: List<InputDevice>, controllerId: Int
         // Two identical controllers can have indistinguishable sensor nodes. Keep their inputs separate.
         val companion = if (gamepads.count { sameModel(gamepad, it) } == 1) sensors.singleOrNull {
             it.vendorId == gamepad.vendorId && it.productId == gamepad.productId &&
-                (it.name.equals(gamepad.name, ignoreCase = true) ||
-                    it.name.equals("${gamepad.name} Motion Sensors", ignoreCase = true))
+                listOf("", " Motion Sensor", " Motion Sensors", " IMU").any { suffix ->
+                    it.name.equals(gamepad.name + suffix, ignoreCase = true)
+                }
         } else null
         listOfNotNull(gamepad, companion)
     }
@@ -65,6 +66,7 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     private data class Registration(val manager: SensorManager, val sensor: Sensor,
                                     val deviceId: Int?, val calibrationKey: String) {
         val source get() = if (deviceId == null) GyroSource.DEVICE else GyroSource.CONTROLLER
+        val key get() = deviceId to sensor.type
     }
     private data class Request(val mode: GyroMode, val sensitivity: Int, val source: GyroSource,
                                val controllerId: Int?, val sensitivityY: Int, val invertX: Boolean, val invertY: Boolean)
@@ -86,6 +88,7 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     private var registration: Registration? = null
     private var request: Request? = null
     private var attempts = 0
+    private val silentSensors = mutableSetOf<Pair<Int?, Int>>()
     private var retries = 0L
     private var mode=GyroMode.OFF
     private var axes=0f to 0f
@@ -98,6 +101,7 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     private val retry = Runnable {
         request?.let {
             retries++
+            registration?.let { previous -> silentSensors.add(previous.key) }
             unregister()
             register(it)
         }
@@ -125,11 +129,12 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
 
     private fun register(request: Request) {
         attempts++
-        val tryController = request.source == GyroSource.CONTROLLER || request.source == GyroSource.AUTO && attempts < 3
-        val controller = if (tryController) findSensor(GyroSource.CONTROLLER, request.controllerId) else null
-        val device = if (request.source != GyroSource.CONTROLLER) findSensor(GyroSource.DEVICE, null) else null
-        val candidates = listOfNotNull(controller, device)
-        val active = candidates.firstOrNull { next ->
+        val controller = if (request.source != GyroSource.DEVICE) findSensors(GyroSource.CONTROLLER, request.controllerId) else emptyList()
+        val device = if (request.source != GyroSource.CONTROLLER) findSensors(GyroSource.DEVICE, null) else emptyList()
+        val candidates = controller + device
+        val untried = candidates.filterNot { it.key in silentSensors }
+        val retryOrder = if (untried.isEmpty()) candidates else untried
+        val active = retryOrder.firstOrNull { next ->
             runCatching { next.manager.registerListener(this, next.sensor, 10_000, handler) }.getOrDefault(false)
         }
         status = when {
@@ -146,7 +151,8 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
         }
         // Some drivers register a listener successfully before they deliver their first event.
         val mayAppear = request.source != GyroSource.DEVICE && Build.VERSION.SDK_INT >= 31
-        if (attempts < 3 && (candidates.isNotEmpty() || mayAppear)) {
+        val retryLimit = (candidates.size + 1).coerceIn(3, 8)
+        if (attempts < retryLimit && (candidates.isNotEmpty() || mayAppear)) {
             handler.postDelayed(retry, if (attempts == 1) 500 else 1_000)
         }
     }
@@ -209,6 +215,7 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
     fun stop() {
         request = null
         attempts = 0
+        silentSensors.clear()
         handler.removeCallbacks(retry)
         unregister()
         status=UiText.text("Giroscópio: desligado")
@@ -224,21 +231,23 @@ class GyroController(context: Context,private val rotation: () -> Int,private va
         calibration = null
         calibrationStatus = null
         mode=GyroMode.OFF
-        axes=0f to 0f
+        updateAxes(0f to 0f)
     }
-    private fun findSensor(source: GyroSource,controllerId: Int?): Registration? {
-        fun find(manager: SensorManager?, device: InputDevice? = null): Registration? = manager?.let {
-            (it.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: it.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED))
-                ?.let { sensor ->
-                    val descriptor = device?.descriptor ?: "device"
+    private fun findSensors(source: GyroSource, controllerId: Int?): List<Registration> {
+        fun find(manager: SensorManager?, device: InputDevice? = null): List<Registration> {
+            if (manager == null) return emptyList()
+            val descriptor = device?.descriptor ?: "device"
+            return listOf(Sensor.TYPE_GYROSCOPE, Sensor.TYPE_GYROSCOPE_UNCALIBRATED).mapNotNull { type ->
+                manager.getDefaultSensor(type)?.let { sensor ->
                     Registration(manager, sensor, device?.id, "$descriptor/${sensor.type}/${sensor.name}")
                 }
+            }
         }
         if(source==GyroSource.DEVICE) return find(deviceManager)
-        if(Build.VERSION.SDK_INT<31) return null
+        if(Build.VERSION.SDK_INT<31) return emptyList()
         val devices=InputDevice.getDeviceIds().asSequence().mapNotNull(InputDevice::getDevice).toList()
-        return controllerMotionNodes(devices,controllerId).firstNotNullOfOrNull { device ->
-            runCatching { find(device.sensorManager, device) }.getOrNull()
+        return controllerMotionNodes(devices,controllerId).flatMap { device ->
+            runCatching { find(device.sensorManager, device) }.getOrDefault(emptyList())
         }
     }
 }

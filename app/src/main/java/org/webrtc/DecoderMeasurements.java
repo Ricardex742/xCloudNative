@@ -8,10 +8,12 @@ public final class DecoderMeasurements {
   public static final class Snapshot {
     public final long frames;
     public final long totalNs;
+    public final long staleFrames;
 
-    Snapshot(long frames, long totalNs) {
+    Snapshot(long frames, long totalNs, long staleFrames) {
       this.frames = frames;
       this.totalNs = totalNs;
+      this.staleFrames = staleFrames;
     }
   }
 
@@ -34,7 +36,10 @@ public final class DecoderMeasurements {
       Long start = pending.remove(ptsUs);
       if (start == null) return null;
       long ns = SystemClock.elapsedRealtimeNanos() - start;
-      if (ns < 0) return null;
+      if (ns < 0 || ns >= 1_000_000_000L) {
+        measurements.recordStale();
+        return null;
+      }
       measurements.add(ns);
       return (int) (ns / 1_000_000L);
     }
@@ -42,6 +47,8 @@ public final class DecoderMeasurements {
 
   private long frames;
   private long totalNs;
+  private long staleFrames;
+  private synchronized void recordStale() { staleFrames++; }
   private synchronized void add(long ns) { frames++; totalNs += ns; }
-  public synchronized Snapshot snapshot() { return new Snapshot(frames, totalNs); }
+  public synchronized Snapshot snapshot() { return new Snapshot(frames, totalNs, staleFrames); }
 }

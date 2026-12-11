@@ -40,6 +40,8 @@ class LowMemoryDeviceTest {
         assertTrue(DevicePerformancePolicy.forDevice(0,128,false).constrainedMemory)
         assertTrue(DevicePerformancePolicy.forDevice(4L shl 30,512,true).constrainedMemory)
         assertFalse(DevicePerformancePolicy.forDevice(1800L*1024*1024,256,false).constrainedMemory)
+        assertTrue(DevicePerformancePolicy.forDevice(1800L*1024*1024,256,false).compactVideo)
+        assertFalse(DevicePerformancePolicy.forDevice(3900L*1024*1024,192,false).compactVideo)
         assertFalse(DevicePerformancePolicy.forDevice(0,256,false).constrainedMemory)
     }
     @Test fun firstInstallUses720pBaselineWithoutImposingThirtyFpsAndManualChoicesSurviveReopening() {

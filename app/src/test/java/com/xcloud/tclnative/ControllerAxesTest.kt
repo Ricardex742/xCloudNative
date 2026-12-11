@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.webrtc.*
+import com.xcloud.tclnative.settings.StreamNetworkMode
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -73,5 +74,8 @@ class ControllerAxesTest {
         assertEquals("WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:40/", trial)
         assertEquals("", VideoLatencyPolicy.fieldTrials(false))
         assertFalse(trial.contains("max_ms:0"))
+        assertTrue(VideoLatencyPolicy.forceShortPlayout(StreamNetworkMode.DEFAULT, true, false))
+        assertFalse(VideoLatencyPolicy.forceShortPlayout(StreamNetworkMode.DEFAULT, true, true))
+        assertTrue(VideoLatencyPolicy.forceShortPlayout(StreamNetworkMode.LATENCY, true, true))
     }
 }

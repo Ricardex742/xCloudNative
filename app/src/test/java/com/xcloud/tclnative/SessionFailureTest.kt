@@ -3,7 +3,6 @@ package com.xcloud.tclnative
 import com.xcloud.tclnative.auth.AuthenticationRequiredException
 import com.xcloud.tclnative.diagnostics.*
 import com.xcloud.tclnative.net.*
-import com.xcloud.tclnative.settings.CloudOffering
 import com.xcloud.tclnative.webrtc.*
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -24,14 +23,12 @@ class SessionFailureTest {
         assertFalse(detail.description.contains("private-request-id"));assertFalse(detail.json().toString().contains("private-request-id"))
     }
 
-    @Test fun offerReportCopiesOnlyCountryAndEachAuthorizationResult() {
+    @Test fun offerReportCopiesOnlyCountryAndXgpuwebAuthorizationResult() {
         val country = parseConnectionCountry("ip=192.0.2.143\nloc=TW\n")
-        val report = cloudOfferingDiagnostic("0.50.10-offer-diagnostics", country, mapOf(
-            CloudOffering.XGPUWEB to Result.success(Unit),
-            CloudOffering.CLOUDGAMING to Result.failure(CloudHttpException("AUTH_GSSV", 403, "InvalidCountry", "private-request"))
-        ))
+        val report = cloudOfferingDiagnostic("0.50.10-offer-diagnostics", country,
+            Result.failure(CloudHttpException("AUTH_GSSV", 403, "InvalidCountry", "private-request")))
         assertEquals(listOf("xCLOUD 0.50.10-offer-diagnostics", "CONNECTION_COUNTRY=TW (Cloudflare)",
-            "XGPUWEB / AUTH_GSSV / OK", "CLOUDGAMING / AUTH_GSSV / HTTP 403 / InvalidCountry"), report.lines())
+            "XGPUWEB / AUTH_GSSV / HTTP 403 / InvalidCountry"), report.lines())
         assertNull(parseConnectionCountry("loc=TW\nloc=KR"))
         assertNull(parseConnectionCountry("loc=XXXX"))
         assertNull(parseConnectionCountry("loc=XX"))
@@ -41,7 +38,7 @@ class SessionFailureTest {
         val failure = AuthenticationRequiredException(privateText,
             CloudHttpException("CONSOLE_TOKEN", 400, "invalid_scope", "private-request"))
         val report = cloudConnectionDiagnostic(failure, CloudConnectionStep.CONSOLE_TOKEN, "0.50.8-cloud-diagnostics")
-        assertEquals("xCLOUD 0.50.8-cloud-diagnostics\nOFFERING=CLOUDGAMING\nCONSOLE_TOKEN / AUTHENTICATION / HTTP 400 / invalid_scope", report)
+        assertEquals("xCLOUD 0.50.8-cloud-diagnostics\nOFFERING=XGPUWEB\nCONSOLE_TOKEN / AUTHENTICATION / HTTP 400 / invalid_scope", report)
         val denied = CloudHttpException("AUTH_GSSV", 403, "RegionNotSupported", "private-request")
         assertTrue(cloudConnectionDiagnostic(denied, CloudConnectionStep.AUTHORIZATION, "1.0")
             .endsWith("AUTH_GSSV / HTTP 403 / RegionNotSupported"))

@@ -1665,12 +1665,7 @@
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"簡單銳化：{0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"此設定適用於所有設定檔。設為 0% 時，各設定檔會使用原有的銳化設定。"</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"預設 (XGPUWEB)"</string>
-    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — 實驗功能"</string>
-    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"雲端遊戲服務"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"雲端遊戲服務：{0}"</string>
-    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"測試 GTA VI"</string>
-    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING 使用另一項 Xbox 服務。遊戲是否可用取決於你的帳戶與服務。"</string>
-    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"無法連線至 CLOUDGAMING。已保留你的登入資訊。"</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"最近玩過的遊戲 · xCLOUD"</string>
     <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"電視上最近玩過的遊戲"</string>
     <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"要求在主畫面顯示頻道"</string>
@@ -1690,8 +1685,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"遊玩上次的遊戲"</string>
     <string name="ui_3e308bc118637954" formatted="false">"請求：{0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"幀率保護"</string>
-    <string name="ui_2709c05e1df6ca3c" formatted="false">"測試雲端遊戲服務"</string>
-    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare 估算連線所在的國家或地區。Xbox 會在不啟動遊戲的情況下檢查各項服務的存取權限。"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"診斷已儲存至下載/xCLOUD。\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"直接輸出（實驗功能）"</string>
     <string name="ui_a9f856f22a924ad3">"請使用原始畫面，並將色彩與銳利度設為預設值。啟用濾鏡或擷取時會回到標準繪製。"</string>

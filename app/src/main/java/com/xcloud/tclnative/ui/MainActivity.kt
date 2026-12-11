@@ -8,7 +8,6 @@ import com.xcloud.tclnative.capture.copyCapture
 import com.xcloud.tclnative.capture.publishCapture
 
 import com.xcloud.tclnative.settings.*
-import com.xcloud.tclnative.ui.dashboard.CloudOfferingPanel
 import com.xcloud.tclnative.webrtc.*
 import android.app.Activity
 import android.app.Dialog
@@ -859,11 +858,9 @@ open class MainActivity : Activity() {
         if(transitionPanel.visibility==View.VISIBLE && !transitionPanel.exiting) transitionPanel.updateStatus(message)
     }
     private fun accountFailure(error: Throwable, step: CloudConnectionStep, expectedGeneration: Long? = null, retry: () -> Unit) {
-        val experimental = CloudOfferingStore(this).read() == CloudOffering.CLOUDGAMING
         val requiresLogin = error is com.xcloud.tclnative.auth.AuthenticationRequiredException && step != CloudConnectionStep.CONSOLE_TOKEN
         val message = when {
             requiresLogin -> UiText.text("Sua sessão precisa ser renovada. Entre novamente na sua conta.")
-            experimental -> UiText.text("A conexão com CLOUDGAMING falhou. Seu login salvo foi preservado.")
             else -> UiText.text("Não foi possível restaurar a conexão agora. Seu login salvo foi preservado.")
         }
         if (requiresLogin) {
@@ -871,25 +868,17 @@ open class MainActivity : Activity() {
             renderLoginMenu()
         }
         loginView?.showError(message)
-        if (requiresLogin && !experimental) return
+        if (requiresLogin) return
 
         val title = UiText.text("Conexão não concluída")
         val actions = listOfNotNull(
             ConsoleAction(UiText.text("Tentar novamente"), retry).takeUnless { requiresLogin },
-            ConsoleAction(UiText.text("Oferta de nuvem")) {
-                CloudOfferingPanel.show(this) { changed -> if (changed) reconnectCloudOffering() else if (!requiresLogin) retry() }
-            }.takeIf { experimental },
-            ConsoleAction(UiText.text("Testar ofertas de nuvem")) {
-                showCloudOfferingTest { accountFailure(error, step, expectedGeneration, retry) }
+            ConsoleAction(UiText.text("Testar conexão")) {
+                showCloudConnectionTest { accountFailure(error, step, expectedGeneration, retry) }
             }.takeIf { !requiresLogin && authenticator.getSavedRpsTicket() != null },
             ConsoleAction(UiText.text("Reprodução remota")) { showRemotePlay(onBack = retry) }
                 .takeIf { authenticator.getSavedRpsTicket() != null },
             ConsoleAction(UiText.text("Entrar novamente")) { renderLoginMenu() })
-        if (!experimental) {
-            ConsoleDialogs.message(this, title, message, actions)
-            return
-        }
-
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         val diagnostic = cloudConnectionDiagnostic(error, step, version)
         fun close() { if (transitionPanel.visibility == View.VISIBLE) renderLoginMenu() }
@@ -908,10 +897,9 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun showCloudOfferingTest(back: () -> Unit) {
+    private fun showCloudConnectionTest(back: () -> Unit) {
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        ConsoleDialog(this, UiText.text("Testar ofertas de nuvem"), ConsolePanelPurpose.SETTINGS_LIST).apply {
-            body.addView(text(UiText.text("A Cloudflare estima o país da conexão. O Xbox verifica a autorização de cada oferta sem abrir um jogo."), 19))
+        ConsoleDialog(this, UiText.text("Testar conexão"), ConsolePanelPurpose.SETTINGS_LIST).apply {
             val status = text(UiText.text("Consultando…"), 20).apply {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
@@ -925,8 +913,8 @@ open class MainActivity : Activity() {
             show()
             val job = mainScope.launch {
                 val country = async { ConnectionCountry.lookup() }
-                val outcomes = authenticator.probeCloudOfferings()
-                val diagnostic = cloudOfferingDiagnostic(version, country.await(), outcomes)
+                val outcome = authenticator.probeCloudAuthorization()
+                val diagnostic = cloudOfferingDiagnostic(version, country.await(), outcome)
                 if (isShowing) {
                     report = diagnostic
                     status.text = diagnostic
@@ -1041,15 +1029,6 @@ open class MainActivity : Activity() {
                     if (current()) connectToXboxCloud()
                 }
             }
-        }
-    }
-
-    private fun reconnectCloudOffering() {
-        if (activeGame != null) return
-        renderLoginMenu()
-        if (authenticator.getSavedRpsTicket() != null) {
-            renderSessionRestore()
-            connectToXboxCloud()
         }
     }
 
@@ -1282,19 +1261,6 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun showGtaViTrial(back: () -> Unit) {
-        val signaling = currentSignaling ?: return
-        if (currentSession?.offering != CloudOffering.CLOUDGAMING || activeGame != null) return
-        ConsoleDialogs.menu(this, UiText.text("Testar GTA VI"), listOf(
-            ConsoleAction("Grand Theft Auto VI") {
-                playGalleryProduct(signaling, GalleryProduct("9NP019G7NZXT", name = "Grand Theft Auto VI"))
-            },
-            ConsoleAction("Grand Theft Auto VI: Ultimate Edition") {
-                playGalleryProduct(signaling, GalleryProduct("9PN8DW2WTFF8", name = "Grand Theft Auto VI: Ultimate Edition"))
-            }
-        ), back)
-    }
-
     private fun refreshCloudHistory(view: GameDashboardView,signaling: XCloudSignalingClient,library: GameLibrary) {
         recentHistoryJob?.cancel()
         view.beginRecentRefresh()
@@ -1394,10 +1360,8 @@ open class MainActivity : Activity() {
             nanoCloudConnect = if (activeGame == null) ::showNanoCloudConnect else null,
             sessionHistory = { showSessionHistory(::back) }, sessionData = ::showDataUsage,
             startupTiming = { showStartupTiming(::back) },
-            cloudOfferingChanged = if (activeGame == null) ::reconnectCloudOffering else null,
-            trialGtaVi = if (activeGame == null && session.offering == CloudOffering.CLOUDGAMING) ::showGtaViTrial else null,
             recentHomeChannel = if (recentHome.supportsChannel) ({ showRecentHomeChannel(::back) }) else null,
-            cloudOfferingTest = if (activeGame == null) ::showCloudOfferingTest else null)
+            cloudConnectionTest = if (activeGame == null) ::showCloudConnectionTest else null)
     }
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest
@@ -4072,9 +4036,10 @@ open class MainActivity : Activity() {
     }
 
     private fun resumeGyro(settings: PlaybackSettings) {
-        val primary=controllers.sourceFor(0)
+        val controllerId = gyroControllerId()
         gyro.start(settings.gyroMode,settings.gyroSensitivity,currentTouchMode==TouchMode.NATIVE,
-            settings.gyroNativeTouch || primary!=null,settings.gyroSource,gyroControllerId(),invertY=settings.gyroInvertY,
+            settings.gyroNativeTouch || controllers.sourceFor(0)!=null || localControllerPresent(),
+            settings.gyroSource,controllerId,invertY=settings.gyroInvertY,
             sensitivityY=settings.gyroSensitivityY,invertX=settings.gyroInvertX)
     }
 

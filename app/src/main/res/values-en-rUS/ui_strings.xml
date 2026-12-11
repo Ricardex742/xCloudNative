@@ -1665,12 +1665,7 @@
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Simple sharpening: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"This setting applies to every profile. At 0%, each profile uses its usual sharpening."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Default (XGPUWEB)"</string>
-    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — experimental"</string>
-    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Cloud offering"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Cloud offering: {0}"</string>
-    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Test GTA VI"</string>
-    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING uses a different Xbox offering. Game availability depends on your account and the service."</string>
-    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"Could not connect to CLOUDGAMING. Your saved sign-in was kept."</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Recently played · xCLOUD"</string>
     <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"Recently played on TV"</string>
     <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Request channel on the home screen"</string>
@@ -1690,8 +1685,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Play last game"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Requested: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Frame rate protection"</string>
-    <string name="ui_2709c05e1df6ca3c" formatted="false">"Test cloud offers"</string>
-    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare estimates the connection country. Xbox checks access to each offer without starting a game."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostics saved in Downloads/xCLOUD.\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"Direct output — experimental"</string>
     <string name="ui_a9f856f22a924ad3">"Use Original image with neutral color and sharpness. Filters and capture return to the standard renderer."</string>

@@ -16,8 +16,6 @@ import android.widget.TextView
 import com.xcloud.tclnative.auth.*
 import com.xcloud.tclnative.catalog.*
 import com.xcloud.tclnative.home.GameLaunchLink
-import com.xcloud.tclnative.settings.CloudOffering
-import com.xcloud.tclnative.settings.CloudOfferingStore
 import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.PlaybackCoordinator
 import com.xcloud.tclnative.ui.dashboard.*
@@ -45,8 +43,7 @@ class TestShortcutActivity: MainActivity() {
         val s=server!!
         return XalAuthenticator(PreferencesTokenStore(this),OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build(),
             AuthEndpoints(s.url("/device").toString(),s.url("/token").toString(),s.url("/user").toString(),
-                s.url("/xsts").toString(),s.url("/cloud").toString(),s.url("/transfer").toString(),s.url("/profile").toString(),
-                cloudGamingLoginUrl = s.url("/cloudgaming").toString()), cloudOffering = CloudOfferingStore(this)::read)
+                s.url("/xsts").toString(),s.url("/cloud").toString(),s.url("/transfer").toString(),s.url("/profile").toString()))
     }
     override fun createCatalogService(cache: CatalogCache?,beforeRequest: suspend () -> Unit)=
         CatalogService(baseUrl=server!!.url("/catalog").toString().trimEnd('/'),storeBaseUrl=server!!.url("/store").toString().trimEnd('/'),
@@ -68,13 +65,12 @@ class ShortcutStartupTest {
         playback(activity).job?.cancel()
     }
 
-    @Test fun experimentalCloudRejectionShowsAndCopiesTheExactCodeBeforeTheCatalogLoads() {
+    @Test fun legacyCloudPreferenceStillUsesXgpuwebAndCopiesTheExactFailure() {
         val app = RuntimeEnvironment.getApplication()
         val tokens = PreferencesTokenStore(app)
-        val offering = CloudOfferingStore(app)
-        val original = offering.read()
+        val network = app.getSharedPreferences("network_access", android.content.Context.MODE_PRIVATE)
         tokens.write(OAuthToken("t=test-access", "test-refresh", System.currentTimeMillis() + 3_600_000, XalAuthenticator.XCLOUD_CLIENT_ID))
-        offering.save(CloudOffering.CLOUDGAMING)
+        network.edit().putString("cloud_offering", "cloudgaming").commit()
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"Token":"test-user","DisplayClaims":{"xui":[{"uhs":"test-hash"}]}}"""))
             server.enqueue(MockResponse().setBody("""{"Token":"test-xsts"}"""))
@@ -94,13 +90,18 @@ class ShortcutStartupTest {
                 val labels = all(dialog.panel).filterIsInstance<TextView>()
                 val exact = "AUTH_GSSV / HTTP 403 / RegionNotSupported"
                 assertTrue(labels.any { it.text.contains(exact) })
-                assertTrue(labels.any { it.text.toString().equals("Testar ofertas de nuvem", true) })
+                assertTrue(labels.any { it.text.toString().equals("Testar conexão", true) })
                 assertTrue(labels.single { it.text.toString().equals("Copiar diagnóstico", true) }.performClick())
                 val clipboard = controller.get().getSystemService(ClipboardManager::class.java)
                 val copy = clipboard!!.primaryClip!!.getItemAt(0).text.toString()
                 assertTrue(copy.contains(exact))
                 assertFalse(copy.contains("private"))
                 assertEquals(3, server.requestCount)
+                repeat(2) { server.takeRequest() }
+                val login = server.takeRequest()
+                assertEquals("/cloud", login.path)
+                assertEquals("xgpuweb", org.json.JSONObject(login.body.readUtf8()).getString("offeringId"))
+                assertTrue(copy.contains("OFFERING=XGPUWEB"))
                 assertNotNull(tokens.read())
                 assertTrue(labels.single { it.text.toString().equals("Fechar", true) }.performClick())
                 assertTrue(all(root(controller.get())).any { it is ConsoleLoginView })
@@ -109,7 +110,7 @@ class ShortcutStartupTest {
                 controller.pause().stop().destroy()
                 TestShortcutActivity.server = null
                 tokens.clear()
-                offering.save(original)
+                network.edit().remove("cloud_offering").commit()
             }
         }
     }

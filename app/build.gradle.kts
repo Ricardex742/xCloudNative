@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 187
-        versionName = "0.50.19-framegen-trial"
+        versionCode = 188
+        versionName = "0.50.20-video-stability"
     }
 
     signingConfigs {

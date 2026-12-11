@@ -151,6 +151,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private Kernel[] availableKernels;
   private final boolean television;
   private boolean adaptiveOnly, tvKernelRejected, preferLightTvScaling;
+  private volatile boolean compactScaling;
   private int fragmentUniformVectors;
   private Kernel tvKernel;
   private int tvMode;
@@ -167,8 +168,9 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     this.name = name;
   }
 
-  public void setPreferLightTvScaling(boolean preferLight) {
-    if (preferLightTvScaling != preferLight) {
+  public void setPreferLightScaling(boolean compact, boolean preferLight) {
+    if (compactScaling != compact || preferLightTvScaling != preferLight) {
+      compactScaling = compact;
       preferLightTvScaling = preferLight;
       previousOutputWidth = 0;
     }
@@ -265,7 +267,9 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     }
     Kernel selected = null;
     int selectedTvMode = STANDARD;
-    if (television && width == 1920 && height == 1080 && outputWidth == 2560 && outputHeight == 1440) {
+    if (compactScaling) {
+      selectedTvMode = TV_LIGHT;
+    } else if (television && width == 1920 && height == 1080 && outputWidth == 2560 && outputHeight == 1440) {
       selectedTvMode = preferLightTvScaling || tvKernelRejected || fragmentUniformVectors < 80 ? TV_LIGHT : TV_CALIBRATED;
       if (selectedTvMode == TV_CALIBRATED) {
         if (tvKernel == null) {
@@ -312,7 +316,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     if (failure != null) return name + " · " + failure;
     if (drawnWidth == 0) return name + " · aguardando vídeo";
     return String.format(Locale.US, "%s · 1 passagem · %s · %dx%d", name,
-        drawnTvMode == TV_CALIBRATED ? "TV QHD calibrado" : drawnTvMode == TV_LIGHT ? "TV QHD leve" :
+        drawnTvMode == TV_CALIBRATED ? "TV QHD calibrado" : drawnTvMode == TV_LIGHT ? (compactScaling ? "espacial leve" : "TV QHD leve") :
         activePeriod > 0 ? activePeriod + "/" + (activePeriod - 1) + " calibrado" : "adaptativo", drawnWidth, drawnHeight);
   }
 

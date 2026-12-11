@@ -2,7 +2,6 @@ package com.xcloud.tclnative.diagnostics
 
 import com.xcloud.tclnative.net.CloudHttpException
 import com.xcloud.tclnative.net.CloudRequestException
-import com.xcloud.tclnative.settings.CloudOffering
 
 internal enum class CloudConnectionStep { AUTHORIZATION, CONSOLE_TOKEN, CATALOG }
 
@@ -12,19 +11,15 @@ private val versionName = Regex("[A-Za-z0-9_.-]{1,48}")
 
 /** Only technical fields are copied. Response bodies, error messages and request IDs stay out of the report. */
 internal fun cloudConnectionDiagnostic(error: Throwable, step: CloudConnectionStep, version: String): String =
-    "xCLOUD ${safeVersion(version)}\nOFFERING=CLOUDGAMING\n${cloudConnectionFailure(error, step)}"
+    "xCLOUD ${safeVersion(version)}\nOFFERING=XGPUWEB\n${cloudConnectionFailure(error, step)}"
 
-internal fun cloudOfferingDiagnostic(version: String, country: String?, outcomes: Map<CloudOffering, Result<Unit>>): String =
+internal fun cloudOfferingDiagnostic(version: String, country: String?, outcome: Result<Unit>): String =
     buildString {
         appendLine("xCLOUD ${safeVersion(version)}")
         appendLine("CONNECTION_COUNTRY=${country?.let(::validCountryCode) ?: "UNKNOWN"} (Cloudflare)")
-        CloudOffering.entries.forEachIndexed { index, offering ->
-            if (index > 0) appendLine()
-            val outcome = outcomes.getValue(offering)
-            val status = outcome.exceptionOrNull()?.let { cloudConnectionFailure(it, CloudConnectionStep.AUTHORIZATION) }
-                ?: "AUTH_GSSV / OK"
-            append("${offering.name} / $status")
-        }
+        val status = outcome.exceptionOrNull()?.let { cloudConnectionFailure(it, CloudConnectionStep.AUTHORIZATION) }
+            ?: "AUTH_GSSV / OK"
+        append("XGPUWEB / $status")
     }
 
 private fun safeVersion(version: String) = version.takeIf(versionName::matches) ?: "?"

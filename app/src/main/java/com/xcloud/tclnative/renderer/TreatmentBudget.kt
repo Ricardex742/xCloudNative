@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.renderer
 
 import com.xcloud.tclnative.settings.FsrOutput
+import com.xcloud.tclnative.settings.ImageSharpening
 import com.xcloud.tclnative.settings.ImageTreatmentSettings
 
 /** Per-session cuts are separate from the user's saved settings; each cut is observable. */
@@ -11,6 +12,10 @@ data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutp
         image = image.copy(neural = 0, temporal = 0),
         maxOutputHeight = if (scaling) minOf(maxOutputHeight, 1080) else maxOutputHeight
     )
+
+    fun forCompactVideo() = underMemoryPressure().let {
+        it.copy(image = it.image.copy(sharpening = ImageSharpening.LEGACY, antialias = 0))
+    }
 
     fun reduce(outputHeight: Int): Cut? = when {
         image.temporal>0 -> Cut(copy(image=image.copy(temporal=0)),"temporal")
@@ -23,7 +28,7 @@ data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutp
         image.cleanup>0 -> Cut(copy(image=image.copy(cleanup=0)),"cleanup")
         image.chroma>0 -> Cut(copy(image=image.copy(chroma=0)),"chroma")
         scaling -> Cut(copy(scaling=false),"scaling off")
-        image.active -> Cut(copy(image=ImageTreatmentSettings()),"image treatment off")
+        image.active -> Cut(copy(image=ImageTreatmentSettings(simpleSharpness=image.simpleSharpness)),"image treatment off")
         else -> null
     }
 }

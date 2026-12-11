@@ -86,14 +86,11 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
             bypassLabel()
         }
     }
-    private val offering = DashboardTheme.button(context, CloudOfferingPanel.label(context)) {
-        if (!connecting) CloudOfferingPanel.show(context) { offeringLabel() }
-    }
     private val footer = label(UiText.text("A  SELECIONAR       B  VOLTAR"),18,false).apply { setTextColor(DashboardTheme.muted) }
     init {
         background=DashboardBackground()
         ImmersiveWindow.protectContent(this)
-        listOf(brand,eyebrow,headline,description,card,footer,language,bypass,accountPicker,offering).forEach(::addView)
+        listOf(brand,eyebrow,headline,description,card,footer,language,bypass,accountPicker).forEach(::addView)
         listOf(cardTitle,qr,code,instructions,status,validity,spinner,primary,secondary,alternate).forEach(card::addView)
         headline.text=SpannableString(UiText.text("SEUS JOGOS.\nNA SUA TELA.")).apply {
             setSpan(ForegroundColorSpan(DashboardTheme.accent),toString().indexOf('\n')+1,length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -118,14 +115,10 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
     private fun bypassLabel() {
         bypass.text = UiText.uppercase(UiText.text("Bypass de região: {0}", UiText.nested(RegionBypassStore(context).read().label)))
     }
-    private fun offeringLabel() {
-        offering.text = UiText.uppercase(CloudOfferingPanel.label(context))
-    }
     fun landing() {
         ticker?.cancel(); info=null; failed=false; connecting=false; isQr=false
         browserApproval=false
         bypass.isEnabled=true; bypassLabel()
-        offering.isEnabled=true; offeringLabel()
         headline.visibility=VISIBLE; description.visibility=VISIBLE
         cardTitle.text=UiText.text("ENTRE PARA JOGAR")
         instructions.text=UiText.text("Conecte sua conta Microsoft para acessar seus jogos.")
@@ -141,7 +134,6 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
         ticker?.cancel(); info=null; failed=false; connecting=false; isQr=true
         browserApproval=openInBrowser
         bypass.isEnabled=true
-        offering.isEnabled=true
         alternate.visibility=GONE
         accountPicker.visibility=GONE
         headline.visibility=GONE; description.visibility=GONE
@@ -182,7 +174,6 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
     fun showConnecting(message: String) {
         connecting=true; ticker?.cancel()
         bypass.isEnabled=false
-        offering.isEnabled=false
         spinner.visibility=VISIBLE; primary.isEnabled=false
         alternate.isEnabled=false
         status.text=message; status.setTextColor(DashboardTheme.accent)
@@ -191,7 +182,6 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
     fun showError(message: String) {
         connecting=false; failed=true; ticker?.cancel(); spinner.visibility=GONE
         bypass.isEnabled=true
-        offering.isEnabled=true
         status.text=message; status.setTextColor(0xffffa59a.toInt())
         primary.text=if (isQr) UiText.text("GERAR NOVO CÓDIGO") else UiText.text("TENTAR NOVAMENTE")
         primary.isEnabled=true; validity.text=""
@@ -224,7 +214,6 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
             root(language,930,43,270,54)
             root(bypass,610,43,300,54)
             root(accountPicker,930,640,270,54)
-            root(offering,515,640,395,54)
             if (isQr) {
                 root(card,80,130,1120,480)
                 item(cardTitle,40,28,1040,48); item(qr,48,111,264,264)
@@ -247,7 +236,7 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
             }
             if(android.os.Build.VERSION.SDK_INT>=26) headline.setAutoSizeTextTypeUniformWithConfiguration(
                 (38*s).roundToInt().coerceAtLeast(1),(65*s).roundToInt().coerceAtLeast(2),1,TypedValue.COMPLEX_UNIT_PX)
-            if(android.os.Build.VERSION.SDK_INT>=26) listOf(primary,secondary,alternate,language,bypass,accountPicker,offering).forEach { button ->
+            if(android.os.Build.VERSION.SDK_INT>=26) listOf(primary,secondary,alternate,language,bypass,accountPicker).forEach { button ->
                 button.setAutoSizeTextTypeUniformWithConfiguration((14*s).roundToInt().coerceAtLeast(1),
                     (23*s).roundToInt().coerceAtLeast(2),1,TypedValue.COMPLEX_UNIT_PX)
             }

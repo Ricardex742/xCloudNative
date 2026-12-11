@@ -1665,12 +1665,7 @@
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Nitidezza semplice: {0}%"</string>
     <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Questa impostazione si applica a tutti i profili. A 0% ogni profilo usa la sua nitidezza abituale."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Predefinita (XGPUWEB)"</string>
-    <string name="ui_311b16f6dc8b89fc" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING — sperimentale"</string>
-    <string name="ui_ed95057b74fce453" formatted="false" tools:ignore="UnusedResources">"Offerta cloud"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Offerta cloud: {0}"</string>
-    <string name="ui_13ade85bc5822806" formatted="false" tools:ignore="UnusedResources">"Prova GTA VI"</string>
-    <string name="ui_360d73b7ba20f620" formatted="false" tools:ignore="UnusedResources">"CLOUDGAMING usa un’altra offerta Xbox. La disponibilità dei giochi dipende dal tuo account e dal servizio."</string>
-    <string name="ui_9e9ef618c7a4caa2" formatted="false" tools:ignore="UnusedResources">"Connessione a CLOUDGAMING non riuscita. Il tuo accesso salvato è stato conservato."</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Giocati di recente · xCLOUD"</string>
     <string name="ui_d7740d1cac6fd0d0" formatted="false" tools:ignore="UnusedResources">"Giocati di recente sulla TV"</string>
     <string name="ui_8663658fd757998b" formatted="false" tools:ignore="UnusedResources">"Richiedi il canale nella schermata Home"</string>
@@ -1690,8 +1685,6 @@
     <string name="ui_8498d823b0ce74a8" formatted="false">"Gioca all’ultimo titolo"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Richiesta: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Protezione della fluidità"</string>
-    <string name="ui_2709c05e1df6ca3c" formatted="false">"Verifica offerte cloud"</string>
-    <string name="ui_bdfb2abce34e8022" formatted="false">"Cloudflare stima il paese della connessione. Xbox verifica l’accesso a ciascuna offerta senza avviare un gioco."</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostica salvata in Download/xCLOUD.\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"Uscita diretta — sperimentale"</string>
     <string name="ui_a9f856f22a924ad3">"Usa Immagine originale con colore e nitidezza neutri. Filtri e acquisizione riattivano il renderer standard."</string>

@@ -2,13 +2,9 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
-## Oferta CLOUDGAMING
+## Oferta de nuvem
 
-Em **Configurações › Rede › Oferta de nuvem**, **CLOUDGAMING — experimental** conecta novamente com a conta salva. O seletor também aparece no login. O padrão é XGPUWEB. As renovações usam a oferta da sessão original. A sessão experimental usa sua própria autorização e suas galerias, com a região informada pelo serviço. **Testar GTA VI** consulta as duas edições digitais no catálogo autenticado e abre o fluxo de jogo quando o Xbox retorna um título jogável. A abertura da partida na TCL P755 depende da autorização do Xbox e precisa ser validada com a conta compradora.
-
-O diagnóstico do `0.50.8-cloud-diagnostics` mostra e copia a oferta, a etapa, o tipo de falha, o status HTTP e o código do serviço quando disponíveis. A mensagem aparece também antes do catálogo e mantém as opções de voltar ao XGPUWEB e entrar novamente. O diagnóstico de abertura identifica `DeviceTypeNotAllowed` como recusa do tipo de dispositivo e permite copiar o código. A classificação usa os campos sanitizados da resposta. O acesso continua condicionado à autorização do serviço.
-
-**Ajuda e diagnóstico › Testar ofertas de nuvem** também aparece quando uma conexão falha e há login salvo. O teste consulta o código de país da conexão pela Cloudflare e compara as respostas de autorização do Xbox na rede atual. Usa a mesma conta nas duas consultas, sem alterar a oferta selecionada ou abrir jogo. O resultado copiável inclui código de país, origem da estimativa e resultado por oferta. A estimativa é independente da classificação usada pelo Xbox.
+O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A opção experimental CLOUDGAMING foi retirada. Preferências antigas de oferta são ignoradas e os tokens de conta continuam válidos para tentar o login normal. O diagnóstico de conexão copia o estágio, o status HTTP e o código sanitizado do serviço. **Ajuda e diagnóstico › Testar conexão** consulta o país estimado pela Cloudflare e a autorização XGPUWEB sem abrir jogo.
 
 ## Nitidez simples nos perfis de imagem
 
@@ -465,3 +461,10 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 - O tamanho das estatísticas inclui 1 a 10 em passos de 1 e mantém 12, 14, 16, 18, 20 e 24. Os cartões reduzem a largura mínima e o preenchimento ao usar texto menor que 10.
 - A proteção de cadência da geração considera amostras no primeiro plano com quadros gerados. Ao detectar queda sustentada no modo 30 → 60, tenta texturas menores antes de suspender. O diagnóstico preserva o primeiro motivo de suspensão por proteção. As verificações de prazo e de energia continuam ativas. A operação no aparelho físico permanece a validar.
 - O Laboratório de imagem oferece um modo 30 → até 60 FPS sem suspensão por desempenho. O teste continua tentando depois de sobrecarga ou cadência insuficiente. Texturas menores, descarte individual de quadros fora do prazo, elegibilidade do aparelho e economia de energia continuam aplicáveis. A seleção entra em vigor na próxima partida, e o diagnóstico registra se a suspensão por desempenho está ativa.
+
+
+## Estabilidade de vídeo e giroscópio
+
+- A classe de vídeo compacta usa RAM reportada pelo Android, com limitação da saída dos escaladores a 1080p, caminho espacial de uma passagem mais leve e nitidez simples para os aparelhos elegíveis. A proteção reduz filtros e ampliação antes de desligar a nitidez simples. O ajuste salvo é mantido.
+- Os dois caminhos compartilham a verificação das amostras do MediaCodec. A saída direta usa PTS de apresentação próprios para evitar colisões de timestamps do WebRTC. Tempos antigos de um segundo ou mais ficam no contador de amostras descartadas. A política de rede Padrão usa playout adaptativo em vídeo compacto. Jitter RTP e buffer medido continuam disponíveis no diagnóstico.
+- O giroscópio testa outros nós e tipos de sensor compatíveis quando um registro fica sem amostras. Aparelho, controle e conexão real ainda precisam de validação.

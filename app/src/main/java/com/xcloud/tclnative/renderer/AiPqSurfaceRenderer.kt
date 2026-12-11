@@ -369,7 +369,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var totalRamMiB: Long? = null
     private var bufferVerification: Runnable?=null
     private val fsrEnabled get()=fsrRequested && treatmentBudget.scaling && !compatibility && fsrFailure==null
-    private val fsrDetailLevel get()=if(fsrMode==FsrMode.FSR1 && fsrEnabled && treatmentFailure==null && !constrainOptionalEffects &&
+    private val fsrDetailLevel get()=if(fsrMode==FsrMode.FSR1 && fsrEnabled && treatmentFailure==null && !constrainOptionalEffects && !devicePolicy.compactVideo &&
         reconstructionSettings.strength>0 && videoWidth.toLong()*videoHeight<=1920L*1080) reconstructionController.level else 0
     var compatibility = false
     var tryMotionFence = false
@@ -396,15 +396,19 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrPerformance.reset();applyTreatmentBudget()
     }
     private fun resetReconstructionController() {
-        reconstructionController.reset(reconstructionSettings.quality, constrainOptionalEffects)
+        reconstructionController.reset(reconstructionSettings.quality, constrainOptionalEffects || devicePolicy.compactVideo)
     }
     private fun resetTreatmentBudget() {
         imageLabLevel=requestedLabLevel()
         treatmentCuts.clear()
         preferLightTvScaling = false
         val requested = TreatmentBudget(if (compatibility) ImageTreatmentSettings() else requestedTreatment, fsrOutput, fsrRequested)
-        treatmentBudget = if (systemMemoryPressure) requested.underMemoryPressure() else requested
-        if (treatmentBudget != requested) treatmentCuts.add("memory pressure")
+        treatmentBudget = when {
+            devicePolicy.compactVideo -> requested.forCompactVideo()
+            systemMemoryPressure -> requested.underMemoryPressure()
+            else -> requested
+        }
+        if (treatmentBudget != requested) treatmentCuts.add(if (devicePolicy.compactVideo) "compact video" else "memory pressure")
         resetReconstructionController()
         fsrPerformance.reset();applyTreatmentBudget()
     }
@@ -415,6 +419,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             drawer.treatment=if(interpolationSession)effective.copy(temporal=0) else effective
             drawer.motionTemporalAllowed=!constrainOptionalEffects
             drawer.preferLightTvScaling = preferLightTvScaling
+            drawer.compactSpatialProfile = devicePolicy.compactVideo || systemMemoryPressure
             drawer.fsrMode=fsrMode
             drawer.fsrEnabled=fsrEnabled
             drawer.fsrDetailLevel=fsrDetailLevel
@@ -706,13 +711,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             imageLabLevel--;treatmentCuts.add("image lab level $imageLabLevel ($rate draws/s)")
             applyTreatmentBudget();fsrPerformance.reset();return
         }
-        if (treatmentBudget.image.simpleSharpness > 0) {
-            treatmentBudget = treatmentBudget.copy(image = treatmentBudget.image.copy(simpleSharpness = 0))
-            treatmentCuts.add("simple sharpening off ($rate draws/s)")
-            applyTreatmentBudget()
-            fsrPerformance.reset()
-            return
-        }
         val outputHeight = requestedBuffer?.let { minOf(it.width,it.height) } ?: minOf(width,height)
         val temporalCut = if (!interpolationSession && treatmentBudget.image.temporal > 0) treatmentBudget.reduce(outputHeight) else null
         if(temporalCut==null && fsrDetailLevel>0 && reconstructionController.reduce()) {
@@ -730,6 +728,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if(cut!=null) {
             treatmentBudget=cut.effective;treatmentCuts.add("${cut.stage} ($rate draws/s)")
             applyTreatmentBudget();updateOutputBuffer();fsrPerformance.reset()
+        } else if (treatmentBudget.image.simpleSharpness > 0) {
+            treatmentBudget = treatmentBudget.copy(image = treatmentBudget.image.copy(simpleSharpness = 0))
+            treatmentCuts.add("simple sharpening off ($rate draws/s)")
+            applyTreatmentBudget();fsrPerformance.reset()
         } else fallbackFsr(UiText.text("proteção de fluidez: {0} desenhos FSR/s por {1}s; escala padrão nesta partida",UiText.nested(rate),UiText.nested(slow.durationMs/1000)))
     }
 

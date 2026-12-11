@@ -205,6 +205,31 @@ class SessionControlsUiTest {
         assertTrue(controllerMotionNodes(inputs,5).isEmpty())
         val secondPad = input(6,pad.name,InputDevice.SOURCE_GAMEPAD)
         assertEquals(listOf(3),controllerMotionNodes(inputs + secondPad,3).map { it.id })
+        val imu = input(7, "DualSense Wireless Controller IMU", InputDevice.SOURCE_SENSOR)
+        assertEquals(listOf(3,7), controllerMotionNodes(listOf(pad, imu, other), 3).map { it.id })
+    }
+
+    @Test fun gyroTriesTheUncalibratedSensorWhenTheRegisteredSensorIsSilent() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val manager = activity.getSystemService(SensorManager::class.java)
+        val gyro = GyroController(activity, { 0 }, {})
+        try {
+            val primary = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
+            val backup = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE_UNCALIBRATED)
+            shadowOf(manager).addSensor(primary)
+            shadowOf(manager).addSensor(backup)
+            gyro.start(GyroMode.ALWAYS, 100, nativeTouch = false)
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+            val event = ShadowSensorManager.createSensorEvent(6).apply { sensor = backup; values[1] = -1f }
+            gyro.onSensorChanged(event)
+            assertTrue(gyro.receivingSamples)
+            assertTrue(gyro.apply(GamepadState()).rightX > 0f)
+            assertTrue(gyro.diagnostics().contains("RETRIES=1"))
+        } finally {
+            gyro.stop()
+            controller.pause().stop().destroy()
+        }
     }
     @Test fun deviceGyroUsesTheUncalibratedSensorWithBiasRemoved() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()

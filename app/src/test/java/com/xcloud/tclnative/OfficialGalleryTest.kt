@@ -1,6 +1,5 @@
 package com.xcloud.tclnative
 
-import com.xcloud.tclnative.settings.CloudOffering
 
 import com.xcloud.tclnative.catalog.*
 import com.xcloud.tclnative.signaling.GameTitle
@@ -91,20 +90,9 @@ class OfficialGalleryTest {
         } finally { server.shutdown() }
     }
 
-    @Test fun experimentalGalleryUsesItsOwnPlatformForRequestsAndProductMetadata() = runBlocking {
-        val kind = OfficialGalleryKind.PURCHASED
-        MockWebServer().use { server ->
-            server.start()
-            server.enqueue(MockResponse().setBody(gallery(kind, "9NP019G7NZXT").toString()))
-            val gallery = service(server).officialGallery(kind, CloudOffering.CLOUDGAMING)
-            assertEquals("9NP019G7NZXT", gallery.products.single().productId)
-            val request = server.takeRequest()
-            assertEquals("Cloud:CLOUDGAMING", request.requestUrl?.queryParameter("platformContext"))
-            assertNull(request.getHeader("Authorization"))
-        }
+    @Test fun metadataDoesNotMarkCloudgamingOnlyProductsAsPlayableOnXgpuweb() {
         val metadata = JSONObject("""{"StoreId":"9NP019G7NZXT","XCloudOfferings":{"CLOUDGAMING":{"Programs":["GPULTIMATE"]}}}""")
         assertEquals(false, StoreMetadata.galleryProduct(metadata)?.cloudSupported)
-        assertEquals(true, StoreMetadata.galleryProduct(metadata, CloudOffering.CLOUDGAMING)?.cloudSupported)
     }
 
     @Test fun galleryMetadataCannotAddProductsOrNativeLaunchIdsAndFailuresKeepTheFullList() = runBlocking {
