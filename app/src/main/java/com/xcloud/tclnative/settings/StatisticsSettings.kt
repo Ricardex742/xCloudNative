@@ -17,7 +17,7 @@ enum class StatisticsPosition(private val source: String) {
 }
 data class StatisticsSettings(val fields: Set<StatisticField> = DEFAULT_FIELDS,val detailed: Boolean=false,
                               val position: StatisticsPosition=StatisticsPosition.TOP_LEFT,val textSize: Int=12,val background: Int=70) {
-    fun normalized()=copy(fields=fields.ifEmpty { DEFAULT_FIELDS },textSize=textSize.coerceIn(10,24),background=background.coerceIn(0,100))
+    fun normalized()=copy(fields=fields.ifEmpty { DEFAULT_FIELDS },textSize=textSize.coerceIn(1,24),background=background.coerceIn(0,100))
     companion object { val DEFAULT_FIELDS=setOf(StatisticField.FPS,StatisticField.RTT,StatisticField.BITRATE) }
 }
 class StatisticsSettingsStore(context: Context) {

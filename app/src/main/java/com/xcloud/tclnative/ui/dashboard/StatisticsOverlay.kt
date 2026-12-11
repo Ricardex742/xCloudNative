@@ -105,16 +105,19 @@ internal class StatisticsOverlay(context: Context) : LinearLayout(context) {
 
         init {
             orientation = VERTICAL
-            minimumWidth = dp(64)
-            setPadding(dp(9), dp(5), dp(9), dp(5))
             addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(value, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
             applyAppearance()
         }
 
         fun applyAppearance() {
-            label.textSize = (textSizeSp - 1).coerceAtLeast(10).toFloat()
+            label.textSize = (if (textSizeSp <= 10) textSizeSp else textSizeSp - 1).toFloat()
             value.textSize = textSizeSp + 3f
+            val scale = textSizeSp.coerceIn(5, 10) / 10f
+            minimumWidth = dp((64 * scale).roundToInt())
+            val horizontal = dp((9 * scale).roundToInt())
+            val vertical = dp((5 * scale).roundToInt())
+            setPadding(horizontal, vertical, horizontal, vertical)
             background = card(0xc4ffec, panelOpacity * 26 / 100, 7)
         }
 

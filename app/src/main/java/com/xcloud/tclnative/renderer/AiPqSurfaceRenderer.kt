@@ -284,7 +284,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     internal fun suspendHighRateGeneration() {
         if (interpolationMode != ExperimentalFrameGeneration.TRIAL_60_TO_120) return
-        frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED)
+        frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "high refresh, display mode or thermal limit")
         updateHighRateHint(false)
     }
 
@@ -688,10 +688,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 applyTreatmentBudget();fsrPerformance.reset()
             }
         }
-        frameInterpolation?.observePresentation(draws,now)
+        frameInterpolation?.observePresentation(draws, now, foreground && fresh)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         if (power?.isPowerSaveMode == true) {
-            frameInterpolation?.setEnabled(false,FrameGenerationPhase.PROTECTED)
+            frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "Android power saving enabled")
             updateHighRateHint(false)
         } else if (interpolationMode == ExperimentalFrameGeneration.TRIAL_60_TO_120) {
             if (!canTryHighRate() || thermalLimitReached(power)) suspendHighRateGeneration()
@@ -704,7 +704,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val rate=String.format(java.util.Locale.US,"%.1f",slow.drawsPerSecond)
         if(imageLabLevel>0) {
             imageLabLevel--;treatmentCuts.add("image lab level $imageLabLevel ($rate draws/s)")
-            if(imageLabLevel==0)frameInterpolation?.setEnabled(false,FrameGenerationPhase.PROTECTED)
             applyTreatmentBudget();fsrPerformance.reset();return
         }
         if (treatmentBudget.image.simpleSharpness > 0) {

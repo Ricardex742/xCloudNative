@@ -18,7 +18,7 @@ class StatisticsSettingsPanel(private val context: Context,private val store: St
                 choose(UiText.text("Posição das estatísticas"),StatisticsPosition.entries.map { it.label },value.position.ordinal) { save(value.copy(position=StatisticsPosition.entries[it])) }
             },
             ConsoleAction(UiText.text("Tamanho do texto: {0}",UiText.nested(value.textSize))) {
-                val sizes=listOf(10,12,14,16,18,20,24)
+                val sizes=(1..10).toList()+listOf(12,14,16,18,20,24)
                 choose(UiText.text("Tamanho do texto"),sizes.map(Int::toString),sizes.indexOf(value.textSize)) { save(value.copy(textSize=sizes[it])) }
             },
             ConsoleAction(UiText.text("Opacidade do fundo: {0}%",UiText.nested(value.background))) {

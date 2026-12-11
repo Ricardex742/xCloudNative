@@ -343,6 +343,67 @@ class MotionFrameSinkTest {
         clock.flush()
     }
 
+    @Test fun weakDrawingCadenceOfOriginalFramesAloneDoesNotSuspendGeneration() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        val sink = MotionFrameSink(VideoSink {}, { backend }, clock)
+        sink.observePresentation(0, 1000)
+        clock.flush()
+        repeat(3) { second ->
+            repeat(60) { index ->
+                backend.signature = 32 + index % 2 * 24
+                push(sink, clock.now)
+                clock.flush()
+                clock.advance(16_666_667L)
+            }
+            sink.observePresentation(40L * (second + 1), 2000L + second * 1000L)
+            clock.flush()
+        }
+        assertEquals(0L, sink.snapshot().generated)
+        assertTrue(sink.acceptingGeneration)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun rendererPressureReducesThirtyFpsWorkBeforeSuspending() {
+        val clock = Clock()
+        var reductions = 0
+        val backend = NativeBackend(clock).apply {
+            onReduce = {
+                if (reductions == 0) { reductions++; reset(); true } else false
+            }
+        }
+        val originals = mutableListOf<Long>()
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        sink.observePresentation(0, 1000)
+        clock.flush()
+        repeat(6) { second ->
+            repeat(30) {
+                originals += clock.now
+                push(sink, clock.now)
+                clock.flush()
+                clock.advance(33_333_333L)
+            }
+            sink.observePresentation(30L * (second + 1), 2000L + second * 1000L, foreground = second >= 2)
+            clock.flush()
+            if (second == 1) assertEquals(0, reductions)
+            if (second == 3) {
+                assertEquals(1, reductions)
+                assertTrue(sink.acceptingGeneration)
+            }
+        }
+        assertEquals(1, reductions)
+        assertEquals(FrameGenerationPhase.PROTECTED, sink.snapshot().phase)
+        sink.setEnabled(false, FrameGenerationPhase.PROTECTED, "Android power saving enabled")
+        clock.flush()
+        assertTrue(sink.diagnostics().contains("renderer cadence budget exceeded; generation stopped"))
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun fullRateContentKeepsEveryOriginalAndProbesOnlyShortWindows() {
         val clock = Clock()
         val backend = Backend(clock)

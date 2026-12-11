@@ -96,13 +96,30 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         }
     }
     fun updateProtection(value: Int){scheduler.post(Runnable {protectionOverride=value;backend?.updateProtection(value)},0)}
-    fun setEnabled(value: Boolean,why: FrameGenerationPhase=FrameGenerationPhase.OFF){
+    fun setEnabled(value: Boolean, why: FrameGenerationPhase = FrameGenerationPhase.OFF,
+                   message: String = "disabled or comparison selected") {
         if(value||closed)return // Enabling generation requires a fresh session/clock/history.
-        scheduler.post(Runnable { disable("disabled or comparison selected",why) },0)
+        scheduler.post(Runnable {
+            if (!closed && (enabled || why != FrameGenerationPhase.PROTECTED)) disable(message, why)
+        },0)
     }
     private fun disable(message: String,why: FrameGenerationPhase=FrameGenerationPhase.PROTECTED){
         enabled=false;reason=message;phase=why;cadence.reset();probeGate.reset()
         flushHeld(true);retireBackend()
+    }
+    private fun reduceThirtyWorkload(cause: String): Boolean {
+        if (sourceFps != 30 || backend?.reduceWorkload() != true) return false
+        workloadReductions++
+        cadence.reset()
+        probeGate.reset()
+        consecutiveNativeMisses = 0
+        samples = 0
+        warmup = 0
+        at = 0
+        slowMs = 0
+        phase = waiting
+        reason = "$cause; retrying with smaller interpolation textures"
+        return true
     }
     private fun flushHeld(show: Boolean){
         scheduler.remove(present);val old=held;held=null;heldDue=0
@@ -238,20 +255,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 val missedDeadlines = useGpuCadence && consecutiveNativeMisses >= 6
                 val overBudget = workP95Ms > workBudgetMs
                 if (samples >= 12 && (overBudget || missedDeadlines || ms > 100)) {
-                    if (ms <= 100 && sourceFps == 30 && engine.reduceWorkload()) {
-                        workloadReductions++
-                        cadence.reset()
-                        probeGate.reset()
-                        consecutiveNativeMisses = 0
-                        samples = 0
-                        warmup = 0
-                        at = 0
-                        phase = waiting
-                        reason = "processing budget exceeded; retrying with smaller interpolation textures"
-                    } else if (!useGpuCadence || missedDeadlines || ms > 100) {
-                        val cause = if (missedDeadlines) "repeated synthesis deadline misses" else "processing budget exceeded"
-                        disable("$cause; original frames preserved")
-                    }
+                    val cause = if (missedDeadlines) "repeated synthesis deadline misses" else "processing budget exceeded"
+                    val reduced = ms <= 100 && reduceThirtyWorkload(cause)
+                    if (!reduced && (!useGpuCadence || missedDeadlines || ms > 100)) disable("$cause; original frames preserved")
                     // For native 30 fps, meeting the midpoint deadline and keeping real-frame
                     // cadence are required. A P95 above the 8 ms target alone selects lower quality.
                 }
@@ -265,7 +271,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         }
     }
     /** Actual renderer draws, not generated submissions, detect downstream saturation. */
-    fun observePresentation(draws: Long,nowMs: Long){
+    fun observePresentation(draws: Long, nowMs: Long, foreground: Boolean = true) {
         scheduler.post(Runnable {
             if(closed)return@Runnable
             val sent=real+generated;val elapsed=nowMs-lastObservation
@@ -273,10 +279,13 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 val expected=sent-observedSent;val shown=draws-observedDraws
                 submittedRate=expected.coerceAtLeast(0)*1000.0/elapsed
                 drawRate=shown.takeIf { it>=0 }?.let { it*1000.0/elapsed }
-                generatedRate=(generated-observedGenerated).coerceAtLeast(0)*1000.0/elapsed
-                slowMs=if(enabled&&expected>=10&&shown>=0&&shown<expected*.85)slowMs+elapsed else 0
-                if(slowMs>=2000)disable("renderer cadence budget exceeded; generation stopped")
-            }else { submittedRate=null;drawRate=null;generatedRate=null }
+                val generatedSinceLast = generated - observedGenerated
+                generatedRate=generatedSinceLast.coerceAtLeast(0)*1000.0/elapsed
+                slowMs = if (enabled && foreground && generatedSinceLast > 0 && expected >= 10 &&
+                    shown >= 0 && shown < expected * .85) slowMs + elapsed else 0
+                val cause = "renderer cadence budget exceeded"
+                if (slowMs >= 2000 && !reduceThirtyWorkload(cause)) disable("$cause; generation stopped")
+            }else { submittedRate=null;drawRate=null;generatedRate=null;slowMs=0 }
             lastObservation=nowMs;observedDraws=draws;observedSent=sent;observedGenerated=generated
             backend?.let { backendInfo = runCatching { it.diagnostics() }.getOrDefault("") }
         },0)

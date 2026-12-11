@@ -301,6 +301,42 @@ class SessionToolsUiTest {
         } finally { c.pause().stop().destroy() }
     }
 
+    @Test fun compactTextChoicesShrinkTheLabelsValuesAndCards() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val a = c.get()
+        val root = FrameLayout(a)
+        a.setContentView(root)
+        UiText.apply(a, AppLanguage.PORTUGUESE)
+        val store = StatisticsSettingsStore(a)
+        val overlay = StatisticsOverlay(a)
+        val metrics = CustomStatistics.readouts(StreamMetrics(fps = 60.0), InputMetrics(), setOf(StatisticField.FPS))
+        overlay.place(StatisticsSettings(textSize = 10), Rect())
+        overlay.show(metrics, "Status", "Detalhes")
+        root.addView(overlay)
+        try {
+            layout(root, 310, 680)
+            val rows = overlay.getChildAt(0) as ViewGroup
+            val originalWidth = rows.width
+            val originalHeight = overlay.height
+            val originalSizes = all(overlay).filterIsInstance<TextView>().map { it.textSize }
+            val panel = StatisticsSettingsPanel(a, store, { overlay.place(store.read(), Rect()) })
+            click(panel.show(), "Tamanho do texto:")
+            val dialog = latest()
+            val choices = all(dialog.body).filterIsInstance<TextView>().filter { it.isClickable }
+            assertEquals((1..10).toList() + listOf(12, 14, 16, 18, 20, 24),
+                choices.map { it.text.toString().substringAfterLast(' ').toInt() })
+            choices.first().performClick()
+            assertEquals(1, StatisticsSettingsStore(a).read().textSize)
+            layout(root, 310, 680)
+            assertTrue(rows.width < originalWidth)
+            assertTrue(overlay.height < originalHeight)
+            val reducedSizes = all(overlay).filterIsInstance<TextView>().map { it.textSize }
+            assertTrue(reducedSizes.all { it > 0f })
+            assertTrue(reducedSizes.zip(originalSizes).all { (smaller, original) -> smaller < original })
+            latest().dismiss()
+        } finally { c.pause().stop().destroy() }
+    }
+
     @Test fun lateSamplesCannotRestoreStatisticsAfterExitAndReturningToTheApp() {
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = c.get()
