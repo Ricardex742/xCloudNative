@@ -27,7 +27,7 @@ internal data class PlaybackLaunchPlan(
             val options = if (remote) remoteProfile.options(storedOptions.locale) else storedOptions
             val profile = options.playback(base)
             val settings = if (remote) profile.copy(
-                resolution = remoteResolution(profile.resolution),
+                resolution = if (remoteProfile.resolution == RemoteResolution.QHD) profile.resolution else remoteResolution(profile.resolution),
                 videoCodec = if (profile.videoCodec == VideoCodecMode.H264_BASELINE) profile.videoCodec else VideoCodecMode.H264,
                 microphone = remoteProfile.microphone,
                 desktopInput = DesktopInputMode.OFF
@@ -40,6 +40,7 @@ internal data class PlaybackLaunchPlan(
             val preferHybrid = cloudTouch && touchChoice == null && savedTouch == TouchMode.NATIVE &&
                 DeviceInputPolicy.supportsNativeTouch(game)
             val touchMode = when {
+                remote && remoteProfile.screenOnly -> TouchMode.OFF
                 remote && device.touchDevice && choice != TouchMode.OFF -> TouchMode.VIRTUAL
                 !cloudTouch -> TouchMode.OFF
                 preferHybrid -> TouchMode.NATIVE
@@ -59,7 +60,7 @@ internal data class PlaybackLaunchPlan(
             val base = configured.copy(videoMode = active.videoMode, videoCodec = active.videoCodec,
                 tryDirectOutput = active.tryDirectOutput)
             val video = options?.playback(base) ?: base.forSession()
-            return if (remote) video.copy(resolution = remoteResolution(video.resolution)) else video
+            return if (remote && options?.resolution != StreamResolution.QHD_1440) video.copy(resolution = remoteResolution(video.resolution)) else video
         }
 
         private fun remoteResolution(resolution: StreamResolution) =

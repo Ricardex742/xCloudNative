@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_connecting">Подключение…</string>
+    <string name="hold_to_talk">Говорить</string>
+    <string name="mic_peak">Уровень %1$d%% · пик %2$d%%</string>
+    <string name="mic_done">Проверка завершена · пик %1$d%%</string>
+    <string name="mic_unavailable">Микрофон недоступен в Android.</string>
+</resources>

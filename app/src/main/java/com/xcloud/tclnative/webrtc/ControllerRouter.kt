@@ -4,6 +4,21 @@ import kotlin.math.abs
 
 /** Slots remain stable until a device disconnects; input from different players is never merged. */
 class ControllerRouter {
+    private val identities = mutableMapOf<ControllerSource, String>()
+    private val previousSlots = mutableMapOf<String, Int>()
+
+    fun makePrimary(source: ControllerSource): Boolean {
+        if (reserveTouch) return false
+        val oldSlot = devices[source]
+        if (oldSlot == 0) return true
+        sourceFor(0)?.let { previous ->
+            val replacement = oldSlot ?: (1..3).firstOrNull { coOp && it !in devices.values }
+            if (replacement != null) devices[previous] = replacement else devices.remove(previous)
+        }
+        devices[source] = 0
+        reset()
+        return true
+    }
     private val devices=mutableMapOf<ControllerSource,Int>()
     private val states=Array(4) { GamepadState() }
     private val androidKeys = Array(4) { mutableMapOf<Pair<Int, Int>, Int>() }
@@ -15,8 +30,19 @@ class ControllerRouter {
     private var xboxButtonPressed = false
     private var reserveTouch=false
     val reservesPlayerOne get()=reserveTouch
-    fun beginSession(enabled: Boolean, touchPlayerOne: Boolean = false) { devices.clear(); coOp=enabled; reserveTouch=enabled && touchPlayerOne; reset() }
-    fun slot(deviceId: Int): Int? = slot(ControllerSource.Android(deviceId))
+    fun beginSession(enabled: Boolean, touchPlayerOne: Boolean = false) { devices.clear(); identities.clear(); previousSlots.clear(); coOp=enabled; reserveTouch=enabled && touchPlayerOne; reset() }
+    fun slot(deviceId: Int, descriptor: String? = null): Int? {
+        val source = ControllerSource.Android(deviceId)
+        if (!descriptor.isNullOrBlank()) {
+            identities[source] = descriptor
+            val preferred = previousSlots.remove(descriptor)
+            if (preferred != null && preferred !in devices.values && source !in devices) {
+                devices[source] = preferred
+                resetSlot(preferred)
+            }
+        }
+        return slot(source)
+    }
     fun slot(source: ControllerSource): Int? = devices[source] ?: ((if(reserveTouch) 1 else 0) until (if(coOp) 4 else 1))
         .firstOrNull { it !in devices.values }?.also {
             devices[source]=it
@@ -27,7 +53,13 @@ class ControllerRouter {
     fun existingSlot(source: ControllerSource): Int? = devices[source]
     fun deviceFor(slot: Int): Int? = (sourceFor(slot) as? ControllerSource.Android)?.deviceId
     fun remove(deviceId: Int): Int? = remove(ControllerSource.Android(deviceId))
-    fun remove(source: ControllerSource): Int? = devices.remove(source)?.also(::resetSlot)
+    fun remove(source: ControllerSource): Int? {
+        val identity = identities.remove(source)
+        val slot = devices.remove(source) ?: return null
+        if (identity != null) previousSlots[identity] = slot
+        resetSlot(slot)
+        return slot
+    }
     fun attachUsb(source: ControllerSource.Usb,androidId: Int?,aliases: Set<Int> = emptySet()): Int? {
         val existing=devices[source]
         val previous=(aliases+listOfNotNull(androidId)).mapNotNull { remove(it) }

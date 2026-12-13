@@ -240,7 +240,7 @@ class PlaybackSettingsStore(context: Context,
         editor.apply()
     }
 
-    private fun values(settings: PlaybackSettings): Map<String, Any> = mapOf(
+    internal fun values(settings: PlaybackSettings): Map<String, Any> = mapOf(
         "video_mode" to settings.videoMode.name,
         "low_latency_video" to settings.videoMode.lowLatency,
         "resolution" to settings.resolution.name,

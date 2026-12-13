@@ -196,6 +196,10 @@ open class MainActivity : Activity() {
         stopAllocation = XCloudSignalingClient::stop,
         clockMs = android.os.SystemClock::elapsedRealtime,
         onCleanupFailure = { android.util.Log.w("xCloudMedia", "SESSION_RELEASE/${it.javaClass.simpleName}") })
+    private val micCheck by lazy { MicrophoneCheck(this, mainScope) }
+    private var holdToTalk = false
+    private var talking = false
+    private lateinit var talkButton: android.widget.Button
     private var microphoneJob: Job?=null
     private var pendingMicrophoneGeneration: Int?=null
     private var sessionSettings: PlaybackSettings?=null
@@ -233,10 +237,12 @@ open class MainActivity : Activity() {
         }
     }
     private val usbRumble by lazy { com.xcloud.tclnative.webrtc.UsbControllerRumble(this) }
+    private val motors by lazy { com.xcloud.tclnative.ui.dashboard.TriggerMotors(this) }
     private val rumble by lazy { ControllerRumble(controllers::deviceFor,usbRumble) {
         if(InputDeviceProfile.read(this, devicePlatform).touchDevice && currentTouchMode!=TouchMode.OFF)
             getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator else null
     }.apply {
+        motorOrder = { pad -> motors.read(pad) }
         directRumble={ command ->
             val source=controllers.sourceFor(command.player) as? ControllerSource.Usb
             if(source==null) false else { usbDirect.play(command,source);true }
@@ -267,6 +273,10 @@ open class MainActivity : Activity() {
     private lateinit var recordingIndicator: android.widget.Chronometer
     private val captureDocuments = ArrayDeque<File>()
     private var captureDocumentInFlight: File? = null
+    private var chosenController: String? = null
+    private var screenOnly = false
+    private var remoteTouchMode = TouchMode.OFF
+    private var gameControllerPrefix: String? = null
     private var preferredControllerId: Int?=null
     private val devicePlatform by lazy { DevicePlatform.read(this) }
     private val televisionInput get() = devicePlatform.television
@@ -327,6 +337,7 @@ open class MainActivity : Activity() {
     private var lastSessionReport: SessionReport?=null
     private var pendingDiagnosticExport: String?=null
     private var diagnosticExportJob: Job? = null
+    private var backupPanel: com.xcloud.tclnative.ui.dashboard.BackupPanel? = null
     private var hudLibraryPanel: GameHudLibraryPanel? = null
     private var pendingHudExport: String? = null
     private var pendingHudImport: ((String) -> Unit)? = null
@@ -509,7 +520,7 @@ open class MainActivity : Activity() {
                     transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE)
                     publishGamepad(0, temporary = officialWithNative, preserveButtonEdges = officialWithNative)
             },
-            onPointers={ events -> if(transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) webrtcClient?.sendPointers(events) },
+            onPointers={ events -> if(!screenOnly && transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) webrtcClient?.sendPointers(events) },
             coordinates={ x, y -> surfaceRenderer.touchCoordinates(x - surfaceRenderer.left, y - surfaceRenderer.top) },
             onMenu={ showTouchGameMenu() })
         surfaceRenderer.onDisplayDimensionsChanged = { webrtcClient?.updateDisplayDimensions(it) }
@@ -587,6 +598,22 @@ open class MainActivity : Activity() {
         rootLayout.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) updatePortraitLayout()
         }
+        holdToTalk = getSharedPreferences("sound", MODE_PRIVATE).getBoolean("ptt", false)
+        talkButton = android.widget.Button(this).apply {
+            setText(com.xcloud.tclnative.R.string.hold_to_talk)
+            alpha = .78f
+            isFocusable = false
+            visibility = View.GONE
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> pressTalk(true)
+                    MotionEvent.ACTION_UP -> { pressTalk(false); view.performClick() }
+                    MotionEvent.ACTION_CANCEL -> pressTalk(false)
+                }
+                true
+            }
+        }
+        rootLayout.addView(talkButton, FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setContentView(rootLayout)
         dataSettings = sessionDataStore.read()
         observingDataNetwork = runCatching {
@@ -715,8 +742,26 @@ open class MainActivity : Activity() {
     private fun supportsPortraitPlayback() = !devicePlatform.television &&
         InputDeviceProfile.read(this, devicePlatform).touchDevice
 
+    private var externalPlayback: ExternalPlayback? = null
+    private fun updateExternalScreen() {
+        val eligible = gamePresentationActive && activityResumed && !isInPictureInPictureMode &&
+            !devicePlatform.television && sessionSettings?.tryDirectOutput == false &&
+            getSharedPreferences("handheld", MODE_PRIVATE).getBoolean("external", false)
+        if (eligible && externalPlayback == null) {
+            externalPlayback = ExternalPlayback(this, rootLayout, surfaceRenderer) {
+                touchView.releaseInputs()
+                updatePortraitLayout()
+                surfaceRenderer.requestLayout()
+            }
+        }
+        externalPlayback?.enable(eligible)
+    }
+
     private fun setGamePresentation(active: Boolean) {
         gamePresentationActive = active
+        if (!active) pressTalk(false)
+        updateTalkButton()
+        updateExternalScreen()
         if (!portraitPip && !isInPictureInPictureMode && !isInMultiWindowMode) {
             val desired = if (active && playbackSettings.portraitPlayback && supportsPortraitPlayback())
                 ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
@@ -728,7 +773,7 @@ open class MainActivity : Activity() {
 
     private fun updatePortraitLayout() {
         if (!::touchView.isInitialized) return
-        val next = if (gamePresentationActive && playbackSettings.portraitPlayback && supportsPortraitPlayback() &&
+        val next = if (externalPlayback?.external != true && gamePresentationActive && playbackSettings.portraitPlayback && supportsPortraitPlayback() &&
             !portraitPip && !isInPictureInPictureMode) PortraitPlaybackLayout.resolve(
                 rootLayout.width, rootLayout.height, displayCutout, surfaceRenderer.sourceAspect
             ) else null
@@ -751,6 +796,30 @@ open class MainActivity : Activity() {
         }
         touchView.setHudRegion(next?.controls, if (switched) activeGame?.let { activeHudStore.read(it.titleId) } else null)
         if (switched) refreshPlayingDisplay()
+    }
+
+    private fun showScreenOptions(back: () -> Unit) {
+        val prefs = getSharedPreferences("handheld", MODE_PRIVATE)
+        val external = prefs.getBoolean("external", false)
+        val spaced = prefs.getBoolean("spaced", resources.configuration.smallestScreenWidthDp >= 600)
+        val info = if (playbackSettings.tryDirectOutput) "A Saída direta tem prioridade. Escolha o Renderizador Nativo para separar as telas."
+            else "Com o Renderizador Nativo, o vídeo vai para uma tela de apresentação Android disponível. Use HUD virtual ou controle físico."
+        ConsoleDialog(this, "Tablet e tela externa").apply {
+            body.addView(text(info, 19))
+            addMenuItem((if (external) "✓  " else "○  ") + "Vídeo externo e controles neste aparelho") {
+                prefs.edit().putBoolean("external", !external).apply()
+                updateExternalScreen()
+                showScreenOptions(back)
+            }
+            addMenuItem((if (spaced) "✓  " else "○  ") + "HUD espaçado para tablet") {
+                prefs.edit().putBoolean("spaced", !spaced).apply()
+                touchView.applyHud(touchView.configuration)
+                showScreenOptions(back)
+            }
+            addAction("Voltar", back)
+            setOnCancelListener { back() }
+            show()
+        }
     }
 
     private fun showPlaybackOrientation(back: () -> Unit) {
@@ -798,7 +867,9 @@ open class MainActivity : Activity() {
         dashboardCatalog.cancel()
         dashboard?.close(); dashboard = null
         loginView?.close()
+        endPhonePairing()
         gameLibrary = null
+        backupPanel = null
         currentSignaling = null
         currentSession = null
         startupArtJob?.cancel(); startupArtJob=null
@@ -1177,6 +1248,7 @@ open class MainActivity : Activity() {
                     if (remotePlayPanel !== panel) return@launch
                     val profiles = RemotePlayProfileStore(this@MainActivity, session.accountId)
                     panel.profiles = profiles
+                    panel.actions = session.commandAuthorization?.let { com.xcloud.tclnative.signaling.ConsoleActions(it) }
                     panel.showConsoles(consoles, selectedId, ::refresh) { console ->
                         if (remotePlayPanel !== panel || !activityVisible || activeGame != null) return@showConsoles
                         connecting = true
@@ -1316,6 +1388,27 @@ open class MainActivity : Activity() {
             changed = ::applyPlaybackSettings,
             subscription = { openAccountPage("https://account.microsoft.com/services") },
             refresh = { renderGameDashboard(session) },
+            soundOptions = ::showSound,
+            screenOptions = if (devicePlatform.television) null else ({ showScreenOptions(::back) }),
+            phonePad = when {
+                devicePlatform.television -> ({ showPhonePairing(::back) })
+                activeGame == null -> ({ startActivity(Intent(this, PhonePadActivity::class.java)) })
+                else -> null
+            },
+            backup = if (activeGame != null) null else ({
+                gameLibrary?.let { library ->
+                    val store = com.xcloud.tclnative.settings.PortablePreferences(this, session.libraryAccountId,
+                        library, currentGames.map { it.titleId })
+                    backupPanel = com.xcloud.tclnative.ui.dashboard.BackupPanel(this, mainScope, store,
+                        devicePlatform.television, { currentSession === session && activeGame == null && !isDestroyed },
+                        {
+                            controllerProfiles.invalidate()
+                            applyPlaybackSettings(settingsStore.read())
+                            renderGameDashboard(session, currentGames)
+                        }, ::back).also { it.show() }
+                }
+                Unit
+            }),
             switchAccount = { showAccountSwitcher(::back) },
             testRumble = { showRumbleDiagnostics(::back) },
             homeShortcuts = { showHomeShortcuts(::back) },lastReport={ showLatestReport(::back) },
@@ -1332,7 +1425,7 @@ open class MainActivity : Activity() {
             gameControls=if(activeGame==null || sessionSaved) null else ({ showGameHudSettings { showSettings(session,SettingsPage.CONTROLS,onBack) } }),
             recovery=if(activeGame==null || sessionSaved) null else ({ showTransmissionRecovery { showSettings(session,SettingsPage.DIAGNOSTICS,onBack) } }),
             currentDiagnostics=if(activeGame==null) null else ({ showLiveDiagnostics { showSettings(session,SettingsPage.DIAGNOSTICS,onBack) } }),
-            microphone=if(!sessionSaved && transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) ::toggleMicrophone else null,
+            microphone=if(!holdToTalk && !sessionSaved && transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) ::toggleMicrophone else null,
             statisticsChanged=::refreshStatisticsSettings,
             microphoneLabel={ webrtcClient?.microphoneLabel() ?: UiText.text("Ativar microfone") },
             videoMemoryInformation={ surfaceRenderer.memoryDiagnostics().takeIf { activeGame != null } },
@@ -1343,6 +1436,92 @@ open class MainActivity : Activity() {
             recentHomeChannel = if (recentHome.supportsChannel) ({ showRecentHomeChannel(::back) }) else null,
             cloudConnectionTest = if (activeGame == null) ::showCloudConnectionTest else null)
     }
+    private var phonePad: com.xcloud.tclnative.net.LocalPad? = null
+    private var phoneState = GamepadState()
+    private var phoneArmed = false
+    private var phoneStatus = ""
+    private var pairingPanel: ConsoleDialog? = null
+
+    private fun endPhonePairing() {
+        phonePad?.close()
+        phonePad = null
+        pairedPhone = false
+        pairingPanel?.dismiss()
+        pairingPanel = null
+        phoneState = GamepadState()
+        phoneArmed = false
+        if (activeGame != null) publishGamepad(0)
+    }
+
+    private fun showPhonePairing(back: () -> Unit) {
+        val network = com.xcloud.tclnative.net.activeRemotePrefixes(this).firstOrNull {
+            it.first is java.net.Inet4Address && it.first.isSiteLocalAddress
+        }
+        if (network == null) {
+            endPhonePairing()
+            ConsoleDialogs.message(this, "Celular como controle", "Conecte a TV à mesma rede local IPv4 do celular.")
+            return
+        }
+        val page = ConsoleDialog(this, "Celular como controle")
+        pairingPanel = page
+        val message = page.text("", 23, true)
+        page.body.addView(page.text("No celular, abra Controlar TV na entrada do app ou Celular como controle nas configurações. Digite ${network.first.hostAddress}.", 20))
+        page.body.addView(message)
+        fun update(value: String) {
+            phoneStatus = value
+            message.text = value
+        }
+        update(if (phonePad != null) phoneStatus else "Abrindo conexão…")
+        var approval: CompletableDeferred<Boolean>? = null
+        val confirm = page.addPersistentAction("Confirmar código") { approval?.complete(true) }.apply { visibility = View.GONE }
+        page.addAction("Desconectar") { endPhonePairing(); back() }
+        page.addAction("Voltar", back)
+        page.setOnCancelListener { back() }
+        page.addCleanup {
+            approval?.complete(false)
+            if (pairingPanel === page) pairingPanel = null
+            if (!pairedPhone && phonePad != null) endPhonePairing()
+        }
+        page.show()
+        if (phonePad != null) {
+            // A paired host survives the menu. Refresh its status here when reopened.
+            message.post(object : Runnable {
+                override fun run() {
+                    if (page.isShowing) {
+                        message.text = phoneStatus
+                        message.postDelayed(this, 500)
+                    }
+                }
+            })
+            return
+        }
+        val link = com.xcloud.tclnative.net.LocalPad()
+        phonePad = link
+        link.host(network.first, network.second, approve = { code ->
+            val decision = CompletableDeferred<Boolean>()
+            approval = decision
+            update("O celular mostra o código $code?")
+            confirm.visibility = View.VISIBLE
+            confirm.requestFocus()
+            val accepted = withTimeoutOrNull(60000) { decision.await() } == true
+            confirm.visibility = View.GONE
+            approval = null
+            pairedPhone = accepted
+            accepted
+        }, status = { if (phonePad === link) update(it) }, input = { state ->
+            if (phonePad === link) {
+                if (screenOnly || !gameplayInputEnabled()) phoneArmed = false
+                else if (state == GamepadState()) phoneArmed = true
+                val next = if (phoneArmed) state else GamepadState()
+                if (phoneState != next) {
+                    phoneState = next
+                    if (activeGame != null) publishGamepad(0, preserveButtonEdges = true)
+                }
+            }
+        })
+    }
+    private var pairedPhone = false
+
     private fun showNanoCloudConnect(back: () -> Unit) {
         val test = nanoCloudConnectTest
         if (test?.running(playbackGeneration) == true && localControllerPresent()) test.noteLocalController()
@@ -1369,8 +1548,28 @@ open class MainActivity : Activity() {
         InputDevice.getDeviceIds().asSequence().mapNotNull(InputDevice::getDevice)
             .any { !it.isVirtual && AndroidGamepadPolicy.supportsGamepad(it.sources) }
     private fun showControllerProfiles(back: () -> Unit) {
+        val game = if (remotePlayReturn == null) activeGame ?: dashboard?.selectedGame else null
         com.xcloud.tclnative.ui.dashboard.ControllerProfilePanel(this,controllerProfiles,
-            usbSources={ listOfNotNull(usbDirect.source) },hiddenAndroid=usbDirect::ownsAndroid) { if(webrtcClient!=null) (0..3).filter { controllers.sourceFor(it)!=null }.forEach(::publishGamepad) }.show(back)
+            usbSources={ listOfNotNull(usbDirect.source) },hiddenAndroid=usbDirect::ownsAndroid) { if(webrtcClient!=null) (0..3).filter { controllers.sourceFor(it)!=null }.forEach(::publishGamepad) }.apply {
+            gameName = game?.name
+            gamePrefix = currentSession?.let { session -> game?.let { controllerProfiles.gamePrefix(session.libraryAccountId, it.titleId) } }
+            fun descriptor(source: ControllerSource) = when (source) {
+                is ControllerSource.Android -> InputDevice.getDevice(source.deviceId)?.descriptor
+                is ControllerSource.Usb -> source.profileKey
+            }
+            player = { source -> if (activeGame != null) controllers.existingSlot(source)
+                else if (descriptor(source) == chosenController && chosenController != null) 0 else null }
+            if (!controllers.reservesPlayerOne || activeGame == null) primary = { source ->
+                chosenController = descriptor(source)
+                preferredControllerId = (source as? ControllerSource.Android)?.deviceId
+                if (activeGame != null) {
+                    resetController()
+                    controllers.makePrimary(source)
+                    if (source is ControllerSource.Android) controllers.slot(source.deviceId, chosenController)
+                    refreshControllerGyro(rebind = true)
+                }
+            }
+        }.show(back)
     }
     private fun showSessionOptionsMenu(session: XCloudSession,onBack: () -> Unit={ if(webrtcClient!=null) showGameMenu() else showSettings(session,SettingsPage.NETWORK) }) {
         val game=if (remotePlayReturn != null) null else activeGame ?: dashboard?.selectedGame
@@ -1757,6 +1956,10 @@ open class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode in com.xcloud.tclnative.ui.dashboard.BackupPanel.OPEN..com.xcloud.tclnative.ui.dashboard.BackupPanel.SAVE) {
+            backupPanel?.result(requestCode, data?.data?.takeIf { resultCode == RESULT_OK })
+            return
+        }
         if (requestCode == REQUEST_CAPTURE_EXPORT) {
             completeCaptureDocument(if (resultCode == RESULT_OK) data?.data else null)
             return
@@ -1862,6 +2065,20 @@ open class MainActivity : Activity() {
             actions+=ConsoleAction(UiText.text("Desativar")) { usbDirect.disable { if(!isFinishing && !isDestroyed) showRumbleDiagnostics(back) } }
         } else {
             actions+=ConsoleAction(UiText.text("Testar via Android")) { rumble.test();showRumbleDiagnostics(back) }
+            actions += ConsoleAction("Testar intensidade") {
+                ConsoleDialogs.menu(this, "Intensidade da vibração", listOf(25,50,75,100).map { strength ->
+                    ConsoleAction("$strength%") { rumble.test(strength); showRumbleDiagnostics(back) }
+                }) { showRumbleDiagnostics(back) }
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                InputDevice.getDeviceIds().map(InputDevice::getDevice).filterNotNull()
+                    .filter { UsbControllerRumble.isGamepad(it) && it.vibratorManager.vibratorIds.size >= 4 }
+                    .forEach { pad ->
+                        actions += ConsoleAction("Motores e gatilhos · ${pad.name}") {
+                            motors.setup(this, pad) { showRumbleDiagnostics(back) }
+                        }
+                    }
+            }
             usbRumble.candidates().forEach { candidate ->
                 actions+=ConsoleAction(UiText.text("Somente vibração USB — {0}",UiText.nested(candidate.label))) {
                     usbDirect.disable { if(!isFinishing && !isDestroyed)
@@ -1895,7 +2112,7 @@ open class MainActivity : Activity() {
         var toolbar: GameShortcutBar? = null
         val back: () -> Unit = { if(generation==playbackGeneration) showGameMenu(toolbar?.position) }
         val active=transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE
-        val touch=active && device.touchDevice
+        val touch=active && device.touchDevice && !screenOnly
         val client=webrtcClient
         val reload=reloadTransmission
         val imageStore = gameImageSettings
@@ -1923,14 +2140,15 @@ open class MainActivity : Activity() {
                 }
             },
             liveVideoMode=sessionSettings?.videoMode ?: playbackSettings.videoMode,
+            soundOptions = ::showSound,
             liveGyro=true, gyroControllerId=::gyroControllerId,
-            microphone=if(active && webrtcClient?.canUseMicrophone()==true) ::toggleMicrophone else null,
+            microphone=if(!holdToTalk && active && webrtcClient?.canUseMicrophone()==true) ::toggleMicrophone else null,
             microphoneLabel={ UiText.text(webrtcClient?.microphoneLabel() ?: "Ativar microfone") })
         val shortcuts = GameMenuPanel.shortcuts(
             image=if(sessionSettings!=null) ({ liveSettings.showUpscaling(back) }) else null,
             audio=if(sessionSettings!=null) ({ liveSettings.showAudio(back) }) else null,
             gyro=if(sessionSettings!=null) ({ liveSettings.showGyro(back) }) else null,
-            xbox=if(active) ::pressXboxButton else null,
+            xbox=if(active && !screenOnly) ::pressXboxButton else null,
             statistics=::toggleStatistics,
             statisticsOptions={ com.xcloud.tclnative.ui.dashboard.StatisticsSettingsPanel(this,statisticsStore,::refreshStatisticsSettings,back).show() },
             recovery=if(reloadTransmission!=null) ({ showTransmissionRecovery(back) }) else null,
@@ -1969,7 +2187,17 @@ open class MainActivity : Activity() {
             mouse=if(!active || sessionDesktopMode==DesktopInputMode.OFF) null else ({
                 auxiliaryHandler.post { setDesktopCapture(!desktopCaptured) }
             })).let { items ->
-                if (active && nanoCloudConnectTest?.running(generation) == true) {
+                if (active && remotePlayReturn != null) {
+                    val label = if (screenOnly) "Usar controle deste aparelho" else "Só tela · usar controle do Xbox"
+                    listOf(GameMenuShortcut(GameShortcutId.REMOTE_INPUT, ConsoleGlyph.CONTROLLER, ConsoleAction(label) {
+                        resetController()
+                        screenOnly = !screenOnly
+                        currentTouchMode = if (screenOnly) TouchMode.OFF else remoteTouchMode
+                        touchView.configure(currentTouchMode, activeGame)
+                        rumble.enabled = !screenOnly && playbackSettings.rumble
+                        resumeAuxiliaryInput()
+                    }, label)) + items
+                } else if (active && nanoCloudConnectTest?.running(generation) == true) {
                     val id = GameShortcutId.NANO_TEST
                     listOf(GameMenuShortcut(id,ConsoleGlyph.NETWORK,ConsoleAction(id.label) { showNanoCloudConnect(back) })) + items
                 } else items
@@ -2311,7 +2539,7 @@ open class MainActivity : Activity() {
             surfaceRenderer.requestLayout()
             touchView.visibility = View.VISIBLE
             webrtcClient?.setAudioForeground(activityVisible)
-            rumble.enabled = activityVisible && playbackSettings.rumble
+            rumble.enabled = !screenOnly && activityVisible && playbackSettings.rumble
             refreshPlayingDisplay()
             if (transmissionReady) resumeAuxiliaryInput()
         }
@@ -2793,7 +3021,7 @@ open class MainActivity : Activity() {
             client.resumeAudio()
             client.requestVideoKeyframe()
         }
-        rumble.enabled = settings.rumble
+        rumble.enabled = !screenOnly && settings.rumble
         updateJoystickDispatch()
         resumeAuxiliaryInput()
         resynchronizeUsbInput()
@@ -2919,6 +3147,10 @@ open class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (holdToTalk && event.keyCode == KeyEvent.KEYCODE_F9 && (talking || gameplayInputEnabled())) {
+            if (event.repeatCount == 0) pressTalk(event.action == KeyEvent.ACTION_DOWN && !event.isCanceled)
+            return true
+        }
         AndroidControllerMonitor.key(event)
         if (activeGame!=null && event.keyCode==KeyEvent.KEYCODE_BUTTON_MODE && event.repeatCount==0 &&
             event.action in setOf(KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP)) {
@@ -3029,6 +3261,7 @@ open class MainActivity : Activity() {
             nextCompatibilityTitle = null
             playbackSettings.copy(videoMode = VideoMode.COMPATIBILITY, videoCodec = VideoCodecMode.H264_BASELINE)
         } else playbackSettings
+        gameControllerPrefix = currentSession?.takeUnless { remote }?.let { controllerProfiles.gamePrefix(it.libraryAccountId, titleId) }
         val consoleProfile = remoteConsole?.let { remoteProfiles?.read(it.serverId) } ?: RemotePlayProfile()
         previewComparison = null
         gameImageSettings = currentSession?.takeUnless { remote }?.let {
@@ -3036,6 +3269,8 @@ open class MainActivity : Activity() {
         }
         val plan = PlaybackLaunchPlan.resolve(gameImageSettings?.applyTo(playbackBase) ?: playbackBase, storedOptions, game, inputDevice, remote,
             touchChoice, savedTouchPreference, consoleProfile)
+        screenOnly = remote && consoleProfile.screenOnly
+        remoteTouchMode = if (inputDevice.touchDevice && playbackSettings.touchMode != TouchMode.OFF) TouchMode.VIRTUAL else TouchMode.OFF
         val sessionOptions = plan.options
         val settings = plan.settings
         sessionSettings = settings
@@ -3094,6 +3329,8 @@ open class MainActivity : Activity() {
             var transport = initialTransport
             var maxBitrateKbps = sessionOptions.maxBitrateKbps
             var lastRemoteRoute: RemoteRouteObservation? = null
+            var qhdStarted: Long? = null
+            var qhdRequest: LiveResolutionAttempt? = null
             val recoveryState = attempt.recovery
             transmissionRecovery=recoveryState
             val playbackScope=this
@@ -3162,6 +3399,11 @@ open class MainActivity : Activity() {
                 resetController()
                 // The HUD and a physical pad drive player one together, including in local co-op.
                 controllers.beginSession(settings.localCoOp,sessionDesktopMode!=DesktopInputMode.OFF)
+                chosenController?.let { descriptor ->
+                    InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }.filterNotNull()
+                        .firstOrNull { it.descriptor == descriptor && !usbDirect.ownsAndroid(it.id) }
+                        ?.let { controllers.slot(it.id, descriptor) }
+                }
                 usbDirect.source?.let { controllers.slot(it) }
                 // A TV shortcut can start with stale or misleading Android device capabilities.
                 // Leave Android slots unassigned until input unless the catalog selected a pad.
@@ -3171,7 +3413,7 @@ open class MainActivity : Activity() {
                 androidIds.asSequence().mapNotNull(InputDevice::getDevice)
                     .filter { !usbDirect.ownsAndroid(it.id) && AndroidGamepadPolicy.supportsGamepad(it.sources) }
                     .sortedWith(compareBy<InputDevice> { it.id != preferredControllerId }.thenBy { it.id })
-                    .forEach { controllers.slot(it.id) }
+                    .forEach { controllers.slot(it.id, it.descriptor) }
                 val primary = controllers.sourceFor(0)
                 val source = when (primary) {
                     is ControllerSource.Android -> "ANDROID"
@@ -3179,7 +3421,7 @@ open class MainActivity : Activity() {
                     null -> "NONE"
                 }
                 startupInput += "; primary=$source; catalog_preference=${primary is ControllerSource.Android && primary.deviceId == preferredControllerId}"
-                rumble.enabled=settings.rumble
+                rumble.enabled=!screenOnly && settings.rumble
                 rumble.touchRumble=settings.touchRumble
                 val playbackEgl=try { prepareSessionRenderer(settings) } catch(error: Exception) {
                     if(error is CancellationException) throw error
@@ -3291,6 +3533,22 @@ open class MainActivity : Activity() {
                                     }
                                     latestMetrics = metrics
                                     liveResolutionAttempt?.observe(metrics)
+                                    if (remote && sessionSettings?.resolution == StreamResolution.QHD_1440 &&
+                                        transmissionReady && (metrics.decodedFrames ?: 0) > 0 && metrics.height != null) {
+                                        if (qhdRequest !== liveResolutionAttempt) {
+                                            qhdRequest = liveResolutionAttempt
+                                            qhdStarted = null
+                                        }
+                                        if (metrics.height >= 1440) qhdStarted = null
+                                        else if (qhdStarted == null) qhdStarted = now
+                                        else if (now - checkNotNull(qhdStarted) >= 15000 &&
+                                            webrtcClient?.requestResolution(StreamResolution.HD_1080) == true) {
+                                            recordResolutionRequest(StreamResolution.HD_1080)
+                                            sessionSettings = sessionSettings?.copy(resolution = StreamResolution.HD_1080)
+                                            sessionOptionsSnapshot = sessionOptionsSnapshot?.copy(resolution = StreamResolution.HD_1080)
+                                            Toast.makeText(this@MainActivity, "1440p indisponível. Solicitado 1080p.", Toast.LENGTH_LONG).show()
+                                        }
+                                    } else qhdStarted = null
                                     latestInput = input
                                     if (transmissionReady && activityVisible) networkQuality.observe(metrics)
                                     if (activityVisible) { checkDataWarning(tracker); renderStatistics() }
@@ -3310,7 +3568,7 @@ open class MainActivity : Activity() {
                     onServerDisconnect = { notice -> runOnUiThread {
                         if (current()) connection.failure.complete(XboxServerDisconnectException(notice))
                     } },
-                    remotePlay=remote,
+                    remotePlay=remote, preferLan=remote && consoleProfile.preferLan,
                     onTitleFocusChanged={ focused -> runOnUiThread { if(current()) guideTouchControls.onTitleFocusChanged(focused) } },
                     onGameTimeChanged={ time -> runOnUiThread {
                         if(!remote && current()) {
@@ -3401,7 +3659,7 @@ open class MainActivity : Activity() {
                             surfaceRenderer.rebuildSurface()
                             if (!recoveryState.current(epoch) || recoveryState.phase != TransmissionRecoveryState.Phase.ACTIVE) return@launch
                             val requested=rtc.recoverVideoDecoder()
-                            rumble.enabled=settings.rumble;resumeAuxiliaryInput();resynchronizeUsbInput()
+                            rumble.enabled=!screenOnly && settings.rumble;resumeAuxiliaryInput();resynchronizeUsbInput()
                             Toast.makeText(this@MainActivity,if(requested) UiText.text("Recuperação de imagem solicitada.")
                                 else UiText.text("Use Recarregar transmissão para tentar reconectar."),Toast.LENGTH_SHORT).show()
                         } catch(cancelled: CancellationException) { throw cancelled }
@@ -3478,7 +3736,7 @@ open class MainActivity : Activity() {
                                 currentTouchMode=savedTouch;touchView.configure(savedTouch,game,activeHudStore.read(titleId))
                                 pendingRecoveryTouch=null
                                 applySavedResolution()
-                                rumble.enabled=settings.rumble
+                                rumble.enabled=!screenOnly && settings.rumble
                                 (0..3).filter { controllers.sourceFor(it)!=null }.forEach { publishGamepad(it) }
                                 progress?.dismiss()
                                 if (videoRecoveryDialog === progress) videoRecoveryDialog = null
@@ -3815,6 +4073,49 @@ open class MainActivity : Activity() {
         if (pendingLoadingGame != null) queuePanel.updateQueue(status)
     }
 
+    private fun showSound(back: () -> Unit) {
+        fun reopen() { showSound(back) }
+        com.xcloud.tclnative.ui.dashboard.SoundPanel(this, webrtcClient?.sound,
+            test = if (activeGame == null) micCheck::start else null,
+            party = if (remotePlayReturn != null && !sessionSaved && !screenOnly) ({
+                val voice = webrtcClient?.canUseMicrophone() == true
+                val text = if (voice) "No Guia, entre em Partes e bate-papos. Para conversar, use o microfone da partida."
+                    else "No Guia, entre em Partes e bate-papos. O canal de voz remoto está indisponível. Use um headset no Xbox."
+                ConsoleDialogs.message(this, "Party Chat", text, listOf(ConsoleAction("Abrir Guia") {
+                    auxiliaryHandler.post { pressXboxButton() }
+                }, ConsoleAction("Voltar") { reopen() }))
+                Unit
+            }) else null,
+            hold = holdToTalk, toggle = {
+                pressTalk(false)
+                webrtcClient?.setMicrophoneMuted(true)
+                holdToTalk = !holdToTalk
+                getSharedPreferences("sound", MODE_PRIVATE).edit().putBoolean("ptt",holdToTalk).apply()
+                updateTalkButton()
+                reopen()
+            }, back = back).show()
+    }
+
+    private fun updateTalkButton() {
+        if (!::talkButton.isInitialized) return
+        val show = holdToTalk && activityResumed && gamePresentationActive && transmissionReady &&
+            !isInPictureInPictureMode && !sessionSaved && !devicePlatform.television &&
+            webrtcClient?.canUseMicrophone() == true && hasWindowFocus()
+        talkButton.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun pressTalk(down: Boolean) {
+        if (down) {
+            if (!holdToTalk || talking || !gameplayInputEnabled()) return
+            talking = true
+            toggleMicrophone()
+        } else {
+            if (talking) webrtcClient?.setMicrophoneMuted(true)
+            talking = false
+        }
+        if (::talkButton.isInitialized) talkButton.isPressed = talking
+    }
+
     private fun toggleMicrophone() {
         if (sessionSaved) return
         if(transmissionRecovery?.phase!=TransmissionRecoveryState.Phase.ACTIVE) return
@@ -3831,6 +4132,7 @@ open class MainActivity : Activity() {
             return
         }
         val generation=playbackGeneration
+        val wasHold = holdToTalk
         microphoneJob=mainScope.launch {
             try {
                 if(!rtc.microphoneNegotiated()) {
@@ -3842,7 +4144,8 @@ open class MainActivity : Activity() {
                         rtc.applyChatAnswer(answer)
                     }
                 }
-                if(activityVisible && generation==playbackGeneration && webrtcClient===rtc) rtc.setMicrophoneMuted(false)
+                if(activityVisible && generation==playbackGeneration && webrtcClient===rtc &&
+                    wasHold == holdToTalk && (!holdToTalk || talking && gameplayInputEnabled())) rtc.setMicrophoneMuted(false)
             } catch(cancelled: CancellationException) {
                 withContext(NonCancellable) { rtc.rejectChat() };throw cancelled
             } catch(error: Exception) {
@@ -3853,9 +4156,11 @@ open class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int,permissions: Array<out String>,grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if (requestCode == 2207 && activeGame == null && activityVisible && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            micCheck.start()
         if(requestCode==2206) {
             val generation=pendingMicrophoneGeneration;pendingMicrophoneGeneration=null
-            if(generation==playbackGeneration && activityVisible && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) toggleMicrophone()
+            if(!holdToTalk && generation==playbackGeneration && activityVisible && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) toggleMicrophone()
         }
     }
     private fun cancelPlayback() {
@@ -3969,6 +4274,7 @@ open class MainActivity : Activity() {
     private fun updateJoystickDispatch() { joystickDispatch.request(activityVisible && immediateJoystickForSession && gameplayInputEnabled()) }
 
     private fun combinedInput(slot: Int,physicalOverride: GamepadState?=null): GamepadState {
+        if (screenOnly) return GamepadState()
         val raw=physicalOverride ?: controllers.physical(slot)
         val device=controllers.deviceFor(slot)?.let(InputDevice::getDevice)
         val source=controllers.sourceFor(slot)
@@ -3977,15 +4283,16 @@ open class MainActivity : Activity() {
             nanoTest.noteLocalController()
         }
         val profile=when {
-            source is ControllerSource.Usb -> controllerProfiles.read(source.profileKey)
-            device!=null -> controllerProfiles.read(controllerProfiles.key(device))
+            source is ControllerSource.Usb -> controllerProfiles.readFor(source.profileKey, gameControllerPrefix)
+            device!=null -> controllerProfiles.readFor(controllerProfiles.key(device), gameControllerPrefix)
             else -> null
         }
         val physical=profile?.apply(raw) ?: raw
         controllerPath.record(slot,source,raw,physical,profile)
         val base=controllers.combined(slot,physical)
         if (slot!=0) return base
-        val merged=if(sessionDesktopMode==DesktopInputMode.EMULATED) ControllerRouter.merge(base,desktopGamepad.state()) else base
+        val playerOne = if (phonePad != null) ControllerRouter.merge(base, phoneState) else base
+        val merged=if(sessionDesktopMode==DesktopInputMode.EMULATED) ControllerRouter.merge(playerOne,desktopGamepad.state()) else playerOne
         val guideButtons=if (::guideTouchControls.isInitialized) guideTouchControls.buttons else 0
         return gyro.apply(if (guideButtons==0) merged else merged.copy(buttons=merged.buttons or guideButtons))
     }
@@ -4019,6 +4326,7 @@ open class MainActivity : Activity() {
     }
 
     private fun resumeGyro(settings: PlaybackSettings) {
+        if (screenOnly) return
         val controllerId = gyroControllerId()
         gyro.start(settings.gyroMode,settings.gyroSensitivity,currentTouchMode==TouchMode.NATIVE,
             settings.gyroNativeTouch || controllers.sourceFor(0)!=null || localControllerPresent(),
@@ -4064,12 +4372,12 @@ open class MainActivity : Activity() {
         controllers.existingSlot(android)?.let { return it }
         if (!televisionInput) {
             if (!AndroidGamepadPolicy.supportsGamepad(source)) return 0
-            return if (register) controllers.slot(android).also { if(it==0) refreshControllerGyro() } else null
+            return if (register) controllers.slot(deviceId, InputDevice.getDevice(deviceId)?.descriptor).also { if(it==0) refreshControllerGyro() } else null
         }
         val hasPrimary=controllers.sourceFor(0)!=null
         if(hasPrimary && !controllers.coOp) return null
         if(deviceId>=0 && confirmedGamepad && register) {
-            return controllers.slot(android).also { if(it==0) refreshControllerGyro() }
+            return controllers.slot(deviceId, InputDevice.getDevice(deviceId)?.descriptor).also { if(it==0) refreshControllerGyro() }
         }
         return 0.takeUnless { hasPrimary }
     }
@@ -4258,6 +4566,8 @@ open class MainActivity : Activity() {
         usbShortcutHeld=0
         usbNavigation.clear();usbBlockedButtons=usbDirect.currentInput().buttons
         if(::touchView.isInitialized) touchView.releaseInputs()
+        phoneState = GamepadState()
+        phoneArmed = false
         controllers.reset()
         webrtcClient?.resetInput()
         rumble.enabled=false; rumble.stop()
@@ -4375,6 +4685,8 @@ open class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) pressTalk(false)
+        updateTalkButton()
         renderStatistics()
         updateJoystickDispatch()
         if (!hasFocus) {
@@ -4382,7 +4694,7 @@ open class MainActivity : Activity() {
             resetController()
         }
         else {
-            rumble.enabled=!sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
+            rumble.enabled=!screenOnly && !sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
             resumeAuxiliaryInput();resynchronizeUsbInput()
             ImmersiveWindow.apply(window,edgeToEdge=true)
         }
@@ -4429,6 +4741,7 @@ open class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        updateTalkButton()
         syncGameplayNotificationCondition()
         offerCaptureDocument()
         if (!isInPictureInPictureMode) {
@@ -4443,6 +4756,10 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        pressTalk(false)
+        updateTalkButton()
+        micCheck.close()
+        externalPlayback?.enable(false)
         renderStatisticsOverlay()
         syncGameplayNotificationCondition()
         super.onPause()
@@ -4454,7 +4771,7 @@ open class MainActivity : Activity() {
         if (activeGame == null || sessionSaved) dashboard?.resumeArtworkIfPaused()
         if (!sessionSaved) { webrtcClient?.resumeAudio();webrtcClient?.setAudioForeground(!isInPictureInPictureMode) }
         usbRumble.setForeground(true);usbDirect.setForeground(true)
-        rumble.enabled=!sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
+        rumble.enabled=!screenOnly && !sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
         updateJoystickDispatch()
         renderStatistics()
         if(activeGame==null && dashboard!=null && controlPanel.visibility==View.VISIBLE && transitionPanel.visibility!=View.VISIBLE) {
@@ -4464,6 +4781,7 @@ open class MainActivity : Activity() {
         }
     }
     override fun onStop() {
+        endPhonePairing()
         activityVisible = false
         stopGameRecording()
         if (miniPlayerSession && !isChangingConfigurations && activeGame != null) {
@@ -4488,6 +4806,8 @@ open class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        externalPlayback?.enable(false)
+        endPhonePairing()
         activityVisible = false
         stopGameRecording()
         val closingRecording = recordingClosed

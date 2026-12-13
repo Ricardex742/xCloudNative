@@ -239,7 +239,9 @@ class GameTouchView(context: Context,
         model=VirtualGamepad(hudWidth,hudHeight,
             if (controls == null) page else HudPreset.GAMEPAD,
             if (controls == null) configuration else HudSettings(),
-            controls, officialPressMs, hudLeft, hudTop)
+            controls, officialPressMs, hudLeft, hudTop,
+            spaced = controls == null && context.getSharedPreferences("handheld", Context.MODE_PRIVATE)
+                .getBoolean("spaced", resources.configuration.smallestScreenWidthDp >= 600))
     }
     internal fun installOfficialControls(layout: OfficialTouchLayout?) {
         if (officialLayout == layout || isEditing && officialEdit == null && layout != null) return

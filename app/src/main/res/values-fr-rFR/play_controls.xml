@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_connecting">Connexion…</string>
+    <string name="hold_to_talk">Parler</string>
+    <string name="mic_peak">Niveau %1$d%% · pic %2$d%%</string>
+    <string name="mic_done">Test terminé · pic %1$d%%</string>
+    <string name="mic_unavailable">Le micro n’est pas disponible sur Android.</string>
+</resources>

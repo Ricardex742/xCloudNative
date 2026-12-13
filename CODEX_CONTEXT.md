@@ -2,6 +2,16 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Recursos Android e Remote Play em validação
+
+- A validação local cobre o protocolo de pareamento em sockets de teste, a liberação dos comandos após reconectar, os perfis e comandos remotos com dados simulados, a distribuição de jogadores, o HUD de tablet e a importação seletiva por conta. Ainda é preciso validar sessões reais.
+- Em Vídeo › Renderizadores, a consulta de H.264 por hardware e modos a 60 FPS lê as capacidades declaradas pelo Android. A Surface, a negociação com o serviço e o decoder escolhido só são confirmados na sessão. A seleção da Saída direta permanece explícita.
+- Em Áudio, o medidor de microfone é local e temporário. Na partida, pressionar para falar depende de permissão e chatStream. O WebRTC mantém a captura da sessão. O painel tenta obter o AudioTrack do módulo WebRTC instalado para rotear a saída e aplicar efeitos só àquela sessão de áudio. Revalidar o acesso ao atualizar a biblioteca. Conferir troca de headset, pausa, eco e voz com duas contas em hardware.
+- Os perfis de console podem priorizar candidatos ICE locais por até 450 ms antes das alternativas, pedir 1440p experimental e usar só tela. Com vídeo abaixo de 1440p por 15 s, a sessão remota pede 1080p. O Xbox controla a resolução recebida. O Guia dá acesso a grupos de voz no console. As ações explícitas de energia e de abrir jogos instalados usam XCCS com autorização Xbox Live e exigem validação em console real.
+- O perfil do controle aceita um ajuste específico por jogo e conta. A identificação independente de motores de gatilho depende de quatro vibradores expostos pelo Android 12 ou superior. Para parear o HUD do celular com a TV, usar a mesma sub-rede IPv4 privada e confirmar o código na TV. O protocolo local autentica comandos com chaves efêmeras e exige estado neutro após reconexão. Validar perda de Wi-Fi, foco e coop em aparelhos.
+- O backup v1 usa categorias selecionáveis, prévia, mesclagem ou substituição. Favoritos exigem o identificador derivado da mesma conta. Credenciais, autorizações, histórico de sessão e áudio de microfone ficam fora do arquivo. Testar os seletores de arquivos e Downloads em Android TV.
+- Em telas de 600 dp ou mais o HUD padrão recebe espaçamento adicional, respeitando posições personalizadas. A apresentação externa opcional reutiliza a superfície EGL com o Renderizador Nativo. Validar conexão, retirada do cabo, rotação e retomada em tablet. Os testes locais e a automação de inicialização não substituem as verificações físicas.
+
 ## Oferta de nuvem
 
 O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A opção experimental CLOUDGAMING foi retirada. Preferências antigas de oferta são ignoradas e os tokens de conta continuam válidos para tentar o login normal. O diagnóstico de conexão copia o estágio, o status HTTP e o código sanitizado do serviço. **Ajuda e diagnóstico › Testar conexão** consulta o país estimado pela Cloudflare e a autorização XGPUWEB sem abrir jogo.

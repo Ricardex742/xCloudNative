@@ -35,9 +35,10 @@ internal object LiveResolutionPanel {
             dialog.body.addView(dialog.text("$mode · 720p", 16))
         }
         for (option in StreamResolution.entries) {
-            if (remote && option !in listOf(StreamResolution.HD_720, StreamResolution.HD_1080)) continue
+            if (remote && option == StreamResolution.HD_1080_HQ) continue
             val mark = if (option == current.resolution) "✓ " else ""
-            val row = dialog.addMenuItem(mark + option.label) {
+            val experimental = if (remote && option == StreamResolution.QHD_1440) " · experimental" else ""
+            val row = dialog.addMenuItem(mark + option.label + experimental) {
                 if (active()) {
                     select(option)
                 }

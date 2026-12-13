@@ -42,6 +42,23 @@ data class ControllerProfile(val leftDeadzone: Int=0,val rightDeadzone: Int=0,va
 class ControllerProfileStore(context: Context) {
     private val prefs=context.getSharedPreferences("controller_profiles",Context.MODE_PRIVATE)
     private val cache=mutableMapOf<String,ControllerProfile>()
+    fun invalidate() = cache.clear()
+
+    fun gamePrefix(account: String, title: String) =
+        "title/" + com.xcloud.tclnative.catalog.GameLibrary.accountKey(account) + "/" +
+            com.xcloud.tclnative.catalog.GameLibrary.accountKey(title.uppercase()) + "/"
+
+    fun has(key: String) = prefs.contains(key)
+    fun readFor(key: String, prefix: String?): ControllerProfile {
+        if (prefix == null) return read(key)
+        val scoped = prefix + key
+        return if (has(scoped)) read(scoped) else read(key)
+    }
+
+    fun savedDevices(key: String): List<String> {
+        val scope = key.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+        return prefs.all.keys.filter { it.startsWith(scope) && '/' !in it.removePrefix(scope) && it != key }.sorted()
+    }
     fun key(device: InputDevice): String = "${device.vendorId}:${device.productId}:${device.descriptor}"
     fun read(key: String): ControllerProfile = cache.getOrPut(key) { runCatching {
         val obj=JSONObject(prefs.getString(key,"{}")!!)

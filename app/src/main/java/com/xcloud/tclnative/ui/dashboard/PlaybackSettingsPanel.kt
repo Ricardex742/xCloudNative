@@ -79,6 +79,10 @@ class PlaybackSettingsPanel(
     private val switchImageScope: (() -> Unit)? = null,
     private val imageStatus: (() -> String)? = null,
     private val originalPreview: (() -> Boolean)? = null,
+    private val soundOptions: ((() -> Unit) -> Unit)? = null,
+    private val screenOptions: (() -> Unit)? = null,
+    private val phonePad: (() -> Unit)? = null,
+    private val backup: (() -> Unit)? = null,
     private val toggleOriginal: (() -> Unit)? = null
 ) {
     private var currentPage=SettingsPage.ROOT
@@ -144,6 +148,7 @@ class PlaybackSettingsPanel(
                         }
                     }
                     addSetting(UiText.text("Conta e amigos"),UiText.text("Contas Xbox, tempo de jogo e catálogo."),ConsoleGlyph.ACCOUNT) { showAccount() }
+                    backup?.let { addMenuItem(ConsoleGlyph.SETTINGS, "Backup e restauração", it) }
                     recentHomeChannel?.let { addMenuItem(ConsoleGlyph.RECENT, UiText.text("Jogados recentemente na TV"), it) }
                     addSetting(UiText.text("Ajuda e diagnóstico"),UiText.text("Estatísticas e informações para resolver problemas."),ConsoleGlyph.DIAGNOSTICS) { showDiagnostics() }
                 }
@@ -185,6 +190,7 @@ class PlaybackSettingsPanel(
             save(value,value.copy(matchDisplayMode=!value.matchDisplayMode)) { showVideo() }
         }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
+        screenOptions?.let { addMenuItem(ConsoleGlyph.DISPLAY, "Tablet e tela externa", it) }
         if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         if(!compatibility(value)) {
             val profile=ImageProfiles.selected(value)
@@ -604,12 +610,41 @@ class PlaybackSettingsPanel(
             add(rendererLabel(false) to !selected)
             if (directSupported) add(rendererLabel(true) to selected)
         }
-        return choices(UiText.text("Renderizadores"), UiText.join(
+        val dialog = choices(UiText.text("Renderizadores"), UiText.join(
             UiText.text("A Saída direta usa H.264 por hardware e prioriza o menor atraso. Os filtros salvos ficam inativos."),
             "\n\n", UiText.text("Vale na próxima partida.")), entries) { index ->
             save(current, current.copy(tryDirectOutput = index == 1))
         }
+        val activity = context as? android.app.Activity
+        val report = dialog.text("Consultando o decoder H.264…", 18, color = DashboardTheme.muted)
+        dialog.body.addView(report)
+        val job = CoroutineScope(Dispatchers.Main.immediate).launch {
+            val result = when {
+                Build.VERSION.SDK_INT < 29 -> "Saída direta indisponível. Requer Android 10 ou superior."
+                activity?.isInMultiWindowMode == true || activity?.isInPictureInPictureMode == true ->
+                    "Para usar a Saída direta, volte à tela cheia."
+                else -> withContext(Dispatchers.IO) { directVideoSupport() }
+            }
+            report.text = result
+        }
+        dialog.addCleanup { job.cancel() }
+        return dialog
     }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun directVideoSupport(): String = runCatching {
+        val type = android.media.MediaFormat.MIMETYPE_VIDEO_AVC
+        val hardware = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.isHardwareAccelerated && it.supportedTypes.any { mime -> mime.equals(type, true) } }
+        if (hardware.isEmpty()) return@runCatching "O Android não anunciou decoder H.264 por hardware."
+        val modes = listOf(StreamResolution.HD_720, StreamResolution.HD_1080, StreamResolution.QHD_1440)
+            .filter { mode -> hardware.any { codec ->
+                runCatching { codec.getCapabilitiesForType(type).videoCapabilities
+                    ?.areSizeAndRateSupported(mode.width,mode.height,60.0) == true }.getOrDefault(false)
+            } }
+        val sizes = modes.joinToString(" · ") { "${it.height}p" }.ifBlank { "resoluções não informadas" }
+        "H.264 por hardware · 60 FPS declarados · $sizes\nA partida na nuvem confirma a Saída direta. Remote Play exige o Renderizador Nativo."
+    }.getOrDefault("O Android não informou os recursos do decoder.")
 
     fun chooseCodec(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
@@ -733,6 +768,7 @@ class PlaybackSettingsPanel(
             UiText.text("Escolhe como os jogos respondem ao toque no celular."),ConsoleGlyph.TOUCH) { chooseTouch() }
         gameControls?.let { addMenuItem(ConsoleGlyph.TOUCH,UiText.text("HUD e controles deste jogo"),it) }
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Controle físico e coop local")) { showPhysical() }
+        phonePad?.let { addMenuItem(ConsoleGlyph.CONTROLLER, "Celular como controle", it) }
         addIdleGamepadCadence(value) { showControls() }
         nanoCloudConnect?.let { test ->
             addMenuItem(ConsoleGlyph.NETWORK,UiText.text("Teste do Xbox Nano")) { test { showControls() } }
@@ -944,6 +980,7 @@ class PlaybackSettingsPanel(
                     audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,values[it],0);onReturn()
                 }
             },
+            soundOptions?.let { open -> settingAction(ConsoleGlyph.AUDIO, "Dispositivos, voz e equalizador") { open(onReturn) } },
             microphone?.let { settingAction(ConsoleGlyph.MICROPHONE,microphoneLabel(),it) },
             if(liveVideoMode!=null) null else ConsoleAction(UiText.text("Perfil de áudio: {0}", UiText.nested(current.audioMode.label))) {
                 choices(UiText.text("Perfil de áudio"), UiText.text("Solicita saída de áudio de baixa latência no Android 8 ou superior. O sistema pode ignorar o pedido. Padrão mantém o comportamento atual. Vale na próxima partida; volte ao padrão se houver estalos ou cortes."),

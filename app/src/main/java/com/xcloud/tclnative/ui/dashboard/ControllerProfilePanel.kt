@@ -8,26 +8,54 @@ import com.xcloud.tclnative.settings.ControllerProfile
 import com.xcloud.tclnative.settings.ControllerProfileStore
 import com.xcloud.tclnative.settings.StickCurve
 import com.xcloud.tclnative.webrtc.UsbControllerRumble
+import com.xcloud.tclnative.webrtc.ControllerSource
 
 class ControllerProfilePanel(private val context: Context,private val store: ControllerProfileStore,private val usbSources: () -> List<com.xcloud.tclnative.webrtc.ControllerSource.Usb> = { emptyList() },
     private val hiddenAndroid: (Int) -> Boolean={ false },private val changed: () -> Unit={}) {
+    internal var gamePrefix: String? = null
+    internal var gameName: String? = null
+    internal var player: (ControllerSource) -> Int? = { null }
+    internal var primary: ((ControllerSource) -> Unit)? = null
+
     fun show(back: () -> Unit): ConsoleDialog {
         val devices=InputDevice.getDeviceIds().map(InputDevice::getDevice).filterNotNull().filter(UsbControllerRumble::isGamepad).filterNot { hiddenAndroid(it.id) }
         if(devices.isEmpty() && usbSources().isEmpty()) return ConsoleDialogs.message(context,UiText.text("Perfis de controle"),UiText.text("Conecte um controle e pressione um botão para o Android identificá-lo."),
             listOf(ConsoleAction(UiText.text("Voltar"),back)),onCancel=back)
-        return settingsMenu(context,UiText.text("Perfis de controle"),ConsoleGlyph.CONTROLLER,devices.map { device -> ConsoleAction(device.name) { edit(device,back) } }+
-            usbSources().map { source -> ConsoleAction(source.name+" • USB") { edit(source.name,source.profileKey,back) } },back=back)
+        return settingsMenu(context,UiText.text("Perfis de controle"),ConsoleGlyph.CONTROLLER,devices.map { device -> ConsoleAction(listOfNotNull(player(ControllerSource.Android(device.id))?.let { "P${it + 1}" }, device.name).joinToString(" · ")) {
+            edit(device, back)
+        } }+
+            usbSources().map { source -> ConsoleAction(listOfNotNull(player(source)?.let { "P${it + 1}" }, source.name + " • USB").joinToString(" · ")) { selectScope(source.name, source.profileKey, source, back) } },back=back)
     }
     fun edit(device: InputDevice,back: () -> Unit): ConsoleDialog {
-        return edit(device.name,store.key(device),back)
+        return selectScope(device.name, store.key(device), ControllerSource.Android(device.id), back)
     }
-    private fun edit(name: String,key: String,back: () -> Unit): ConsoleDialog {
-        val value=store.read(key)
-        fun save(profile: ControllerProfile) { store.save(key,profile);changed();edit(name,key,back) }
+    private fun selectScope(name: String, key: String, source: ControllerSource, back: () -> Unit): ConsoleDialog {
+        val scope = gamePrefix
+        if (scope == null && primary == null) return edit(name,key,back)
+        val rows = mutableListOf(ConsoleAction("Perfil padrão") { edit(name, key, back) })
+        primary?.let { choose ->
+            rows += ConsoleAction("Usar como jogador 1") { choose(source); show(back) }
+        }
+        if (scope != null) {
+            val scoped = scope + key
+            rows += ConsoleAction("Somente em ${gameName.orEmpty()}") {
+                edit(name, scoped, back, key)
+            }
+            if (store.has(scoped)) rows += ConsoleAction("Voltar ao perfil padrão neste jogo") {
+                store.reset(scoped)
+                changed()
+                show(back)
+            }
+        }
+        return settingsMenu(context, name, ConsoleGlyph.CONTROLLER, rows, back = { show(back) })
+    }
+    private fun edit(name: String,key: String,back: () -> Unit, base: String? = null): ConsoleDialog {
+        val value=store.read(if (base != null && !store.has(key)) base else key)
+        fun save(profile: ControllerProfile) { store.save(key,profile);changed();edit(name,key,back,base) }
         fun choices(title: String,values: List<Pair<String,Boolean>>,apply: (Int)->Unit) {
             settingsPanel(context,title,ConsoleGlyph.SLIDERS).apply {
                 values.forEachIndexed { i,(label,selected) -> val row=addMenuItem(UiText.text("{0}  {1}",UiText.nested(if(selected) "✓" else "○"),UiText.nested(label))) { apply(i) };if(selected) focusFirst(row) }
-                addAction(UiText.text("Voltar")) { edit(name,key,back) };setOnCancelListener { edit(name,key,back) };show()
+                addAction(UiText.text("Voltar")) { edit(name,key,back,base) };setOnCancelListener { edit(name,key,back,base) };show()
             }
         }
         val deadzones=listOf(0,2,5,10,15,20,30,40);val sensitivity=listOf(25,50,75,100,125,150,175,200)
@@ -49,9 +77,20 @@ class ControllerProfilePanel(private val context: Context,private val store: Con
                             save(value.copy(mapping=value.mapping+(source to targets[it].first)))
                         }
                     }
-                },back={ edit(name,key,back) })
+                },back={ edit(name,key,back,base) })
             },
-            ConsoleAction(UiText.text("Restaurar este controle")) { store.reset(key);changed();edit(name,key,back) }
+            ConsoleAction("Copiar perfil de outro controle") {
+                val keys = store.savedDevices(key)
+                if (keys.isEmpty()) ConsoleDialogs.message(context, name, "Nenhum outro perfil salvo neste escopo.",
+                    listOf(ConsoleAction("Voltar") { edit(name,key,back,base) }), onCancel = { edit(name,key,back,base) })
+                else settingsMenu(context, "Perfis salvos", ConsoleGlyph.CONTROLLER, keys.map { other ->
+                    val profile = store.read(other)
+                    ConsoleAction("${other.substringAfterLast('/').take(24)} · L ${profile.leftSensitivity}% · R ${profile.rightSensitivity}%") {
+                        save(profile)
+                    }
+                }, back = { edit(name, key, back, base) })
+            },
+            ConsoleAction(UiText.text("Restaurar este controle")) { store.reset(key);changed();edit(name,key,back,base) }
         ),back={ show(back) })
     }
     companion object {

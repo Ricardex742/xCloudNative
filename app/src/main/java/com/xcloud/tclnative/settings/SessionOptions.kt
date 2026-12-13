@@ -106,6 +106,7 @@ enum class SessionOptionField(val key: String) {
 
 /** Account-scoped, field-level overrides. Existing full snapshots remain explicit overrides. */
 class SessionOptionsStore(private val context: Context, account: String, legacyAccount: String? = null) {
+    internal val portablePreferences get() = prefs
     private val accountPrefs = preferences(account)
     private val prefs get() = accountPrefs.getString("migrated_to", null)
         ?.takeIf(verifiedAccount::matches)?.let(::preferences) ?: accountPrefs

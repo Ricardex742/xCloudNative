@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_connecting">接続中…</string>
+    <string name="hold_to_talk">話す</string>
+    <string name="mic_peak">レベル %1$d%% · ピーク %2$d%%</string>
+    <string name="mic_done">テスト完了 · ピーク %1$d%%</string>
+    <string name="mic_unavailable">Android でマイクを使用できません。</string>
+</resources>

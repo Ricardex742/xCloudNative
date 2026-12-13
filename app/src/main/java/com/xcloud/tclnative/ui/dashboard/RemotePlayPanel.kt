@@ -1,6 +1,8 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
+import com.xcloud.tclnative.signaling.ConsoleActions
+import kotlinx.coroutines.*
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -33,6 +35,9 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
     }
     private var reload: (() -> Unit)? = null
     private var setupPage: ConsoleDialog? = null
+    var actions: ConsoleActions? = null
+    private val commands = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+    private var commandDialog: ConsoleDialog? = null
     var profiles: RemotePlayProfileStore? = null
     private var profilePanel: RemotePlayProfilePanel? = null
 
@@ -41,6 +46,8 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
         dialog.body.addView(content, LinearLayout.LayoutParams(-1, -2))
         dialog.focusFirst(dialog.addAction(UiText.text("Voltar")) {})
         dialog.addCleanup {
+            commands.cancel()
+            commandDialog?.dismiss()
             setupPage?.dismiss()
             setupPage = null
             profilePanel?.close()
@@ -133,6 +140,10 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
             }.apply { id = View.generateViewId(); minimumHeight = minTouch }
             details.addView(test, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dialog.px(8) })
         }
+        actions?.let { client ->
+            val manage = dialog.keyButton("Ações do console") { manageConsole(client, selected) }
+            details.addView(manage, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dialog.px(8) })
+        }
         val selectedMarker = ConsoleIconDrawable(ConsoleGlyph.CONTROLLER, dialog.px(22).coerceAtLeast(1),
             ColorStateList.valueOf(DashboardTheme.accent))
         val rows = mutableListOf<android.widget.TextView>()
@@ -167,6 +178,51 @@ internal class RemotePlayPanel(private val context: Context, private val openPag
         }
         select(selected)
         rows[consoles.indexOf(selected)].requestFocus()
+    }
+
+    private fun manageConsole(client: ConsoleActions, console: RemoteConsole) {
+        val name = console.name
+        fun runAction(block: suspend () -> Unit) {
+            val progress = ConsoleDialog(context, name).apply {
+                body.addView(text("Consultando o Xbox…", 20))
+                show()
+            }
+            commandDialog = progress
+            val job = commands.launch {
+                try { block() }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) {
+                    ensureActive()
+                    commandDialog = ConsoleDialogs.message(context, name,
+                        "O Xbox não confirmou a solicitação. Confira os recursos remotos e o estado do console.")
+                } finally { progress.dismiss() }
+            }
+            progress.setOnCancelListener { job.cancel() }
+        }
+        fun send(action: ConsoleActions.Action, game: ConsoleActions.Game? = null) {
+            runAction {
+                client.send(console, action, game)
+                commandDialog = ConsoleDialogs.message(context, name, "Solicitação aceita pelo serviço Xbox.",
+                    listOf(ConsoleAction("Atualizar") { reload?.invoke() }))
+            }
+        }
+        commandDialog = ConsoleDialogs.menu(context, name, listOf(
+            ConsoleAction("Ligar console") { send(ConsoleActions.Action.ON) },
+            ConsoleAction("Abrir jogo instalado") {
+                runAction {
+                    val games = client.installed(console)
+                    commandDialog = if (games.isEmpty()) ConsoleDialogs.message(context, name, "Nenhum jogo disponível.")
+                    else ConsoleDialogs.menu(context, "Jogos de $name", games.map { game ->
+                        ConsoleAction(game.name) { send(ConsoleActions.Action.OPEN, game) }
+                    })
+                }
+            },
+            ConsoleAction("Desligar console") {
+                commandDialog = ConsoleDialogs.message(context, name,
+                    "Desligar $name e interromper o jogo de quem estiver usando o console?",
+                    listOf(ConsoleAction("Cancelar") {}, ConsoleAction("Desligar") { send(ConsoleActions.Action.OFF) }))
+            }
+        ))
     }
 
     private fun showPreparation() {

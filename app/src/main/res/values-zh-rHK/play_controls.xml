@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_connecting">正在連線…</string>
+    <string name="hold_to_talk">說話</string>
+    <string name="mic_peak">音量 %1$d%% · 峰值 %2$d%%</string>
+    <string name="mic_done">測試完成 · 峰值 %1$d%%</string>
+    <string name="mic_unavailable">Android 無法使用麥克風。</string>
+</resources>

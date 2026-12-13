@@ -9,15 +9,18 @@ import com.xcloud.tclnative.webrtc.StreamResolution
 import org.json.JSONObject
 
 internal enum class RemoteResolution(val stream: StreamResolution?) {
-    AUTO(null), HD(StreamResolution.HD_720), FULL_HD(StreamResolution.HD_1080);
+    AUTO(null), HD(StreamResolution.HD_720), FULL_HD(StreamResolution.HD_1080),
+    QHD(StreamResolution.QHD_1440);
 
-    val label get() = stream?.label ?: UiText.text("Automático")
+    val label get() = if (this == QHD) "1440p · experimental" else stream?.label ?: UiText.text("Automático")
 }
 
 internal data class RemotePlayProfile(
     val resolution: RemoteResolution = RemoteResolution.AUTO,
     val maxBitrateKbps: Int = 0,
-    val microphone: Boolean = false
+    val microphone: Boolean = false,
+    val preferLan: Boolean = false,
+    val screenOnly: Boolean = false
 ) {
     fun options(locale: String) = SessionOptions(locale = locale, resolution = resolution.stream,
         maxBitrateKbps = maxBitrateKbps).normalized()
@@ -36,12 +39,14 @@ internal class RemotePlayProfileStore(context: Context, account: String) {
         val resolution = RemoteResolution.entries.firstOrNull { it.name == stored.optString("resolution") }
             ?: RemoteResolution.AUTO
         val bitrate = stored.optInt("bitrate").takeIf { it in 1000..50000 } ?: 0
-        return RemotePlayProfile(resolution, bitrate, stored.optBoolean("microphone"))
+        return RemotePlayProfile(resolution, bitrate, stored.optBoolean("microphone"),
+            stored.optBoolean("preferLan"), stored.optBoolean("screenOnly"))
     }
 
     fun save(serverId: String, profile: RemotePlayProfile) {
         val record = JSONObject().put("resolution", profile.resolution.name)
             .put("bitrate", profile.options("pt-BR").maxBitrateKbps).put("microphone", profile.microphone)
+            .put("preferLan", profile.preferLan).put("screenOnly", profile.screenOnly)
         prefs.edit().putString("profile:" + key(serverId), record.toString()).apply()
     }
 

@@ -28,6 +28,15 @@ internal class RemotePlayProfilePanel(
                     save(profile.copy(resolution = it))
                 }
             }
+            if (profile.resolution == RemoteResolution.QHD)
+                body.addView(text("Se o Xbox enviar vídeo abaixo de 1440p por 15 s, o app pedirá 1080p.", 18))
+            fun state(active: Boolean) = if (active) "Ativado" else "Desativado"
+            addSetting("Preferir rede local", state(profile.preferLan), ConsoleGlyph.NETWORK) {
+                save(profile.copy(preferLan = !profile.preferLan))
+            }
+            addSetting("Só tela · controle ligado ao Xbox", state(profile.screenOnly), ConsoleGlyph.CONTROLLER) {
+                save(profile.copy(screenOnly = !profile.screenOnly))
+            }
             addSetting(UiText.text("Bitrate máximo"), SessionOptionsPanel.bitrateLabel(profile.maxBitrateKbps), ConsoleGlyph.SPEED) {
                 choices(UiText.text("Bitrate máximo"), SessionOptionsPanel.bitrateOptions, profile.maxBitrateKbps,
                     { SessionOptionsPanel.bitrateLabel(it) }) { save(profile.copy(maxBitrateKbps = it)) }

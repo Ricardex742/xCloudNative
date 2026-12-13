@@ -11,6 +11,8 @@ import android.view.InputDevice
 
 /** Addresses the gamepad's actuator, never the phone's or TV remote's vibrator. */
 class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: UsbControllerRumble?=null,private val phoneVibrator: () -> Vibrator?={ null }) {
+    var motorOrder: ((InputDevice) -> List<Int>?)? = null
+    private val separate = mutableMapOf<Int, List<Vibrator>>()
     var directRumble: ((RumbleCommand) -> Boolean)?=null
     var stopDirect: (() -> Unit)?=null
     var directDiagnostics: (() -> String?)?=null
@@ -31,6 +33,7 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
                 running.remove(command.player)?.cancel();generation[command.player]++
                 return@post
             }
+            separate.remove(command.player)?.forEach { runCatching { it.cancel() } }
             val id=deviceFor(command.player)
             if(id==null && (command.player!=0 || !touchRumble)) return@post
             commands++
@@ -39,6 +42,34 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
                 generation[command.player]++
                 usbCommands++;usb.play(command,id)
                 return@post
+            }
+            if (id != null && Build.VERSION.SDK_INT >= 31) {
+                val pad = InputDevice.getDevice(id)
+                val order = pad?.let { motorOrder?.invoke(it) }
+                if (pad != null && order != null && order.size == 4 && order.distinct().size == 4) {
+                    val motors = order.map { pad.vibratorManager.getVibrator(it) }
+                    if (motors.all { it.hasVibrator() }) {
+                        running.remove(command.player)?.cancel()
+                        separate[command.player] = motors
+                        val token = ++generation[command.player]
+                        val levels = listOf(command.strong,command.weak,command.leftTrigger,command.rightTrigger)
+                        if (command.durationMs <= 0 || command.intensity == 0) return@post
+                        fun fire(remaining: Int) {
+                            if (!enabled || generation[command.player] != token || deviceFor(command.player) != id) return
+                            motors.forEachIndexed { index, motor ->
+                                if (levels[index] > 0) runCatching {
+                                    motor.vibrate(VibrationEffect.createOneShot(command.durationMs.coerceAtMost(5000).toLong(),
+                                        (levels[index]*255/100).coerceIn(1,255)))
+                                }
+                            }
+                            if (remaining > 0) handler.postDelayed({ fire(remaining-1) },
+                                (command.durationMs.coerceAtMost(5000) + command.delayMs).toLong())
+                        }
+                        handler.postDelayed({ fire(command.repeat.coerceIn(0,15)) },command.delayMs.toLong())
+                        androidCommands++
+                        return@post
+                    }
+                }
             }
             val vibrator=(if(id==null) phoneVibrator() else InputDevice.getDevice(id)?.vibrator)?.takeIf { it.hasVibrator() } ?: return@post
             androidCommands++
@@ -62,6 +93,8 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
     fun stop() {
         generation.indices.forEach { generation[it]++ }
         handler.removeCallbacksAndMessages(null)
+        separate.values.flatten().forEach { runCatching { it.cancel() } }
+        separate.clear()
         running.values.forEach { runCatching { it.cancel() } }; running.clear()
         usb?.stop()
         stopDirect?.invoke()
@@ -75,11 +108,11 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
         else devices.joinToString("\n\n") { UiText.text("{0} • {1}\nVibração exposta pelo Android: {2}",UiText.nested(it.name),UiText.nested("%04x:%04x".format(it.vendorId,it.productId)),UiText.nested(if(it.vibrator.hasVibrator()) UiText.text("sim") else UiText.text("não"))) } +
             UiText.text("\n\nO dongle e o driver do Android precisam oferecer vibração. Trocar o modo do controle para XInput pode mudar o suporte; o app não altera o firmware.")
     }
-    fun test() {
+    fun test(strength: Int = 50) {
         InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }.filterNotNull().filter {
             it.sources and InputDevice.SOURCE_GAMEPAD==InputDevice.SOURCE_GAMEPAD || it.sources and InputDevice.SOURCE_JOYSTICK==InputDevice.SOURCE_JOYSTICK
         }.forEach { device -> if(device.vibrator.hasVibrator()) runCatching {
-            if(Build.VERSION.SDK_INT>=26) device.vibrator.vibrate(VibrationEffect.createOneShot(250,128)) else device.vibrator.vibrate(250)
+            if(Build.VERSION.SDK_INT>=26) device.vibrator.vibrate(VibrationEffect.createOneShot(250,(strength * 255 / 100).coerceIn(1,255))) else device.vibrator.vibrate(250)
         } }
     }
 }

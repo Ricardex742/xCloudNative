@@ -46,7 +46,8 @@ class RemotePlaySession internal constructor(
     override val gssvToken: String,
     override val baseUri: String,
     internal val credentialGeneration: Long,
-    internal val accountId: String = ""
+    internal val accountId: String = "",
+    internal val commandAuthorization: (suspend () -> String)? = null
 ) : StreamingAuthorization
 
 data class XCloudSession(
@@ -382,7 +383,14 @@ class XalAuthenticator(
             ?: throw java.io.IOException("REMOTE_PLAY_AUTH: credencial ausente")
         credentials.requireCurrent(grant.generation)
         val hash = grant.user.getJSONObject("DisplayClaims").getJSONArray("xui").getJSONObject(0).getString("uhs")
-        return RemotePlaySession(token, uri.toString().trimEnd('/'), grant.generation, hash)
+        val consoleUser = grant.user.getString("Token")
+        val generation = grant.generation
+        return RemotePlaySession(token, uri.toString().trimEnd('/'), generation, hash) {
+            credentials.requireCurrent(generation)
+            val header = xboxAuthorization(consoleUser, hash)
+            credentials.requireCurrent(generation)
+            header
+        }
     }
 
     private class StreamingGrant(val user: JSONObject, val xsts: JSONObject, val generation: Long)
@@ -430,14 +438,18 @@ class XalAuthenticator(
     /** Read-only social services require the Xbox Live audience, never the streaming bearer. */
     suspend fun loadXboxSocialAuthorization(): Result<String> = result {
         val profile = currentProfile()
-        val (token, hash) = profile
+        val header = xboxAuthorization(profile.token, profile.hash)
+        requireCurrent(profile)
+        header
+    }
+
+    private suspend fun xboxAuthorization(token: String, hash: String): String {
         val response=JSONObject(post(endpoints.xstsAuthorizeUrl,"SOCIAL_XSTS",json(JSONObject()
             .put("RelyingParty","http://xboxlive.com").put("TokenType","JWT").put("Properties",JSONObject()
                 .put("SandboxId","RETAIL").put("UserTokens",JSONArray().put(token))))))
-        requireCurrent(profile)
         val user=response.optJSONObject("DisplayClaims")?.optJSONArray("xui")?.optJSONObject(0)
             ?.optString("uhs")?.takeIf { it.isNotBlank() } ?: hash
-        "XBL3.0 x=$user;${response.getString("Token")}"
+        return "XBL3.0 x=$user;${response.getString("Token")}"
     }
 
     /** Optional Xbox profile grant is separate from GSSV/console transfer and never blocks playing. */

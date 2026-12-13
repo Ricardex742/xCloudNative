@@ -95,6 +95,16 @@ class GameLibrary(private val context: Context, accountId: String, legacyAccount
         target.favorites.saved = Collections.unmodifiableSet(next)
         added
     }
+    internal fun importFavorites(ids: Set<String>, replace: Boolean) = synchronized(libraryWrites) {
+        val target = account
+        val previous = target.favorites.saved
+        val next = if (replace) ids.toSet() else previous + ids
+        if (!target.prefs.edit().putStringSet("favorites", next).commit()) {
+            target.prefs.edit().putStringSet("favorites", previous).apply()
+            throw java.io.IOException("FAVORITES_WRITE")
+        }
+        target.favorites.saved = Collections.unmodifiableSet(next)
+    }
     fun recordPlayed(id: String, now: Long = System.currentTimeMillis()) {
         val prefs = account.prefs
         val data = runCatching { JSONObject(prefs.getString("plays", "{}")!!) }.getOrDefault(JSONObject())

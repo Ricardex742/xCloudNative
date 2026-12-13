@@ -45,8 +45,19 @@ internal fun remoteMediaRoute(local: RtcSample?, remote: RtcSample?, networkPref
     }
 }
 
+internal fun onLocalNetwork(sdp: String, prefixes: List<Pair<InetAddress, Int>>): Boolean {
+    val parts = sdp.trim().split(Regex("\\s+"))
+    if (parts.getOrNull(6) != "typ" || parts.getOrNull(7) != "host") return false
+    val address = numericAddress(parts[4]) ?: return false
+    return prefixes.any { (local, prefix) -> local != address && sameSubnet(local,address,prefix) }
+}
+
 private fun candidateAddress(candidate: RtcSample?): InetAddress? {
     val address = (candidate?.values?.get("address") ?: candidate?.values?.get("ip")) as? String ?: return null
+    return numericAddress(address)
+}
+
+private fun numericAddress(address: String): InetAddress? {
     if (':' in address) {
         if (!address.matches(Regex("[0-9a-fA-F:.]{2,45}"))) return null
         return runCatching { InetAddress.getByName(address) }.getOrNull()
@@ -56,7 +67,7 @@ private fun candidateAddress(candidate: RtcSample?): InetAddress? {
     return InetAddress.getByAddress(parts.map(Int::toByte).toByteArray())
 }
 
-private fun sameSubnet(local: InetAddress, remote: InetAddress, prefix: Int): Boolean {
+internal fun sameSubnet(local: InetAddress, remote: InetAddress, prefix: Int): Boolean {
     val left = local.address
     val right = remote.address
     if (left.size != right.size || prefix !in 1..left.size * 8) return false

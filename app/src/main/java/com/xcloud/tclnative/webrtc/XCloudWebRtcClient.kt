@@ -51,7 +51,8 @@ class XCloudWebRtcClient(
     trySkipAudioSamples: Boolean = false,
     directVideoTarget: DirectVideoTarget? = null,
     networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT,
-    internal val fixedNetworkOnly: Boolean = false
+    internal val fixedNetworkOnly: Boolean = false,
+    private val preferLan: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
     private val lowPlayout = VideoLatencyPolicy.forceShortPlayout(network, lowLatencyVideo,
@@ -62,6 +63,7 @@ class XCloudWebRtcClient(
     private val peerGeneration=java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var iceGathering: LocalIceGathering?=null
     private val iceReports=CopyOnWriteArrayList<String>()
+    @Volatile private var tryingLan = false
     private val connected = CompletableDeferred<Unit>()
     private val preferredProbeFailed=CompletableDeferred<Unit>()
     @Volatile private var probingPreferredFamily: Int?=null
@@ -113,6 +115,7 @@ class XCloudWebRtcClient(
     internal fun remoteRouteObservation() = networkRoutes.remoteObservation()
     fun iceDiagnostics(): String = iceReports.joinToString("\n").ifBlank { UiText.text("ICE local: aguardando coleta") }+"\n"+networkRoutes.diagnostics()
     private val mainHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    internal val sound = SessionAudioControls(appContext)
     private val audioDevice: JavaAudioDeviceModule
     private val playbackSamples = AudioSamplePolicy.keepPeakCallback(trySkipAudioSamples && !compatibility, outputGain)
     internal val canRecordPlayout get() = playbackSamples && !closed.get()
@@ -135,7 +138,7 @@ class XCloudWebRtcClient(
         if(!closed.get()) audioTracks.forEach { it.setVolume(playbackVolume(gain)) }
     } }
     fun currentInputMetrics(): InputMetrics = inputPump?.metrics ?: InputMetrics()
-    fun audioDiagnostics()=audioSession.diagnostics()+"\n"+AudioPlaybackPolicy.diagnostics(audioMode)+"\n"+audioMetrics.diagnostics()+
+    fun audioDiagnostics()=audioSession.diagnostics()+"\nSaída: ${sound.output() ?: "n/d"} · ${sound.effectStatus}"+"\n"+AudioPlaybackPolicy.diagnostics(audioMode)+"\n"+audioMetrics.diagnostics()+
         "\nAUDIO_PCM/${if (playbackSamples) "CALLBACK" else "BYPASSED"}\n"+UiText.text("\n{0}\n{1} • chatStream anunciado: {2} • áudio enviado: {3} B",UiText.nested(peakGuard.diagnostics()),UiText.nested(microphoneStatus),UiText.nested(chatSupported),UiText.nested(micBytes))
     /** Returns false when the selected gain can only be applied by the next audio module. */
     fun setOutputGain(percent: Int): Boolean {
@@ -260,6 +263,11 @@ class XCloudWebRtcClient(
         micTrack?.dispose();micTrack=null;micSource?.dispose();micSource=null;chatNegotiated=false
         microphoneStatus=UiText.text("Microfone: negociação não concluída; mudo")
     }
+    private fun attachAudioControls() {
+        runCatching { sound.started(audioDevice) }
+        if (closed.get() || !audioSession.playing) sound.close()
+    }
+
     fun resumeAudio() { if(synchronized(audioLock) { audioTracks.isNotEmpty() }) audioSession.requestFocus() }
     fun inputDiagnostics(): String = currentInputMetrics().let { "XBOX/CHANNEL_DOWN=${it.xboxPresses} CHANNEL_UP=${it.xboxReleases}\n" } + (if(nativeTouch)
         UiText.text("Toque nativo: {0}; espaço de input: {1}; slot virtual 0: {2}",UiText.nested(if(touchEnabled) UiText.text("sinalizado ativo") else UiText.text("desativado")),UiText.nested(inputDimensions?.let { "${it.width}×${it.height}" } ?: UiText.text("aguardando metadata")),UiText.nested(if(handshake.gamepadSync.registered) "registro enviado" else UiText.text("aguardando canal")))
@@ -308,8 +316,11 @@ class XCloudWebRtcClient(
                 override fun onWebRtcAudioRecordError(message: String) { rejected() }
             })
             .setAudioTrackStateCallback(object: JavaAudioDeviceModule.AudioTrackStateCallback {
-                override fun onWebRtcAudioTrackStart() { audioSession.playing=true }
-                override fun onWebRtcAudioTrackStop() { audioSession.playing=false }
+                override fun onWebRtcAudioTrackStart() {
+                    audioSession.playing = true
+                    mainHandler.post { if (!closed.get() && audioSession.playing) attachAudioControls() }
+                }
+                override fun onWebRtcAudioTrackStop() { audioSession.playing=false; sound.close() }
             })
             .setAudioTrackErrorCallback(object: JavaAudioDeviceModule.AudioTrackErrorCallback {
                 override fun onWebRtcAudioTrackInitError(message: String) { audioSession.error=UiText.text("inicialização: {0}",UiText.nested(message.take(180))) }
@@ -381,6 +392,10 @@ class XCloudWebRtcClient(
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 if (!current()) return
                 val preferring=probingPreferredFamily
+                if (tryingLan && state == PeerConnection.IceConnectionState.FAILED) {
+                    preferredProbeFailed.complete(Unit)
+                    return
+                }
                 onConnectionStateChanged(IceFamilyPolicy.connectionMessage(state?.name,preferring))
                 when (state) {
                     PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> connected.complete(Unit)
@@ -718,6 +733,34 @@ class XCloudWebRtcClient(
 
     override suspend fun addRemoteCandidates(candidates: List<IceCandidate>) {
         val pc = peerConnection ?: throw IOException("TRANSPORT: PeerConnection ausente")
+        if (preferLan) {
+            val prefixes = activeRemotePrefixes(appContext)
+            val (local, others) = candidates.partition { com.xcloud.tclnative.net.onLocalNetwork(it.sdp, prefixes) }
+            if (local.isNotEmpty() && others.isNotEmpty()) {
+                tryingLan = true
+                val accepted = try {
+                    val count = local.count { pc.addIceCandidate(it) }
+                    if (count > 0) {
+                        withTimeoutOrNull(450) {
+                            kotlinx.coroutines.selects.select<Unit> {
+                                connected.onAwait { }
+                                preferredProbeFailed.onAwait { }
+                            }
+                        }
+                    }
+                    count
+                } finally {
+                    tryingLan = false
+                }
+                if (closed.get() || peerConnection !== pc) {
+                    throw IOException("TRANSPORT: sessão encerrada")
+                }
+                val alternatives = others.count { pc.addIceCandidate(it) }
+                if (accepted + alternatives == 0) throw IOException("ICE_REMOTE: nenhum candidato aceito pelo WebRTC")
+                iceReports.add("ICE/LAN_FIRST local=$accepted alternatives=$alternatives")
+                return
+            }
+        }
         probingPreferredFamily=ipPreference.preferredFamily?.takeIf { candidates.any(IceFamilyPolicy::isIpv6) && candidates.any { !IceFamilyPolicy.isIpv6(it) } }
         try {
             val attempt=IceFamilyPolicy.add(candidates,ipPreference,add={ candidate ->
@@ -763,6 +806,7 @@ class XCloudWebRtcClient(
             }
             microphoneActive = false
             synchronized(audioLock) { audioTracks.clear() }
+            cleanup.step("session-effects") { sound.close() }
             cleanup.step("audio-focus") { audioSession.close() }
             cleanup.step("transport") { closePeerTransport() }
             cleanup.step("mic-track") { micTrack?.dispose() }

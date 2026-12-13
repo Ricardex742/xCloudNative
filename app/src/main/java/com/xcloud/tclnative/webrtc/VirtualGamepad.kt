@@ -15,11 +15,17 @@ data class TouchControl(val label: String,val x: Float,val y: Float,val radius: 
                         val relativeStick: Boolean = false,
                         val toggle: Boolean = false)
 
+private val tabletPositions = mapOf(
+    "a" to (.85f to .84f), "b" to (.94f to .70f), "x" to (.76f to .70f), "y" to (.85f to .56f),
+    "move" to (.15f to .70f), "right" to (.59f to .72f), "dpad" to (.33f to .80f),
+    "lt" to (.10f to .35f), "rt" to (.90f to .35f), "map" to (.38f to .14f), "pause" to (.62f to .14f)
+)
+
 /** No game-state inference: context pages are switched explicitly, gestures combine simultaneous inputs. */
 class VirtualGamepad(private val width: Int,private val height: Int,
                      preset: HudPreset=HudPreset.GAMEPAD,private val settings: HudSettings=HudSettings(),
                      private var official: List<HudElement>?=null, private val officialPressMs: Long = 0,
-                     private val left: Int = 0, private val top: Int = 0) {
+                     private val left: Int = 0, private val top: Int = 0, private val spaced: Boolean = false) {
     private data class Contact(var control: TouchControl,var x: Float,var y: Float,var time: Long,
                                val startX: Float=x,val startY: Float=y,
                                var lookX: Float=0f,var lookY: Float=0f,var lookAt: Long=Long.MIN_VALUE,
@@ -46,8 +52,10 @@ class VirtualGamepad(private val width: Int,private val height: Int,
             if(action!=null && element.action!=null) gesture.copy(action=HudAction((gesture.action.keys-element.action.keys)+action.keys))
             else gesture
         }
-        TouchControl(element.label,left + ((custom?.x ?: element.x)*width).coerceIn(paddingX,width-paddingX),
-            top + ((custom?.y ?: element.y)*height).coerceIn(r,height-r),r,element.kind,action?.buttons ?: 0,
+        val tablet = spaced && preset == HudPreset.GAMEPAD && official == null && custom == null
+        val position = if (tablet) tabletPositions[element.id] else null
+        TouchControl(element.label,left + ((position?.first ?: custom?.x ?: element.x)*width).coerceIn(paddingX,width-paddingX),
+            top + ((position?.second ?: custom?.y ?: element.y)*height).coerceIn(r,height-r),r,element.kind,action?.buttons ?: 0,
             element.id,binding,element.icon,element.shape,element.dragLook,element.page,action,gestures,element.stickAxis,
             element.officialAppearance,element.axisActionThreshold,element.relativeStick,element.toggle)
     }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_connecting">Bağlanıyor…</string>
+    <string name="hold_to_talk">Konuş</string>
+    <string name="mic_peak">Seviye %%%1$d · en yüksek %%%2$d</string>
+    <string name="mic_done">Test tamamlandı · en yüksek %%%1$d</string>
+    <string name="mic_unavailable">Android mikrofonu kullanıma sunamadı.</string>
+</resources>
