@@ -44,11 +44,12 @@ class MotionFrameSinkTest {
             if(fail)throw IllegalStateException("injected EGL failure")
             return ByteArray(32){signature.toByte()}
         }
-        override fun interpolate(timestampNs: Long): VideoFrame? {
-            if(leases>=2)return null
+        override fun interpolate(timestampNs: Long): MotionFrameResult {
+            if (leases >= 2) return MotionFrameResult.Unavailable
             leases++
             val b=Buffer {leases--;if(leases==0)callback?.also {callback=null;it()}}
-            buffers+=b;return VideoFrame(b,0,timestampNs)
+            buffers += b
+            return MotionFrameResult.Generated(VideoFrame(b, 0, timestampNs))
         }
         override fun commit(){committed++}
         override fun reset(){resets++}
@@ -59,6 +60,9 @@ class MotionFrameSinkTest {
     private class NativeBackend(private val clock: Clock) : Backend(clock), NativeThirtyMotionBackend {
         private var history = false
         var gpuFrames = 0
+        var still = false
+        override fun interpolate(timestampNs: Long): MotionFrameResult =
+            if (still) MotionFrameResult.PreserveOriginal else super.interpolate(timestampNs)
         override fun prepareNativeThirty(frame: VideoFrame): Boolean {
             gpuFrames++
             clock.now += costNs
@@ -70,6 +74,41 @@ class MotionFrameSinkTest {
             super.reset()
             history = false
         }
+    }
+
+    @Test fun stillScenesUseEveryOriginalImmediatelyAndResumeInterpolationOnMotion() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        val seen = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        val originals = mutableListOf<Long>()
+        backend.still = true
+        repeat(38) {
+            originals += clock.now
+            val input = push(sink, clock.now)
+            clock.flush()
+            assertEquals(0, input.refs)
+            assertEquals(originals.last(), seen.last())
+            clock.advance(33_333_333L)
+        }
+        assertEquals(originals, seen)
+        assertEquals(FrameGenerationPhase.ORIGINAL, sink.snapshot().phase)
+        assertEquals(0L, sink.snapshot().generated)
+        assertTrue(sink.diagnostics().contains("expired=0"))
+        assertTrue(sink.diagnostics().contains("preserved originals=32"))
+        assertTrue(sink.diagnostics().contains("enabled=true"))
+
+        backend.still = false
+        val moving = clock.now
+        val input = push(sink, moving)
+        clock.flush()
+        assertEquals(moving - 16_666_666L, seen.last())
+        clock.advance(33_333_333L)
+        assertEquals(moving, seen.last())
+        assertEquals(0, input.refs)
+        assertEquals(1L, sink.snapshot().generated)
+        sink.close()
+        clock.flush()
     }
 
     private fun push(sink: MotionFrameSink,timestamp: Long): Buffer {

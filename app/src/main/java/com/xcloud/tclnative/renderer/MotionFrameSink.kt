@@ -7,10 +7,16 @@ import org.webrtc.VideoFrame
 import org.webrtc.VideoSink
 import java.util.Locale
 
+sealed interface MotionFrameResult {
+    data class Generated(val frame: VideoFrame) : MotionFrameResult
+    data object PreserveOriginal : MotionFrameResult
+    data object Unavailable : MotionFrameResult
+}
+
 interface MotionInterpolationBackend {
     /** Copies into bounded private GPU storage; only a 32x18 luma signature leaves GPU. */
     fun prepare(frame: VideoFrame): ByteArray
-    fun interpolate(timestampNs: Long): VideoFrame?
+    fun interpolate(timestampNs: Long): MotionFrameResult
     fun commit()
     fun reset()
     fun reduceWorkload(): Boolean = false
@@ -77,6 +83,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private val sortedWork = DoubleArray(work.size)
     @Volatile private var signatureProbes = 0L
     @Volatile private var gpuCadenceFrames = 0L
+    @Volatile private var preservedOriginals = 0L
     @Volatile private var bypassedProbes = 0L
     @Volatile private var arrivalTimedFrames = 0L
     @Volatile private var workloadReductions = 0
@@ -224,17 +231,31 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     }else{
                         val middle=frame.timestampNs-decision.intervalNs/2
                         val deadline=arrival+decision.intervalNs/2
-                        val synthesized=engine.interpolate(middle)
-                        engine.commit()
-                        if(synthesized==null||scheduler.nowNs()>deadline-1_000_000L){
-                            synthesized?.release();expired++;deliver(frame,false);phase=FrameGenerationPhase.LATE;reason="generated frame unavailable/late"
-                            if (useGpuCadence) consecutiveNativeMisses++
-                        }else{
+                        val midpoint = engine.interpolate(middle)
+                        try {
+                            engine.commit()
+                        } catch (error: Exception) {
+                            (midpoint as? MotionFrameResult.Generated)?.frame?.release()
+                            throw error
+                        }
+                        if (midpoint == MotionFrameResult.PreserveOriginal) {
+                            preservedOriginals++
                             consecutiveNativeMisses = 0
-                            try {deliver(synthesized,true)}finally{synthesized.release()}
-                            frame.retain();held=frame;heldDue=deadline
-                            scheduler.post(present,((deadline-scheduler.nowNs()+999_999L)/1_000_000L).coerceAtLeast(0))
-                            phase=FrameGenerationPhase.ACTIVE;reason="motion-compensated 2x; target up to ${sourceFps * 2} submitted fps"
+                            deliver(frame, false)
+                            phase = FrameGenerationPhase.ORIGINAL
+                            reason = "still scene or cut; original frame preserved"
+                        } else {
+                            val synthesized = (midpoint as? MotionFrameResult.Generated)?.frame
+                            if(synthesized==null||scheduler.nowNs()>deadline-1_000_000L){
+                                synthesized?.release();expired++;deliver(frame,false);phase=FrameGenerationPhase.LATE;reason="generated frame unavailable/late"
+                                if (useGpuCadence) consecutiveNativeMisses++
+                            }else{
+                                consecutiveNativeMisses = 0
+                                try {deliver(synthesized,true)}finally{synthesized.release()}
+                                frame.retain();held=frame;heldDue=deadline
+                                scheduler.post(present,((deadline-scheduler.nowNs()+999_999L)/1_000_000L).coerceAtLeast(0))
+                                phase=FrameGenerationPhase.ACTIVE;reason="motion-compensated 2x; target up to ${sourceFps * 2} submitted fps"
+                            }
                         }
                     }
                 }
@@ -298,12 +319,13 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     }
     fun snapshot()=FrameGenerationSnapshot(when {
         !enabled -> phase
+        phase==FrameGenerationPhase.ORIGINAL -> phase
         (generatedRate ?: 0.0)>0 -> FrameGenerationPhase.ACTIVE
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | preserved originals=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,preservedOriginals,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}

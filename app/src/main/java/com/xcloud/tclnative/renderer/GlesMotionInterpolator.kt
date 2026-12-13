@@ -50,6 +50,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var fenceTimeouts = 0L
     private var fenceFallback = false
     private val pixels=ByteBuffer.allocateDirect(32*18*4)
+    private val gatePixel = ByteBuffer.allocateDirect(4)
     private val luma=ByteArray(32*18)
     private var width=0;private var height=0;private var rotation=0
     private var quality = MotionQuality.FULL
@@ -107,9 +108,9 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             thumbnail!!.draw(signature!!, size.width, size.height, mapOf("source" to current!!.textureId))
         }finally{copyTimer?.end()}
     }
-    override fun interpolate(timestampNs: Long): VideoFrame? {
-        if(!valid||closing)return null
-        val slot=slots.firstOrNull {!it.busy} ?: return null
+    override fun interpolate(timestampNs: Long): MotionFrameResult {
+        if (!valid || closing) return MotionFrameResult.Unavailable
+        val slot = slots.firstOrNull { !it.busy } ?: return MotionFrameResult.Unavailable
         if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
         val (workWidth, workHeight) = workingSize
         slot.target!!.setSize(workWidth, workHeight)
@@ -137,8 +138,13 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             midpoint!!.draw(slot.target!!, width, height, mapOf("source" to now, "history_tex" to before,
                 "flow_forward" to forward!!.textureId, "flow_backward" to backward!!.textureId) + gateTextures, protection)
         }finally{flowTimer?.end()}
-        if (!producerReady()) return null
+        if (!producerReady()) return MotionFrameResult.Unavailable
         pendingSourceRead = false
+        if (gpuCadence && !sceneHasMotion(checkNotNull(motionGate))) {
+            // The mask is ready after the existing GPU handoff. Keep the full-sized original
+            // when the shader would otherwise display a reduced history image.
+            return MotionFrameResult.PreserveOriginal
+        }
         slot.busy=true
         val buffer=TextureBufferImpl(workWidth,workHeight,VideoFrame.TextureBuffer.Type.RGB,slot.target!!.textureId,
             Matrix(),handler,yuv){
@@ -148,12 +154,20 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             handler.post {slot.busy=false;finishClose()}
         }
         // Scale the texture view at presentation, keeping the track's dimensions and Surface stable.
-        if (workWidth == width && workHeight == height) return VideoFrame(buffer, 0, timestampNs)
-        try {
-            return VideoFrame(buffer.cropAndScale(0, 0, workWidth, workHeight, width, height), 0, timestampNs)
+        val frame = if (workWidth == width && workHeight == height) VideoFrame(buffer, 0, timestampNs) else try {
+            VideoFrame(buffer.cropAndScale(0, 0, workWidth, workHeight, width, height), 0, timestampNs)
         } finally {
             buffer.release()
         }
+        return MotionFrameResult.Generated(frame)
+    }
+
+    private fun sceneHasMotion(gate: GlTextureFrameBuffer): Boolean {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, gate.frameBufferId)
+        gatePixel.clear()
+        GLES20.glReadPixels(0, 0, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, gatePixel)
+        GlUtil.checkNoGLES2Error("motion scene mask readback")
+        return (gatePixel.get(0).toInt() and 255) >= 128
     }
     /** Publish shared texture only after producer GPU work completes. A timeout drops this synthetic frame. */
     private fun producerReady(): Boolean {
@@ -214,7 +228,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
         width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
-        if (gpuCadence) "GPU-only 32x18" else "readback 32x18",
+        if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else "readback 32x18",
         if (fenceEnabled) "FENCE" else if (fenceFallback) "FINISH_FALLBACK" else "FINISH", fenceTimeouts)
     override fun close(released: () -> Unit){
         if(this.released){released();return}

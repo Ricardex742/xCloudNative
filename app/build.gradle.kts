@@ -22,7 +22,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 195
-        versionName = "0.50.27-streaming-base"
+        versionName = "0.50.27-frame-stability"
     }
 
     signingConfigs {
