@@ -241,7 +241,7 @@ class GameTouchView(context: Context,
             if (controls == null) configuration else HudSettings(),
             controls, officialPressMs, hudLeft, hudTop,
             spaced = controls == null && context.getSharedPreferences("handheld", Context.MODE_PRIVATE)
-                .getBoolean("spaced", resources.configuration.smallestScreenWidthDp >= 600))
+                .getBoolean("spaced", false))
     }
     internal fun installOfficialControls(layout: OfficialTouchLayout?) {
         if (officialLayout == layout || isEditing && officialEdit == null && layout != null) return

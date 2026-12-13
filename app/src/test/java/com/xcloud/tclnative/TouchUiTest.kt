@@ -64,6 +64,27 @@ class TouchUiTest {
             assertTrue(view.dispatchTouchEvent(it));it.recycle()
         }
     }
+    @Test fun tabletSpacingOptInMovesTheHitAreaAndReleasesTheButton() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val prefs = activity.getSharedPreferences("handheld", android.content.Context.MODE_PRIVATE)
+        try {
+            prefs.edit().putBoolean("spaced", true).apply()
+            var state = GamepadState()
+            val view = GameTouchView(activity, { state = it }, { fail("Unexpected native touch") }, { _,_ -> null }, {})
+            activity.setContentView(view)
+            view.configure(TouchMode.VIRTUAL)
+            layout(view)
+            val button = VirtualGamepad(1280,720, spaced = true).controls.single { it.id == "a" }
+            pointer(view, MotionEvent.ACTION_DOWN, button.x, button.y)
+            assertEquals(16, state.buttons)
+            pointer(view, MotionEvent.ACTION_UP, button.x, button.y)
+            assertEquals(GamepadState(), state)
+        } finally {
+            prefs.edit().remove("spaced").apply()
+            controller.pause().stop().destroy()
+        }
+    }
     @Test fun virtualOverlaySendsButtonsAndReleasesOnFocusLossWithoutAWebView() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         var state=GamepadState()

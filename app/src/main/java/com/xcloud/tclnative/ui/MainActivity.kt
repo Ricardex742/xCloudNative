@@ -801,7 +801,7 @@ open class MainActivity : Activity() {
     private fun showScreenOptions(back: () -> Unit) {
         val prefs = getSharedPreferences("handheld", MODE_PRIVATE)
         val external = prefs.getBoolean("external", false)
-        val spaced = prefs.getBoolean("spaced", resources.configuration.smallestScreenWidthDp >= 600)
+        val spaced = prefs.getBoolean("spaced", false)
         val info = if (playbackSettings.tryDirectOutput) "A Saída direta tem prioridade. Escolha o Renderizador Nativo para separar as telas."
             else "Com o Renderizador Nativo, o vídeo vai para uma tela de apresentação Android disponível. Use HUD virtual ou controle físico."
         ConsoleDialog(this, "Tablet e tela externa").apply {
