@@ -1688,7 +1688,9 @@
     <string name="ui_6781a54eb82903f7">"直接輸出（實驗功能）"</string>
     <string name="ui_3cb6670d126fc8f0" formatted="false">"算繪器"</string>
     <string name="ui_18d26985c8079aab" formatted="false">"原生算繪器"</string>
-    <string name="ui_12e296b9a1050b9f" formatted="false">"直接輸出需要 Android 10 以上版本、標準或輕量 H.264 硬體解碼，以及未套用濾鏡的畫面。"</string>
+    <string name="ui_379e143ef2f9668c" formatted="false">"直接輸出使用 H.264 硬體解碼，並優先降低延遲。已儲存的濾鏡不會生效。"</string>
+    <string name="ui_495174def14f4c4a" formatted="false">"直接輸出無法使用。請在設定 › 影片 › 算繪器中選擇原生算繪器。"</string>
+    <string name="ui_9cc6565c9a165ec6" formatted="false">"使用原生算繪器時可錄製。"</string>
     <string name="ui_9d717142d8fa9f2c">"已送出請求，正在等待 Xbox 的新影格…"</string>
     <string name="ui_e13441dae3abd6e9">"已收到所選解析度的影片。"</string>
     <string name="ui_d39fae9ba7ae2dc9">"影片原本就是此解析度。僅憑畫面尺寸無法確認 HQ 畫質。"</string>

@@ -165,8 +165,6 @@ open class MainActivity : Activity() {
     private var statisticsSettings=StatisticsSettings()
     private var latestMetrics: StreamMetrics?=null
     private var liveResolutionAttempt: LiveResolutionAttempt? = null
-    private var directImageAllowed = false
-    private var directCaptureJob: Job? = null
     private var latestInput=InputMetrics()
     private var activityResumed = false
     private var transmissionReady = false
@@ -684,13 +682,13 @@ open class MainActivity : Activity() {
         }
         val display = window.decorView.display
         val tv4k = devicePlatform.television && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
-            (settings.nativeUpscaling || (settings.fsr != FsrMode.OFF && settings.videoMode != VideoMode.COMPATIBILITY))
+            (settings.nativeUpscaling || (!settings.tryDirectOutput && settings.fsr != FsrMode.OFF &&
+                settings.videoMode != VideoMode.COMPATIBILITY))
         surfaceRenderer.setFrameRateMatching(playbackDisplay.apply(display, settings.displayCadence, tv4k))
         AppControllerWindows.refreshPlaybackDisplay(this)
     }
 
     private var displaySuspendedForWindow = false
-    private var playbackOrientation = Configuration.ORIENTATION_UNDEFINED
 
     private fun refreshPlayingDisplay() {
         if (!sessionSaved && activeGame != null) {
@@ -701,13 +699,6 @@ open class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
-            if (::surfaceRenderer.isInitialized && !devicePlatform.television &&
-                playbackOrientation != Configuration.ORIENTATION_UNDEFINED && playbackOrientation != newConfig.orientation) {
-                surfaceRenderer.preferEgl("ORIENTATION_CHANGED")
-            }
-            playbackOrientation = newConfig.orientation
-        }
         if (::rootLayout.isInitialized) {
             rootLayout.requestApplyInsets()
             updatePortraitLayout()
@@ -774,10 +765,7 @@ open class MainActivity : Activity() {
         val wasWindowed = displaySuspendedForWindow
         displaySuspendedForWindow = windowed
         if (windowed) {
-            if (::surfaceRenderer.isInitialized) {
-                surfaceRenderer.preferEgl(if (isInPictureInPictureMode) "PICTURE_IN_PICTURE" else "MULTI_WINDOW")
-                surfaceRenderer.suspendHighRateGeneration()
-            }
+            if (::surfaceRenderer.isInitialized) surfaceRenderer.suspendHighRateGeneration()
             restoreVideoOutput()
         }
         else if (wasWindowed) {
@@ -1840,14 +1828,7 @@ open class MainActivity : Activity() {
         } ?: settings)
     }
     private fun applyImageProcessing(settings: PlaybackSettings) {
-        val image = ImageProfiles.forRendering(settings)
-        directImageAllowed = image.fsr == FsrMode.OFF && !image.imageTreatment.active &&
-            image.imageTreatment.simpleSharpness == 0 && image.sharpness == 0 &&
-            image.saturation == 100 && image.brightness == 0 && image.contrast == 100 &&
-            image.reconstruction.strength == 0 && !image.imageLab.enabled &&
-            image.effectiveImageComparison() != ImageComparison.SPLIT &&
-            image.presentationPacing == PresentationPacing.OFF && image.presentationRate.fps == 0
-        if (!directImageAllowed && surfaceRenderer.preferEgl("IMAGE_PROCESSING")) webrtcClient?.requestVideoKeyframe()
+        val image = ImageProfiles.forRendering(settings, directOutput = sessionSettings?.tryDirectOutput ?: settings.tryDirectOutput)
         surfaceRenderer.setImageAdjustments(image.sharpness,image.saturation,image.brightness,image.contrast)
         surfaceRenderer.setImageTreatment(image.imageTreatment)
         surfaceRenderer.setReconstruction(image.reconstruction)
@@ -1856,7 +1837,6 @@ open class MainActivity : Activity() {
         surfaceRenderer.setFsr(image.fsr,image.fsrSharpness,image.fsrOutput)
     }
     protected open fun prepareSessionRenderer(settings: PlaybackSettings): org.webrtc.EglBase {
-        playbackOrientation = resources.configuration.orientation
         com.xcloud.tclnative.ui.dashboard.ArtworkBackend.get(this).trimForInactiveCatalog()
         surfaceRenderer.compatibility=settings.videoMode==VideoMode.COMPATIBILITY
         surfaceRenderer.presentationFps = settings.presentationRate.fps
@@ -1866,7 +1846,8 @@ open class MainActivity : Activity() {
         surfaceRenderer.nativeUpscaling=settings.nativeUpscaling
         surfaceRenderer.aspect=settings.aspect
         surfaceRenderer.minimalPostProcessingRequested=settings.videoMode.lowLatency && Build.VERSION.SDK_INT>=30
-        surfaceRenderer.prepareForSession(settings.resolution.width,settings.resolution.height)
+        surfaceRenderer.prepareForSession(settings.resolution.width, settings.resolution.height,
+            directOutput = settings.tryDirectOutput)
         return surfaceRenderer.eglBase
     }
     private fun showRumbleDiagnostics(back: () -> Unit) {
@@ -2136,7 +2117,6 @@ open class MainActivity : Activity() {
         screenshotJob = mainScope.launch {
             var file: File? = null
             try {
-                check(restoreEglForCapture()) { "CAPTURE_EGL_TIMEOUT" }
                 val bitmap = if (original) surfaceRenderer.captureOriginal() else surfaceRenderer.capturePresented()
                 try {
                     withContext(Dispatchers.IO) {
@@ -2168,22 +2148,17 @@ open class MainActivity : Activity() {
             return
         }
         if (!canCaptureGame()) return
+        if (sessionSettings?.tryDirectOutput == true) {
+            captureFailed(UiText.text("Gravação disponível com o Renderizador Nativo."))
+            back()
+            return
+        }
         GameMediaPanel.recording(this, webrtcClient?.canRecordPlayout == true, ::startGameRecording, back)
     }
 
-    private suspend fun restoreEglForCapture(): Boolean =
-        surfaceRenderer.restoreEglForCapture { webrtcClient?.requestVideoKeyframe() }
-
     private fun startGameRecording() {
-        if (!canCaptureGame() || gameRecording != null || directCaptureJob?.isActive == true) return
-        val generation = playbackGeneration
-        val peer = webrtcClient
-        directCaptureJob = mainScope.launch {
-            val ready = restoreEglForCapture()
-            if (generation != playbackGeneration || peer !== webrtcClient || !canCaptureGame()) return@launch
-            if (ready) beginGameRecording()
-            else captureFailed(UiText.text("Não foi possível gravar a partida."))
-        }
+        if (!canCaptureGame() || gameRecording != null || sessionSettings?.tryDirectOutput == true) return
+        beginGameRecording()
     }
 
     private fun beginGameRecording() {
@@ -2291,6 +2266,7 @@ open class MainActivity : Activity() {
     }
 
     private fun supportsMiniPlayer(): Boolean = Build.VERSION.SDK_INT >= 26 && !devicePlatform.television &&
+        sessionSettings?.tryDirectOutput != true &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     private fun openMiniPlayer() {
@@ -2314,7 +2290,6 @@ open class MainActivity : Activity() {
         syncGameplayNotificationCondition(inMiniPlayer)
         if (!::touchView.isInitialized) return
         if (inMiniPlayer) {
-            surfaceRenderer.preferEgl("PICTURE_IN_PICTURE")
             surfaceRenderer.suspendHighRateGeneration()
             stopGameRecording()
             miniPlayerSession = true
@@ -3072,7 +3047,8 @@ open class MainActivity : Activity() {
         joystickDispatch.request(false)
         immediateJoystickForSession=settings.videoMode.lowLatency
         val compatible=settings.videoMode==VideoMode.COMPATIBILITY
-        val canOfferCompatibility = !compatible || settings.videoCodec != VideoCodecMode.H264_BASELINE
+        val canOfferCompatibility = !settings.tryDirectOutput &&
+            (!compatible || settings.videoCodec != VideoCodecMode.H264_BASELINE)
         reportTracker?.finish(android.os.SystemClock.elapsedRealtime(),SessionEnd.REPLACED,webrtcClient?.currentInputMetrics())
         joystickDispatch.beginSession()
         touchView.beginSession()
@@ -3258,21 +3234,19 @@ open class MainActivity : Activity() {
                 suspend fun buildRtc(connection: PlaybackTransport): XCloudWebRtcClient {
                     val token = connection.epoch
                     val resolution=sessionSettings?.resolution ?: settings.resolution
-                    val directTarget = if (settings.tryDirectOutput && directImageAllowed && !compatible && !remote &&
-                        !isInMultiWindowMode && !isInPictureInPictureMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                        settings.videoCodec in setOf(VideoCodecMode.H264, VideoCodecMode.H264_BASELINE)) {
-                        val orientation = playbackOrientation
-                        surfaceRenderer.prepareDirectOutput {
-                            if (transportIsCurrent(connection)) webrtcClient?.requestVideoKeyframe()
-                        }?.also { target ->
-                            // The window can change while SurfaceHolder delivers the new Surface.
-                            when {
-                                isInPictureInPictureMode -> target.fallback("PICTURE_IN_PICTURE")
-                                isInMultiWindowMode -> target.fallback("MULTI_WINDOW")
-                                !devicePlatform.television && orientation != playbackOrientation ->
-                                    target.fallback("ORIENTATION_CHANGED")
-                            }
+                    val directTarget = if (settings.tryDirectOutput) {
+                        val unavailable = when {
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> "ANDROID_VERSION"
+                            remote -> "REMOTE_PLAY"
+                            isInMultiWindowMode || isInPictureInPictureMode -> "WINDOW_MODE"
+                            else -> null
                         }
+                        if (unavailable != null) throw DirectVideoUnavailableException(unavailable)
+                        surfaceRenderer.prepareDirectOutput { reason ->
+                            if (transportIsCurrent(connection)) {
+                                connection.failure.complete(DirectVideoUnavailableException(reason))
+                            }
+                        } ?: throw DirectVideoUnavailableException("SURFACE_TIMEOUT")
                     } else null
                     val localVideo = LocalVideoPerformanceMeter()
                     fun current() = transportIsCurrent(connection)
@@ -3331,7 +3305,8 @@ open class MainActivity : Activity() {
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
                     trySkipAudioSamples=settings.trySkipAudioSamples,directVideoTarget=directTarget,
-                    networkMode=sessionOptions.networkMode,fixedNetworkOnly=fixedOnly,
+                    networkMode=if (settings.tryDirectOutput) StreamNetworkMode.LATENCY else sessionOptions.networkMode,
+                    fixedNetworkOnly=fixedOnly,
                     onServerDisconnect = { notice -> runOnUiThread {
                         if (current()) connection.failure.complete(XboxServerDisconnectException(notice))
                     } },

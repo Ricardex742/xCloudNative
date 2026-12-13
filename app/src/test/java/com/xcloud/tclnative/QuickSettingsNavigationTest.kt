@@ -137,7 +137,9 @@ class QuickSettingsNavigationTest {
         assertEquals(original.copy(tryDirectOutput = true), store.read())
         assertTrue(activity.getSharedPreferences("stream_preferences", 0)
             .getBoolean("try_direct_tv_renderer", false))
-        assertFalse(store.read().copy(videoMode = VideoMode.COMPATIBILITY).forSession().tryDirectOutput)
+        val directSession = store.read().copy(videoMode = VideoMode.COMPATIBILITY).forSession()
+        assertTrue(directSession.tryDirectOutput)
+        assertEquals(VideoMode.LOW_LATENCY, directSession.videoMode)
 
         click(latest(), "Renderizadores: Saída direta")
         assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta" })

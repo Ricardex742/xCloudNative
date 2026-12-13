@@ -31,6 +31,7 @@ enum class FailureKind(private val sourceLabel: String) {
     ICE_FAILED("a conexão ICE falhou"), ICE_CLOSED("a conexão ICE foi fechada"),
     CHANNEL_CLOSED("o canal de controles foi fechado"), CONTROL_SEND("falha no envio de controles/configuração"),
     CODEC("erro informado pelo decoder"), RENDERER("erro na apresentação local"),
+    DIRECT_OUTPUT_UNAVAILABLE("Saída direta indisponível. Escolha Renderizador Nativo em Configurações › Vídeo › Renderizadores."),
     NO_VIDEO("nenhum quadro foi apresentado no prazo"), IO("falha de comunicação"),
     UNCLASSIFIED("erro sem classificação técnica");
     val label: String get()=UiText.text(sourceLabel)
@@ -68,7 +69,8 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
             val server=chain.filterIsInstance<XboxServerDisconnectException>().firstOrNull()
             val http=chain.filterIsInstance<CloudHttpException>().firstOrNull()
             val request=chain.filterIsInstance<CloudRequestException>().firstOrNull()
-            val rendering=chain.any { it is RenderFailureException }
+            val directOutputUnavailable=chain.any { it is DirectVideoUnavailableException }
+            val rendering=directOutputUnavailable || chain.any { it is RenderFailureException }
             val stateRejection = chain.filterIsInstance<SessionStateRejectedException>().firstOrNull()
             val message=error.message.orEmpty()
             val prefix=when {
@@ -96,6 +98,7 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
                 chain.any { it is FixedNetworkUnavailableException } -> FailureKind.FIXED_NETWORK
                 http!=null -> FailureKind.HTTP
                 prefix=="RECONNECT_TIMEOUT" -> FailureKind.TIMEOUT
+                directOutputUnavailable -> FailureKind.DIRECT_OUTPUT_UNAVAILABLE
                 rendering -> FailureKind.RENDERER
                 stage==FailureStage.TRANSPORT && message in setOf("ICE: FAILED","TRANSPORT: ICE FAILED") -> FailureKind.ICE_FAILED
                 stage==FailureStage.TRANSPORT && message in setOf("ICE: CLOSED","TRANSPORT: ICE CLOSED") -> FailureKind.ICE_CLOSED
@@ -120,6 +123,7 @@ data class SessionFailure(val stage: FailureStage,val kind: FailureKind,val http
 
 /** Preserve the rendering origin without retaining its platform error message in a report. */
 class RenderFailureException(cause: Exception): IOException("RENDERER: falha na apresentação local",cause)
+internal class DirectVideoUnavailableException(reason: String) : IOException("DIRECT/$reason")
 
 /** A terminal state returned by the provisioning endpoint, without the response body. */
 internal class SessionStateRejectedException(state: String, val serviceCode: String?) : IOException(

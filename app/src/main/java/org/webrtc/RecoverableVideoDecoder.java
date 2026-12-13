@@ -72,12 +72,6 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
     if (released || !initialized || decoder == null) return VideoCodecStatus.UNINITIALIZED;
     boolean key = image.frameType == EncodedImage.FrameType.VideoFrameKey;
-    if (decoder instanceof DirectSurfaceVideoDecoder &&
-        !((DirectSurfaceVideoDecoder) decoder).canKeepDirectOutput()) {
-      if (!key) return VideoCodecStatus.NO_OUTPUT;
-      resetRequested.set(false);
-      return restart(image, true) ? decodeCurrent(image, info) : VideoCodecStatus.FALLBACK_SOFTWARE;
-    }
     if (key && resetRequested.compareAndSet(true, false)) {
       boolean changePath = standard != null && !standardOnly && (preferStandard || (repaired && !output.receivedFrame));
       if (!restart(image, changePath)) return VideoCodecStatus.FALLBACK_SOFTWARE;
@@ -91,7 +85,7 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
       }
       preferStandard = true;
       resetRequested.set(true);
-      return decoder instanceof DirectSurfaceVideoDecoder ? VideoCodecStatus.NO_OUTPUT : VideoCodecStatus.ERROR;
+      return VideoCodecStatus.ERROR;
     }
     return result;
   }

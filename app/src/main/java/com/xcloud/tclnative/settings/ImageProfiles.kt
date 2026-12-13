@@ -78,8 +78,12 @@ object ImageProfiles {
         }
     }
 
-    internal fun forRendering(value: PlaybackSettings): PlaybackSettings =
-        if (value.fsrSharpness==0 && (value.fsr.spatialProfile || selected(value)==ImageProfile.FSR)) {
-            value.copy(fsr=FsrMode.OFF,imageTreatment=value.imageTreatment.copy(sharpening=ImageSharpening.LEGACY))
-        } else value
+    internal fun forRendering(value: PlaybackSettings, directOutput: Boolean = false): PlaybackSettings = when {
+        directOutput -> value.copy(fsr = FsrMode.OFF, sharpness = 0, saturation = 100, brightness = 0, contrast = 100,
+            imageTreatment = ImageTreatmentSettings(), reconstruction = ReconstructionSettings(),
+            imageLab = ImageLabSettings(), imageComparison = ImageComparison.PROCESSED)
+        value.fsrSharpness == 0 && (value.fsr.spatialProfile || selected(value) == ImageProfile.FSR) ->
+            value.copy(fsr = FsrMode.OFF, imageTreatment = value.imageTreatment.copy(sharpening = ImageSharpening.LEGACY))
+        else -> value
+    }
 }

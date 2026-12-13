@@ -605,7 +605,7 @@ class PlaybackSettingsPanel(
             if (directSupported) add(rendererLabel(true) to selected)
         }
         return choices(UiText.text("Renderizadores"), UiText.join(
-            UiText.text("A saída direta exige Android 10 ou superior, H.264 padrão ou leve por hardware e imagem sem filtros."),
+            UiText.text("A Saída direta usa H.264 por hardware e prioriza o menor atraso. Os filtros salvos ficam inativos."),
             "\n\n", UiText.text("Vale na próxima partida.")), entries) { index ->
             save(current, current.copy(tryDirectOutput = index == 1))
         }

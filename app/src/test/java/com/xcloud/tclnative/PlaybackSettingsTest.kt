@@ -155,6 +155,23 @@ class PlaybackSettingsTest {
         assertEquals(saved.copy(resolution=StreamResolution.HD_720),saved.forSession())
         assertEquals(PlaybackSettings(),PlaybackSettings().forSession())
     }
+
+    @Test fun directOutputUsesShortPresentationAndHardwareAvcWhileKeepingSavedFilters() {
+        val original = PlaybackSettings(tryDirectOutput = true, videoMode = VideoMode.COMPATIBILITY,
+            videoCodec = VideoCodecMode.H265, fsr = FsrMode.FSR1, sharpness = 100,
+            presentationRate = PresentationRate.FPS_30, presentationPacing = PresentationPacing.SMOOTH)
+        val session = SessionOptions(networkMode = StreamNetworkMode.QUALITY).playback(original)
+        assertTrue(session.tryDirectOutput)
+        assertEquals(VideoMode.LOW_LATENCY, session.videoMode)
+        assertEquals(VideoCodecMode.H264, session.videoCodec)
+        assertEquals(PresentationRate.AUTO, session.presentationRate)
+        assertEquals(PresentationPacing.OFF, session.presentationPacing)
+        assertEquals(VideoCodecMode.H265, original.videoCodec)
+        assertEquals(FsrMode.FSR1, original.fsr)
+        assertEquals(FsrMode.OFF, ImageProfiles.forRendering(session, directOutput = true).fsr)
+        assertEquals(0, ImageProfiles.forRendering(session, directOutput = true).sharpness)
+        assertEquals(FsrMode.FSR1, ImageProfiles.forRendering(session).fsr)
+    }
     @Test fun statisticsRequireManualActivationAndEveryNewGameStartsHidden() {
         val visibility=StatisticsVisibility()
         assertEquals(0,visibility.mode)

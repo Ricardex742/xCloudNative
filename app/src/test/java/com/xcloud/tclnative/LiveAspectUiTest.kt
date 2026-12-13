@@ -87,7 +87,7 @@ class LiveAspectUiTest {
             controller.pause().stop().destroy()
         }
     }
-    @Test fun phoneDirectOutputFallsBackToEglOnOrientationChangeAndPictureInPicture() {
+    @Test fun directOutputKeepsItsSurfaceWhenImageSettingsOrWindowChange() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val renderer = ReflectionHelpers.getField<AiPqSurfaceRenderer>(activity, "surfaceRenderer")
@@ -95,31 +95,30 @@ class LiveAspectUiTest {
         val surface = object : Surface(texture) {
             override fun isValid() = true
         }
-        var fallbacks = 0
-
-        fun startDirectOutput(): DirectVideoTarget {
-            val target = DirectVideoTarget(surface, object : DirectVideoTarget.Listener {
-                override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
-                override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
-                                                     width: Int, height: Int) = Unit
-                override fun onFallback(target: DirectVideoTarget) { fallbacks++ }
-            })
-            ReflectionHelpers.setField(renderer, "directTarget", target)
-            return target
-        }
-
+        val failures = mutableListOf<String>()
+        val target = DirectVideoTarget(surface, object : DirectVideoTarget.Listener {
+            override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+            override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
+                                                 width: Int, height: Int) = Unit
+            override fun onFailure(target: DirectVideoTarget, reason: String) { failures.add(reason) }
+        })
+        ReflectionHelpers.setField(renderer, "directTarget", target)
+        ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings(tryDirectOutput = true))
         try {
-            val rotate = startDirectOutput()
-            ReflectionHelpers.setField(activity, "playbackOrientation", Configuration.ORIENTATION_LANDSCAPE)
+            val filtered = PlaybackSettings(fsr = FsrMode.FSR1, sharpness = 100)
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "applyImageProcessing",
+                ReflectionHelpers.ClassParameter.from(PlaybackSettings::class.java, filtered))
+            assertEquals(FsrMode.OFF, ReflectionHelpers.getField<FsrMode>(renderer, "fsrMode"))
+            assertEquals("DIRECT/WAITING", renderer.directOutputState())
             activity.onConfigurationChanged(Configuration(activity.resources.configuration).apply {
                 orientation = Configuration.ORIENTATION_PORTRAIT
             })
-            assertEquals("EGL/ORIENTATION_CHANGED", rotate.state())
-
-            val miniPlayer = startDirectOutput()
             activity.onPictureInPictureModeChanged(true, activity.resources.configuration)
-            assertEquals("EGL/PICTURE_IN_PICTURE", miniPlayer.state())
-            assertEquals(2, fallbacks)
+            assertTrue(failures.isEmpty())
+            assertEquals("DIRECT/WAITING", target.state())
+            target.fail("SURFACE_LOST")
+            assertEquals("DIRECT/SURFACE_LOST", renderer.directOutputState())
+            assertEquals(listOf("SURFACE_LOST"), failures)
         } finally {
             controller.pause().stop().destroy()
             surface.release()

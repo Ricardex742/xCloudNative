@@ -1688,7 +1688,9 @@
     <string name="ui_6781a54eb82903f7">"Direct output — experimental"</string>
     <string name="ui_3cb6670d126fc8f0" formatted="false">"Renderers"</string>
     <string name="ui_18d26985c8079aab" formatted="false">"Native Renderer"</string>
-    <string name="ui_12e296b9a1050b9f" formatted="false">"Direct output requires Android 10 or later, hardware decoding for standard or lightweight H.264, and an unfiltered image."</string>
+    <string name="ui_379e143ef2f9668c" formatted="false">"Direct output uses hardware H.264 and prioritizes low latency. Saved filters stay inactive."</string>
+    <string name="ui_495174def14f4c4a" formatted="false">"Direct output unavailable. Select Native Renderer in Settings › Video › Renderers."</string>
+    <string name="ui_9cc6565c9a165ec6" formatted="false">"Recording is available with the Native Renderer."</string>
     <string name="ui_9d717142d8fa9f2c">"Request sent. Waiting for new frames from Xbox…"</string>
     <string name="ui_e13441dae3abd6e9">"Video arrived at the requested resolution."</string>
     <string name="ui_d39fae9ba7ae2dc9">"Video was already at this resolution. Dimensions cannot confirm HQ quality."</string>

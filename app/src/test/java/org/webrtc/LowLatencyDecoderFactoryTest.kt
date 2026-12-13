@@ -1,8 +1,15 @@
 package org.webrtc
 
+import android.graphics.SurfaceTexture
+import android.view.Surface
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29])
 class LowLatencyDecoderFactoryTest {
     private val avc = VideoCodecInfo("H264", mapOf("profile-level-id" to "42e01f"), emptyList())
     private val high = VideoCodecInfo("H264", mapOf("profile-level-id" to "640c1f"), emptyList())
@@ -86,5 +93,35 @@ class LowLatencyDecoderFactoryTest {
         assertEquals(listOf(avc, high), hardware.requests)
         assertEquals(listOf(avc, high), software.requests)
         assertEquals(listOf(avc), platform.requests)
+    }
+
+    @Test fun directOutputDoesNotProbeSoftwareWhenHardwareAvcIsUnavailable() {
+        val texture = SurfaceTexture(0)
+        val surface = object : Surface(texture) {
+            override fun isValid() = true
+        }
+        val failures = mutableListOf<String>()
+        val target = DirectVideoTarget(surface, object : DirectVideoTarget.Listener {
+            override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+            override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long, width: Int, height: Int) = Unit
+            override fun onFailure(target: DirectVideoTarget, reason: String) { failures.add(reason) }
+        })
+        val hardware = Factory(mapOf(vp8 to hardwareDecoder()))
+        val software = Factory(mapOf(avc to hardwareDecoder()))
+        val platform = Factory(mapOf(avc to hardwareDecoder()))
+        val factory = LowLatencyDecoderFactory(null, true, DecoderRecoveryController(), {},
+            hardware, software, platform, null, 1920, 1080, target, null)
+        try {
+            assertTrue(factory.supportedCodecs.isEmpty())
+            assertNull(factory.createDecoder(avc))
+            assertEquals(listOf(avc), hardware.requests)
+            assertTrue(software.requests.isEmpty())
+            assertTrue(platform.requests.isEmpty())
+            assertEquals(listOf("NO_HARDWARE_AVC"), failures)
+            assertEquals("DIRECT/NO_HARDWARE_AVC", target.state())
+        } finally {
+            surface.release()
+            texture.release()
+        }
     }
 }

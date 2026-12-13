@@ -1688,7 +1688,9 @@
     <string name="ui_6781a54eb82903f7">"Direktausgabe — experimentell"</string>
     <string name="ui_3cb6670d126fc8f0" formatted="false">"Renderer"</string>
     <string name="ui_18d26985c8079aab" formatted="false">"Nativer Renderer"</string>
-    <string name="ui_12e296b9a1050b9f" formatted="false">"Die Direktausgabe setzt Android 10 oder neuer, Hardwaredecodierung für Standard- oder leichtes H.264 und ein ungefiltertes Bild voraus."</string>
+    <string name="ui_379e143ef2f9668c" formatted="false">"Die Direktausgabe verwendet H.264-Hardwaredecodierung und bevorzugt geringe Latenz. Gespeicherte Filter bleiben inaktiv."</string>
+    <string name="ui_495174def14f4c4a" formatted="false">"Direktausgabe nicht verfügbar. Wähle Nativer Renderer unter Einstellungen › Video › Renderer."</string>
+    <string name="ui_9cc6565c9a165ec6" formatted="false">"Aufnahmen sind mit dem nativen Renderer verfügbar."</string>
     <string name="ui_9d717142d8fa9f2c">"Anfrage gesendet. Warte auf neue Bilder von Xbox…"</string>
     <string name="ui_e13441dae3abd6e9">"Das Video wurde in der gewünschten Auflösung empfangen."</string>
     <string name="ui_d39fae9ba7ae2dc9">"Das Video hatte bereits diese Auflösung. Die Bildgröße bestätigt keine HQ-Qualität."</string>

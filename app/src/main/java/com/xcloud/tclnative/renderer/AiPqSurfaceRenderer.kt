@@ -98,6 +98,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val originalFrame = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.channels.Channel<org.webrtc.VideoFrame>?>()
 
     internal suspend fun captureOriginal(): android.graphics.Bitmap {
+        if (directOutputOnly) return capturePresented()
         val shared = eglBase.eglBaseContext
         val request = kotlinx.coroutines.channels.Channel<org.webrtc.VideoFrame>(1, onUndeliveredElement = { it.release() })
         check(originalFrame.compareAndSet(null, request)) { "CAPTURE_BUSY" }
@@ -121,7 +122,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
 
     internal suspend fun capturePresented(): android.graphics.Bitmap {
-        val view = checkNotNull(renderer) { "CAPTURE_NO_SURFACE" }
+        val view = checkNotNull(if (directOutputOnly) directView else renderer) { "CAPTURE_NO_SURFACE" }
         check(view.holder.surface.isValid && view.width > 0 && view.height > 0)
         val size = com.xcloud.tclnative.capture.CaptureSize.fit(view.width, view.height, 4096, 4096)
         val bitmap = android.graphics.Bitmap.createBitmap(size.width, size.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -145,16 +146,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     @Volatile private var directTarget: DirectVideoTarget? = null
     private var directCadence = EglSubmissionCadence()
     @Volatile private var directSetupStatus: String? = null
+    private var directOutputOnly = false
     private val eglSubmissions = AtomicLong()
 
-    internal fun directOutputState() = directTarget?.state() ?: directSetupStatus ?: "EGL"
-    internal fun preferEgl(reason: String): Boolean {
-        val target = directTarget?.takeIf { it.available() } ?: return false
-        target.fallback(reason)
-        return true
-    }
+    internal fun directOutputState() =
+        directTarget?.state() ?: directSetupStatus ?: if (directOutputOnly) "DIRECT/WAITING" else "EGL"
 
-    internal suspend fun prepareDirectOutput(onFallback: () -> Unit): DirectVideoTarget? {
+    internal suspend fun prepareDirectOutput(onFailure: (String) -> Unit): DirectVideoTarget? {
+        retireDirectOutput()
         val view = SurfaceView(context).apply { setZOrderMediaOverlay(true) }
         val ready = CompletableDeferred<DirectVideoTarget>()
         directView = view
@@ -182,52 +181,52 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                         }
                     }
 
-                    override fun onFallback(target: DirectVideoTarget) {
+                    override fun onFailure(target: DirectVideoTarget, reason: String) {
                         post {
                             if (directTarget !== target) return@post
                             if (directView === view) {
                                 directView = null
                                 removeView(view)
                             }
-                            onFallback()
+                            onFailure(reason)
                         }
                     }
                 })
                 directTarget = target
+                applyFrameRateHint(holder)
                 ready.complete(target)
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (directView === view) applyFrameRateHint(holder)
+            }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
-                if (directView === view) directTarget?.fallback("SURFACE_LOST")
+                if (directView === view) directTarget?.fail("SURFACE_LOST")
             }
         })
         addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        val target = withTimeoutOrNull(900L) { ready.await() }
+        val target = try {
+            withTimeoutOrNull(900L) { ready.await() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (directView === view) retireDirectOutput()
+            throw cancelled
+        }
         if (target == null && directView === view) {
-            directSetupStatus = "EGL/SURFACE_TIMEOUT"
+            directSetupStatus = "DIRECT/SURFACE_TIMEOUT"
             retireDirectOutput()
         }
         return target
     }
 
-    internal suspend fun restoreEglForCapture(onFallback: () -> Unit): Boolean {
-        val target = directTarget ?: return true
-        val before = eglSubmissions.get()
-        if (preferEgl("CAPTURE")) onFallback()
-        if (!target.hasSubmitted() && before > 0) return true
-        return withTimeoutOrNull(4000L) {
-            while (eglSubmissions.get() == before) kotlinx.coroutines.delay(30L)
-            true
-        } == true
-    }
-
     private fun retireDirectOutput() {
         val view = directView
         directView = null
-        directTarget?.fallback("SURFACE_REBUILT")
+        directTarget?.retire()
         directTarget = null
-        if (view != null) removeView(view)
+        if (view != null) {
+            frameRateHintRequested = false
+            removeView(view)
+        }
     }
     private val rendererChanges = Mutex()
     private var aspectDrawer: AspectVideoDrawer? = null
@@ -258,7 +257,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     /** Keep the same remote track, peer connection, audio and Xbox allocation. Called from Main. */
     suspend fun rebuildSurface() = rendererChanges.withLock {
-        if (released) return@withLock
+        if (released || directOutputOnly) return@withLock
         val track = currentTrack
         val firstDelivery = trackFirstDelivery
         retireRenderer()
@@ -298,7 +297,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal fun setFrameRateMatching(enabled: Boolean) {
         if (matchFrameRate == enabled) return
         matchFrameRate = enabled
-        renderer?.holder?.let(::applyFrameRateHint)
+        (directView ?: renderer)?.holder?.let(::applyFrameRateHint)
     }
 
     private fun applyFrameRateHint(holder: android.view.SurfaceHolder) {
@@ -476,8 +475,15 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     init { setBackgroundColor(Color.BLACK) }
 
     /** A new renderer has a new first-frame event for every session, including retries. */
-    fun prepareForSession(expectedWidth: Int = 1920, expectedHeight: Int = 1080) {
-        check(!released && renderer == null && !rendererChanges.isLocked)
+    fun prepareForSession(expectedWidth: Int = 1920, expectedHeight: Int = 1080, directOutput: Boolean = false) {
+        check(!released && renderer == null && !directOutputOnly && !rendererChanges.isLocked)
+        directOutputOnly = directOutput
+        directSetupStatus = null
+        videoWidth = expectedWidth; videoHeight = expectedHeight
+        submittedToken.set(0)
+        eglSubmissions.set(0)
+        directCadence = EglSubmissionCadence("DIRECT")
+        if (directOutputOnly) return
         val activityManager = context.getSystemService(ActivityManager::class.java)
         val memory = activityManager?.let { manager -> ActivityManager.MemoryInfo().also(manager::getMemoryInfo) }
         systemMemoryPressure = memory?.lowMemory == true
@@ -487,11 +493,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         uhdMemoryAvailable = memory != null && !activityManager.isLowRamDevice &&
             SurfaceMemoryBudget.hasUhdHeadroom(memory.totalMem, memory.availMem, memory.threshold, memory.lowMemory)
         fsrFailure=null;treatmentFailure=null;resetTreatmentBudget()
-        videoWidth = expectedWidth; videoHeight = expectedHeight
-        submittedToken.set(0)
-        eglSubmissions.set(0)
-        directSetupStatus = null
-        directCadence = EglSubmissionCadence("DIRECT")
         createRenderer()
     }
     private fun createRenderer() {
@@ -618,7 +619,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
 
     private fun updateVideoLayout() {
-        renderer?.let { view ->
+        (directView ?: renderer)?.let { view ->
             val viewport = VideoScalingPolicy.viewport(width, height, videoWidth, videoHeight, outputAspect)
             if (view.width != viewport.width || view.height != viewport.height) requestLayout()
         }
@@ -841,6 +842,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         detachTrack()
         currentCoroutineContext().ensureActive()
         if (!current()) return
+        if (directOutputOnly) {
+            attachDirectTrack(track, firstDelivery)
+            return
+        }
         val view = renderer ?: return
         val drawer = aspectDrawer
         val id = generation
@@ -884,7 +889,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
                 if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
-                if (DirectSurfaceVideoDecoder.isSurfaceFrame(frame)) return@VideoSink
                 originalFrame.getAndSet(null)?.let { request ->
                     frame.retain()
                     if (!request.trySend(frame).isSuccess) frame.release()
@@ -909,6 +913,26 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             onRenderError?.invoke(e)
         }
     }
+
+    private fun attachDirectTrack(track: VideoTrack, firstDelivery: (Long) -> Unit) {
+        val deliveryClock = AtomicLong(Long.MIN_VALUE)
+        lastDeliveryMs = deliveryClock
+        val sink = VideoSink { frame ->
+            if (!released && lastDeliveryMs === deliveryClock && DirectSurfaceVideoDecoder.isSurfaceFrame(frame)) {
+                val now = SystemClock.elapsedRealtime()
+                if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
+            }
+        }
+        try {
+            track.addSink(sink)
+            trackSink = sink
+            currentTrack = track
+            trackFirstDelivery = firstDelivery
+        } catch (error: Exception) {
+            onRenderError?.invoke(error)
+        }
+    }
+
     suspend fun detachTransportTrack() = rendererChanges.withLock {
         resetPerformanceCadence()
         detachTrack()
@@ -950,6 +974,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         onFirstFrameSubmitted = null
         onShaderPreparation = null
         onRenderError = null
+        directOutputOnly = false
         retireRenderer()
     }
 

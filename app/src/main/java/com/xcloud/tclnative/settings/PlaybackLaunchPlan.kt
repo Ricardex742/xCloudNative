@@ -56,7 +56,8 @@ internal data class PlaybackLaunchPlan(
             options: SessionOptions?,
             remote: Boolean
         ): PlaybackSettings {
-            val base = configured.copy(videoMode = active.videoMode, videoCodec = active.videoCodec)
+            val base = configured.copy(videoMode = active.videoMode, videoCodec = active.videoCodec,
+                tryDirectOutput = active.tryDirectOutput)
             val video = options?.playback(base) ?: base.forSession()
             return if (remote) video.copy(resolution = remoteResolution(video.resolution)) else video
         }

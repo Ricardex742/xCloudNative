@@ -14,7 +14,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private static final int WAITING_FOR_OUTPUT_MS = 1800;
   private final String codecName;
   private final DirectVideoTarget target;
-  private final boolean lowLatency;
+  private boolean requestLowLatency = true;
   private final DecoderMeasurements.Inputs measurement;
   private final LinkedHashMap<Long, Long> timestamps = new LinkedHashMap<>();
   private MediaCodec codec;
@@ -28,10 +28,9 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private int initialWidth;
   private int initialHeight;
 
-  DirectSurfaceVideoDecoder(String codecName, DirectVideoTarget target, boolean lowLatency, DecoderMeasurements measurements) {
+  DirectSurfaceVideoDecoder(String codecName, DirectVideoTarget target, DecoderMeasurements measurements) {
     this.codecName = codecName;
     this.target = target;
-    this.lowLatency = lowLatency;
     this.measurement = new DecoderMeasurements.Inputs(measurements);
   }
 
@@ -45,23 +44,17 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     return VideoCodecStatus.OK;
   }
 
-  boolean canKeepDirectOutput() { return target.available() && !failed; }
-
   private VideoCodecStatus start(int encodedWidth, int encodedHeight) {
     initialWidth = encodedWidth > 0 ? encodedWidth : initialWidth;
     initialHeight = encodedHeight > 0 ? encodedHeight : initialHeight;
     try {
-      codec = MediaCodec.createByCodecName(codecName);
-      MediaFormat format = MediaFormat.createVideoFormat("video/avc", initialWidth, initialHeight);
-      if (lowLatency) {
-        format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && codec.getCodecInfo()
-            .getCapabilitiesForType("video/avc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
-          format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-        }
+      try {
+        codec = openCodec(requestLowLatency);
+      } catch (RuntimeException rejectedHints) {
+        if (!requestLowLatency) throw rejectedHints;
+        requestLowLatency = false;
+        codec = openCodec(false);
       }
-      codec.configure(format, target.surface(), null, 0);
-      codec.start();
       firstInputMs = 0;
       lastCodecPtsUs = 0;
       lastOutputMs = 0;
@@ -80,16 +73,39 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
   }
 
+  private MediaCodec openCodec(boolean lowLatency) throws java.io.IOException {
+    MediaCodec decoder = MediaCodec.createByCodecName(codecName);
+    try {
+      MediaFormat format = MediaFormat.createVideoFormat("video/avc", initialWidth, initialHeight);
+      if (lowLatency) {
+        format.setInteger(MediaFormat.KEY_PRIORITY, 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && decoder.getCodecInfo()
+            .getCapabilitiesForType("video/avc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+          format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+        }
+      }
+      decoder.configure(format, target.surface(), null, 0);
+      decoder.start();
+      return decoder;
+    } catch (RuntimeException failure) {
+      try { decoder.release(); } catch (RuntimeException ignored) {}
+      throw failure;
+    }
+  }
+
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
-    if (!canKeepDirectOutput()) return fail("DIRECT_UNAVAILABLE");
-    // Direct display has no Java texture transform. Return to the regular path for rotated video.
+    if (!target.available() || failed) return fail("DIRECT_UNAVAILABLE");
+    // Direct display has no Java texture transform for a rotated source.
     if (image.rotation != 0) return fail("VIDEO_ROTATED");
+    if (codec != null && (image.encodedWidth > initialWidth || image.encodedHeight > initialHeight)) {
+      if (image.frameType != EncodedImage.FrameType.VideoFrameKey) return VideoCodecStatus.REQUEST_SLI;
+      if (release() != VideoCodecStatus.OK) return fail("CODEC_RELEASE");
+    }
     if (codec == null) {
       if (image.frameType != EncodedImage.FrameType.VideoFrameKey) return VideoCodecStatus.NO_OUTPUT;
       VideoCodecStatus started = start(image.encodedWidth, image.encodedHeight);
       if (started != VideoCodecStatus.OK) return started;
     }
-    if (image.encodedWidth > initialWidth || image.encodedHeight > initialHeight) return fail("VIDEO_SIZE_CHANGED");
     long now = SystemClock.elapsedRealtime();
     if (firstInputMs == 0) firstInputMs = now;
     if (now - Math.max(lastOutputMs, firstInputMs) >= WAITING_FOR_OUTPUT_MS) return fail("NO_CODEC_OUTPUT");
@@ -161,8 +177,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
   private VideoCodecStatus fail(String reason) {
     failed = true;
-    target.fallback(reason);
-    return VideoCodecStatus.FALLBACK_SOFTWARE;
+    target.fail(reason);
+    return VideoCodecStatus.ERROR;
   }
 
   @Override public VideoCodecStatus release() {

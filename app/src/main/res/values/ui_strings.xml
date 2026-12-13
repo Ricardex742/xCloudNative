@@ -1690,7 +1690,9 @@
     <string name="ui_6781a54eb82903f7" formatted="false" tools:ignore="UnusedResources">"Saída direta — experimental"</string>
     <string name="ui_3cb6670d126fc8f0" formatted="false" tools:ignore="UnusedResources">"Renderizadores"</string>
     <string name="ui_18d26985c8079aab" formatted="false" tools:ignore="UnusedResources">"Renderizador Nativo"</string>
-    <string name="ui_12e296b9a1050b9f" formatted="false" tools:ignore="UnusedResources">"A saída direta exige Android 10 ou superior, H.264 padrão ou leve por hardware e imagem sem filtros."</string>
+    <string name="ui_379e143ef2f9668c" formatted="false" tools:ignore="UnusedResources">"A Saída direta usa H.264 por hardware e prioriza o menor atraso. Os filtros salvos ficam inativos."</string>
+    <string name="ui_495174def14f4c4a" formatted="false" tools:ignore="UnusedResources">"Saída direta indisponível. Escolha Renderizador Nativo em Configurações › Vídeo › Renderizadores."</string>
+    <string name="ui_9cc6565c9a165ec6" formatted="false" tools:ignore="UnusedResources">"Gravação disponível com o Renderizador Nativo."</string>
     <string name="ui_9d717142d8fa9f2c" formatted="false" tools:ignore="UnusedResources">"Pedido enviado. Aguardando novos quadros do Xbox…"</string>
     <string name="ui_e13441dae3abd6e9" formatted="false" tools:ignore="UnusedResources">"O vídeo chegou na resolução pedida."</string>
     <string name="ui_d39fae9ba7ae2dc9" formatted="false" tools:ignore="UnusedResources">"O vídeo já estava nessa resolução. A qualidade HQ não é confirmada pelas dimensões."</string>

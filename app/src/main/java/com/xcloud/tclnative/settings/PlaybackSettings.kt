@@ -97,12 +97,19 @@ data class PlaybackSettings(
         else -> ImageComparison.PROCESSED
     }
     fun forSession(): PlaybackSettings {
+        if (tryDirectOutput) {
+            val codec = if (videoCodec == VideoCodecMode.H264_BASELINE) videoCodec else VideoCodecMode.H264
+            return copy(videoMode = VideoMode.LOW_LATENCY, videoCodec = codec,
+                resolution = if (codec == VideoCodecMode.H264_BASELINE) StreamResolution.HD_720 else resolution,
+                presentationRate = PresentationRate.AUTO, presentationPacing = PresentationPacing.OFF,
+                tryAlternateDecoder = false, tryMotionFence = false)
+        }
         val selected=if(videoCodec==VideoCodecMode.H264_BASELINE || videoMode==VideoMode.COMPATIBILITY)
             copy(resolution=StreamResolution.HD_720) else this
         return when(videoMode) {
             VideoMode.COMPATIBILITY -> selected.copy(presentationRate=PresentationRate.FPS_30,imageTreatment=ImageTreatmentSettings(),
                 presentationPacing=PresentationPacing.OFF,fsr=FsrMode.OFF,imageLab=ImageLabSettings(),imageComparison=ImageComparison.PROCESSED,
-                tryAlternateDecoder=false,tryMotionFence=false,tryIdleGamepadCadence=false,trySkipAudioSamples=false,tryDirectOutput=false)
+                tryAlternateDecoder=false,tryMotionFence=false,tryIdleGamepadCadence=false,trySkipAudioSamples=false)
             VideoMode.LOW_LATENCY -> selected.copy(presentationPacing=PresentationPacing.OFF)
             else -> selected
         }

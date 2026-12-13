@@ -81,7 +81,7 @@ data class SessionOptions(val maxBitrateKbps: Int=0,val locale: String="pt-BR",v
     internal fun playback(base: PlaybackSettings): PlaybackSettings {
         val effective = localImage(base).copy(resolution = resolution ?: base.resolution,
             presentationRate = presentationRate).forSession()
-        if (effective.videoMode == VideoMode.COMPATIBILITY) return effective
+        if (effective.tryDirectOutput || effective.videoMode == VideoMode.COMPATIBILITY) return effective
         return when (networkMode) {
             StreamNetworkMode.LATENCY, StreamNetworkMode.NONE -> effective.copy(presentationPacing = PresentationPacing.OFF)
             StreamNetworkMode.QUALITY -> effective.copy(presentationPacing = PresentationPacing.SMOOTH)

@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.diagnostics.DirectVideoUnavailableException
 import com.xcloud.tclnative.net.activeRemotePrefixes
 
 import android.content.Context
@@ -281,6 +282,10 @@ class XCloudWebRtcClient(
             .setEnableInternalTracer(false).createInitializationOptions())
         decoderFactory=ExperimentalVideoDecoderFactory(eglBase.eglBaseContext,lowLatencyVideo,decoderRecovery,
             { decoderLatency.set(it) },effectiveCodec.name,streamResolution.width,streamResolution.height,avcTrial,directVideoTarget,decoderMeasurements)
+        if (directVideoTarget != null && decoderFactory.supportedCodecs.isEmpty()) {
+            directVideoTarget.fail("NO_HARDWARE_AVC")
+            throw DirectVideoUnavailableException("NO_HARDWARE_AVC")
+        }
         val audio=AudioPlaybackPolicy.configure(JavaAudioDeviceModule.builder(context.applicationContext), audioMode)
             .apply {
                 if (playbackSamples) setPlaybackSamplesReadyCallback { samples ->
