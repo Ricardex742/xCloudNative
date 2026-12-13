@@ -255,8 +255,7 @@ class PlaybackSettingsPanel(
             settingAction(ConsoleGlyph.DISPLAY,UiText.text("Tema do aplicativo: {0}",UiText.nested(appearanceTheme.layoutLabel))) { chooseTheme() }
         )
         if(appearanceTheme.colors.size>1) rows+=settingAction(ConsoleGlyph.PALETTE,UiText.text("Cores: {0}",UiText.nested(appearanceTheme.colorLabel))) { chooseColors() }
-        if(appearanceTheme.scene!=ConsoleScene.NONE && appearanceTheme.scene!=ConsoleScene.XBOX_CLOUD)
-            rows+=settingAction(ConsoleGlyph.IMAGE,UiText.text("Fundo dinâmico: {0}",UiText.nested(appearance.motion().label))) { chooseBackgroundMotion() }
+        if(appearanceTheme.scene!=ConsoleScene.NONE) rows+=settingAction(ConsoleGlyph.IMAGE,UiText.text("Fundo dinâmico: {0}",UiText.nested(appearance.motion().label))) { chooseBackgroundMotion() }
         if(appearanceTheme.scene==ConsoleScene.XBOX_SERIES) rows+=settingAction(ConsoleGlyph.SLIDERS,UiText.text("Personalizar Series X|S")) {
             SeriesPersonalizationPanel(context,backgrounds) { showAppearance() }.show()
         }
@@ -286,21 +285,20 @@ class PlaybackSettingsPanel(
             addAction(UiText.text("Voltar")) { showAppearance() };setOnCancelListener { showAppearance() };show()
         }
     }
-    fun chooseTheme(onBack: (() -> Unit)? = null): ConsoleDialog {
+    fun chooseTheme(): ConsoleDialog {
         val preferences=AppearanceSettingsStore(context)
         return chooseAppearanceStyle(UiText.text("Tema do aplicativo"),UiTheme.layouts,preferences.read().layout,
-            showColors=false,select=preferences::selectLayout, returnFromPicker=onBack ?: { showAppearance(); Unit })
+            showColors=false,select=preferences::selectLayout)
     }
     private fun chooseColors(): ConsoleDialog {
         val preferences=AppearanceSettingsStore(context)
         val selected=preferences.read()
-        return chooseAppearanceStyle(UiText.text("Cores"),selected.colors,selected,showColors=true, select={
+        return chooseAppearanceStyle(UiText.text("Cores"),selected.colors,selected,showColors=true) {
             it.also(preferences::save)
-        })
+        }
     }
     private fun chooseAppearanceStyle(
-        title: String, choices: List<UiTheme>, selected: UiTheme, showColors: Boolean,
-        select: (UiTheme) -> UiTheme, returnFromPicker: () -> Unit = { showAppearance() }
+        title: String, choices: List<UiTheme>, selected: UiTheme, showColors: Boolean, select: (UiTheme) -> UiTheme
     ): ConsoleDialog {
         enter(SettingsPage.APPEARANCE)
         val host=context
@@ -320,7 +318,7 @@ class PlaybackSettingsPanel(
                     val applied=select(theme)
                     val root=(host as? android.app.Activity)?.findViewById<android.view.View>(android.R.id.content)
                     DashboardTheme.apply(host,applied,root)
-                    returnFromPicker()
+                    showAppearance()
                 }
                 val swatch=row.text.indexOf('■')
                 if(showColors && swatch>=0) row.text=android.text.SpannableString(row.text).apply {
@@ -330,7 +328,7 @@ class PlaybackSettingsPanel(
                 row.contentDescription=UiText.text("{0}{1}",UiText.nested(label),UiText.nested(if(theme==selected) UiText.text(", selecionado") else ""))
                 if(theme==selected) focusFirst(row)
             }
-            addAction(UiText.text("Voltar"),returnFromPicker);setOnCancelListener { returnFromPicker() };show()
+            addAction(UiText.text("Voltar")) { showAppearance() };setOnCancelListener { showAppearance() };show()
         }
     }
     fun showImage(): ConsoleDialog = showVideo()
