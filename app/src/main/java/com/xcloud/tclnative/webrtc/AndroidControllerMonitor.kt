@@ -29,7 +29,11 @@ object AndroidControllerMonitor {
         }
         value=value.copy(down=value.down+if(down) 1 else 0,up=value.up+if(down) 0 else 1,
             name=event.device?.name?.take(80) ?: "Android ${event.deviceId}",
-            state=value.state.copy(buttons=if(down) value.state.buttons or mask else value.state.buttons and mask.inv()))
+            state=value.state.copy(
+                buttons=if(down) value.state.buttons or mask else value.state.buttons and mask.inv(),
+                leftTrigger=if(event.keyCode==KeyEvent.KEYCODE_BUTTON_L2) (if(down) 1f else 0f) else value.state.leftTrigger,
+                rightTrigger=if(event.keyCode==KeyEvent.KEYCODE_BUTTON_R2) (if(down) 1f else 0f) else value.state.rightTrigger,
+            ))
     }
     @Synchronized fun motion(event: MotionEvent) {
         if(!physical(event.deviceId,event.source) || event.action!=MotionEvent.ACTION_MOVE) return

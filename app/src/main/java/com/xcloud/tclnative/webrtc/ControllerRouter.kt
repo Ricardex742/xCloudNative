@@ -9,6 +9,9 @@ class ControllerRouter {
     private val androidKeys = Array(4) { mutableMapOf<Pair<Int, Int>, Int>() }
     private val androidKeyMasks = IntArray(4)
     private val androidHatMasks = IntArray(4)
+    private val androidAnalogLeft = FloatArray(4)
+    private val androidAnalogRight = FloatArray(4)
+    private val androidDigitalTriggers = Array(4) { mutableMapOf<Pair<Int, Int>, Boolean>() }
     var coOp=false
         private set
     private var virtual=GamepadState()
@@ -47,11 +50,30 @@ class ControllerRouter {
         states[slot] = states[slot].copy(buttons = (states[slot].buttons and previous.inv()) or androidButtons(slot))
         return true
     }
+    fun updateAndroidTrigger(slot: Int, deviceId: Int, keyCode: Int, isRight: Boolean, down: Boolean): Boolean {
+        val triggers = androidDigitalTriggers[slot]
+        val key = deviceId to keyCode
+        val changed = if (down) triggers.put(key, isRight) != isRight else triggers.remove(key) != null
+        if (!changed) return false
+        val mergedLeft = maxOf(androidAnalogLeft[slot], digitalLeft(slot))
+        val mergedRight = maxOf(androidAnalogRight[slot], digitalRight(slot))
+        if (mergedLeft == states[slot].leftTrigger && mergedRight == states[slot].rightTrigger) return false
+        states[slot] = states[slot].copy(leftTrigger = mergedLeft, rightTrigger = mergedRight)
+        return true
+    }
     fun updateAndroidMotion(slot: Int, axes: GamepadState) {
         val previous = androidButtons(slot)
         androidHatMasks[slot] = axes.buttons
-        states[slot] = axes.copy(buttons = (states[slot].buttons and previous.inv()) or androidButtons(slot))
+        androidAnalogLeft[slot] = axes.leftTrigger
+        androidAnalogRight[slot] = axes.rightTrigger
+        states[slot] = axes.copy(
+            buttons = (states[slot].buttons and previous.inv()) or androidButtons(slot),
+            leftTrigger = maxOf(axes.leftTrigger, digitalLeft(slot)),
+            rightTrigger = maxOf(axes.rightTrigger, digitalRight(slot)),
+        )
     }
+    private fun digitalLeft(slot: Int) = if (androidDigitalTriggers[slot].values.any { !it }) 1f else 0f
+    private fun digitalRight(slot: Int) = if (androidDigitalTriggers[slot].values.any { it }) 1f else 0f
     private fun androidButtons(slot: Int) = androidKeyMasks[slot] or androidHatMasks[slot]
     fun virtual(state: GamepadState) { virtual=state }
     fun xboxButton(pressed: Boolean) { xboxButtonPressed = pressed }
@@ -66,6 +88,9 @@ class ControllerRouter {
         androidKeys[slot].clear()
         androidKeyMasks[slot] = 0
         androidHatMasks[slot] = 0
+        androidAnalogLeft[slot] = 0f
+        androidAnalogRight[slot] = 0f
+        androidDigitalTriggers[slot].clear()
     }
     fun reset() {
         states.indices.forEach(::resetSlot)
