@@ -68,15 +68,22 @@ internal class NativeThirtyCadence {
     private var count = 0
     private var next = 0
     private var sumNs = 0L
+    private var stable = false
+    private var fastRun = 0
 
     fun reset() {
         count = 0
         next = 0
         sumNs = 0
+        stable = false
+        fastRun = 0
     }
 
     fun observe(deltaNs: Long, arrivalTimed: Boolean): Boolean {
-        if (deltaNs !in intervalRange(arrivalTimed)) {
+        val normalRange = intervalRange(arrivalTimed)
+        val accepted = if (arrivalTimed) ARRIVAL_JITTER_RANGE else normalRange
+        fastRun = if (arrivalTimed && deltaNs < FAST_ARRIVAL_NS) fastRun + 1 else 0
+        if (deltaNs !in accepted || fastRun >= 2) {
             reset()
             return false
         }
@@ -84,12 +91,23 @@ internal class NativeThirtyCadence {
         intervals[next] = deltaNs
         sumNs += deltaNs
         next = (next + 1) % intervals.size
-        // Delivery jitter can average out. Require several consecutive 30 fps gaps.
-        return count == intervals.size && (!arrivalTimed || sumNs / intervals.size in 31_000_000L..37_000_000L)
+        if (count < intervals.size) return false
+        if (!arrivalTimed) return true
+
+        val average = sumNs / intervals.size
+        // Callback delays often come in long/short pairs. Confirm 30 fps over the window and
+        // use a wider band after confirmation to avoid rebuilding GPU history on a single gap.
+        stable = if (stable) average in 27_000_000L..41_000_000L
+        else average in 31_000_000L..37_000_000L && intervals.count { it in normalRange } >= 3
+        return stable
     }
 
     companion object {
-        fun intervalRange(arrivalTimed: Boolean) =
-            if (arrivalTimed) 24_000_000L..44_000_000L else 31_000_000L..39_000_000L
+        private val TIMESTAMP_RANGE = 31_000_000L..39_000_000L
+        private val ARRIVAL_RANGE = 24_000_000L..44_000_000L
+        private val ARRIVAL_JITTER_RANGE = 12_000_000L..58_000_000L
+        private const val FAST_ARRIVAL_NS = 23_000_000L
+        const val NOMINAL_INTERVAL_NS = 33_333_333L
+        fun intervalRange(arrivalTimed: Boolean) = if (arrivalTimed) ARRIVAL_RANGE else TIMESTAMP_RANGE
     }
 }

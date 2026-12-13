@@ -238,6 +238,46 @@ class MotionFrameSinkTest {
         clock.flush()
     }
 
+    @Test fun nativeThirtyKeepsMotionThroughArrivalJitterAndStopsForRealSixtyFps() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 13_500_000L }
+        val seen = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val buffers = mutableListOf<Buffer>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        val intervals = listOf(33L, 25L, 39L, 22L, 47L)
+        var arrival = clock.now
+
+        repeat(120) { index ->
+            clock.advance(arrival - clock.now)
+            originals += arrival
+            buffers += push(sink, -1_000L)
+            clock.flush()
+            arrival += intervals[index % intervals.size] * 1_000_000L
+        }
+        clock.advance(arrival - clock.now)
+        val synthetic = sink.snapshot().generated
+        assertTrue("Generated only $synthetic frames with jitter", synthetic >= 110L)
+        assertTrue(sink.diagnostics().contains("synthesis misses=0"))
+
+        backend.costNs = 0L
+        repeat(24) { index ->
+            originals += clock.now
+            backend.signature = if (index % 2 == 0) 30 else 42
+            buffers += push(sink, -1_000L)
+            clock.flush()
+            clock.advance(16_666_667L)
+        }
+        // The first 60 fps callback can follow a 30 fps-sized gap; the following short gaps
+        // pass originals and clear the old classification.
+        assertTrue(sink.snapshot().generated in synthetic..(synthetic + 1))
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+        assertTrue((buffers + backend.buffers).all { it.refs == 0 })
+    }
+
     @Test fun moderateBudgetOverrunRetriesWithSmallerTexturesAndKeepsEveryOriginal() {
         val clock = Clock()
         val backend = Backend(clock)

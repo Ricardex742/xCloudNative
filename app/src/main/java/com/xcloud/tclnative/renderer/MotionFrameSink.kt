@@ -84,6 +84,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     @Volatile private var signatureProbes = 0L
     @Volatile private var gpuCadenceFrames = 0L
     @Volatile private var preservedOriginals = 0L
+    @Volatile private var synthesisMisses = 0L
     @Volatile private var bypassedProbes = 0L
     @Volatile private var arrivalTimedFrames = 0L
     @Volatile private var workloadReductions = 0
@@ -210,11 +211,12 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 deliver(frame, false)
                 return
             }
+            val nativeCatchUp = useGpuCadence && useArrival && intervalNs <= ContentFrameCadence.FAST_INTERVAL_NS.last
             val decision = if (useGpuCadence && nativeBackend != null) {
                 gpuCadenceFrames++
                 val ready = nativeBackend.prepareNativeThirty(frame)
                 ContentFrameCadence.Decision(
-                    if (ready) ContentFrameCadence.Action.INTERPOLATE else ContentFrameCadence.Action.PASS,
+                    if (ready && !nativeCatchUp) ContentFrameCadence.Action.INTERPOLATE else ContentFrameCadence.Action.PASS,
                     intervalNs
                 )
             } else {
@@ -223,14 +225,25 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             }
             when(decision.action){
                 ContentFrameCadence.Action.RESET -> {flushHeld(sourceFps==60);lastTimestamp=Long.MIN_VALUE;engine.commit();deliver(frame,false);phase=waiting;reason="history reset/cut"}
-                ContentFrameCadence.Action.PASS -> {flushHeld(true);engine.commit();deliver(frame,false);phase=waiting;reason="source not confirmed as moving $sourceFps fps"}
+                ContentFrameCadence.Action.PASS -> {
+                    flushHeld(true)
+                    engine.commit()
+                    deliver(frame, false)
+                    if (nativeCatchUp) reason = "closely spaced arrivals; original frame preserved"
+                    else {
+                        phase = waiting
+                        reason = "source not confirmed as moving $sourceFps fps"
+                    }
+                }
                 ContentFrameCadence.Action.DUPLICATE -> {duplicates++;reason="alternating duplicate pattern; estimated 30 fps content"}
                 ContentFrameCadence.Action.INTERPOLATE -> {
                     if(held!=null){
-                        flushHeld(sourceFps==60);engine.commit();cadence.reset();deliver(frame,false);reason="arrival too early; reset"
+                        flushHeld(sourceFps==60 || useGpuCadence);engine.commit();cadence.reset();deliver(frame,false);reason="arrival too early; reset"
                     }else{
                         val middle=frame.timestampNs-decision.intervalNs/2
-                        val deadline=arrival+decision.intervalNs/2
+                        val presentationInterval = if (useGpuCadence && useArrival) NativeThirtyCadence.NOMINAL_INTERVAL_NS
+                            else decision.intervalNs
+                        val deadline = arrival + presentationInterval / 2
                         val midpoint = engine.interpolate(middle)
                         try {
                             engine.commit()
@@ -247,7 +260,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                         } else {
                             val synthesized = (midpoint as? MotionFrameResult.Generated)?.frame
                             if(synthesized==null||scheduler.nowNs()>deadline-1_000_000L){
-                                synthesized?.release();expired++;deliver(frame,false);phase=FrameGenerationPhase.LATE;reason="generated frame unavailable/late"
+                                synthesized?.release();expired++;synthesisMisses++;deliver(frame,false);phase=FrameGenerationPhase.LATE;reason="generated frame unavailable/late"
                                 if (useGpuCadence) consecutiveNativeMisses++
                             }else{
                                 consecutiveNativeMisses = 0
@@ -324,8 +337,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | preserved originals=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,preservedOriginals,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | preserved originals=%d | synthesis misses=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,preservedOriginals,synthesisMisses,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}
