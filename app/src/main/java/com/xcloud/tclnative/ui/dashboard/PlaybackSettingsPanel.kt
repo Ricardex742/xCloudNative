@@ -175,6 +175,9 @@ class PlaybackSettingsPanel(
         if (sessionPanel != null) sessionPanel.appendTransmission(this, { showVideo() })
         else addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
             UiText.text("Qualidade do vídeo recebido. Vale na próxima partida."),ConsoleGlyph.DISPLAY) { chooseResolution() }
+        val directSelected = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && value.tryDirectOutput
+        addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("{0}: {1}",
+            UiText.nested(UiText.text("Renderizadores")), UiText.nested(rendererLabel(directSelected)))) { chooseRenderer() }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(value.videoCodec.label))) { chooseCodec() }
         addMenuItem(ConsoleGlyph.SPEED,UiText.text("Fluidez: {0}",UiText.nested(value.presentationPacing.label))) { choosePacing() }
         addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Ajuste automático da tela: {0}", UiText.nested(
@@ -232,15 +235,9 @@ class PlaybackSettingsPanel(
                 value.copy(tryAlternateDecoder = !value.tryAlternateDecoder))
             toggle(UiText.text("Sincronização por fence"), value.tryMotionFence,
                 value.copy(tryMotionFence = !value.tryMotionFence))
-            toggle(UiText.text("Cadência reduzida no controle neutro"), value.tryIdleGamepadCadence,
-                value.copy(tryIdleGamepadCadence = !value.tryIdleGamepadCadence))
+            addIdleGamepadCadence(value) { showPerformanceTrials() }
             toggle(UiText.text("Pular análise de áudio com ganho até 100%"), value.trySkipAudioSamples,
                 value.copy(trySkipAudioSamples = !value.trySkipAudioSamples))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && liveVideoMode == null) {
-                toggle(UiText.text("Saída direta — experimental"), value.tryDirectOutput,
-                    value.copy(tryDirectOutput = !value.tryDirectOutput))
-                body.addView(text(UiText.text("Use Imagem original, com cor e nitidez neutras. Filtros e captura retomam o renderizador padrão."), 16, color = DashboardTheme.muted))
-            }
             addAction(UiText.text("Voltar")) { showAdvancedVideo() }
             setOnCancelListener { showAdvancedVideo() }
             show()
@@ -596,6 +593,24 @@ class PlaybackSettingsPanel(
                 nativeUpscaling=true,sharpness=0,saturation=100,videoCodec=VideoCodecMode.H264,fsr=FsrMode.OFF,brightness=0,contrast=100) else current.copy(videoMode=mode))
         }
     }
+    private fun rendererLabel(direct: Boolean) = if (direct) UiText.text("Saída direta") else UiText.text("Renderizador Nativo")
+
+    private fun chooseRenderer(): ConsoleDialog {
+        enter(SettingsPage.VIDEO)
+        val current = store.read()
+        val directSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val selected = directSupported && current.tryDirectOutput
+        val entries = buildList {
+            add(rendererLabel(false) to !selected)
+            if (directSupported) add(rendererLabel(true) to selected)
+        }
+        return choices(UiText.text("Renderizadores"), UiText.join(
+            UiText.text("A saída direta exige Android 10 ou superior, H.264 padrão ou leve por hardware e imagem sem filtros."),
+            "\n\n", UiText.text("Vale na próxima partida.")), entries) { index ->
+            save(current, current.copy(tryDirectOutput = index == 1))
+        }
+    }
+
     fun chooseCodec(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
         val current=store.read()
@@ -718,6 +733,7 @@ class PlaybackSettingsPanel(
             UiText.text("Escolhe como os jogos respondem ao toque no celular."),ConsoleGlyph.TOUCH) { chooseTouch() }
         gameControls?.let { addMenuItem(ConsoleGlyph.TOUCH,UiText.text("HUD e controles deste jogo"),it) }
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Controle físico e coop local")) { showPhysical() }
+        addIdleGamepadCadence(value) { showControls() }
         nanoCloudConnect?.let { test ->
             addMenuItem(ConsoleGlyph.NETWORK,UiText.text("Teste do Xbox Nano")) { test { showControls() } }
         }
@@ -727,6 +743,14 @@ class PlaybackSettingsPanel(
         addMenuItem(ConsoleGlyph.KEYBOARD,UiText.text("Mouse e teclado")) { showMouse() }
         Unit
     }
+    private fun ConsoleDialog.addIdleGamepadCadence(value: PlaybackSettings, onReturn: () -> Unit) {
+        val state = if (value.tryIdleGamepadCadence) UiText.text("Ativado") else UiText.text("Desativado")
+        addMenuItem(ConsoleGlyph.SPEED, UiText.text("{0}: {1}",
+            UiText.nested(UiText.text("Cadência reduzida no controle neutro")), UiText.nested(state))) {
+            save(value, value.copy(tryIdleGamepadCadence = !value.tryIdleGamepadCadence), onReturn)
+        }
+    }
+
     fun showPhysical(): ConsoleDialog {
         val value=store.read()
         return category(SettingsPage.PHYSICAL,UiText.text("Controles › Controle físico"),listOf(

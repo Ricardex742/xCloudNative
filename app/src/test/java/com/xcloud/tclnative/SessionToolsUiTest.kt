@@ -256,9 +256,13 @@ class SessionToolsUiTest {
             val labels = all(dialog.panel).filterIsInstance<TextView>().map { it.text.toString() }
             val index = labels.indexOfFirst { it.startsWith("Perfil da transmissão:") }
             assertTrue(index >= 0)
-            assertEquals(listOf("Codec", "Fluidez", "Ajuste automático da tela"),
-                labels.drop(index + 1).take(3).map { it.substringBefore(':') })
-            click(dialog, "Codec:")
+            assertEquals(listOf("Renderizadores", "Codec", "Fluidez", "Ajuste automático da tela"),
+                labels.drop(index + 1).take(4).map { it.substringBefore(':') })
+            click(dialog, "Renderizadores:")
+            assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Renderizador Nativo" })
+            assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.isClickable && it.text.toString().contains("Saída direta") })
+            click(latest(), "VOLTAR")
+            click(latest(), "Codec:")
             click(latest(), "VOLTAR")
             click(latest(), "Fluidez:")
             click(latest(), "VOLTAR")

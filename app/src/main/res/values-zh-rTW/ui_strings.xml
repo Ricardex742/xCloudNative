@@ -1686,7 +1686,9 @@
     <string name="ui_121ef01aaccff401" formatted="false">"幀率保護"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"診斷已儲存至下載/xCLOUD。\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"直接輸出（實驗功能）"</string>
-    <string name="ui_a9f856f22a924ad3">"請使用原始畫面，並將色彩與銳利度設為預設值。啟用濾鏡或擷取時會回到標準繪製。"</string>
+    <string name="ui_3cb6670d126fc8f0" formatted="false">"算繪器"</string>
+    <string name="ui_18d26985c8079aab" formatted="false">"原生算繪器"</string>
+    <string name="ui_12e296b9a1050b9f" formatted="false">"直接輸出需要 Android 10 以上版本、標準或輕量 H.264 硬體解碼，以及未套用濾鏡的畫面。"</string>
     <string name="ui_9d717142d8fa9f2c">"已送出請求，正在等待 Xbox 的新影格…"</string>
     <string name="ui_e13441dae3abd6e9">"已收到所選解析度的影片。"</string>
     <string name="ui_d39fae9ba7ae2dc9">"影片原本就是此解析度。僅憑畫面尺寸無法確認 HQ 畫質。"</string>

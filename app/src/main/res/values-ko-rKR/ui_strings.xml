@@ -1686,7 +1686,9 @@
     <string name="ui_121ef01aaccff401" formatted="false">"프레임률 보호"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"진단 정보를 다운로드/xCLOUD에 저장했습니다.\n{0}"</string>
     <string name="ui_6781a54eb82903f7">"직접 출력 — 실험 기능"</string>
-    <string name="ui_a9f856f22a924ad3">"색상과 선명도를 기본값으로 두고 원본 영상을 사용하세요. 필터와 캡처는 기본 렌더러로 돌아갑니다."</string>
+    <string name="ui_3cb6670d126fc8f0" formatted="false">"렌더러"</string>
+    <string name="ui_18d26985c8079aab" formatted="false">"네이티브 렌더러"</string>
+    <string name="ui_12e296b9a1050b9f" formatted="false">"직접 출력에는 Android 10 이상, 표준 또는 경량 H.264 하드웨어 디코딩, 필터가 적용되지 않은 영상이 필요합니다."</string>
     <string name="ui_9d717142d8fa9f2c">"요청을 보냈습니다. Xbox의 새 프레임을 기다리는 중…"</string>
     <string name="ui_e13441dae3abd6e9">"요청한 해상도로 영상을 받았습니다."</string>
     <string name="ui_d39fae9ba7ae2dc9">"영상이 이미 이 해상도였습니다. 화면 크기만으로 HQ 품질을 확인할 수 없습니다."</string>

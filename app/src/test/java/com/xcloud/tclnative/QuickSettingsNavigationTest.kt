@@ -125,18 +125,45 @@ class QuickSettingsNavigationTest {
         capture(latest(),"global-session-scope")
     }
     @Test @Config(sdk = [29])
-    fun directOutputCanBeEnabledOnAnAndroidPhoneAndUsesTheExistingPreference() {
+    fun rendererSelectionUsesTheExistingPreferenceOnAndroidPhones() {
         val store = PlaybackSettingsStore(activity)
-        assertFalse(store.read().tryDirectOutput)
+        val original = store.read()
+        assertFalse(original.tryDirectOutput)
         val panel = PlaybackSettingsPanel(activity, store, {}, {}, {}, {})
-        click(panel.showVideo(), "Ajustes avançados")
-        click(latest(), "Testes de desempenho")
-        click(latest(), "Saída direta — experimental")
+        click(panel.showVideo(), "Renderizadores: Renderizador Nativo")
+        assertEquals(original, store.read())
+        click(latest(), "Saída direta")
 
-        assertTrue(store.read().tryDirectOutput)
+        assertEquals(original.copy(tryDirectOutput = true), store.read())
         assertTrue(activity.getSharedPreferences("stream_preferences", 0)
             .getBoolean("try_direct_tv_renderer", false))
         assertFalse(store.read().copy(videoMode = VideoMode.COMPATIBILITY).forSession().tryDirectOutput)
+
+        click(latest(), "Renderizadores: Saída direta")
+        assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta" })
+        click(latest(), "Renderizador Nativo")
+        assertEquals(original, store.read())
+        click(latest(), "Ajustes avançados")
+        click(latest(), "Testes de desempenho")
+        assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.text.toString().contains("Saída direta") })
+    }
+
+    @Test fun controlsAndPerformanceTestsShareTheIdleGamepadCadencePreference() {
+        val store = PlaybackSettingsStore(activity)
+        val original = store.read()
+        val panel = PlaybackSettingsPanel(activity, store, {}, {}, {}, {})
+        val label = "Cadência reduzida no controle neutro"
+
+        click(panel.showControls(), "$label: Desativado")
+        assertEquals(original.copy(tryIdleGamepadCadence = true), store.read())
+        assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-controls").isSelected)
+        assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "$label: Ativado" })
+
+        click(panel.showVideo(), "Ajustes avançados")
+        click(latest(), "Testes de desempenho")
+        click(latest(), "$label: Ativado")
+        assertEquals(original, store.read())
+        assertTrue(all(panel.showControls().body).filterIsInstance<TextView>().any { it.text == "$label: Desativado" })
     }
 
     @Test fun settingsTabsStayFixedDuringScrollAndRowsDoNotTakeTouchFocus() {
