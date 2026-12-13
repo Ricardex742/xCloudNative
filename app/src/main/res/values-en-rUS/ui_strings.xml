@@ -1682,7 +1682,6 @@
     <string name="ui_1fb8634054bca627" formatted="false">"Likely · Frames arrived but decoding made no progress."</string>
     <string name="ui_dee035cc42b80d0b" formatted="false">"Likely · Presentation fell behind the decoded frame rate."</string>
     <string name="ui_0423b2e9018a2fe7" formatted="false">"Fastest HTTPS response"</string>
-    <string name="ui_8498d823b0ce74a8" formatted="false">"Play last game"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Requested: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Frame rate protection"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnostics saved in Downloads/xCLOUD.\n{0}"</string>

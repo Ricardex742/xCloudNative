@@ -97,7 +97,6 @@ import com.xcloud.tclnative.catalog.CloudPlaytimeService
 import com.xcloud.tclnative.catalog.CloudPlaytime
 import com.xcloud.tclnative.catalog.CloudPlaytimeStatus
 import com.xcloud.tclnative.catalog.OwnershipFilter
-import com.xcloud.tclnative.home.GameLaunchLink
 import com.xcloud.tclnative.home.GameShortcutInstaller
 import com.xcloud.tclnative.home.HomeChannel
 import com.xcloud.tclnative.home.HomePublicationJobs
@@ -1080,13 +1079,6 @@ open class MainActivity : Activity() {
             val progress = com.xcloud.tclnative.catalog.XboxGameProgressService()
             val view = GameDashboardView(this@MainActivity, library,
                 onPlay = { game -> chooseLaunchMode(signaling, game) },
-                onPlayLast = if (devicePlatform.leanback) ({ id ->
-                    if (currentSession === session && currentSignaling === signaling &&
-                        accountSwitchJob?.isActive != true) {
-                        pendingLaunch.receive(GameLaunchLink.intent(this@MainActivity, id))
-                        launchPendingShortcut()
-                    }
-                }) else null,
                 onEstimate = { game ->
                     val region = sessionOptionsStore(session).read(game.titleId).region
                     if (currentSession === session) signaling.catalogWaitTime(game.titleId, region) else null
@@ -1548,13 +1540,30 @@ open class MainActivity : Activity() {
             }
         }
     }
-    private fun requestHomeChannel(id: Long, channel: HomeChannel) {
+    private suspend fun requestHomeChannel(id: Long, channel: HomeChannel) {
         val publisher = if (channel == HomeChannel.RECENT) recentHome else homeShortcuts
         val request = publisher.browsableRequest(id) ?: return
         val pending = HomeChannelRequest(id, channel)
+        val hasConfirmation = request.resolveActivity(packageManager) != null
+        val canTryDefault = channel == HomeChannel.RECENT && hasConfirmation &&
+            withContext(Dispatchers.IO) { publisher.isOnlyPublishedChannel(id) }
+        if (!activityResumed || !publisher.enabled || isFinishing || isDestroyed) return
+        if (canTryDefault) {
+            // An activity can be registered even when the launcher does not show its confirmation.
+            val submitted = runCatching { publisher.requestVisible(id) }.isSuccess
+            if (submitted) {
+                delay(750)
+                val visible = withContext(Dispatchers.IO) { publisher.isBrowsable(id) }
+                if (!activityResumed || !publisher.enabled || isFinishing || isDestroyed) return
+                if (visible) {
+                    verifyHomeChannel(pending)
+                    return
+                }
+            }
+        }
         pendingHomeChannel = pending
         try {
-            if (request.resolveActivity(packageManager) != null) {
+            if (hasConfirmation) {
                 startActivityForResult(request, REQUEST_HOME_CHANNEL)
                 return
             }
@@ -2907,7 +2916,7 @@ open class MainActivity : Activity() {
             if(dashboard===view && (activeGame==null || sessionSaved) && controlPanel.visibility==View.VISIBLE) {
                 startupArtJob?.cancel(); startupArtJob=null
                 transitionPanel.dismiss()
-                if (!view.focusPlayOnEntry()) view.restoreFocus(refreshCatalog=false)
+                if (!view.focusSavedSession()) view.restoreFocus(refreshCatalog=false)
                 showPendingReport()
             }
         }
@@ -3224,7 +3233,6 @@ open class MainActivity : Activity() {
                         hudTextView.visibility = View.GONE
                         if (!remote) {
                             gameLibrary?.recordPlayed(titleId)
-                            dashboard?.refreshLastPlayed()
                             syncRecentHome()
                         }
                         hudTextView.text = UiText.text("Vídeo nativo ativo [{0}]",UiText.nested(gameName))

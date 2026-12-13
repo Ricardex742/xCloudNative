@@ -163,4 +163,22 @@ class HomeShortcutsTest {
         assertEquals(listOf(11, 12) + (10 downTo 3), HomeShortcuts.recentGames(catalog, records)
             .map { it.titleId.removePrefix("GAME").toInt() })
     }
+
+    @Test fun onlyTheSolePublishedChannelCanUseTheDefaultChannelRequest() {
+        val context = Robolectric.setupActivity(Activity::class.java)
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val provider = Robolectric.buildContentProvider(TestTvProvider::class.java).create().get()
+        ShadowContentResolver.registerProviderInternal("android.media.tv", provider)
+        val recent = HomeShortcuts(context, HomeChannel.RECENT)
+        val favorites = HomeShortcuts(context)
+        recent.enable(true)
+        val recentId = checkNotNull(recent.sync(listOf(GameTitle("FORTNITE", "Fortnite"))))
+
+        assertTrue(recent.isOnlyPublishedChannel(recentId))
+        assertFalse(recent.isOnlyPublishedChannel(recentId + 1))
+        favorites.enable(true)
+        val favoriteId = checkNotNull(favorites.sync(emptyList()))
+        assertFalse(recent.isOnlyPublishedChannel(recentId))
+        assertFalse(favorites.isOnlyPublishedChannel(favoriteId))
+    }
 }

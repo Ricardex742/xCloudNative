@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.graphics.*
 import android.os.Looper
 import android.view.*
@@ -175,24 +176,26 @@ class DashboardNavigationRegressionTest {
         }
     }
 
-    @Test fun tvEntryOpensMostRecentAvailableGameWithOneControllerPress() {
+    @Test fun tvCatalogEntryHasNoPlayLastButtonEvenWithRecentGames() {
         val lifecycle = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = lifecycle.get()
+        shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        DashboardTheme.apply(activity, UiTheme.XBOX_SERIES)
         val library = GameLibrary(activity, "recent-entry")
         library.recordPlayed("NAV-3", 1000)
         library.recordPlayed("NAV-6", 2000)
-        library.recordPlayed("REMOVED", 3000)
-        val launched = mutableListOf<String>()
-        val view = GameDashboardView(activity, library, {}, {}, {}, {}, onPlayLast = { launched.add(it) })
+        library.saveCloudRecent(listOf("NAV-6", "NAV-3"))
+        val view = GameDashboardView(activity, library, {}, {}, {}, {})
         try {
             activity.setContentView(view)
             view.setGames(games())
             layout(view)
-            assertTrue(view.focusPlayOnEntry())
-            assertTrue(view.handleKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)))
-            assertEquals(listOf("NAV-6"), launched)
-            view.setGames(emptyList())
-            assertFalse(view.focusPlayOnEntry())
+            assertFalse(all(view).filterIsInstance<TextView>().any { it.text == "Jogar o último" })
+            assertFalse(view.focusSavedSession())
+            view.restoreFocus(refreshCatalog = false)
+            layout(view)
+            assertEquals("NAV-6", view.selectedGame?.titleId)
+            assertTrue(grid(view).hasFocus())
         } finally {
             view.close()
             lifecycle.pause().stop().destroy()

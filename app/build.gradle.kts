@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 195
-        versionName = "0.50.27-frame-stability"
+        versionCode = 196
+        versionName = "0.50.28-tv-menu"
     }
 
     signingConfigs {

@@ -64,6 +64,16 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
     fun requestVisible(channel: Long) {
         if (Build.VERSION.SDK_INT >= 26) TvContract.requestChannelBrowsable(context, channel)
     }
+
+    /** A lone preview channel can use Android's default-channel request. Call on IO. */
+    fun isOnlyPublishedChannel(id: Long): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        return context.contentResolver.query(TvContract.Channels.CONTENT_URI,
+            arrayOf(TvContract.Channels._ID), null, null, null)?.use { rows ->
+            rows.moveToFirst() && rows.getLong(0) == id && !rows.moveToNext()
+        } == true
+    }
+
     fun browsableRequest(channel: Long): Intent? {
         if(Build.VERSION.SDK_INT<26) return null
         return Intent(TvContract.ACTION_REQUEST_CHANNEL_BROWSABLE).putExtra(TvContract.EXTRA_CHANNEL_ID,channel)

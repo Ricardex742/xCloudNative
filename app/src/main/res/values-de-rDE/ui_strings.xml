@@ -1682,7 +1682,6 @@
     <string name="ui_1fb8634054bca627" formatted="false">"Wahrscheinlich · Frames kamen an, die Dekodierung blieb stehen."</string>
     <string name="ui_dee035cc42b80d0b" formatted="false">"Wahrscheinlich · Die Ausgabe blieb hinter der Dekodierrate zurück."</string>
     <string name="ui_0423b2e9018a2fe7" formatted="false">"Kürzeste HTTPS-Antwortzeit"</string>
-    <string name="ui_8498d823b0ce74a8" formatted="false">"Letztes Spiel spielen"</string>
     <string name="ui_3e308bc118637954" formatted="false">"Angefordert: {0}"</string>
     <string name="ui_121ef01aaccff401" formatted="false">"Bildratenschutz"</string>
     <string name="ui_02f1c11f0c5ea202" formatted="false">"Diagnose in Downloads/xCLOUD gespeichert.\n{0}"</string>

@@ -103,7 +103,6 @@ class GameDashboardView(
     private val localControllerPresent: (() -> Boolean)? = null,
     private val onTouchSettings: ((() -> Unit) -> Unit)? = null,
     private val onControlSettings: ((() -> Unit) -> Unit)? = null,
-    private val onPlayLast: ((String) -> Unit)? = null,
     private val onEstimate: (suspend (GameTitle) -> QueueEstimate?)? = null
 ) : FrameLayout(context) {
     private val devicePolicy=DevicePerformancePolicy.read(context)
@@ -368,13 +367,11 @@ class GameDashboardView(
     }
     private val footer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val metadataNote = label(17f, false).apply { setTextColor(DashboardTheme.muted) }
-    private var lastPlayedGame: GameTitle? = null
     private var resumeSession: (() -> Unit)? = null
     // Let the native button complete the tap and emit its accessibility action.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private val resumeSessionButton = DashboardTheme.button(context, UiText.text("Retomar sessão")) {
-        val resume = resumeSession
-        if (resume != null) resume() else lastPlayedGame?.let { onPlayLast?.invoke(it.titleId) }
+        resumeSession?.invoke()
     }.apply {
         id = generateViewId()
         visibility = GONE
@@ -505,7 +502,6 @@ class GameDashboardView(
         metadataJob?.cancel(); metadataJob=null; pendingMetadata=null
         officialGalleries.putAll(pendingGalleries); pendingGalleries.clear()
         games=titles
-        refreshLastPlayed()
         refresh()
     }
     fun updateMetadata(titles: List<GameTitle>) {
@@ -1095,25 +1091,11 @@ class GameDashboardView(
         return closest?.let { CatalogFocusDestination.Cover(it) } ?: CatalogFocusDestination.Stay
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleGridKey(event) || handleCarouselKey(event) || super.dispatchKeyEvent(event)
-    internal fun refreshLastPlayed() {
-        if (onPlayLast == null) return
-        lastPlayedGame = com.xcloud.tclnative.home.HomeShortcuts.recentGames(games, library.records()).firstOrNull()
-        updatePlayButton()
-    }
-
     internal fun setSavedSession(resume: (() -> Unit)?) {
         if (resumeSession == null && resume == null) return
         resumeSession = resume
         updateAvatarShortcut()
-        updatePlayButton()
-    }
-
-    private fun updatePlayButton() {
-        val visible = resumeSession != null || lastPlayedGame != null
-        resumeSessionButton.text = if (resumeSession == null) UiText.text("Jogar o último") else UiText.text("Retomar sessão")
-        resumeSessionButton.contentDescription = if (resumeSession == null) lastPlayedGame?.name?.let {
-            "${resumeSessionButton.text} · $it"
-        } else null
+        val visible = resume != null
         resumeSessionButton.visibility = if (visible) VISIBLE else GONE
         catalogNote.alpha = if (visible) 0f else 1f
         catalogNote.importantForAccessibility = if (visible) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -1121,10 +1103,8 @@ class GameDashboardView(
         requestLayout()
     }
 
-    internal fun focusSavedSession() { resumeSessionButton.requestFocus() }
-
-    internal fun focusPlayOnEntry(): Boolean {
-        if (!resumeSessionButton.isShown || (resumeSession == null && lastPlayedGame == null)) return false
+    internal fun focusSavedSession(): Boolean {
+        if (!resumeSessionButton.isShown) return false
         catalogFocus.cancel()
         return resumeSessionButton.requestFocus()
     }
