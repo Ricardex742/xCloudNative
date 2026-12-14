@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 199
-        versionName = "0.50.31-direct-menu"
+        versionCode = 200
+        versionName = "0.50.32-input-voice"
     }
 
     signingConfigs {

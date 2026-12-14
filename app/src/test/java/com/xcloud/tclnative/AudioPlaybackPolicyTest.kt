@@ -12,6 +12,7 @@ import com.xcloud.tclnative.i18n.*
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.ui.dashboard.*
 import com.xcloud.tclnative.webrtc.AudioPlaybackPolicy
+import com.xcloud.tclnative.webrtc.MicrophoneCapture
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -33,6 +34,17 @@ class AudioPlaybackPolicyTest {
         UiText.apply(app,AppLanguage.PORTUGUESE);DashboardTheme.apply(app,UiTheme.GREEN)
     }
     @After fun cleanup() { (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss() }
+    @Test fun compatibleMicrophoneKeepsWebRtcAndAvoidsVendorCaptureEffects() {
+        assertTrue(MicrophoneCapture.AUTO.usesSoftware(36, "realme", "other"))
+        assertFalse(MicrophoneCapture.AUTO.usesSoftware(35, "realme", "other"))
+        assertFalse(MicrophoneCapture.AUTO.usesSoftware(36, "other", "other"))
+        assertTrue(MicrophoneCapture.SOFTWARE.usesSoftware())
+        val builder = MicrophoneCapture.SOFTWARE.configure(JavaAudioDeviceModule.builder(app), true)
+        fun field(name: String) = builder.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(builder)
+        assertEquals(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, field("audioSource"))
+        assertEquals(false, field("useHardwareAcousticEchoCanceler"))
+        assertEquals(false, field("useHardwareNoiseSuppressor"))
+    }
     @Test fun realLibraryBuilderGetsTheOptionalFlagWithoutChangingStereoMediaAttributesOrSystemMode() {
         val manager=app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val modeBefore=manager.mode;val volumeBefore=manager.getStreamVolume(AudioManager.STREAM_MUSIC)

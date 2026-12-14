@@ -491,8 +491,12 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 
 ## Ciclo de captura do microfone
 
-- A trilha negociada do WebRTC é responsável por iniciar e encerrar o gravador. O app controla o acesso ao microfone físico, o estado mudo e a codificação da trilha. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e uma sessão em primeiro plano. Silenciar, ir para segundo plano ou encerrar a partida bloqueia a captura antes de pausar o envio ou liberar o transporte.
+- O WebRTC controla o gravador e o encoder. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e sessão em primeiro plano. Silenciar bloqueia a captura pelo módulo de áudio. Preparar, aplicar ou reverter o SDP de voz ocorre fora da thread de interface e é serializado com a liberação do peer. Os parâmetros RTP do sender ficam sob controle do WebRTC. O modo de captura compatível usa VOICE_RECOGNITION com cancelamento de eco e supressão de ruído em software. Automático usa esse caminho em realme com Android 16 ou superior. A seleção vale na próxima partida.
 - A validação física precisa cobrir a primeira ativação, alternâncias de mudo e o encerramento da partida com o microfone ativo.
+
+## Gatilhos em controles Android
+
+- Os códigos evdev BTN_TL2 e BTN_TR2 identificam gatilhos mesmo quando o layout Android os traduz para outros botões. Se o controle expuser eixos de gatilho, os eixos preservam valores analógicos. Em controles com gatilhos digitais, o estado persiste até soltar ou reiniciar o controle. O filtro opcional por controle aguarda 24 ms para correlacionar A, LB e RB com um sinal de gatilho do mesmo aparelho. A janela aplica-se aos botões ambíguos no app. Validar o Fire OS e o controle afetado em hardware.
 
 ## Continuação de vídeo após retirar o tema experimental
 

@@ -4,6 +4,7 @@ import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
 import android.view.InputDevice
+import android.app.Activity
 import com.xcloud.tclnative.settings.ControllerProfile
 import com.xcloud.tclnative.settings.ControllerProfileStore
 import com.xcloud.tclnative.settings.StickCurve
@@ -31,8 +32,22 @@ class ControllerProfilePanel(private val context: Context,private val store: Con
     }
     private fun selectScope(name: String, key: String, source: ControllerSource, back: () -> Unit): ConsoleDialog {
         val scope = gamePrefix
-        if (scope == null && primary == null) return edit(name,key,back)
+        val device = (source as? ControllerSource.Android)?.deviceId?.let(InputDevice::getDevice)
+        val triggers = (context as? Activity)?.takeIf { device != null }?.let(AppControllerWindows::triggers)
+        if (scope == null && primary == null && triggers == null) return edit(name,key,back)
         val rows = mutableListOf(ConsoleAction("Perfil padrão") { edit(name, key, back) })
+        if (device != null && triggers != null) {
+            val enabled = triggers.enabled(device)
+            rows += ConsoleAction("Filtro de gatilhos duplicados · " + if (enabled) "Ativado" else "Desativado") {
+                ConsoleDialogs.message(context, "Filtro de gatilhos duplicados",
+                    "Use quando L2 ou R2 também aciona A, LB ou RB. O filtro espera até 24 ms por um sinal do gatilho neste controle.",
+                    listOf(ConsoleAction(if (enabled) "Desativar" else "Ativar") {
+                        triggers.setEnabled(device, !enabled)
+                        selectScope(name,key,source,back)
+                    }, ConsoleAction("Voltar") { selectScope(name,key,source,back) }),
+                    onCancel = { selectScope(name,key,source,back) })
+            }
+        }
         primary?.let { choose ->
             rows += ConsoleAction("Usar como jogador 1") { choose(source); show(back) }
         }

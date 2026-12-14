@@ -1,0 +1,145 @@
+package com.xcloud.tclnative.webrtc
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import kotlin.math.abs
+
+internal enum class TriggerSide(val keyCode: Int, val primaryAxis: Int, val alternateAxis: Int) {
+    LEFT(KeyEvent.KEYCODE_BUTTON_L2, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE),
+    RIGHT(KeyEvent.KEYCODE_BUTTON_R2, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
+
+    fun hasAnalogAxis(device: InputDevice): Boolean = listOf(primaryAxis, alternateAxis).any {
+        device.getMotionRange(it, InputDevice.SOURCE_JOYSTICK)?.let { range -> range.max > range.min } == true
+    }
+
+    companion object {
+        // Linux evdev BTN_TL2 and BTN_TR2 survive a bad Android key-layout translation.
+        fun from(scanCode: Int, keyCode: Int) = when (scanCode) {
+            312 -> LEFT
+            313 -> RIGHT
+            else -> entries.firstOrNull { it.keyCode == keyCode }
+        }
+    }
+}
+
+/** Optional correction for devices that emit a second key event when a trigger crosses its threshold. */
+internal class AndroidTriggerInput(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("physical_trigger_filter", Context.MODE_PRIVATE)
+    private val handler = Handler(Looper.getMainLooper())
+    private class State {
+        val analogDown = BooleanArray(2)
+        private val digitalDown = BooleanArray(2)
+        val latestPress = LongArray(2) { -1 }
+        val suppressed = mutableSetOf<Pair<Int, Int>>()
+        val pending = mutableMapOf<Pair<Int, Int>, Pending>()
+
+        fun record(side: TriggerSide, pressed: Boolean, time: Long, digital: Boolean = false) {
+            val index = side.ordinal
+            val previous = analogDown[index] || digitalDown[index]
+            val bits = if (digital) digitalDown else analogDown
+            bits[index] = pressed
+            if (pressed && !previous) latestPress[index] = time
+        }
+    }
+
+    private class Pending(val press: KeyEvent) {
+        var release: KeyEvent? = null
+    }
+
+    private val devices = mutableMapOf<Int, State>()
+
+    fun enabled(device: InputDevice) = prefs.getBoolean(device.descriptor, false)
+
+    fun setEnabled(device: InputDevice, enabled: Boolean) {
+        prefs.edit().putBoolean(device.descriptor, enabled).apply()
+        forget(device.id)
+    }
+
+    fun forget(device: Int) { devices.remove(device) }
+
+    fun dispatch(
+        event: KeyEvent,
+        focused: () -> Boolean,
+        onTrigger: (KeyEvent, InputDevice, TriggerSide) -> Unit = { _, _, _ -> },
+        send: (KeyEvent) -> Boolean
+    ): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return send(event)
+        val device = event.device?.takeIf { !it.isVirtual && AndroidGamepadPolicy.supportsGamepad(it.sources) }
+            ?: return send(event)
+        val side = TriggerSide.from(event.scanCode, event.keyCode)
+        val down = event.action == KeyEvent.ACTION_DOWN && !event.isCanceled
+        if (side != null) {
+            if (enabled(device) && event.repeatCount == 0) {
+                devices.getOrPut(device.id, ::State).record(side, down, event.eventTime, digital = true)
+            }
+            onTrigger(event, device, side)
+            return true
+        }
+        val candidates = conflictingSides(event.keyCode)
+        if (candidates.isEmpty() || !enabled(device)) return send(event)
+
+        val state = devices.getOrPut(device.id, ::State)
+        val key = event.keyCode to event.scanCode
+        if (state.suppressed.contains(key)) {
+            if (!down) state.suppressed.remove(key)
+            return true
+        }
+        val waiting = state.pending[key]
+        if (waiting != null) {
+            if (!down) waiting.release = KeyEvent(event)
+            return true
+        }
+        if (!down || event.repeatCount > 0) return send(event)
+
+        val pending = Pending(KeyEvent(event))
+        state.pending[key] = pending
+        handler.postDelayed({
+            if (devices[device.id] !== state || state.pending.remove(key) !== pending) return@postDelayed
+            val duplicate = candidates.any { side ->
+                closeToTrigger(pending.press.eventTime, state.latestPress[side.ordinal])
+            }
+            if (!focused() || duplicate) {
+                if (pending.release == null) state.suppressed.add(key)
+            } else if (pending.release?.isCanceled != true) {
+                send(pending.press)
+                pending.release?.takeIf { focused() }?.let(send)
+            }
+        }, WINDOW_MS)
+        return true
+    }
+
+    /** Called even in our menus, where no joystick samples are forwarded to the Xbox. */
+    fun observe(event: MotionEvent) {
+        if (event.actionMasked != MotionEvent.ACTION_MOVE || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return
+        val device = event.device?.takeIf(::enabled) ?: return
+        val state = devices.getOrPut(device.id, ::State)
+        for (side in TriggerSide.entries) {
+            fun axis(id: Int): Float {
+                val range = device.getMotionRange(id, event.source)
+                val limits = range?.let { ControllerAxisRange(it.min, it.max, it.flat) }
+                return ControllerAxes.trigger(event.getAxisValue(id), limits)
+            }
+            val value = maxOf(axis(side.primaryAxis), axis(side.alternateAxis))
+            val threshold = if (state.analogDown[side.ordinal]) .08f else .19f
+            state.record(side, value >= threshold, event.eventTime)
+        }
+    }
+
+    companion object {
+        private const val WINDOW_MS = 24L
+
+        fun closeToTrigger(time: Long, triggerTime: Long) =
+            triggerTime >= 0 && abs(time - triggerTime) <= WINDOW_MS
+
+        fun conflictingSides(keyCode: Int): List<TriggerSide> = when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> TriggerSide.entries
+            KeyEvent.KEYCODE_BUTTON_L1 -> listOf(TriggerSide.LEFT)
+            KeyEvent.KEYCODE_BUTTON_R1 -> listOf(TriggerSide.RIGHT)
+            else -> emptyList()
+        }
+    }
+}

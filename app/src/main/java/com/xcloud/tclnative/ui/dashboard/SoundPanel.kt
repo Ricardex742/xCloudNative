@@ -5,6 +5,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.widget.Toast
+import com.xcloud.tclnative.webrtc.MicrophoneCapture
 import com.xcloud.tclnative.webrtc.SessionAudioControls
 import com.xcloud.tclnative.webrtc.Tone
 
@@ -38,6 +39,25 @@ internal class SoundPanel(
             page.addMenuItem("Entrada do microfone") { devices(true) }
         } else page.body.addView(page.text("Selecione a entrada e a saída na partida, em Áudio e microfone.",18))
         test?.let { page.addMenuItem("Testar microfone neste aparelho", it) }
+        if (test != null) {
+            val capture = MicrophoneCapture.read(context)
+            page.addMenuItem("Captura do microfone · ${capture.label}") {
+                val options = ConsoleDialog(context, "Captura do microfone")
+                options.body.addView(options.text(
+                    "O modo compatível usa cancelamento de eco e redução de ruído por software. Vale na próxima partida.", 18
+                ))
+                MicrophoneCapture.entries.forEach { mode ->
+                    val row = options.addMenuItem((if (mode == capture) "✓  " else "○  ") + mode.label) {
+                        mode.save(context)
+                        show()
+                    }
+                    if (mode == capture) options.focusFirst(row)
+                }
+                options.addAction("Voltar", ::show)
+                options.setOnCancelListener { show() }
+                options.show()
+            }
+        }
         party?.let { page.addMenuItem("Party Chat · abrir Guia do Xbox", it) }
         page.addMenuItem("Pressionar para falar · " + if (hold) "Ativado" else "Desativado") { toggle() }
         page.body.addView(page.text("Com voz disponível, segure F9 ou o botão Falar na tela. Solte para silenciar.",18))

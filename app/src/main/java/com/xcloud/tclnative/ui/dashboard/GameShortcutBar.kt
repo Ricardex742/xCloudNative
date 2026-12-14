@@ -231,11 +231,16 @@ internal class GameShortcutBar(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         AndroidControllerMonitor.key(event)
-        return AppControllerWindows.suppressed(activity, event.deviceId) || super.dispatchKeyEvent(event)
+        if (AppControllerWindows.suppressed(activity, event.deviceId)) return true
+        return AppControllerWindows.triggers(activity).dispatch(
+            event, focused = { isShowing && window?.decorView?.hasWindowFocus() == true }
+        ) { super.dispatchKeyEvent(it) }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         AndroidControllerMonitor.motion(event)
-        return AppControllerWindows.suppressed(activity, event.deviceId) || super.dispatchGenericMotionEvent(event)
+        if (AppControllerWindows.suppressed(activity, event.deviceId)) return true
+        AppControllerWindows.triggers(activity).observe(event)
+        return super.dispatchGenericMotionEvent(event)
     }
 }

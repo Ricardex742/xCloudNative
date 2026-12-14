@@ -290,6 +290,7 @@ open class MainActivity : Activity() {
         }
         override fun onInputDeviceRemoved(deviceId: Int) {
             if(preferredControllerId==deviceId) preferredControllerId=null
+            AppControllerWindows.triggers(this@MainActivity).forget(deviceId)
             removeController(deviceId)
             refreshControllerGyro(rebind = true)
         }
@@ -3147,16 +3148,30 @@ open class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        AndroidControllerMonitor.key(event)
+        if (usbDirect.ownsAndroid(event.deviceId)) return true
+        return AppControllerWindows.triggers(this).dispatch(event, ::hasWindowFocus, ::dispatchDigitalTrigger, ::dispatchGameOrMenuKey)
+    }
+
+    private fun dispatchDigitalTrigger(event: KeyEvent, device: InputDevice, side: com.xcloud.tclnative.webrtc.TriggerSide) {
+        if (!gameplayInputEnabled() || side.hasAnalogAxis(device) || event.repeatCount != 0) return
+        val down = event.action == KeyEvent.ACTION_DOWN && !event.isCanceled
+        val slot = controllerSlot(device.id, device.sources, confirmedGamepad = true, register = down) ?: return
+        if (controllers.updateAndroidTrigger(slot, side, down)) {
+            if (down) touchView.physicalInput(controllers.physical(slot))
+            publishGamepad(slot)
+        }
+    }
+
+    private fun dispatchGameOrMenuKey(event: KeyEvent): Boolean {
         if (holdToTalk && event.keyCode == KeyEvent.KEYCODE_F9 && (talking || gameplayInputEnabled())) {
             if (event.repeatCount == 0) pressTalk(event.action == KeyEvent.ACTION_DOWN && !event.isCanceled)
             return true
         }
-        AndroidControllerMonitor.key(event)
         if (activeGame!=null && event.keyCode==KeyEvent.KEYCODE_BUTTON_MODE && event.repeatCount==0 &&
             event.action in setOf(KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP)) {
             controllerPath.xboxHardware(event.action==KeyEvent.ACTION_DOWN)
         }
-        if(usbDirect.ownsAndroid(event.deviceId)) return true
         if(sessionDesktopMode!=DesktopInputMode.OFF && gameplayInputEnabled() &&
             event.device?.keyboardType==InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
             if(event.keyCode==KeyEvent.KEYCODE_F7) {
@@ -4146,6 +4161,11 @@ open class MainActivity : Activity() {
                 }
                 if(activityVisible && generation==playbackGeneration && webrtcClient===rtc &&
                     wasHold == holdToTalk && (!holdToTalk || talking && gameplayInputEnabled())) rtc.setMicrophoneMuted(false)
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                rtc.rejectChat()
+                if (generation == playbackGeneration && webrtcClient === rtc && activityVisible) {
+                    Toast.makeText(this@MainActivity, "O chat demorou a responder. O microfone ficou mudo.", Toast.LENGTH_LONG).show()
+                }
             } catch(cancelled: CancellationException) {
                 withContext(NonCancellable) { rtc.rejectChat() };throw cancelled
             } catch(error: Exception) {
@@ -4576,6 +4596,7 @@ open class MainActivity : Activity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         AndroidControllerMonitor.motion(event)
         if(usbDirect.ownsAndroid(event.deviceId)) return true
+        AppControllerWindows.triggers(this).observe(event)
         return super.dispatchGenericMotionEvent(event)
     }
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {

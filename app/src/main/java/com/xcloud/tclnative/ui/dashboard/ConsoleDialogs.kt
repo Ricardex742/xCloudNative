@@ -644,11 +644,17 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.xcloud.tclnative.webrtc.AndroidControllerMonitor.key(event)
         if(AppControllerWindows.suppressed(activity,event.deviceId)) return true
+        activity?.let { owner ->
+            return AppControllerWindows.triggers(owner).dispatch(
+                event, focused = { isShowing && window?.decorView?.hasWindowFocus() == true }
+            ) { super.dispatchKeyEvent(it) }
+        }
         return super.dispatchKeyEvent(event)
     }
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         com.xcloud.tclnative.webrtc.AndroidControllerMonitor.motion(event)
         if(AppControllerWindows.suppressed(activity,event.deviceId)) return true
+        activity?.let { AppControllerWindows.triggers(it).observe(event) }
         return super.dispatchGenericMotionEvent(event)
     }
 }

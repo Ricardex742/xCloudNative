@@ -117,6 +117,8 @@ class XCloudWebRtcClient(
     private val mainHandler=android.os.Handler(android.os.Looper.getMainLooper())
     internal val sound = SessionAudioControls(appContext)
     private val audioDevice: JavaAudioDeviceModule
+    private val microphoneCapture = MicrophoneCapture.read(appContext)
+    private val softwareCapture = microphoneCapture.usesSoftware()
     private val playbackSamples = AudioSamplePolicy.keepPeakCallback(trySkipAudioSamples && !compatibility, outputGain)
     internal val canRecordPlayout get() = playbackSamples && !closed.get()
     @Volatile internal var onRecordPlayout: ((JavaAudioDeviceModule.AudioSamples) -> Unit)? = null
@@ -130,7 +132,7 @@ class XCloudWebRtcClient(
         private set
     @Volatile private var microphoneStatus=UiText.text("Microfone: mudo")
     @Volatile private var micBytes=0L
-    private var chatNegotiated=false
+    @Volatile private var chatNegotiated=false
     private val audioLock=Any()
     private val audioTracks=mutableSetOf<AudioTrack>()
     @Volatile private var playbackSuppressed = false
@@ -139,7 +141,9 @@ class XCloudWebRtcClient(
     } }
     fun currentInputMetrics(): InputMetrics = inputPump?.metrics ?: InputMetrics()
     fun audioDiagnostics()=audioSession.diagnostics()+"\nSaída: ${sound.output() ?: "n/d"} · ${sound.effectStatus}"+"\n"+AudioPlaybackPolicy.diagnostics(audioMode)+"\n"+audioMetrics.diagnostics()+
-        "\nAUDIO_PCM/${if (playbackSamples) "CALLBACK" else "BYPASSED"}\n"+UiText.text("\n{0}\n{1} • chatStream anunciado: {2} • áudio enviado: {3} B",UiText.nested(peakGuard.diagnostics()),UiText.nested(microphoneStatus),UiText.nested(chatSupported),UiText.nested(micBytes))
+        "\nAUDIO_PCM/${if (playbackSamples) "CALLBACK" else "BYPASSED"}" +
+        "\nAUDIO_CAPTURE/${if (softwareCapture) "SOFTWARE_EFFECTS" else "SYSTEM"}\n"+
+        UiText.text("\n{0}\n{1} • chatStream anunciado: {2} • áudio enviado: {3} B",UiText.nested(peakGuard.diagnostics()),UiText.nested(microphoneStatus),UiText.nested(chatSupported),UiText.nested(micBytes))
     /** Returns false when the selected gain can only be applied by the next audio module. */
     fun setOutputGain(percent: Int): Boolean {
         val effective = AudioSamplePolicy.liveGain(playbackSamples, percent)
@@ -185,55 +189,40 @@ class XCloudWebRtcClient(
         if(closed.get()) return
         val allowed=MicrophonePolicy.canCapture(microphoneAllowed,chatSupported,chatNegotiated,microphoneForeground,
             androidx.core.content.ContextCompat.checkSelfPermission(appContext,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)
-        val silent=muted || !allowed
-        microphoneActive=false
-        audioDevice.setMicrophoneMute(true)
-        if(silent) {
+        if (muted || !allowed) {
+            microphoneActive = false
+            audioDevice.setMicrophoneMute(true)
             audioDevice.setAudioRecordEnabled(false)
-            micTrack?.setEnabled(false)
-            val paused=setMicrophoneEncoding(false)
-            microphoneStatus=if(paused) UiText.text("Microfone: mudo; envio pausado") else UiText.text("Microfone: mudo; encoder recusou pausa")
-        } else {
-            // The negotiated WebRTC sender owns the recorder lifecycle. This only allows mic input.
-            audioDevice.setAudioRecordEnabled(true)
-            if(!setMicrophoneEncoding(true)) {
-                audioDevice.setAudioRecordEnabled(false)
-                microphoneStatus=UiText.text("Microfone: encoder recusou ativação; mudo")
-                return
-            }
-            micTrack?.setEnabled(true)
-            audioDevice.setMicrophoneMute(false)
-            microphoneActive=true
-            microphoneStatus="Microfone: captura solicitada"
+            microphoneStatus = UiText.text("Microfone: mudo")
+            return
         }
+        if (microphoneActive) return
+        // The WebRTC sender owns both the recorder and encoder lifecycles. Mute through
+        // the Java audio module without rewriting RTP parameters or blocking the UI on JNI.
+        microphoneStatus = "Microfone: captura solicitada"
+        microphoneActive = true
+        audioDevice.setAudioRecordEnabled(true)
+        audioDevice.setMicrophoneMute(false)
     }
-    private fun setMicrophoneEncoding(active: Boolean): Boolean {
-        val sender=micSender ?: return !active
-        repeat(2) {
-            val parameters=sender.parameters
-            if(parameters.encodings.isEmpty()) return false
-            if(parameters.encodings.all { it.active==active }) return true
-            parameters.encodings.forEach { it.active=active }
-            if(sender.setParameters(parameters)) return true
-        }
-        return false
+    suspend fun createChatOffer(): String = withContext(Dispatchers.IO) {
+        transportRelease.withLock { createChatOfferLocked() }
     }
-    suspend fun createChatOffer(): String {
+
+    private suspend fun createChatOfferLocked(): String {
         check(canUseMicrophone()) { "CHAT: microfone não habilitado ou chatStream não anunciado pelo serviço" }
         val pc=peerConnection ?: throw IOException("CHAT: sessão encerrada")
         check(androidx.core.content.ContextCompat.checkSelfPermission(appContext,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED) {
             "CHAT: permissão de microfone não concedida"
         }
-        audioDevice.setMicrophoneMute(true);audioDevice.setAudioRecordEnabled(false)
         if(micTrack==null) {
             val constraints=MediaConstraints().apply {
                 optional.add(MediaConstraints.KeyValuePair("googEchoCancellation","true"))
                 optional.add(MediaConstraints.KeyValuePair("googNoiseSuppression","true"))
             }
             micSource=factory.createAudioSource(constraints)
-            micTrack=factory.createAudioTrack("xcloud-microphone",micSource).also { it.setEnabled(false) }
+            // Capture stays blocked until the Xbox answers and the user still wants to speak.
+            micTrack=factory.createAudioTrack("xcloud-microphone",micSource)
             micSender=pc.addTrack(micTrack,listOf("xcloud-chat")) ?: throw IOException("CHAT: sender indisponível")
-            if(!setMicrophoneEncoding(false)) throw IOException("CHAT: encoder não confirmou pausa antes da negociação")
         }
         val offer=CompletableDeferred<SessionDescription>()
         pc.createOffer(object: DescriptionObserver() {
@@ -248,11 +237,19 @@ class XCloudWebRtcClient(
         withTimeout(10000) { setDescription("CHAT_LOCAL") { pc.setLocalDescription(it,local) } }
         return local.description
     }
-    suspend fun applyChatAnswer(sdp: String) {
-        setRemoteAnswer(sdp)
-        chatNegotiated=true
+    suspend fun applyChatAnswer(sdp: String) = withContext(Dispatchers.IO) {
+        transportRelease.withLock {
+            check(!closed.get()) { "CHAT: sessão encerrada" }
+            setRemoteAnswer(sdp)
+            chatNegotiated=true
+        }
     }
-    suspend fun rejectChat() {
+
+    suspend fun rejectChat() = withContext(Dispatchers.IO) {
+        transportRelease.withLock { rejectChatLocked() }
+    }
+
+    private suspend fun rejectChatLocked() {
         if(closed.get()) return
         setMicrophoneMuted(true)
         val pc=peerConnection ?: return
@@ -295,6 +292,7 @@ class XCloudWebRtcClient(
             throw DirectVideoUnavailableException("NO_HARDWARE_AVC")
         }
         val audio=AudioPlaybackPolicy.configure(JavaAudioDeviceModule.builder(context.applicationContext), audioMode)
+            .let { microphoneCapture.configure(it, softwareCapture) }
             .apply {
                 if (playbackSamples) setPlaybackSamplesReadyCallback { samples ->
                     if (!closed.get() && !playbackSuppressed) onRecordPlayout?.invoke(samples)
@@ -800,11 +798,8 @@ class XCloudWebRtcClient(
             cleanup.step("input") { pump?.close() }
             cleanup.step("mute") { audioDevice.setMicrophoneMute(true) }
             cleanup.step("recording") { audioDevice.setAudioRecordEnabled(false) }
-            if (micTrack != null) {
-                cleanup.step("audio-encoding") { setMicrophoneEncoding(false) }
-                cleanup.step("mic-disable") { micTrack?.setEnabled(false) }
-            }
             microphoneActive = false
+            chatNegotiated = false
             synchronized(audioLock) { audioTracks.clear() }
             cleanup.step("session-effects") { sound.close() }
             cleanup.step("audio-focus") { audioSession.close() }
