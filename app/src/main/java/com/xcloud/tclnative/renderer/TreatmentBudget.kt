@@ -6,9 +6,10 @@ import com.xcloud.tclnative.settings.ImageTreatmentSettings
 
 /** Per-session cuts are separate from the user's saved settings; each cut is observable. */
 data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutput,val scaling: Boolean,
-                           val maxOutputHeight: Int=2160) {
+                           val maxOutputHeight: Int=2160, val toneDetail: Boolean=image.toneActive) {
     data class Cut(val effective: TreatmentBudget,val stage: String)
     fun underMemoryPressure() = copy(
+        toneDetail = false,
         image = image.copy(neural = 0, temporal = 0),
         maxOutputHeight = if (scaling) minOf(maxOutputHeight, 1080) else maxOutputHeight
     )
@@ -19,6 +20,7 @@ data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutp
 
     fun reduce(outputHeight: Int): Cut? = when {
         image.temporal>0 -> Cut(copy(image=image.copy(temporal=0)),"temporal")
+        toneDetail -> Cut(copy(toneDetail=false),"SDR tone compact")
         scaling && outputHeight>1440 && maxOutputHeight>1440 -> Cut(copy(output=FsrOutput.QHD_1440,maxOutputHeight=1440),"output 1440p")
         scaling && outputHeight>1080 && maxOutputHeight>1080 -> Cut(copy(output=FsrOutput.AUTO,maxOutputHeight=1080),"output native")
         image.antialias>0 -> Cut(copy(image=image.copy(antialias=0)),"antialias")

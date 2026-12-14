@@ -1,5 +1,11 @@
 // GLES 2 adaptation of MatheusDourado/xbox-xcloud-image-enhancer spatial.glsl (MIT).
 #define SPATIAL_DETAIL 0
+#ifndef SDR_TONE
+#define SDR_TONE 0
+#endif
+#ifndef SDR_DETAIL
+#define SDR_DETAIL 0
+#endif
 #ifndef SPATIAL_PRECISION
 #define SPATIAL_PRECISION highp
 #endif
@@ -39,6 +45,48 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec2 trunc2(vec2 v){return sign(v)*floor(abs(v));}
 vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2(1.))).rgb;}
 /* ADAPTIVE_SHARPEN */
+#if SDR_TONE
+// Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
+// Both curves keep the black and white endpoints. Local adaptation has no frame history.
+uniform float tone_amount,cinema;
+vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
+ rgb=clamp(rgb,0.,1.);
+ float y=lum(rgb),mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
+ float hi=max(mid,max(max(l,r),max(u,d))),lo=min(mid,min(min(l,r),min(u,d)));
+ float span=hi-lo;
+ // The lab's thin-feature mask keeps bright text, reticles and HUD outlines legible.
+ float thin=max(abs(l+r-2.*mid),abs(u+d-2.*mid));
+ float hud=smoothstep(.18,.45,span)*smoothstep(.12,.35,thin);
+ float envelope=y*(1.-y);
+ float vivid=.60*(2.*y-1.)+.085+.36*(1.-smoothstep(.03,.24,y));
+ float film=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
+ float change=envelope*mix(vivid,film,cinema);
+
+ // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
+ float fine=mid-.25*(l+r+u+d);
+ float detail=sign(fine)*max(abs(fine)-.008,0.)*mix(.48,.26,cinema)*(1.-sharpness);
+ #if SDR_DETAIL
+ // Four wider bilinear taps only on the full profile. Reject neighbors across large steps.
+ vec4 surround=vec4(lum(at(vec2(-3.5,0.))),lum(at(vec2(3.5,0.))),
+                    lum(at(vec2(0.,-3.5))),lum(at(vec2(0.,3.5))));
+ vec4 delta=vec4(mid)-surround;
+ vec4 weights=1.-smoothstep(vec4(.055),vec4(.24),abs(delta));
+ detail+=dot(delta,weights)*mix(.085,.055,cinema);
+ #endif
+ float textureWeight=smoothstep(.012,.045,span)*(1.-smoothstep(.18,.40,span));
+ float limit=min(.024,span*.14);
+ change+=clamp(detail,-limit,limit)*textureWeight*min(1.,envelope*8.);
+
+ // A shared chroma scale maintains hue. Leave already saturated primaries alone.
+ float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
+ float vividness=1.-smoothstep(.24,.88,high-low);
+ float target=clamp(y+change*vividness,0.,1.);
+ float boost=1.+mix(.25,.125,cinema)*vividness*min(1.,envelope*6.);
+ float gain=min(boost,min(target/max(y-low,1.e-5),(1.-target)/max(high-y,1.e-5)));
+ vec3 graded=vec3(target)+(rgb-y)*gain;
+ return mix(rgb,graded,tone_amount*(1.-hud));
+}
+#endif
 void main(){
  highp vec2 p=vec2(0.);vec3 c=at(p), result=c;
  vec3 west=at(p-vec2(1,0)),east=at(p+vec2(1,0));
@@ -166,6 +214,11 @@ void main(){
  if(quantize&&(deband>0.||finish_dither))result+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
  if(finish_image){
   if(sharpness>0.){float untouched=1.-smoothstep(.5/255.,2./255.,peak(result-c));result+=(adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness)-c)*untouched;}
+ }
+ #if SDR_TONE
+ result=gradeSdr(result,c,west,east,north,south);
+ #endif
+ if(finish_image){
   float y=dot(result,vec3(.299,.587,.114));result=mix(vec3(y),result,saturation);
   result=(result-.5)*(1.+contrast_adjust)+.5+brightness;
  }

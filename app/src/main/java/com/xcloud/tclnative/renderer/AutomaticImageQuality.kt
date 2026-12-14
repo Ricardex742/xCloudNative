@@ -14,10 +14,7 @@ internal class AutomaticImageQuality {
 
     private var available = listOf(Tier.LIGHT)
     private var limit = Tier.UHD
-    private var previousAt: Long? = null
-    private var previousFrames = 0L
-    private var stableMs = 0L
-    private var slowMs = 0L
+    private val cadence = ImageCadenceWindow()
 
     fun reset() {
         output = Tier.LIGHT
@@ -27,11 +24,7 @@ internal class AutomaticImageQuality {
         resetCadence()
     }
 
-    fun resetCadence() {
-        previousAt = null
-        stableMs = 0
-        slowMs = 0
-    }
+    fun resetCadence() = cadence.reset()
 
     fun setAvailable(supported: List<Tier>) {
         // LIGHT is always present. When a buffer cannot get larger, there is no tier to test.
@@ -53,32 +46,8 @@ internal class AutomaticImageQuality {
     }
 
     fun observe(now: Long, submitted: Long, metrics: StreamMetrics, eligible: Boolean, targetFps: Int): Boolean {
-        val interval = metrics.intervalSeconds
-        if (!eligible || interval == null || interval !in 0.5..2.5 ||
-            (metrics.receivedVideoBytes ?: 0) <= 0 || metrics.packetLossPercent?.let { it in 0.0..0.5 } != true) {
-            resetCadence()
-            return false
-        }
-        val sourceFps = metrics.inboundFrameRate(interval)
-        if (sourceFps == null || !sourceFps.isFinite() || sourceFps < 24.0) {
-            resetCadence()
-            return false
-        }
-        val elapsed = previousAt?.let { now - it }
-        val frames = submitted - previousFrames
-        previousAt = now
-        previousFrames = submitted
-        if (elapsed == null || elapsed !in 500L..2500L || frames < 0) {
-            stableMs = 0
-            slowMs = 0
-            return false
-        }
-        val expected = minOf(sourceFps, targetFps.toDouble())
-        val ratio = (frames * 1000.0 / elapsed) / expected
-        val decodeHasHeadroom = metrics.decodeMs?.let { it >= 0 && it * sourceFps < 850.0 } ?: true
-        stableMs = if (ratio >= 0.96 && decodeHasHeadroom) stableMs + elapsed else 0L
-        slowMs = if (ratio < 0.94) slowMs + elapsed else 0L
-        if (slowMs >= 4000 && reduce("local cadence rollback")) return true
+        cadence.sample(now, submitted, metrics, eligible, targetFps)
+        if (cadence.slowMs >= 4000 && reduce("local cadence rollback")) return true
 
         val next = available.getOrNull(available.indexOf(output) + 1) ?: return false
         val requiredMs = when (next) {
@@ -86,7 +55,7 @@ internal class AutomaticImageQuality {
             Tier.QHD -> 12_000
             Tier.UHD -> 20_000
         }
-        if (stableMs < requiredMs) return false
+        if (cadence.stableMs < requiredMs) return false
         output = next
         decision = "stable local cadence"
         resetCadence()

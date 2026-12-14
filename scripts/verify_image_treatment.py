@@ -142,6 +142,62 @@ for mask in range(16):
         verify(max(abs(a-b) for a,b in zip(reference,actual))<=1,f"Runtime spatial variant {mask} changed enabled-filter output")
     for kind in ("OES","YUV"):
         program(emitted.read_text(),True,kind);checks+=1
+# Grade on the actual compact/full variants, using a full-range neutral ramp in an RGBA target.
+# The 16 possible filter combinations remain available both with and without wider local contrast.
+ramp=[v for x in range(256) for v in (x,x,x,255)]*4
+ramp_tex=texture(ramp,256,4)
+ramp_target=framebuffer(texture(None,256,4))
+grade_programs=[]
+for mask in (16,48,31,63):
+    code=(root / "app/build/reports/treatment-shaders" / f"spatial-{mask}.glsl").read_text()
+    for kind in ("OES","YUV"):
+        program(code,True,kind);checks+=1
+    grade=program(code,True)
+    grade_programs.append(grade)
+    for cinema in (0.,1.):
+        settings={"finish_image":1,"cinema":cinema,"tone_amount":1.}
+        pixels=draw(grade,{"rgb_tex":ramp_tex},256,4,settings,target=ramp_target)
+        values=pixels[:1024:4]
+        verify(pixels[0::4]==pixels[1::4]==pixels[2::4],"Neutral ramp has a color cast")
+        verify(values[0]==0 and values[-1]==255 and all(0<=b-a<=2 for a,b in zip(values,values[1:])),
+               "Black/white endpoints, ordering or smoothness lost")
+        if cinema:
+            verify(values[32]>35 and 192<values[192]<205,"Cinema grade must lift shadows and soften highlights")
+        else:
+            verify(values[70]<65 and values[192]>205,"Vivid grade must increase contrast")
+        verify(draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":0.},target=ramp_target)==ramp,
+               "Zero SDR strength must be a pixel-exact bypass")
+        halfway=draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":.5},target=ramp_target)
+        verify(max(abs(a+b-2*c) for a,b,c in zip(ramp,pixels,halfway))<=2,"Tone strength is nonlinear")
+        actual=draw(grade,{"rgb_tex":flat_tex},16,16,settings)
+        verify(actual[2]-actual[0]>flat[2]-flat[0],"Moderate colors should get a selective boost")
+        verify(draw(grade,{"rgb_tex":flat_tex},16,16,settings|{"finish_image":0})==actual,
+               "Pre-scaler grade must match the final grade with neutral controls")
+        verify(draw(grade,{"rgb_tex":edge_tex},16,16,settings)==
+               draw(grade,{"rgb_tex":edge_tex},16,16,settings),"A stationary picture must not flicker")
+        hud=[v for _ in range(16) for x in range(16) for v in ([205]*3+[255] if x==8 else [40]*3+[255])]
+        hud_result=draw(grade,{"rgb_tex":texture(hud,16,16)},16,16,settings)
+        verify(hud_result[32:36]==hud[32:36],"A thin HUD line must retain its brightness")
+        primaries=[255,0,0,255,0,255,0,255,0,0,255,255,255,255,0,255]*64
+        verify(draw(grade,{"rgb_tex":texture(primaries,16,16)},16,16,settings)==primaries,
+               "Saturated primary colors must survive the grade")
+        if mask==48:
+            print("SDR","cinema" if cinema else "vivid", {i:values[i] for i in (0,32,70,128,192,240,255)})
+# Exercise the user's simple sharpening at maximum, combined with the local grade.
+detail_tex=texture([v for _ in range(16) for x in range(16) for v in
+                    ([95+int(17*math.sin(x*.85))]*3+[255])],16,16)
+for cinema in (0.,1.):
+    params={"finish_image":1,"cinema":cinema,"tone_amount":.75}
+    compact,full=[draw(p,{"rgb_tex":detail_tex},16,16,params) for p in grade_programs[:2]]
+    difference=max(abs(a-b) for a,b in zip(compact,full))
+    verify(0<difference<=7,"Full grade must add bounded local detail")
+    for grade in grade_programs[:2]:
+        sharp=draw(grade,{"rgb_tex":detail_tex},16,16,params|{"sharpness":1.})
+        plain=draw(grade,{"rgb_tex":detail_tex},16,16,params|{"sharpness":1.,"tone_amount":0.})
+        verify(sharp!=plain and sharp!=draw(grade,{"rgb_tex":detail_tex},16,16,params),
+               "Simple sharpening and the grade should remain independently effective")
+        gray=draw(grade,{"rgb_tex":flat_tex},16,16,params|{"saturation":0.})
+        verify(gray[0]==gray[1]==gray[2],"Manual saturation must take precedence over the grade")
 # Final dithering remains valid when an earlier pass did the debanding.
 no_filters=program((root/"app/build/reports/treatment-shaders/spatial-0.glsl").read_text(),True)
 params={"finish_image":1,"finish_dither":1,"quantize":1}
@@ -213,12 +269,12 @@ for mode in (1,2):
 enable=gl("glEnable",None,uint);disable=gl("glDisable",None,uint)
 set_scissor=gl("glScissor",None,integer,integer,integer,integer)
 reconstruction=program("\n#define RECON_LEVEL 2\n"+(ASSETS/"reconstruction.glsl").read_text(),True)
-for method in (spatial,reconstruction):
+for method in (spatial,reconstruction,*grade_programs[:2]):
     for flip in (False,True):
         matrix=IDENTITY[:]
         if flip:matrix[5]=-.75;matrix[13]=.875
         colors={"finish_image":1,"saturation":.75,"brightness":.03,"contrast_adjust":.1,"input_w":16,"input_h":16}
-        params=colors|{"sharpness":.75,"sharpen_mode":1,"reconstruction_strength":.75}
+        params=colors|{"tone_amount":.75,"sharpness":.75,"sharpen_mode":1,"reconstruction_strength":.75}
         w,h=83,47;origin=(7,9)
         original=draw(spatial,{"rgb_tex":noise_tex},w,h,colors,matrix=matrix,origin=origin)
         processed=draw(method,{"rgb_tex":noise_tex},w,h,params,matrix=matrix,origin=origin)

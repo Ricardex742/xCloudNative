@@ -15,8 +15,9 @@ class TreatmentShaderSpecializationTest {
         val c=RuntimeEnvironment.getApplication()
         val source=TreatmentShaderDrawer.asset(c,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",TreatmentShaderDrawer.asset(c,"adaptive.glsl"))
         val folder=File("build/reports/treatment-shaders").apply { mkdirs() }
-        for(mask in 0..15) {
-            val options=TreatmentOptions(1,if(mask and 2!=0)25 else 0,if(mask and 1!=0)25 else 0,if(mask and 4!=0)25 else 0,if(mask and 8!=0)25 else 0,0,0)
+        for(mask in (0..31) + (48..63)) {
+            val options=TreatmentOptions(1,if(mask and 2!=0)25 else 0,if(mask and 1!=0)25 else 0,if(mask and 4!=0)25 else 0,if(mask and 8!=0)25 else 0,0,0,
+                if(mask and 16!=0)1 else 0,75,mask and 32!=0)
             assertEquals(mask,TreatmentShaderDrawer.featureMask(options))
             File(folder,"spatial-$mask.glsl").writeText(TreatmentShaderDrawer.specialize(source,mask))
         }

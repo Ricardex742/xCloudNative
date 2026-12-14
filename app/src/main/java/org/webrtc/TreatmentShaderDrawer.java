@@ -24,11 +24,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     source=asset(context,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",asset(context,"adaptive.glsl"));
   }
   static int featureMask(TreatmentOptions options) {
-    return (options.cleanup>0?1:0)|(options.deband>0?2:0)|(options.chroma>0?4:0)|(options.antialias>0?8:0);
+    return (options.cleanup>0?1:0)|(options.deband>0?2:0)|(options.chroma>0?4:0)|(options.antialias>0?8:0)
+        |(options.tone!=0?16:0)|(options.toneDetail?32:0);
   }
   static String specialize(String source,int mask) {
     return "\n#define SPATIAL_CLEANUP "+((mask&1)!=0?1:0)+"\n#define SPATIAL_DEBAND "+((mask&2)!=0?1:0)+
-      "\n#define SPATIAL_CHROMA "+((mask&4)!=0?1:0)+"\n#define SPATIAL_ANTIALIAS "+((mask&8)!=0?1:0)+"\n"+source;
+      "\n#define SPATIAL_CHROMA "+((mask&4)!=0?1:0)+"\n#define SPATIAL_ANTIALIAS "+((mask&8)!=0?1:0)+
+      "\n#define SDR_TONE "+((mask&16)!=0?1:0)+"\n#define SDR_DETAIL "+((mask&32)!=0?1:0)+"\n"+source;
   }
   private GlGenericDrawer drawer() {
     int desired=featureMask(values.options);
@@ -86,6 +88,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       GLES20.glUniform2f(u("step_x"),m[0]/fw,m[1]/fw);
       GLES20.glUniform2f(u("step_y"),m[4]/fh,m[5]/fh);
       f("sharpness",sharpness);f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
+      if(options.tone!=0) {
+        f("tone_amount",options.toneIntensity/100f);
+        f("cinema",options.tone==2?1f:0f);
+      }
       f("deband",options.deband/100f);
       f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
       f("antialias",options.antialias/100f);f("debandTaps",options.deband<50?2:4);

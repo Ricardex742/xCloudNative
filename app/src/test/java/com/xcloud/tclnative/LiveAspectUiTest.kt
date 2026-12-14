@@ -131,10 +131,12 @@ class LiveAspectUiTest {
         ReflectionHelpers.setField(renderer, "directTarget", target)
         ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings(tryDirectOutput = true))
         try {
-            val filtered = PlaybackSettings(fsr = FsrMode.FSR1, sharpness = 100)
+            val filtered = PlaybackSettings(fsr = FsrMode.FSR1, sharpness = 100,
+                imageTreatment = ImageTreatmentSettings(tone=SdrTone.HDR,simpleSharpness=100))
             ReflectionHelpers.callInstanceMethod<Unit>(activity, "applyImageProcessing",
                 ReflectionHelpers.ClassParameter.from(PlaybackSettings::class.java, filtered))
             assertEquals(FsrMode.OFF, ReflectionHelpers.getField<FsrMode>(renderer, "fsrMode"))
+            assertEquals(ImageTreatmentSettings(), ReflectionHelpers.getField<ImageTreatmentSettings>(renderer, "requestedTreatment"))
             assertEquals("DIRECT/WAITING", renderer.directOutputState())
             activity.onConfigurationChanged(Configuration(activity.resources.configuration).apply {
                 orientation = Configuration.ORIENTATION_PORTRAIT

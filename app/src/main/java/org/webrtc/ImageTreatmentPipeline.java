@@ -25,6 +25,7 @@ public final class ImageTreatmentPipeline {
   private boolean scissor,blend,closed,broken,historyValid,neuralRejected;
   private TreatmentOptions options=TreatmentOptions.OFF;
   private TreatmentOptions finishingOptions=TreatmentOptions.OFF;
+  private TreatmentOptions filtersOnly=TreatmentOptions.OFF,finishWithTone=TreatmentOptions.OFF;
   private int sharpness,simpleSharpness,saturation=100,brightness,contrast=100,lastW,lastH;
   private long lastFrameNs;
   private final float[] lastTransform=new float[16];
@@ -36,7 +37,7 @@ public final class ImageTreatmentPipeline {
   private volatile String motionStatus="off";
   private HalfTarget featureA,featureB;
   private GlRectDrawer copy;
-  private TreatmentShaderDrawer spatial;
+  private TreatmentShaderDrawer spatial,reference,finishing;
   private Pass featurePassA,featurePassB,neuralApply,temporal;
   private volatile String failure,neuralStatus="off";
   private volatile int passes;
@@ -61,9 +62,19 @@ public final class ImageTreatmentPipeline {
   public void configure(TreatmentOptions requested,int sharpness,int saturation,int brightness,int contrast,int simpleSharpness) {
     if(options!=requested) {
       historyValid=false;finishingOptions=new TreatmentOptions(requested.sharpening,0,0,0,0,0,0);
+      filtersOnly=requested.tone==0 ? requested : new TreatmentOptions(requested.sharpening,
+          requested.deband,requested.cleanup,requested.chroma,requested.antialias,requested.temporal,requested.neural);
+      finishWithTone=requested.tone==0 ? finishingOptions : new TreatmentOptions(requested.sharpening,
+          0,0,0,0,0,0,requested.tone,requested.toneIntensity,requested.toneDetail);
     }
     options=requested;this.sharpness=sharpness;this.simpleSharpness=simpleSharpness;
     this.saturation=saturation;this.brightness=brightness;this.contrast=contrast;
+  }
+  // Reference, input and finish may use different feature masks within the same frame.
+  // Retain each program to avoid recompiling on every split-screen or lab draw.
+  private TreatmentShaderDrawer reference() {
+    if(reference==null) reference=new TreatmentShaderDrawer(context);
+    return reference;
   }
   private TreatmentShaderDrawer spatial() {
     if(spatial==null) spatial=new TreatmentShaderDrawer(context);
@@ -110,8 +121,8 @@ public final class ImageTreatmentPipeline {
         if(sharpness==0 && saturation==100 && brightness==0 && contrast==100)
           input(copy,kind,texture,textures,matrix,fw,fh,x,y,width,height);
         else {
-          spatial().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
-          spatial().setFinalDither(false);input(spatial(),kind,texture,textures,matrix,fw,fh,x,y,width,height);
+          reference().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
+          reference().setFinalDither(false);input(reference(),kind,texture,textures,matrix,fw,fh,x,y,width,height);
         }
         passes=1;historyValid=false;return true;
       }
@@ -138,9 +149,9 @@ public final class ImageTreatmentPipeline {
       if(comparison==2 && !labActive) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
         clip(x,y,width/2,height);
-        spatial().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
-        spatial().setFinalDither(false);
-        input(spatial(),kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
+        reference().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
+        reference().setFinalDither(false);
+        input(reference(),kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
       }
       if(labActive) {
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
@@ -166,13 +177,16 @@ public final class ImageTreatmentPipeline {
       } else {
         Input finalKind=kind;int finalTexture=texture;int[] finalTextures=textures;
         float[] finalMatrix=matrix;int finalW=fw,finalH=fh;
-        if(wantsHistory || wantsNeural || options.spatial()) {
+        // Grade once, after restoration. An external scaler owns the final pass, so
+        // fold the grade into the source filter in that case instead.
+        TreatmentOptions sourceOptions=fsr==null ? filtersOnly : options;
+        if(wantsHistory || wantsNeural || sourceOptions.spatial()) {
           GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
           GlTextureFrameBuffer current=target(false,iw,ih);
           if(copy==null) copy=new GlRectDrawer();
           bind(current);
           if(!wantsHistory && !wantsNeural) {
-            spatial().configure(options,0,100,0,100,false);
+            spatial().configure(sourceOptions,0,100,0,100,false,simpleSharpness);
             input(spatial(),kind,texture,textures,matrix,fw,fh,0,0,iw,ih);
           } else input(copy,kind,texture,textures,matrix,fw,fh,0,0,iw,ih);
           passes++;
@@ -190,9 +204,9 @@ public final class ImageTreatmentPipeline {
               neuralRejected=true;neuralStatus="unavailable: "+rejected.getClass().getSimpleName();releaseFeatures();clearErrors();
             }
           }
-          if(options.spatial() && (wantsHistory || wantsNeural)) {
+          if(sourceOptions.spatial() && (wantsHistory || wantsNeural)) {
             GlTextureFrameBuffer out=target(current==a,iw,ih);bind(out);
-            spatial().configure(options,0,100,0,100,false);
+            spatial().configure(sourceOptions,0,100,0,100,false,simpleSharpness);
             spatial().drawRgb(current.getTextureId(),IDENTITY,iw,ih,0,0,iw,ih);current=out;passes++;
           }
           if(wantsHistory) {
@@ -258,12 +272,13 @@ public final class ImageTreatmentPipeline {
         if(fsr!=null && drawFsr(fsr,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight)) {
           passes+=fsr.lastPassCount();usedScaling=true;
         } else {
-          spatial().configure(finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
-          spatial().setFinalDither(options.deband>0);
-          input(spatial(),finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight);passes++;
+          if(finishing==null) finishing=new TreatmentShaderDrawer(context);
+          finishing.configure(fsr==null ? finishWithTone : finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
+          finishing.setFinalDither(options.deband>0);
+          input(finishing,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight);passes++;
         }
         if(labActive) {
-          original();lab.composite(framebuffer[0],x,y,width,height,iw,ih,saturation,brightness,contrast,comparison);passes++;
+          original();lab.composite(framebuffer[0],x,y,width,height,iw,ih,saturation,brightness,contrast,comparison,options.tone!=0);passes++;
         }
       }
       GlUtil.checkNoGLES2Error("image treatment");
@@ -329,6 +344,7 @@ public final class ImageTreatmentPipeline {
     lab.release();if(labRestorer!=null)labRestorer.release();
     releaseMotionTarget();if(motionPass!=null)motionPass.shader.release();
     if(copy!=null)copy.release();if(spatial!=null)spatial.release();
+    if(reference!=null)reference.release();if(finishing!=null)finishing.release();
     for(ReconstructionDrawer drawer:reconstruction) if(drawer!=null) drawer.release();
     for(Pass pass:new Pass[]{featurePassA,featurePassB,neuralApply,temporal}) if(pass!=null)pass.shader.release();
   }

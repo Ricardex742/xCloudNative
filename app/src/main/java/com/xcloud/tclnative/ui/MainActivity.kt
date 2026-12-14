@@ -2141,6 +2141,7 @@ open class MainActivity : Activity() {
                 }
             },
             liveVideoMode=sessionSettings?.videoMode ?: playbackSettings.videoMode,
+            liveDirectOutput=sessionSettings?.tryDirectOutput,
             soundOptions = ::showSound,
             liveGyro=true, gyroControllerId=::gyroControllerId,
             microphone=if(!holdToTalk && active && webrtcClient?.canUseMicrophone()==true) ::toggleMicrophone else null,

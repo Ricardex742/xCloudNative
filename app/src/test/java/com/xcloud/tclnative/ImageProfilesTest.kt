@@ -6,6 +6,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProfilesTest {
+    @Test fun simulatedProfilesStayInSdrAndKeepIndependentControls() {
+        val base = PlaybackSettings(contrast=110, saturation=115, brightness=5,
+            imageTreatment=ImageTreatmentSettings(simpleSharpness=100),
+            imageLab=ImageLabSettings(enabled=true, restoration=25, frameGeneration=ExperimentalFrameGeneration.AUTO_30_TO_60))
+        for ((profile, tone) in listOf(ImageProfile.HDR to SdrTone.HDR, ImageProfile.CINEMA to SdrTone.CINEMA)) {
+            val preset = ImageProfiles.apply(base, profile)
+            assertEquals(profile, ImageProfiles.selected(preset))
+            assertEquals(75, ImageProfiles.intensity(preset))
+            assertEquals(base.imageLab, preset.imageLab)
+            assertEquals(base.imageTreatment.copy(tone=tone), preset.imageTreatment)
+            assertEquals(base.brightness, preset.brightness)
+            assertEquals(base.contrast, preset.contrast)
+            assertEquals(base.saturation, preset.saturation)
+            assertEquals(base.videoCodec, preset.videoCodec)
+            assertEquals(base.resolution, preset.resolution)
+            val zero = ImageProfiles.withIntensity(preset,-7)
+            assertEquals(profile, ImageProfiles.selected(zero))
+            assertFalse(zero.imageTreatment.toneActive)
+            assertFalse(zero.imageTreatment.glOptions().active())
+            assertEquals(100, zero.imageTreatment.simpleSharpness)
+            val full = ImageProfiles.withIntensity(zero,300).imageTreatment.glOptions()
+            assertEquals(tone.shaderId, full.tone)
+            assertEquals(100, full.toneIntensity)
+            assertTrue(full.spatial())
+            assertFalse(full.history())
+            assertFalse(ImageProfiles.apply(preset,ImageProfile.FSR).imageTreatment.toneActive)
+            assertFalse(preset.copy(videoMode=VideoMode.COMPATIBILITY).forSession().imageTreatment.active)
+            val direct = ImageProfiles.forRendering(preset.copy(tryDirectOutput=true).forSession(),directOutput=true)
+            assertTrue(direct.tryDirectOutput)
+            assertEquals(ImageTreatmentSettings(),direct.imageTreatment)
+            assertFalse(direct.imageLab.enabled)
+            assertEquals(FsrMode.OFF,direct.fsr)
+            assertTrue(ImageProfiles.forRendering(preset).imageTreatment.toneActive)
+        }
+    }
+
     @Test fun profilesReplaceOnlyTheProcessingChainAndKeepTransportAndColors() {
         val before=PlaybackSettings(resolution=StreamResolution.QHD_1440,videoCodec=VideoCodecMode.H264_MAIN,
             fsr=FsrMode.FSR1,fsrOutput=FsrOutput.UHD_4K,saturation=115,brightness=5,contrast=110,

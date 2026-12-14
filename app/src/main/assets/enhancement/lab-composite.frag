@@ -4,7 +4,7 @@ varying vec2 tc;
 uniform sampler2D source,processed;
 uniform vec2 frame_size,stage_size,output_size;
 uniform float saturation,brightness,contrast_adjust;
-uniform int protection,comparison;
+uniform int protection,comparison,graded_sdr;
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 at(vec2 p){return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;}
 float box(vec2 p,vec2 lo,vec2 hi){
@@ -42,6 +42,10 @@ void main(){
  vec3 delta=enhanced-base;
  float dl=y(delta),limit=mix(.025,.10,smoothstep(.02,.20,range));
  vec3 chroma=delta-vec3(dl);
- delta=vec3(clamp(dl,-limit,limit))+clamp(chroma,vec3(-.025),vec3(.025));
+ // A deliberate SDR grade can exceed the restoration-only cap even on flat colors.
+ // Keep its headroom across lab transitions, while retaining the HUD mask and bounds.
+ float chromaLimit=.025;
+ if(graded_sdr==1){limit=.11;chromaLimit=.095;}
+ delta=vec3(clamp(dl,-limit,limit))+clamp(chroma,vec3(-chromaLimit),vec3(chromaLimit));
  gl_FragColor=vec4(clamp(base+delta*(1.-mask),0.,1.),1.);
 }

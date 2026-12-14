@@ -3,20 +3,23 @@ package com.xcloud.tclnative.settings
 import com.xcloud.tclnative.i18n.UiText
 
 /** Everyday choices describe one processing chain; advanced preferences remain readable as Custom. */
-enum class ImageProfile(private val source: String) {
+enum class ImageProfile(private val source: String, val tone: SdrTone = SdrTone.OFF) {
     ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"),
-    LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"), CUSTOM("Personalizado");
+    LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"),
+    HDR("HDR simulado", SdrTone.HDR), CINEMA("Dolby Vision simulado", SdrTone.CINEMA),
+    CUSTOM("Personalizado");
     val label get()=UiText.text(source)
     val adjustable get() = this != ORIGINAL && this != CUSTOM
 }
 
 object ImageProfiles {
     fun label(value: PlaybackSettings): String = selected(value).let { profile ->
-        if(profile==ImageProfile.CUSTOM && value.fsr!=FsrMode.OFF) UiText.join(profile.label," • ",value.fsr.label)
+        if((profile==ImageProfile.CUSTOM || profile.tone!=SdrTone.OFF) && value.fsr!=FsrMode.OFF) UiText.join(profile.label," • ",value.fsr.label)
         else profile.label
     }
 
     fun selected(value: PlaybackSettings): ImageProfile {
+        if(value.imageTreatment.tone != SdrTone.OFF) return toneProfile(value.imageTreatment.tone)
         if(value.imageLab.enabled)return ImageProfile.CUSTOM
         val filters=value.imageTreatment
         if(value.fsr.spatialProfile && !filters.active && value.sharpness==0) {
@@ -30,9 +33,15 @@ object ImageProfiles {
         return ImageProfile.CUSTOM
     }
 
+    fun toneProfile(tone: SdrTone): ImageProfile = when (tone) {
+        SdrTone.HDR -> ImageProfile.HDR
+        SdrTone.CINEMA -> ImageProfile.CINEMA
+        SdrTone.OFF -> ImageProfile.ORIGINAL
+    }
+
     private fun isFsrProfileBase(value: PlaybackSettings): Boolean {
         val filters=value.imageTreatment
-        return value.fsr==FsrMode.FSR1 && value.fsrOutput==FsrOutput.AUTO &&
+        return filters.tone==SdrTone.OFF && value.fsr==FsrMode.FSR1 && value.fsrOutput==FsrOutput.AUTO &&
             value.reconstruction.quality==ReconstructionQuality.AUTO && !filters.spatial && filters.neural==0 &&
             filters.sharpening==ImageSharpening.RCAS_LUMA && !value.imageLab.enabled
     }
@@ -48,10 +57,15 @@ object ImageProfiles {
                 imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
             ImageProfile.LINHA_CLARA -> base.copy(fsr=FsrMode.LINHA_CLARA,fsrSharpness=100)
             ImageProfile.PULSO_DE_COR -> base.copy(fsr=FsrMode.PULSO_DE_COR,fsrSharpness=100)
+            ImageProfile.HDR, ImageProfile.CINEMA -> base.copy(
+                imageTreatment = base.imageTreatment.copy(tone = profile.tone),
+                // Keep manual choices and any explicit frame generation opt-in. Auto tuning is session-only.
+                imageLab = value.imageLab.copy(comparison = ImageComparison.PROCESSED))
             else -> base
         }
     }
     fun intensity(value: PlaybackSettings)=when(selected(value)) {
+        ImageProfile.HDR, ImageProfile.CINEMA -> value.imageTreatment.toneIntensity
         ImageProfile.LIGHT -> value.sharpness
         ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.fsrSharpness
         else -> 0
@@ -59,6 +73,7 @@ object ImageProfiles {
     fun withIntensity(value: PlaybackSettings,amount: Int): PlaybackSettings {
         val level=amount.coerceIn(0,100)
         return when(selected(value)) {
+            ImageProfile.HDR, ImageProfile.CINEMA -> value.copy(imageTreatment=value.imageTreatment.copy(toneIntensity=level))
             ImageProfile.LIGHT -> value.copy(sharpness=level)
             ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
             else -> value

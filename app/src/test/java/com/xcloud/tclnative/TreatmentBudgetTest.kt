@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TreatmentBudgetTest {
+    @Test fun compactGradeKeepsColorAndSavesTheWiderSamplesBeforeDroppingTheEffect() {
+        val preset=ImageTreatmentSettings(simpleSharpness=100,tone=SdrTone.CINEMA)
+        val full=TreatmentBudget(preset,FsrOutput.AUTO,false)
+        assertTrue(full.toneDetail)
+        for (light in listOf(full.forCompactVideo(),full.underMemoryPressure(),full.reduce(1080)!!.effective)) {
+            assertFalse(light.toneDetail)
+            assertEquals(preset,light.image)
+            assertFalse(light.image.glOptions(light.toneDetail).toneDetail)
+            assertTrue(light.image.glOptions(light.toneDetail).active())
+            val off=light.reduce(1080)!!.effective.image
+            assertFalse(off.toneActive)
+            assertEquals(100,off.simpleSharpness)
+        }
+        assertEquals(preset,full.image)
+    }
+
     @Test fun memoryPressureLimitsOptionalBuffersAndKeepsBaseImageControls() {
         val requested = TreatmentBudget(
             ImageTreatmentSettings(neural = 60, temporal = 50, deband = 35), FsrOutput.UHD_4K, true)

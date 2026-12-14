@@ -29,6 +29,88 @@ import org.robolectric.annotation.Implementation
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],shadows=[RecordingSurfaceShadow::class])
 class FsrOutputSurfaceTest {
+    @Test fun toneSelectionReachesTheNativeDrawerAndReportsTheActualComparison() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(c.get())
+        val drawer = AspectVideoDrawer(false)
+        ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+        try {
+            for (tone in listOf(SdrTone.HDR, SdrTone.CINEMA)) {
+                owner.setImageTreatment(ImageTreatmentSettings(tone=tone, toneIntensity=50))
+                assertEquals(tone, drawer.treatment.tone)
+                assertEquals(50, drawer.treatment.toneIntensity)
+                assertTrue(owner.liveImageStatus().contains(ImageProfiles.toneProfile(tone).label))
+                assertTrue(owner.diagnostics().contains("sdr_tone=${tone}/50%"))
+                owner.setImageComparison(ImageComparison.ORIGINAL)
+                assertFalse(owner.liveImageStatus().contains(ImageProfiles.toneProfile(tone).label))
+                assertFalse(owner.diagnostics().contains("SDR_TONE/detail"))
+                owner.setImageComparison(ImageComparison.SPLIT)
+                assertEquals(ImageComparison.SPLIT.ordinal, drawer.globalImageComparison)
+                assertTrue(owner.diagnostics().contains("SDR_TONE/detail"))
+                owner.setImageComparison(ImageComparison.PROCESSED)
+            }
+        } finally {
+            runBlocking { owner.release() }
+            c.pause().stop().destroy()
+        }
+    }
+
+    @Test fun automaticLabChangesTheNativeDrawerAndRestoresSavedOptions() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(c.get())
+        val drawer = AspectVideoDrawer(false)
+        val saved = ImageLabSettings(enabled=true, restoration=75, protection=HudProtection.CORNERS)
+        ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+        ReflectionHelpers.setField(owner, "devicePolicy", DevicePerformancePolicy(false))
+        val source = StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,receivedFrames=30)
+        val submissions = ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
+        val draws = ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
+        fun sample(count: Int, frames: Long) {
+            repeat(count) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                ReflectionHelpers.setField(owner,"lastToneMemoryCheck",now)
+                ReflectionHelpers.setField(owner,"toneCapacity",ToneLabController.Capacity(512,true))
+                draws.addAndGet(frames)
+                submissions.addAndGet(frames)
+                owner.observeFsrPerformance(now,source,true)
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            }
+        }
+        try {
+            owner.layout(0,0,1920,1080)
+            owner.setImageLab(saved)
+            owner.setImageTreatment(ImageTreatmentSettings(tone=SdrTone.HDR))
+            assertEquals(0,drawer.imageLabLevel)
+            assertFalse(drawer.toneDetail)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            sample(17,30)
+            assertEquals(1,drawer.imageLabLevel)
+            assertTrue(drawer.toneDetail)
+            assertEquals(27,drawer.imageLab.restoration)
+            assertEquals(HudProtection.AUTO,drawer.imageLab.protection)
+            assertTrue(owner.diagnostics().contains("SDR_LAB/AUTO tier=RESTORE"))
+            owner.setImageLab(saved.copy(comparison=ImageComparison.ORIGINAL))
+            owner.setImageComparison(ImageComparison.ORIGINAL)
+            assertFalse(owner.diagnostics().contains("SDR_LAB/AUTO"))
+            owner.setImageLab(saved)
+            owner.setImageComparison(ImageComparison.PROCESSED)
+            assertEquals(27,drawer.imageLab.restoration)
+            sample(5,21)
+            assertEquals(0,drawer.imageLabLevel)
+            assertTrue(drawer.toneDetail)
+            owner.setImageLab(saved.copy(autoToneLab=false))
+            assertEquals(75,drawer.imageLab.restoration)
+            assertEquals(HudProtection.CORNERS,drawer.imageLab.protection)
+            assertFalse(owner.diagnostics().contains("SDR_LAB/AUTO"))
+            owner.setImageLab(saved)
+            owner.setImageTreatment(ImageTreatmentSettings(tone=SdrTone.HDR,toneIntensity=0))
+            assertEquals(saved,drawer.imageLab)
+        } finally {
+            runBlocking { owner.release() }
+            c.pause().stop().destroy()
+        }
+    }
+
     @Test fun retiredSurfaceBlocksFramesAndDefersTheReplacementUntilEglAcknowledges() {
         val view = SurfaceView(org.robolectric.RuntimeEnvironment.getApplication())
         val texture = SurfaceTexture(0)

@@ -38,7 +38,7 @@ def draw(p,textures,w,h,params=None):
     target=texture(None,w,h);f=uint();gen_fbo(1,C.byref(f));bind_fbo(0x8D40,f);attach(0x8D40,0x8CE0,0x0DE1,target,0)
     assert status(0x8D40)==0x8CD5
     use_program(p);viewport(0,0,w,h)
-    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,
+    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,'graded_sdr':0,
             'frame_size':(w,h),'stage_size':(w,h),'output_size':(w,h)}|(params or {})
     for key,value in params.items():
         u=uniform_location(p,key.encode())
@@ -70,6 +70,9 @@ _,split=draw(composite,{'source':base,'processed':damaged},w,h,{'comparison':2})
 verify(all(abs(split[4*(y*w+x)+c]-flat[4*(y*w+x)+c])<=1 for y in range(h) for x in range(w//2) for c in range(3)),'Split reference half changed')
 _,bounded=draw(composite,{'source':base,'processed':damaged},w,h)
 verify(max(abs(bounded[i]-flat[i]) for i in range(len(flat)) if i%4!=3)<=14,'Residual escaped luma/chroma bounds')
+graded=[86,135,179,255]*(w*h)
+_,kept=draw(composite,{'source':base,'processed':texture(graded,w,h)},w,h,{'graded_sdr':1,'protection':1})
+verify(max(abs(a-b) for a,b in zip(kept,graded))<=1,'Lab activation clipped the SDR grade on a flat field')
 _,protected=draw(composite,{'source':base,'processed':damaged},w,h,{'protection':2})
 verify(all(abs(protected[4*(y*w+x)+c]-flat[4*(y*w+x)+c])<=1 for y in range(3,15) for x in range(3,18) for c in range(3)),'Corner HUD was modified')
 _,sample=draw(signature,{'source':base},32,18,{'frame_size':(w,h)})

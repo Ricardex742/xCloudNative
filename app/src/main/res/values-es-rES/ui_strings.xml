@@ -1699,4 +1699,12 @@
     <string name="ui_cbef699bb0ed0345">"Reconectar a la misma sesión con esta resolución"</string>
     <string name="ui_15c013eb865d6444">"Presentación local: {0} fotogramas/s"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → hasta 60 FPS — sin suspensión por rendimiento"</string>
+    <string name="ui_517d0fe4e4c9c540" formatted="false" tools:ignore="UnusedResources">"HDR simulado"</string>
+    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Dolby Vision simulado"</string>
+    <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"Simulación en SDR"</string>
+    <string name="ui_e365494598d59df1" formatted="false" tools:ignore="UnusedResources">"Simulaciones en SDR con el renderizador nativo. HDR realza luces y colores. Dolby Vision suaviza las luces y resalta el detalle en las sombras."</string>
+    <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Ajusta luz, color y detalle local. Al 0% solo se desactiva la simulación."</string>
+    <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"Simulación en SDR: {0}"</string>
+    <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Laboratorio automático: {0}"</string>
+    <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protege los textos y ajusta el detalle según la fluidez, la memoria y la temperatura. Desactiva el modo automático para usar tus ajustes guardados."</string>
 </resources>

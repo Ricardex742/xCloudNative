@@ -58,6 +58,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var globalImageComparison=0
     @Volatile var motionTemporalAllowed=true
     @Volatile var treatment=ImageTreatmentSettings()
+    @Volatile var toneDetail=false
     @Volatile var imageLab=ImageLabSettings()
     @Volatile var imageLabLevel=3
     @Volatile var onDraw: (() -> Unit)?=null
@@ -102,11 +103,15 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int,upscaler: FsrUpscaler?): Boolean {
         val value=treatment
         val restoreDetail=upscaler!=null && fsrDetailLevel>0 && fsrDetailStrength>0
-        val hasTreatment = value.spatial || value.temporal > 0 || value.neural > 0 ||
+        val hasTreatment = value.toneActive || value.spatial || value.temporal > 0 || value.neural > 0 ||
             (sharpness > 0 && value.sharpening != ImageSharpening.LEGACY)
         if(!hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
         val engine=pipeline ?: treatmentFactory?.invoke()?.also { pipeline=it } ?: return false
-        if(lastTreatment!=value) { lastTreatment=value;treatmentOptions=value.glOptions() }
+        val detail = toneDetail && value.toneActive
+        if(lastTreatment!=value || treatmentOptions.toneDetail!=detail) {
+            lastTreatment=value
+            treatmentOptions=value.glOptions(detail)
+        }
         engine.configure(treatmentOptions,sharpness,saturation,brightness,contrast,value.simpleSharpness)
         engine.configureFsrDetails(fsrDetailLevel,fsrDetailStrength)
         engine.configureComparison(globalImageComparison)
