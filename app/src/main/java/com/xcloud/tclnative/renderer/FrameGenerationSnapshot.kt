@@ -7,6 +7,7 @@ enum class FrameGenerationPhase(private val source: String) {
     OFF("Desativada"), WAITING("Aguardando conteúdo estável a 30 FPS"),
     WAITING_60("Aguardando conteúdo estável a 60 FPS"), ACTIVE("Ativa"), ORIGINAL("Imagem original"),
     UNSUPPORTED("Indisponível neste aparelho ou modo"), NEXT_SESSION("Aplica na próxima partida"),
+    POWER_SAVE("Pausada pela economia de energia"), THERMAL("Pausada por aquecimento"),
     PROTECTED("Suspensa pela proteção de desempenho"), LATE("Quadros gerados fora do prazo"),
     ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
     val label get()=UiText.text(source)

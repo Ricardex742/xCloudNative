@@ -47,6 +47,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     @Volatile internal var targetFps = if (sourceFps == 60) initialTargetFps.coerceIn(60, 120) else sourceFps * 2
         private set
     private var requestedTarget = targetFps
+    private var requestedPause = FrameGenerationPhase.UNSUPPORTED
     private var extraCredit = 0
     private var lastSubmissionNs = 0L
     private var mildPressureMs = 0L
@@ -93,6 +94,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     @Volatile private var gpuCadenceFrames = 0L
     @Volatile private var preservedOriginals = 0L
     @Volatile private var synthesisMisses = 0L
+    @Volatile private var timingSkips = 0L
     @Volatile private var bypassedProbes = 0L
     @Volatile private var arrivalTimedFrames = 0L
     @Volatile private var workloadReductions = 0
@@ -117,21 +119,23 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                    message: String = "disabled or comparison selected") {
         if(value||closed)return // Enabling generation requires a fresh session/clock/history.
         scheduler.post(Runnable {
-            if (!closed && (enabled || why != FrameGenerationPhase.PROTECTED)) disable(message, why)
+            if (!closed && (enabled || why == FrameGenerationPhase.COMPARISON || why == FrameGenerationPhase.OFF))
+                disable(message, why)
         },0)
     }
     private fun disable(message: String,why: FrameGenerationPhase=FrameGenerationPhase.PROTECTED){
         enabled=false;reason=message;phase=why;cadence.reset();probeGate.reset()
         flushHeld(true);retireBackend()
     }
-    internal fun updateDisplayTarget(fps: Int) {
+    internal fun updateDisplayTarget(fps: Int, pause: FrameGenerationPhase = FrameGenerationPhase.UNSUPPORTED) {
         if (sourceFps != 60 || !acceptingGeneration) return
         val next = fps.coerceIn(60, 120)
         // Called by the UI display listener and the once-per-second statistics loop.
-        if (requestedTarget == next) return
+        if (requestedTarget == next && requestedPause == pause) return
+        requestedPause = pause
         requestedTarget = next
         scheduler.post(Runnable {
-            if (!acceptingGeneration || targetFps == next) return@Runnable
+            if (!acceptingGeneration || (targetFps == next && (next > 60 || phase == pause))) return@Runnable
             flushHeld(true)
             targetFps = next
             extraCredit = 0
@@ -145,8 +149,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             cadence.reset()
             probeGate.reset()
             backend?.reset()
-            phase = if (next == 60) FrameGenerationPhase.UNSUPPORTED else waiting
-            reason = if (next == 60) "waiting for high refresh" else "display rate changed"
+            phase = if (next == 60) pause else waiting
+            reason = if (next == 60) "high refresh unavailable: $pause" else "display rate changed"
         }, 0)
     }
 
@@ -200,8 +204,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         try {
             if(closed)return
             if(held!=null && (sourceFps == 60 || scheduler.nowNs() >= heldDue)) flushHeld(true)
-            if (!enabled || targetFps == sourceFps) { flushHeld(true); deliver(frame,false); return }
-            if (scheduler.nowNs() - arrival > MAX_INPUT_AGE_NS) {
+            if (!enabled) { flushHeld(true); deliver(frame,false); return }
+            if (targetFps != sourceFps && scheduler.nowNs() - arrival > MAX_INPUT_AGE_NS) {
                 flushHeld(false)
                 backend?.reset()
                 cadence.reset()
@@ -235,6 +239,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 frame = VideoFrame(input.buffer, input.rotation, arrival)
                 arrivalTimedFrames++
             }
+            // During a temporary refresh restriction, keep the same timestamp domain
+            // as the adjacent originals without doing GPU work.
+            if (targetFps == sourceFps) { deliver(frame, false); return }
             if (!probeGate.shouldProbe(frame.timestampNs)) {
                 bypassedProbes++
                 deliver(frame,false)
@@ -265,8 +272,11 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 deliver(frame, false)
                 return
             }
-            val nativeCatchUp = useGpuCadence && useArrival &&
+            val recovered = useGpuCadence && nativeThirtyCadence.compensatedArrival
+            if (recovered && held != null) flushHeld(true)
+            val nativeCatchUp = useGpuCadence && useArrival && !recovered &&
                 (intervalNs <= ContentFrameCadence.FAST_INTERVAL_NS.last || intervalNs > 58_000_000L)
+            if (nativeCatchUp) timingSkips++
             val decision = if (useGpuCadence && nativeBackend != null) {
                 gpuCadenceFrames++
                 val ready = nativeBackend.prepareNativeThirty(frame)
@@ -293,6 +303,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 ContentFrameCadence.Action.DUPLICATE -> {duplicates++;reason="alternating duplicate pattern; estimated 30 fps content"}
                 ContentFrameCadence.Action.INTERPOLATE -> {
                     if(held!=null){
+                        timingSkips++
                         flushHeld(sourceFps==60 || useGpuCadence);engine.commit();cadence.reset();deliver(frame,false);reason="arrival too early; reset"
                     } else if (!needsMidpoint()) {
                         // Keep this original on the presentation clock and in motion history.
@@ -408,7 +419,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         },0)
     }
     internal fun sample(displayHz: Float?) = GenerationSample(displayHz?.toDouble(), targetFps,
-        snapshot().phase, generated, preservedOriginals, synthesisMisses)
+        snapshot().phase, generated, preservedOriginals, synthesisMisses,
+        timingSkips, replaced, workloadReductions, workP95Ms.takeIf { it > 0.0 })
 
     fun snapshot()=FrameGenerationSnapshot(when {
         !enabled || targetFps == sourceFps -> phase

@@ -75,11 +75,9 @@ void main() {
         vec3 d=loadPixel(p+vec2(-1.0,0.0));
         vec3 f=loadPixel(p+vec2(1.0,0.0));
         vec3 h=loadPixel(p+vec2(0.0,1.0));
-        if(simple_sharpness>0.0) {
-            color=clamp(e+(e-0.25*(b+d+f+h))*simple_sharpness,0.0,1.0);
-        } else if(sharpening_mode>0) {
+        if(sharpening_mode>0) {
             color=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
-        } else {
+        } else if(rcas_strength>0.0) {
         float bl=luma(b),dl=luma(d),el=luma(e),fl=luma(f),hl=luma(h);
         float range=max(max(max(bl,dl),max(el,fl)),hl)-min(min(min(bl,dl),min(el,fl)),hl);
         float noise=clamp(abs(0.25*(bl+dl+fl+hl)-el)/max(range,1.0e-6),0.0,1.0);
@@ -93,6 +91,10 @@ void main() {
         vec3 lobes=max(-hitMin,hitMax);
         float lobe=max(-0.1875,min(max(max(lobes.r,lobes.g),lobes.b),0.0))*rcas_strength*noise;
         color=(lobe*(b+d+f+h)+e)/(4.0*lobe+1.0);
+        }
+        if(simple_sharpness>0.0) {
+            vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);
+            color=mix(color,simple,simple_sharpness/(adaptive_amount+simple_sharpness));
         }
     }
     float luminance=dot(color,vec3(0.299,0.587,0.114));

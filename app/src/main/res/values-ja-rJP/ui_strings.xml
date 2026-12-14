@@ -1709,4 +1709,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"文字を保護し、フレームレート、メモリ、温度に合わせて細部を調整します。保存した設定を使うには自動モードをオフにしてください。"</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 画面の上限"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"画面の上限には自動表示と 60 FPS の映像が必要です。60 Hz を超える現在のリフレッシュレートに合わせ、最大 120 FPS を目指します。90 Hz なら目標は 90 FPS です。"</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"このテレビでゲームをプレイし、最近プレイしたゲームが表示されてから再度チャンネルをリクエストしてください。"</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"省電力モードのため一時停止中"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"発熱のため一時停止中"</string>
 </resources>

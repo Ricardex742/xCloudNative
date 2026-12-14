@@ -84,6 +84,12 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
             ?.use { it.moveToFirst() && it.getInt(0)==1 } == true
     }
 
+    @RequiresApi(26)
+    fun programCount(id: Long): Int? = context.contentResolver.query(
+        TvContract.buildPreviewProgramsUriForChannel(id), arrayOf(TvContract.PreviewPrograms._ID),
+        null, null, null
+    )?.use { it.count }
+
     fun status(): String {
         if (Build.VERSION.SDK_INT < 26 || !supportsChannel) return UiText.text("Indisponível")
         val id = publishedChannel() ?: return UiText.text("Canal ainda não criado")
@@ -91,7 +97,9 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
         val updated = prefs.getLong(channel.providerId, 0).takeIf { it > 0 }?.let {
             java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
         } ?: "—"
-        return UiText.text("Canal criado · Visível: {0} · Atualizado: {1}", UiText.nested(visible), UiText.nested(updated))
+        val summary = UiText.text("Canal criado · Visível: {0} · Atualizado: {1}", UiText.nested(visible), UiText.nested(updated))
+        val count = runCatching { programCount(id) }.getOrNull() ?: return summary
+        return UiText.join(summary, " · ", UiText.text("Jogos: {0}", count))
     }
 
     @RequiresApi(26)
@@ -171,6 +179,7 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
     private fun programValues(channelId: Long, game: GameTitle, weight: Int): ContentValues = ContentValues().apply {
         put(TvContract.PreviewPrograms.COLUMN_CHANNEL_ID, channelId)
         put(TvContract.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, game.titleId)
+        put(TvContract.PreviewPrograms.COLUMN_CONTENT_ID, game.titleId)
         put(TvContract.PreviewPrograms.COLUMN_TYPE,
             if (channel == HomeChannel.RECENT) TYPE_GAME else TvContract.PreviewPrograms.TYPE_CLIP)
         put(TvContract.PreviewPrograms.COLUMN_TITLE, game.name)

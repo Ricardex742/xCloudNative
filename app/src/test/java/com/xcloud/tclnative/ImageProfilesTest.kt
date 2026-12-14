@@ -6,6 +6,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProfilesTest {
+    @Test fun switchingProfilesKeepsOptedInMotionWithoutEnablingDormantChoices() {
+        val lab = ImageLabSettings(enabled = true, frameGeneration = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+        var current = PlaybackSettings(imageLab = lab)
+        for (profile in ImageProfile.entries.filterNot { it == ImageProfile.CUSTOM }) {
+            current = ImageProfiles.apply(current, profile)
+            assertEquals(profile, ImageProfiles.selected(current))
+            assertTrue(current.imageLab.enabled)
+            assertEquals(lab.frameGeneration, current.imageLab.frameGeneration)
+            assertFalse(current.imageLab.hasImageEffects)
+            val disabled = ImageProfiles.apply(current.copy(imageLab = lab.copy(enabled = false)), profile)
+            assertFalse(disabled.imageLab.enabled)
+            assertFalse(ImageProfiles.forRendering(current, directOutput = true).imageLab.enabled)
+        }
+    }
+
+    @Test fun nativePresetsKeepDistinctRenderParametersWithManualSharpnessOnCompactDevices() {
+        var settings = PlaybackSettings(imageTreatment = ImageTreatmentSettings(simpleSharpness = 100))
+        val outputs = mutableSetOf<List<Any>>()
+        for (profile in ImageProfile.entries.filterNot { it == ImageProfile.CUSTOM }) {
+            settings = ImageProfiles.apply(settings, profile)
+            val rendered = ImageProfiles.forRendering(settings.forSession())
+            val budget = com.xcloud.tclnative.renderer.TreatmentBudget(rendered.imageTreatment,
+                rendered.fsrOutput, rendered.fsr != FsrMode.OFF).forCompactVideo()
+            val gl = budget.image.glOptions(budget.toneDetail)
+            assertEquals(100, budget.image.simpleSharpness)
+            assertEquals(profile.tone.shaderId, gl.tone)
+            if (profile == ImageProfile.LIGHT || profile == ImageProfile.FSR)
+                assertEquals(ImageSharpening.RCAS_LUMA.ordinal, gl.sharpening)
+            assertTrue(profile.name, outputs.add(listOf(rendered.fsr, rendered.sharpness,
+                gl.sharpening, gl.tone, gl.toneIntensity)))
+        }
+    }
+
     @Test fun simulatedProfilesStayInSdrAndKeepIndependentControls() {
         val base = PlaybackSettings(contrast=110, saturation=115, brightness=5,
             imageTreatment=ImageTreatmentSettings(simpleSharpness=100),

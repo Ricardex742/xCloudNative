@@ -236,6 +236,10 @@ if __name__ == '__main__':
     for period, mode in [(0,0),(3,0),(4,1),(0,2)]:
         shader = program(period, tv_mode=mode)
         test_w, test_h = (36,27) if period == 3 else (32,24) if mode else (w,h)
+        # A common sharpness setting must not hide the color profile, even at native size.
+        neutral, vivid_color = (draw(shader,patch,w,h,test_w,test_h,period,v,mode,simple_sharpness=1)
+                                for v in (0,1))
+        assert neutral[:4] == patch[:4] and vivid_color[2]-vivid_color[0] > neutral[2]-neutral[0]
         for vivid in (0,1):
             baseline = draw(shader,edge,w,h,test_w,test_h,period,vivid,mode)
             sharpened = draw(shader,edge,w,h,test_w,test_h,period,vivid,mode,simple_sharpness=1)

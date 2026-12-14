@@ -1721,11 +1721,18 @@ open class MainActivity : Activity() {
                         else emptyList()
                     recentHome.sync(games)
                 }
-                if (requestVisibility && channel != null) requestHomeChannel(channel, HomeChannel.RECENT)
+                if (requestVisibility && channel != null && recentHome.enabled) {
+                    val empty = Build.VERSION.SDK_INT >= 26 && withContext(Dispatchers.IO) {
+                        runCatching { recentHome.programCount(channel) }.getOrNull() == 0
+                    }
+                    if (empty) ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title,
+                        UiText.text("Jogue nesta TV e solicite o canal novamente quando houver jogos recentes."))
+                    else requestHomeChannel(channel, HomeChannel.RECENT)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                if (requestVisibility) ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title,
-                    UiText.text("A TV não aceitou o pedido para exibir os jogos recentes."))
+                if (requestVisibility && recentHome.enabled && !isFinishing && !isDestroyed)
+                    showHiddenRecentChannel(UiText.text("A TV não aceitou o pedido para exibir os jogos recentes."))
             }
         }
     }
@@ -1757,27 +1764,50 @@ open class MainActivity : Activity() {
                 return
             }
             publisher.requestVisible(id)
-            verifyHomeChannel(pending, waitForLauncher = true)
+            verifyHomeChannel(pending)
         } catch (error: Exception) {
             pendingHomeChannel = null
             throw error
         }
     }
-    private fun verifyHomeChannel(request: HomeChannelRequest, waitForLauncher: Boolean = false) {
+    private fun verifyHomeChannel(request: HomeChannelRequest) {
         pendingHomeChannel = null
         mainScope.launch {
-            if (waitForLauncher) delay(750)
             val publisher = if (request.channel == HomeChannel.RECENT) recentHome else homeShortcuts
-            val visible = withContext(Dispatchers.IO) { runCatching { publisher.isBrowsable(request.id) }.getOrDefault(false) }
+            // Some launchers finish the confirmation before their TV provider updates the row.
+            val visible = withContext(Dispatchers.IO) {
+                for (wait in listOf(0L, 250L, 500L, 1000L)) {
+                    delay(wait)
+                    if (runCatching { publisher.isBrowsable(request.id) }.getOrDefault(false)) return@withContext true
+                }
+                false
+            }
+            if (isFinishing || isDestroyed || !publisher.enabled) return@launch
             if (request.channel == HomeChannel.RECENT) {
-                ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title, if (visible)
-                    UiText.text("A TV autorizou o canal. Os jogos aparecem nas telas iniciais compatíveis após você jogar.")
-                    else UiText.text("A tela inicial da TV ainda não autorizou a exibição dos jogos recentes."))
+                if (visible) ConsoleDialogs.message(this@MainActivity, HomeChannel.RECENT.title,
+                    UiText.text("A TV autorizou o canal. Os jogos aparecem nas telas iniciais compatíveis após você jogar."))
+                else showHiddenRecentChannel()
             } else ConsoleDialogs.message(this@MainActivity,UiText.text("Canal de favoritos"),if(visible)
                 UiText.text("O sistema autorizou o canal Favoritos xCLOUD. Sua exibição depende da tela inicial da TV. Para criar um aplicativo de acesso direto, use Instalar atalho na TV.")
                 else UiText.text("O canal não ficou visível na tela inicial. Use Instalar atalho na TV: o jogo aparecerá em Aplicativos, inclusive no Google TV."))
         }
     }
+    private fun showHiddenRecentChannel(
+        message: String = UiText.text("A tela inicial da TV ainda não autorizou a exibição dos jogos recentes.")
+    ) {
+        val library = gameLibrary
+        val games = if (library == null) emptyList() else HomeShortcuts.recentGames(currentGames, library.records())
+        val actions = mutableListOf(ConsoleAction(UiText.text("Fechar")) {})
+        if (games.isNotEmpty()) actions += ConsoleAction(UiText.text("Instalar atalho do jogo")) {
+            ConsoleDialogs.menu(this, HomeChannel.RECENT.title, games.map { game ->
+                ConsoleAction(UiText.text("Instalar atalho na TV: {0}", UiText.nested(game.name))) {
+                    createInstalledShortcut(game)
+                }
+            })
+        }
+        ConsoleDialogs.message(this, HomeChannel.RECENT.title, message, actions)
+    }
+
     private fun showRecentHomeChannel(back: () -> Unit) {
         ConsoleDialog(this, HomeChannel.RECENT.title).apply {
             val status = text("…", 19, true)

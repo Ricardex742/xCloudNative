@@ -30,7 +30,7 @@ precision highp sampler2D;
 uniform vec2 step_x,step_y;
 uniform bool finish_image,finish_dither;
 uniform int sharpen_mode;
-uniform float sharpness,saturation,brightness,contrast_adjust;
+uniform float sharpness,simple_sharpness,saturation,brightness,contrast_adjust;
 uniform float cleanup, deband, chroma, detail, antialias;
 #ifdef SPATIAL_FIXED
 const float debandTaps=SPATIAL_TAPS;
@@ -47,8 +47,10 @@ vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2
 /* ADAPTIVE_SHARPEN */
 #if SDR_TONE
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
-// Both curves keep the black and white endpoints. Local adaptation has no frame history.
+// Both curves preserve black and white. Only the cinema curve uses a smoothed scene key.
 uniform float tone_amount,cinema;
+uniform sampler2D scene_key;
+uniform bool use_scene;
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
  float y=lum(rgb),mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
@@ -60,6 +62,14 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float envelope=y*(1.-y);
  float vivid=.60*(2.*y-1.)+.085+.36*(1.-smoothstep(.03,.24,y));
  float film=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
+ if(use_scene && cinema>0.){
+  float key=texture2D(scene_key,vec2(.5)).r;
+  // Dark scenes get shadow separation. Bright scenes get a softer highlight shoulder.
+  // Scale by the envelope below so the endpoints do not move.
+  float dark=1.-smoothstep(.10,.43,key);
+  float bright=smoothstep(.47,.83,key);
+  film+=.30*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
+ }
  float change=envelope*mix(vivid,film,cinema);
 
  // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
@@ -79,9 +89,14 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
 
  // A shared chroma scale maintains hue. Leave already saturated primaries alone.
  float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
- float vividness=1.-smoothstep(.24,.88,high-low);
- float target=clamp(y+change*vividness,0.,1.);
- float boost=1.+mix(.25,.125,cinema)*vividness*min(1.,envelope*6.);
+ // Limit additional chroma before it clips, independently of the tone curve.
+ // Vivid emphasizes contrast, while film rolls off chroma in bright saturated scenes.
+ float spread=high-low;
+ float saturated=smoothstep(.24,.82,spread);
+ float headroom=1.-smoothstep(.92,1.,spread);
+ float target=clamp(y+change*headroom,0.,1.);
+ float chromaGain=mix(mix(.28,.12,cinema),mix(.04,-.11,cinema),saturated);
+ float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
  float gain=min(boost,min(target/max(y-low,1.e-5),(1.-target)/max(high-y,1.e-5)));
  vec3 graded=vec3(target)+(rgb-y)*gain;
  return mix(rgb,graded,tone_amount*(1.-hud));
@@ -213,7 +228,17 @@ void main(){
  // On devices without float color targets, dither before this first quantization.
  if(quantize&&(deband>0.||finish_dither))result+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
  if(finish_image){
-  if(sharpness>0.){float untouched=1.-smoothstep(.5/255.,2./255.,peak(result-c));result+=(adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness)-c)*untouched;}
+  if(sharpness>0.){
+   float untouched=1.-smoothstep(.5/255.,2./255.,peak(result-c));
+   vec3 sharpened=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
+   // With a second sharpness control, blend both estimates from the same taps.
+   // Applying one after the other would sharpen halos twice.
+   if(simple_sharpness>0.){
+    vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
+    sharpened=mix(sharpened,simple,simple_sharpness/(sharpness+simple_sharpness));
+   }
+   result+=(sharpened-c)*untouched;
+  }
  }
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);

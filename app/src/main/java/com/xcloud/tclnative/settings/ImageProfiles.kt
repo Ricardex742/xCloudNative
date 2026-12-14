@@ -20,7 +20,7 @@ object ImageProfiles {
 
     fun selected(value: PlaybackSettings): ImageProfile {
         if(value.imageTreatment.tone != SdrTone.OFF) return toneProfile(value.imageTreatment.tone)
-        if(value.imageLab.enabled)return ImageProfile.CUSTOM
+        if(value.imageLab.hasImageEffects)return ImageProfile.CUSTOM
         val filters=value.imageTreatment
         if(value.fsr.spatialProfile && !filters.active && value.sharpness==0) {
             return if(value.fsr==FsrMode.LINHA_CLARA) ImageProfile.LINHA_CLARA else ImageProfile.PULSO_DE_COR
@@ -43,13 +43,19 @@ object ImageProfiles {
         val filters=value.imageTreatment
         return filters.tone==SdrTone.OFF && value.fsr==FsrMode.FSR1 && value.fsrOutput==FsrOutput.AUTO &&
             value.reconstruction.quality==ReconstructionQuality.AUTO && !filters.spatial && filters.neural==0 &&
-            filters.sharpening==ImageSharpening.RCAS_LUMA && !value.imageLab.enabled
+            filters.sharpening==ImageSharpening.RCAS_LUMA && !value.imageLab.hasImageEffects
     }
     fun apply(value: PlaybackSettings,profile: ImageProfile): PlaybackSettings {
         if(profile==ImageProfile.CUSTOM)return value
+        // Changing a spatial preset should not cancel a separately enabled motion session.
+        val lab = value.imageLab
+        val motionOnly = if (lab.enabled && lab.frameGeneration != ExperimentalFrameGeneration.OFF)
+            lab.copy(restoration = 0, supersampling = ImageSupersampling.OFF, neural = false,
+                comparison = ImageComparison.PROCESSED)
+        else lab.copy(enabled = false)
         val base=value.copy(nativeUpscaling=true,fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,sharpness=0,
             imageTreatment=ImageTreatmentSettings(simpleSharpness=value.imageTreatment.simpleSharpness),
-            reconstruction=ReconstructionSettings(),imageLab=value.imageLab.copy(enabled=false),
+            reconstruction=ReconstructionSettings(),imageLab=motionOnly,
             imageComparison=ImageComparison.PROCESSED)
         return when(profile) {
             ImageProfile.LIGHT -> base.copy(sharpness=25,imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))

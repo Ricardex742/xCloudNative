@@ -34,7 +34,10 @@ class TestTvProvider : ContentProvider() {
     override fun query(uri: Uri,projection: Array<out String>?,selection: String?,args: Array<out String>?,sort: String?): Cursor {
         val columns=projection!!.toList()
         return MatrixCursor(columns.toTypedArray()).apply {
-            rows(uri).filter { (_,v) -> uri.getQueryParameter("channel")?.let { it==v.getAsString("channel_id") } ?: true }
+            rows(uri).filter { (id,v) ->
+                (uri.pathSegments.getOrNull(1)?.toLongOrNull()?.let { it == id } ?: true) &&
+                    (uri.getQueryParameter("channel")?.let { it==v.getAsString("channel_id") } ?: true)
+            }
                 .forEach { (id,v) -> addRow(columns.map { if(it=="_id") id else v[it] }) }
         }
     }
@@ -129,10 +132,16 @@ class HomeShortcutsTest {
         val recentId = sync(library)
         assertNotNull(recentId)
         assertTrue(cards(recentId).isEmpty())
+        assertEquals(0, recent.programCount(checkNotNull(recentId)))
         library.recordPlayed(first.titleId, 100L)
         library.recordPlayed(second.titleId, 200L)
         assertEquals(recentId, sync(library))
         val cards = cards(recentId)
+        assertEquals(2, recent.programCount(recentId))
+        assertEquals(second.titleId, cards.first().getAsString("content_id"))
+        assertFalse(recent.isBrowsable(recentId))
+        provider.channels.getValue(recentId).put("browsable", 1)
+        assertTrue(recent.isBrowsable(recentId))
         assertEquals(listOf("Hades II", "Fortnite"), cards.map { it.getAsString("title") })
         assertEquals(listOf(second.posterUrl, first.tileUrl), cards.map { it.getAsString("poster_art_uri") })
         assertEquals(TvContract.PreviewPrograms.ASPECT_RATIO_1_1, cards[1].getAsInteger("poster_art_aspect_ratio").toInt())

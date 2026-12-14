@@ -287,6 +287,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val motion = frameInterpolation ?: return
         if (!motion.acceptingGeneration) return updateHighRateHint(false)
         if (!highRateWindow()) return suspendHighRateGeneration()
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        if (power?.isPowerSaveMode == true) return suspendHighRateGeneration(FrameGenerationPhase.POWER_SAVE)
+        if (thermalLimitReached(power)) return suspendHighRateGeneration(FrameGenerationPhase.THERMAL)
         // The window request is asynchronous. Only the rate Android actually grants enables work.
         motion.updateDisplayTarget(activeTarget(interpolationMode))
         updateHighRateHint(true)
@@ -296,9 +299,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         Build.VERSION.SDK_INT >= 29 && power != null &&
             power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
 
-    internal fun suspendHighRateGeneration() {
+    internal fun suspendHighRateGeneration(why: FrameGenerationPhase = FrameGenerationPhase.UNSUPPORTED) {
         if (interpolationMode.sourceFps != 60) return
-        frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "high refresh, display mode or thermal limit")
+        // A temporary Android restriction must not retire the user's display-limit session.
+        if (interpolationMode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+            frameInterpolation?.updateDisplayTarget(60, why)
+        else frameInterpolation?.setEnabled(false, why, "high refresh unavailable: $why")
         updateHighRateHint(false)
     }
 
@@ -863,11 +869,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
             if (changed) updateOutputBuffer()
         }
-        if (power?.isPowerSaveMode == true) {
-            frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "Android power saving enabled")
+        if (interpolationMode.sourceFps == 60) {
+            refreshGenerationRate()
+        } else if (power?.isPowerSaveMode == true) {
+            frameInterpolation?.setEnabled(false, FrameGenerationPhase.POWER_SAVE, "Android power saving enabled")
             updateHighRateHint(false)
-        } else if (interpolationMode.sourceFps == 60) {
-            if (thermalLimitReached(power)) suspendHighRateGeneration() else refreshGenerationRate()
         }
         val hasImageTreatment = treatmentBudget.image.active || treatmentBudget.image.simpleSharpness > 0
         val manualLab = !automatic && imageLabLevel > 0
@@ -965,7 +971,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val useFence = tryMotionFence
             MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate)},scheduler,
                 sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = activeTarget(lab.frameGeneration),
-                suspendOnPerformance = lab.frameGeneration != ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION)
+                suspendOnPerformance = lab.frameGeneration.suspendOnPerformance)
         }else null
         // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
         // the original if a generated frame finished a few milliseconds late.
@@ -1107,7 +1113,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
                 (highRate && (!highRateWindow() || activeTarget(imageLab.frameGeneration) <= 60)) ->
                 FrameGenerationPhase.UNSUPPORTED
-            power?.isPowerSaveMode == true || highRate && thermalLimitReached(power) -> FrameGenerationPhase.PROTECTED
+            power?.isPowerSaveMode == true -> FrameGenerationPhase.POWER_SAVE
+            highRate && thermalLimitReached(power) -> FrameGenerationPhase.THERMAL
             imageComparison!=ImageComparison.PROCESSED || imageLab.comparison!=ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
             else -> FrameGenerationPhase.NEXT_SESSION
         }).text()

@@ -15,7 +15,9 @@ data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutp
     )
 
     fun forCompactVideo() = underMemoryPressure().let {
-        it.copy(image = it.image.copy(sharpening = ImageSharpening.LEGACY, antialias = 0))
+        // The lightweight preset consists entirely of the adaptive finish. Keep it
+        // in the existing pass even when the device cannot afford extra buffers.
+        it.copy(image = it.image.copy(antialias = 0))
     }
 
     fun reduce(outputHeight: Int): Cut? = when {
@@ -29,6 +31,8 @@ data class TreatmentBudget(val image: ImageTreatmentSettings,val output: FsrOutp
         image.deband>0 -> Cut(copy(image=image.copy(deband=0)),"deband off")
         image.cleanup>0 -> Cut(copy(image=image.copy(cleanup=0)),"cleanup")
         image.chroma>0 -> Cut(copy(image=image.copy(chroma=0)),"chroma")
+        image.simpleSharpness>0 && (image.toneActive || image.sharpening!=ImageSharpening.LEGACY || scaling) ->
+            Cut(copy(image=image.copy(simpleSharpness=0)),"simple sharpening off")
         scaling -> Cut(copy(scaling=false),"scaling off")
         image.active -> Cut(copy(image=ImageTreatmentSettings(simpleSharpness=image.simpleSharpness)),"image treatment off")
         else -> null

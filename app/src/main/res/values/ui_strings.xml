@@ -1711,4 +1711,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protege textos e ajusta os detalhes conforme a fluidez, a memória e o aquecimento. Desative o automático para usar seus ajustes salvos."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → limite da tela"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"No modo Limite da tela, use apresentação automática e vídeo a 60 FPS. A meta acompanha a tela acima de 60 Hz, até 120 FPS. Em 90 Hz, a meta é 90 FPS."</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Jogue nesta TV e solicite o canal novamente quando houver jogos recentes."</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Pausada pela economia de energia"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Pausada por aquecimento"</string>
 </resources>

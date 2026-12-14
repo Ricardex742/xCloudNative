@@ -1709,4 +1709,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protège le texte et adapte les détails selon la fluidité, la mémoire et la température. Désactivez le mode automatique pour utiliser vos réglages enregistrés."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → limite de l’écran"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"La limite de l’écran exige une présentation automatique et une vidéo à 60 FPS. Elle suit la fréquence active au-dessus de 60 Hz, jusqu’à 120 FPS. À 90 Hz, la cible est de 90 FPS."</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Jouez sur ce téléviseur, puis redemandez la chaîne une fois que des jeux récents sont disponibles."</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"En pause pour économiser la batterie"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"En pause en raison de la température"</string>
 </resources>

@@ -26,7 +26,7 @@ import java.util.Date
 import java.util.UUID
 import javax.security.auth.x500.X500Principal
 
-/** Invoked only after selecting a favorite. The system installer retains control of installation. */
+/** Invoked only after an explicit game choice. The system installer retains control of installation. */
 class GameShortcutInstaller(private val context: Context) {
     fun create(game: GameTitle,cover: Bitmap?,pendingApk: File? = null): File {
         val folder=File(context.cacheDir,"game-shortcuts").apply { mkdirs() }

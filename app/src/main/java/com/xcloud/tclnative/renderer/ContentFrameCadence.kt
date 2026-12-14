@@ -79,6 +79,8 @@ internal class NativeThirtyCadence {
     private var sumNs = 0L
     private var stable = false
     private var fastRun = 0
+    var compensatedArrival = false
+        private set
 
     fun reset() {
         count = 0
@@ -86,6 +88,7 @@ internal class NativeThirtyCadence {
         sumNs = 0
         stable = false
         fastRun = 0
+        compensatedArrival = false
     }
 
     fun observe(deltaNs: Long, arrivalTimed: Boolean): Boolean {
@@ -100,6 +103,11 @@ internal class NativeThirtyCadence {
             reset()
             return false
         }
+        // A delayed callback can steal time from its successor. Only recover an early
+        // frame after the 30 fps lock and a matching delay, never on a 60 fps run.
+        val previous = intervals[(next + intervals.lastIndex) % intervals.size]
+        compensatedArrival = arrivalTimed && stable && deltaNs in 18_000_000L..20_000_000L &&
+            previous >= 42_000_000L && previous + deltaNs in 62_000_000L..71_000_000L
         if (count == intervals.size) sumNs -= intervals[next] else count++
         intervals[next] = deltaNs
         sumNs += deltaNs

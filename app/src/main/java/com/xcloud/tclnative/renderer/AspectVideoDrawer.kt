@@ -3,6 +3,7 @@ package com.xcloud.tclnative.renderer
 import com.xcloud.tclnative.i18n.UiText
 
 import org.webrtc.GlRectDrawer
+import org.webrtc.TextureDrawers
 import org.webrtc.RendererCommon
 import org.webrtc.ImageAdjustmentDrawer
 import org.webrtc.FsrUpscaler
@@ -33,7 +34,7 @@ object AspectTransform {
 /** The default path remains stock WebRTC; FSR allocates its passes only after an explicit opt-in. */
 class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private val fsrFactory: (() -> FsrUpscaler)? = null,
-    private val delegate: RendererCommon.GlDrawer = GlRectDrawer(),
+    private val delegate: RendererCommon.GlDrawer? = null,
     private val treatmentFactory: (() -> ImageTreatmentPipeline)? = null,
     private val onTreatmentFailure: (String) -> Unit = {},
     private val spatialFactory: ((FsrMode) -> FsrUpscaler)? = null,
@@ -70,7 +71,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var onFsrDraw: (() -> Unit)?=null
     @Volatile private var fsr: FsrUpscaler?=null
     private var drawerMode=FsrMode.OFF
-    private var adjusted: ImageAdjustmentDrawer? = null
+    private val plain = TextureDrawers(::GlRectDrawer)
+    private val adjusted = TextureDrawers(::ImageAdjustmentDrawer)
     private var failureReported=false
     private fun checkFailure() {
         if(!failureReported) fsr?.failureReason()?.let {
@@ -124,10 +126,10 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         checkFailure()
         return drawn
     }
-    private fun drawer(width: Int,height: Int): RendererCommon.GlDrawer {
+    private fun drawer(width: Int,height: Int,rgb: Boolean = false): RendererCommon.GlDrawer {
         val appliedSharpness = treatment.simpleSharpness.takeIf { it > 0 } ?: sharpness
-        if(appliedSharpness==0 && saturation==100 && brightness==0 && contrast==100) return delegate
-        return (adjusted ?: ImageAdjustmentDrawer().also { adjusted=it }).also {
+        if(appliedSharpness==0 && saturation==100 && brightness==0 && contrast==100) return delegate ?: plain.get(rgb)
+        return adjusted.get(rgb).also {
             it.configure(appliedSharpness,saturation,if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,brightness,contrast)
         }
     }
@@ -164,7 +166,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
         if(f?.drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return }
         checkFailure()
-        drawer(frameWidth,frameHeight).drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)
+        drawer(frameWidth,frameHeight,rgb=true).drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)
         onDraw?.invoke()
     }
     override fun drawYuv(textures: IntArray, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
@@ -180,7 +182,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     override fun release() {
         try { pipeline?.release();pipeline=null;fsr?.release() } finally {
             fsr=null
-            try { adjusted?.release() } finally { adjusted=null;delegate.release() }
+            try { adjusted.release() } finally { plain.release();delegate?.release() }
         }
     }
 }

@@ -139,6 +139,12 @@ mask_pan,pan=draw(scene,{'history_tex':thumb_a,'source':thumb_b},1,1)
 mask_cut,cut=draw(scene,{'history_tex':thumb_a,'source':thumb_white},1,1)
 _,still=draw(scene,{'history_tex':thumb_a,'source':thumb_a},1,1)
 verify(pan[0]==255 and cut[0]==0 and still[0]==0,'GPU scene gate did not distinguish movement, cuts and still images')
+dark=texture([22,22,22,255]*(32*18),32,18)
+for changed,delta,expected in ((4,5,255),(1,6,0),(32,0,0)):
+    low=texture([v for y in range(18) for x in range(32)
+                 for v in [22+(delta if x<changed else 0)]*3+[255]],32,18)
+    _,mask=draw(scene,{'history_tex':dark,'source':low},1,1)
+    verify(mask[0]==expected,'Slow motion must be distinguished from sparse noise in dim scenes')
 params={'frame_size':(w,h),'gate_scene':1}
 _,masked_flow=draw(flow,{'history_tex':ta,'source':tb,'scene_mask':mask_cut},64,36,params)
 verify(all(masked_flow[i:i+3]==[128,128,0] for i in range(0,len(masked_flow),4)),

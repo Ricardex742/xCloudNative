@@ -1709,4 +1709,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Schützt Text und passt Details an Bildrate, Speicher und Temperatur an. Deaktiviere den Automatikmodus, um deine gespeicherten Einstellungen zu verwenden."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → Bildschirmgrenze"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Die Bildschirmgrenze erfordert automatische Ausgabe und Video mit 60 FPS. Sie folgt der aktiven Bildwiederholrate über 60 Hz bis zu 120 FPS. Bei 90 Hz ist das Ziel 90 FPS."</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Spiele auf diesem Fernseher und fordere den Kanal erneut an, sobald kürzlich gespielte Spiele vorhanden sind."</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Im Energiesparmodus pausiert"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Wegen hoher Temperatur pausiert"</string>
 </resources>

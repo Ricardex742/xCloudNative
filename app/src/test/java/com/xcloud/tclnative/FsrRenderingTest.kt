@@ -29,6 +29,22 @@ class FsrRenderingTest {
         override fun failureReason()=rejection
         override fun release() { released=true }
     }
+    @Test fun alternatingDecoderAndGeneratedTexturesReuseIndependentProgramsUntilRelease() {
+        val instances = mutableListOf<Ordinary>()
+        val drawers = TextureDrawers { Ordinary().also(instances::add) }
+        val first = drawers.get(false)
+        assertEquals(1, instances.size)
+        repeat(90) {
+            assertNotSame(first, drawers.get(true))
+            assertSame(first, drawers.get(false))
+        }
+        assertEquals(2, instances.size)
+        drawers.release()
+        assertTrue(instances.all { it.released })
+        assertNotSame(first, drawers.get(false))
+        drawers.release()
+    }
+
     @Test fun offUsesOnlyTheOrdinaryDrawerAndNeverCreatesGpuUpscalingResources() {
         val base=Ordinary();var factories=0
         val drawer=AspectVideoDrawer(false,{ factories++;Upscaler() },base)

@@ -1709,4 +1709,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"텍스트를 보호하고 프레임 속도, 메모리 및 온도에 따라 세부 묘사를 조정합니다. 저장한 설정을 사용하려면 자동 모드를 끄세요."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 화면 한도"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"화면 한도 모드는 자동 표시와 60 FPS 영상이 필요합니다. 60 Hz를 넘는 현재 주사율에 맞추며 최대 120 FPS까지 지원합니다. 90 Hz에서는 90 FPS를 목표로 합니다."</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"이 TV에서 게임을 플레이하고 최근 게임이 표시되면 채널을 다시 요청하세요."</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"절전 모드로 일시 중지됨"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"발열로 일시 중지됨"</string>
 </resources>

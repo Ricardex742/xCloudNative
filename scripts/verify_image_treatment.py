@@ -64,12 +64,13 @@ def framebuffer(t):
 def draw(p, textures, w, h, params=None, target=0, matrix=IDENTITY, origin=(0,0), read=True):
     params=params or {};bind_fbo(0x8D40,target);use_program(p);viewport(origin[0],origin[1],w,h)
     uniform_matrix(uniform_location(p,b"tex_mat"),1,0,(C.c_float*16)(*matrix))
-    defaults={"sharpness":0.,"saturation":1.,"brightness":0.,"contrast_adjust":0.,"deband":0.,"cleanup":0.,"chroma":0.,"antialias":0.,"detail":0.,"debandTaps":4.,"strength":0.}
+    defaults={"use_scene":0,"sharpness":0.,"simple_sharpness":0.,"saturation":1.,"brightness":0.,"contrast_adjust":0.,"deband":0.,"cleanup":0.,"chroma":0.,"antialias":0.,"detail":0.,"debandTaps":4.,"strength":0.}
     for name,value in (defaults|params).items():
         if isinstance(value,(bool,int)):uniform1i(uniform_location(p,name.encode()),value)
         else:uniform1f(uniform_location(p,name.encode()),value)
     source_w,source_h=params.get("input_w",w),params.get("input_h",h)
-    for name,a,b in [("step_x",matrix[0]/source_w,matrix[1]/source_w),("step_y",matrix[4]/source_h,matrix[5]/source_h),
+    for name,a,b in [("scene_x",matrix[0],matrix[1]),("scene_y",matrix[4],matrix[5]),
+                     ("step_x",matrix[0]/source_w,matrix[1]/source_w),("step_y",matrix[4]/source_h,matrix[5]/source_h),
                      ("source_origin",matrix[12]+.5*(matrix[0]/source_w+matrix[4]/source_h),matrix[13]+.5*(matrix[1]/source_w+matrix[5]/source_h)),
                      ("source_size",source_w,source_h),("frame_size",source_w,source_h),("output_size",w,h),("viewport_origin",*origin)]:
         uniform2f(uniform_location(p,name.encode()),a,b)
@@ -80,6 +81,7 @@ def draw(p, textures, w, h, params=None, target=0, matrix=IDENTITY, origin=(0,0)
     uniform2f(uniform_location(p,b"bounds_max"),matrix[12]+max(0,matrix[0])+max(0,matrix[4])-half_x,
               matrix[13]+max(0,matrix[1])+max(0,matrix[5])-half_y)
     for unit,(name,t) in enumerate(textures.items()):
+        if name in ("scene_key","previous_scene"): unit=3
         active_texture(0x84C0+unit);bind_texture(0x0DE1,t);uniform1i(uniform_location(p,name.encode()),unit)
     vertex_pointer(0,2,0x1406,0,0,vertices);enable_attribute(0);draw_arrays(5,0,4)
     error=get_error();assert error==0,hex(error)
@@ -119,6 +121,15 @@ for mode in (0,1,2):
         verify(difference<=7,f"Adaptive sharpening must protect HUD edges (mode={mode}, max error={difference})")
     else:
         verify(difference>7,"The legacy RGB unsharp control must exercise the test's halo detector")
+# The lightweight preset must keep its edge response when simple sharpening is active.
+for mode in (1,2):
+    profile={"finish_image":1,"sharpen_mode":mode,"sharpness":.25}
+    adaptive=draw(spatial,{"rgb_tex":edge_tex},16,16,profile)
+    simple=draw(spatial,{"rgb_tex":edge_tex},16,16,{"finish_image":1,"sharpen_mode":0,"sharpness":1.})
+    both=draw(spatial,{"rgb_tex":edge_tex},16,16,profile|{"simple_sharpness":1.})
+    verify(both!=simple and both!=adaptive, "One sharpening control replaced the other")
+    verify(max(abs((a+4*b)/5-c) for a,b,c in zip(adaptive,simple,both))<=1,
+           "Combined sharpness must stay between both edge estimates")
 # True bypass and transformed input at zero sharpening.
 plain=draw(spatial,{"rgb_tex":edge_tex},16,16,{"finish_image":1,"sharpen_mode":0,"quantize":0})
 verify(plain==pattern,"Zero treatment must preserve all pixels")
@@ -183,6 +194,63 @@ for mask in (16,48,31,63):
                "Saturated primary colors must survive the grade")
         if mask==48:
             print("SDR","cinema" if cinema else "vivid", {i:values[i] for i in (0,32,70,128,192,240,255)})
+# Use exactly the same saturated input for each profile. A chroma guard must not
+# inadvertently turn off the luminance curves, even with simple sharpening at 100%.
+for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
+    swatch = texture([*color, 255]*256,16,16)
+    for grade in grade_programs[:2]:
+        for finish in (0, 1):
+            settings = {"finish_image":finish, "sharpness":1., "tone_amount":.75}
+            vivid, film = (draw(grade,{"rgb_tex":swatch},16,16,settings|{"cinema":mode})[:3]
+                           for mode in (0.,1.))
+            if grade==grade_programs[0] and finish:
+                print("Saturated SDR",color,"vivid",vivid,"cinema",film)
+            verify(max(abs(a-b) for a,b in zip(vivid,film)) >= 6,
+                   f"Profiles collapsed at {color}: {vivid} and {film}")
+            verify(all(0 < c < 255 for c in film), "Film profile clipped a saturated channel")
+# The cinema profile meters the actual viewport on the GPU, not the overlay or a CPU copy.
+meter_dir=root/"app/build/reports/treatment-shaders"
+meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}
+checks+=len(meters)
+def gray_patch(value):
+    return texture([value,value,value,255]*256,16,16)
+def exposure(source, previous, response, matrix=IDENTITY):
+    out=texture(None,1,1)
+    measured=draw(meters["rgb"],{"rgb_tex":source,"previous_scene":previous},1,1,
+                  {"response":response},target=framebuffer(out),matrix=matrix)
+    return out,measured[0]
+black=gray_patch(0)
+dark,low=exposure(gray_patch(25),black,1.)
+bright,high=exposure(gray_patch(230),dark,1.)
+verify(abs(low-25)<=1 and abs(high-230)<=1,"Meter failed to initialize on a new shot")
+_,held=exposure(gray_patch(26),dark,.25)
+_,soft=exposure(gray_patch(230),dark,.25)
+verify(held==low and 70<=soft<=80,"Meter should ignore tiny changes and ease into bright scenes")
+halves=texture([v for y in range(16) for x in range(16)
+                for v in ([25]*3+[255] if x<8 else [230]*3+[255])],16,16)
+crop=IDENTITY.copy()
+crop[0]=.5
+_,left=exposure(halves,bright,1.,crop)
+crop[12]=.5
+_,right=exposure(halves,dark,1.,crop)
+verify(abs(left-low)<=1 and abs(right-high)<=1,"Meter must follow the decoder crop")
+for grade in grade_programs[:2]:
+    def adaptive_grade(key,cinema=1.,amount=.75):
+        return draw(grade,{"rgb_tex":ramp_tex,"scene_key":key},256,4,
+                    {"finish_image":1,"cinema":cinema,"tone_amount":amount,"use_scene":1},
+                    target=ramp_target)[:1024:4]
+    shadows=adaptive_grade(dark)
+    highlights=adaptive_grade(bright)
+    verify(shadows[64]-highlights[64]>=7 and shadows[192]-highlights[192]>=6,
+           "Changing scene key must lift shadow detail in dark scenes and roll off bright highlights")
+    for row in (shadows,highlights):
+        verify(row[0]==0 and row[-1]==255 and all(b>=a for a,b in zip(row,row[1:])),
+               "Scene adaptation must preserve the black and white points and the gradient")
+    verify(adaptive_grade(dark,0.)==adaptive_grade(bright,0.),"HDR simulation must keep a stable curve")
+    verify(adaptive_grade(dark,amount=0.)==list(range(256)), "Zero intensity must be an exact bypass")
+    if grade==grade_programs[0]:
+        print("SDR scene test, input 64/192, dark",shadows[64],shadows[192],
+              "bright",highlights[64],highlights[192])
 # Exercise the user's simple sharpening at maximum, combined with the local grade.
 detail_tex=texture([v for _ in range(16) for x in range(16) for v in
                     ([95+int(17*math.sin(x*.85))]*3+[255])],16,16)

@@ -142,10 +142,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
         String.format(Locale.US," | texturas estimadas %.1f MiB",p.workingBytes/1048576.0):"";
     long count=frames;
     String timing=count==0?"":" | submissão CPU/GL média/pico "+String.format(Locale.US,"%.2f/%.2f ms",totalNs/1e6/count,maxNs/1e6)+" (não mede GPU/tela)";
-    return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+(simpleSharpness>0?simpleSharpness:sharpness)+"%"+
+    return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+sharpness+"%"+
+        (simpleSharpness>0?" + nitidez simples "+simpleSharpness+"%":"")+
         (directRejected?" | caminho direto recusado; compatibilidade nesta sessão":"")+timing;
   }
-  private String finishingLabel() { return simpleSharpness>0?"nitidez simples":finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
+  private String finishingLabel() { return finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
   @Override public void release() { if(closed) return;closed=true;backend.release(); }
 
   private static final class Sources {

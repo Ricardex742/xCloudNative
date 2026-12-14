@@ -128,10 +128,12 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
 
   private static final class Drawer extends GlGenericDrawer {
     private final String source;
+    final Parameters parameters;
 
     Drawer(String source, Parameters parameters) {
       super(VERTEX, source, parameters);
       this.source = source;
+      this.parameters = parameters;
     }
 
     @Override GlShader createShader(ShaderType type) {
@@ -145,8 +147,8 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private final Context context;
   private final boolean vivid;
   private final String name;
-  private Drawer drawer;
-  private Parameters parameters;
+  private TextureDrawers<Drawer> drawers;
+  private Kernel activeKernel;
   private String shaderSource;
   private Kernel[] availableKernels;
   private final boolean television;
@@ -221,7 +223,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         clearErrors();
         render(kind, texture, textures, matrix, fw, fh, x, y, w, h);
       }
-      activePeriod = parameters.kernel == null ? 0 : parameters.kernel.period;
+      activePeriod = activeKernel == null ? 0 : activeKernel.period;
       drawnTvMode = tvMode;
       drawnWidth = w;
       drawnHeight = h;
@@ -237,6 +239,8 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private void render(ImageTreatmentPipeline.Input kind, int texture, int[] textures, float[] matrix,
       int fw, int fh, int x, int y, int w, int h) {
     prepareDrawer(w, h);
+    Drawer drawer = drawers.get(kind == ImageTreatmentPipeline.Input.RGB);
+    Parameters parameters = drawer.parameters;
     parameters.width = width;
     parameters.height = height;
     parameters.strength = sharpness / 100f;
@@ -256,7 +260,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   }
 
   private void prepareDrawer(int outputWidth, int outputHeight) {
-    if (drawer != null && previousWidth == width && previousHeight == height
+    if (drawers != null && previousWidth == width && previousHeight == height
         && previousOutputWidth == outputWidth && previousOutputHeight == outputHeight) return;
     if (shaderSource == null) {
       shaderSource = TreatmentShaderDrawer.asset(context, "spatial-profile.glsl");
@@ -291,12 +295,13 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         }
       }
     }
-    if (drawer == null || parameters.kernel != selected || tvMode != selectedTvMode) {
+    if (drawers == null || activeKernel != selected || tvMode != selectedTvMode) {
       release();
       tvMode = selectedTvMode;
-      parameters = new Parameters(vivid, selected);
+      activeKernel = selected;
       int period = selected == null ? 0 : selected.period;
-      drawer = new Drawer("#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n" + shaderSource, parameters);
+      String code = "#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n" + shaderSource;
+      drawers = new TextureDrawers<>(() -> new Drawer(code, new Parameters(vivid, activeKernel)));
     }
     previousWidth = width;
     previousHeight = height;
@@ -321,8 +326,8 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   }
 
   @Override public void release() {
-    if (drawer != null) drawer.release();
-    drawer = null;
-    parameters = null;
+    if (drawers != null) drawers.release();
+    drawers = null;
+    activeKernel = null;
   }
 }

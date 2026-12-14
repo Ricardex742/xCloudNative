@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 202
-        versionName = "0.50.34-display-fps"
+        versionCode = 203
+        versionName = "0.50.35-motion-tone"
     }
 
     signingConfigs {

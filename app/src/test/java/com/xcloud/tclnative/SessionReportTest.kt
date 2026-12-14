@@ -53,7 +53,7 @@ class SessionReportTest {
     }
     @Test fun generationCountersSurviveHealthExportSeparatelyFromDecodedAndSubmittedFrames() {
         val tracker = tracker()
-        val generation = GenerationSample(89.96, 90, com.xcloud.tclnative.renderer.FrameGenerationPhase.ACTIVE, 50, 2, 1)
+        val generation = GenerationSample(89.96, 90, com.xcloud.tclnative.renderer.FrameGenerationPhase.ACTIVE, 50, 2, 1, 4, 3, 1, 8.25)
         tracker.begin(0, "Ethernet")
         tracker.add(1000, sample(), InputMetrics(), 60)
         tracker.add(3000, sample(), InputMetrics(), 240, generation)

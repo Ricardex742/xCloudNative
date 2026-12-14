@@ -17,9 +17,9 @@ class TreatmentBudgetTest {
             assertEquals(preset,light.image)
             assertFalse(light.image.glOptions(light.toneDetail).toneDetail)
             assertTrue(light.image.glOptions(light.toneDetail).active())
-            val off=light.reduce(1080)!!.effective.image
-            assertFalse(off.toneActive)
-            assertEquals(100,off.simpleSharpness)
+            val colorOnly=light.reduce(1080)!!.effective
+            assertEquals(preset.copy(simpleSharpness=0),colorOnly.image)
+            assertFalse(colorOnly.reduce(1080)!!.effective.image.toneActive)
         }
         assertEquals(preset,full.image)
     }
@@ -58,9 +58,11 @@ class TreatmentBudgetTest {
         val requested = TreatmentBudget(image, FsrOutput.UHD_4K, true)
         val compact = requested.forCompactVideo()
         assertEquals(1080, compact.maxOutputHeight)
-        assertEquals(image.copy(sharpening = ImageSharpening.LEGACY, temporal = 0, neural = 0, antialias = 0), compact.image)
+        assertEquals(image.copy(temporal = 0, neural = 0, antialias = 0), compact.image)
         val withoutScaling = compact.copy(scaling = false, image = image.copy(temporal = 0, antialias = 0, neural = 0, deband = 0))
-        assertEquals(ImageTreatmentSettings(simpleSharpness = 100), withoutScaling.reduce(1080)?.effective?.image)
+        val adaptiveOnly = withoutScaling.reduce(1080)!!.effective
+        assertEquals(ImageTreatmentSettings(sharpening = ImageSharpening.RCAS_LUMA), adaptiveOnly.image)
+        assertEquals(ImageTreatmentSettings(), adaptiveOnly.reduce(1080)?.effective?.image)
         assertEquals(2160, requested.maxOutputHeight)
     }
     @Test fun automaticTabletOutputCanBeReducedWithoutRepeatingTheSameCutForever() {

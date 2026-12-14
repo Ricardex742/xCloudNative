@@ -7,9 +7,13 @@ import org.json.JSONObject
 
 /** Optional per-transport counters. Only typed values are shared, never GL logs or device identifiers. */
 data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phase: FrameGenerationPhase,
-                            val generated: Long, val preserved: Long, val missed: Long) {
+                            val generated: Long, val preserved: Long, val missed: Long,
+                            val timingSkips: Long = 0, val replaced: Long = 0,
+                            val workloadReductions: Int = 0, val workP95Ms: Double? = null) {
     internal fun json() = JSONObject().put("displayHz", displayHz.validMetric()).put("targetFps", targetFps)
         .put("phase", phase.name).put("generated", generated).put("preserved", preserved).put("missed", missed)
+        .put("timingSkips", timingSkips).put("replaced", replaced)
+        .put("workloadReductions", workloadReductions).put("workP95Ms", workP95Ms.validMetric())
 
     companion object {
         internal fun read(value: JSONObject?): GenerationSample? {
@@ -18,7 +22,9 @@ data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phas
             val target = value.optInt("targetFps").takeIf { it in 60..120 } ?: return null
             return GenerationSample(value.number("displayHz"), target, phase,
                 value.optLong("generated").coerceAtLeast(0), value.optLong("preserved").coerceAtLeast(0),
-                value.optLong("missed").coerceAtLeast(0))
+                value.optLong("missed").coerceAtLeast(0),
+                value.optLong("timingSkips").coerceAtLeast(0), value.optLong("replaced").coerceAtLeast(0),
+                value.optInt("workloadReductions").coerceAtLeast(0), value.number("workP95Ms"))
         }
     }
 }

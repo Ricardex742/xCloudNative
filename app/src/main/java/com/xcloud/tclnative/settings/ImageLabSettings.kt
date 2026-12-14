@@ -7,6 +7,8 @@ enum class ExperimentalFrameGeneration(val sourceFps: Int) {
     OFF(0), AUTO_30_TO_60(30), TRIAL_30_TO_60_NO_SUSPENSION(30), TRIAL_60_TO_120(60),
     AUTO_60_TO_DISPLAY(60);
 
+    val suspendOnPerformance get() = this != TRIAL_30_TO_60_NO_SUSPENSION && this != AUTO_60_TO_DISPLAY
+
     /** One intermediate per pair at most. A display request alone never authorizes synthesis. */
     fun targetFps(activeHz: Float): Int = when {
         sourceFps != 60 -> sourceFps * 2

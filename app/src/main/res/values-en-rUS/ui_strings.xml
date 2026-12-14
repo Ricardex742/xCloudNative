@@ -1709,4 +1709,7 @@
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protects text and adjusts detail based on frame rate, memory and temperature. Turn off automatic mode to use your saved settings."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → display limit"</string>
     <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Display limit requires automatic presentation and 60 FPS video. It follows the active refresh rate above 60 Hz, up to 120 FPS. At 90 Hz the target is 90 FPS."</string>
+    <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Play on this TV and request the channel again once there are recent games."</string>
+    <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Paused for battery saver"</string>
+    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Paused to cool down"</string>
 </resources>

@@ -176,6 +176,70 @@ class MotionFrameSinkTest {
         clock.flush()
     }
 
+    @Test fun displayLimitSurvivesSlowWarmupAndRecoversAfterTemperatureAndPowerLimits() {
+        val mode = com.xcloud.tclnative.settings.ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        assertFalse(mode.suspendOnPerformance)
+        assertTrue(com.xcloud.tclnative.settings.ExperimentalFrameGeneration.TRIAL_60_TO_120.suspendOnPerformance)
+        val clock = Clock()
+        val backend = Backend(clock).apply { costNs = 8_500_000L }
+        var reductions = 0
+        backend.onReduce = { ++reductions == 1 }
+        val seen = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock,
+            sourceFps = mode.sourceFps, initialTargetFps = mode.targetFps(90f),
+            suspendOnPerformance = mode.suspendOnPerformance)
+        fun feed(count: Int, moving: Boolean) {
+            repeat(count) {
+                if (moving) backend.signature = 32 + originals.size % 2 * 12
+                originals += clock.now
+                push(sink, -1_000L)
+                clock.advance(16_666_667L)
+            }
+        }
+        feed(98, false)
+        assertTrue(sink.acceptingGeneration)
+        assertEquals(0L, sink.snapshot().generated)
+        assertEquals(1, sink.sample(90f).workloadReductions)
+        feed(60, true)
+        assertTrue(sink.snapshot().generated >= 27)
+        val generated = sink.snapshot().generated
+        val probes = backend.prepared
+        for (pause in listOf(FrameGenerationPhase.THERMAL, FrameGenerationPhase.POWER_SAVE)) {
+            sink.updateDisplayTarget(60, pause)
+            feed(12, true)
+            assertEquals(pause, sink.sample(90f).phase)
+            assertEquals(probes, backend.prepared)
+        }
+        sink.updateDisplayTarget(90)
+        feed(65, true)
+        assertEquals(generated + 30, sink.snapshot().generated)
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (a, b) -> b > a })
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun lockedThirtyRecoversCompensatedEarlyCallbacksWithoutLosingOriginals() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 6_000_000L }
+        val seen = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock)
+        repeat(120) { i ->
+            originals += clock.now
+            push(sink, -1_000L)
+            val interval = when (i % 5) { 2 -> 48_000_000L; 3 -> 18_666_666L; else -> 33_333_333L }
+            clock.advance(interval)
+        }
+        assertEquals(114L, sink.snapshot().generated)
+        assertEquals(0L, sink.sample(60f).timingSkips)
+        assertTrue(seen.containsAll(originals))
+        assertTrue(seen.zipWithNext().all { (a, b) -> b > a })
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun pacedNativeThirtyBalancesTheGapAfterGpuWork() {
         val clock = Clock()
         val backend = NativeBackend(clock).apply { costNs = 4_000_000L }

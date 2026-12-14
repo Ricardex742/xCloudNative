@@ -53,11 +53,14 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   }
   public void configure(TreatmentOptions options,int sharpness,int saturation,int brightness,int contrast,boolean finish,int simpleSharpness) {
     values.options=options;
-    values.sharpness=(simpleSharpness>0?simpleSharpness:sharpness)/100f;
-    values.sharpeningMode=simpleSharpness>0?0:options.sharpening;
+    boolean adaptive = options.sharpening != 0 && sharpness > 0;
+    values.sharpness=(!adaptive && simpleSharpness>0?simpleSharpness:sharpness)/100f;
+    values.sharpeningMode=adaptive ? options.sharpening : 0;
+    values.simpleSharpness=adaptive ? simpleSharpness/100f : 0f;
     values.saturation=saturation/100f;
     values.brightness=brightness/100f;values.contrast=contrast/100f-1f;values.finish=finish;values.dither=options.deband>0;
   }
+  void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
   @Override public void drawOes(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     drawer().drawOes(texture,matrix,fw,fh,x,y,w,h);
@@ -71,9 +74,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   @Override public void release() { if(drawer!=null) drawer.release();drawer=null;features=-1; }
   private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     TreatmentOptions options=TreatmentOptions.OFF;
-    float sharpness,saturation=1,brightness,contrast;
+    float sharpness,simpleSharpness,saturation=1,brightness,contrast;
     int sharpeningMode;
-    boolean finish,dither;
+    boolean finish,dither,sceneActive;
     GlShader shader;
     final java.util.Map<String,Integer> uniforms=new java.util.HashMap<>();
     private int u(String name) {
@@ -87,10 +90,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       if(this.shader!=shader) { this.shader=shader;uniforms.clear(); }
       GLES20.glUniform2f(u("step_x"),m[0]/fw,m[1]/fw);
       GLES20.glUniform2f(u("step_y"),m[4]/fh,m[5]/fh);
-      f("sharpness",sharpness);f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
+      f("sharpness",sharpness);f("simple_sharpness",simpleSharpness);
+      f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
       if(options.tone!=0) {
         f("tone_amount",options.toneIntensity/100f);
         f("cinema",options.tone==2?1f:0f);
+        i("scene_key",3);
+        i("use_scene",sceneActive && options.tone==2?1:0);
       }
       f("deband",options.deband/100f);
       f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
