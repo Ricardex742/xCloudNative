@@ -462,6 +462,8 @@ A saída direta é opt-in em **Configurações › Vídeo › Renderizadores**, 
 
 O seletor está disponível em TVs, celulares e tablets com Android 10 ou superior. A preferência original de TV é reaproveitada nas atualizações. Se a Saída direta estiver selecionada e o aparelho, o modo de janela ou o Remote Play impedir seu uso, a sessão informa a indisponibilidade e a troca para o Renderizador Nativo é explícita.
 
+A Surface da Saída direta usa a camada padrão de vídeo abaixo da janela do app. HUD, menus e indicadores do Android dependem da composição do sistema. A alteração preserva a saída de hardware do MediaCodec e as preferências de baixa latência. O teste de regressão verifica a camada configurada no Android 10. A composição do menu e do volume precisa ser confirmada em TV física.
+
 A troca de resolução em jogo envia o pedido no canal de controle e observa novos quadros. Se a dimensão continuar diferente, o menu oferece renegociar áudio e vídeo na alocação Xbox existente com o perfil selecionado. Essa reconexão interrompe a mídia temporariamente. A resolução recebida continua sendo decidida pelo Xbox e as dimensões de 1080p e 1080p HQ são iguais.
 
 ## Estatísticas, fila no catálogo e acesso aos ajustes de vídeo

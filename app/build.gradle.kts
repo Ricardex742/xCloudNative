@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 198
-        versionName = "0.50.30-android-play"
+        versionCode = 199
+        versionName = "0.50.31-direct-menu"
     }
 
     signingConfigs {

@@ -6,6 +6,7 @@ import android.graphics.SurfaceTexture
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -16,6 +17,10 @@ import com.xcloud.tclnative.ui.GameTouchView
 import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.dashboard.*
 import com.xcloud.tclnative.webrtc.NativePointer
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.webrtc.DirectVideoTarget
 import org.junit.Test
@@ -87,6 +92,27 @@ class LiveAspectUiTest {
             controller.pause().stop().destroy()
         }
     }
+    @Test fun directOutputUsesTheNormalMediaLayerAndRemovesItOnCancellation() = runBlocking {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val renderer = AiPqSurfaceRenderer(activity)
+        renderer.prepareForSession(directOutput = true)
+        val setup = launch(start = CoroutineStart.UNDISPATCHED) {
+            renderer.prepareDirectOutput { reason -> fail(reason) }
+        }
+        try {
+            val output = renderer.getChildAt(0) as SurfaceView
+            // Android 10 distinguishes the normal video and media-overlay sublayers.
+            val normalLayer = ReflectionHelpers.getField<Int>(SurfaceView(activity), "mSubLayer")
+            assertEquals(normalLayer, ReflectionHelpers.getField<Int>(output, "mSubLayer"))
+        } finally {
+            setup.cancelAndJoin()
+            renderer.release()
+            controller.pause().stop().destroy()
+        }
+        assertEquals(0, renderer.childCount)
+    }
+
     @Test fun directOutputKeepsItsSurfaceWhenImageSettingsOrWindowChange() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

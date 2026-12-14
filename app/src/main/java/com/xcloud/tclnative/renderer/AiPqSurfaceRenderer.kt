@@ -154,7 +154,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     internal suspend fun prepareDirectOutput(onFailure: (String) -> Unit): DirectVideoTarget? {
         retireDirectOutput()
-        val view = SurfaceView(context).apply { setZOrderMediaOverlay(true) }
+        // The decoder owns the only video surface. Use the normal media layer below the app window,
+        // so the compositor can draw the HUD and other windows over the video.
+        val view = SurfaceView(context)
         val ready = CompletableDeferred<DirectVideoTarget>()
         directView = view
         directSetupStatus = null
