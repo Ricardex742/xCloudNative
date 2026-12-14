@@ -1,17 +1,38 @@
 package com.xcloud.tclnative.diagnostics
 
 import com.xcloud.tclnative.webrtc.StreamMetrics
+import com.xcloud.tclnative.renderer.FrameGenerationPhase
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** Optional per-transport counters. Only typed values are shared, never GL logs or device identifiers. */
+data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phase: FrameGenerationPhase,
+                            val generated: Long, val preserved: Long, val missed: Long) {
+    internal fun json() = JSONObject().put("displayHz", displayHz.validMetric()).put("targetFps", targetFps)
+        .put("phase", phase.name).put("generated", generated).put("preserved", preserved).put("missed", missed)
+
+    companion object {
+        internal fun read(value: JSONObject?): GenerationSample? {
+            if (value == null) return null
+            val phase = FrameGenerationPhase.entries.firstOrNull { it.name == value.optString("phase") } ?: return null
+            val target = value.optInt("targetFps").takeIf { it in 60..120 } ?: return null
+            return GenerationSample(value.number("displayHz"), target, phase,
+                value.optLong("generated").coerceAtLeast(0), value.optLong("preserved").coerceAtLeast(0),
+                value.optLong("missed").coerceAtLeast(0))
+        }
+    }
+}
 
 data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bitrate: Double?,
                        val fps: Double?, val displayedFps: Double?, val jitter: Double? = null,
                        val buffer: Double? = null, val decode: Double? = null, val droppedPerSecond: Double? = null,
-                       val receivedRate: Double? = null, val decodedRate: Double? = null) {
+                       val receivedRate: Double? = null, val decodedRate: Double? = null,
+                       val generation: GenerationSample? = null) {
     internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
         .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
         .put("jitterMs", jitter.validMetric()).put("bufferMs", buffer.validMetric()).put("decodeMs", decode.validMetric())
         .put("droppedFramesPerSecond", droppedPerSecond.validMetric())
+        .put("frameGeneration", generation?.json())
         .put("receivedRate", receivedRate.validMetric()).put("decodedRate", decodedRate.validMetric())
 }
 
@@ -38,7 +59,7 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                 if (ms < 0) null else HealthPoint(ms, p.number("rttMs"), p.number("lossPercent"),
                     p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"), p.number("jitterMs"),
                     p.number("bufferMs"), p.number("decodeMs"), p.number("droppedFramesPerSecond"),
-                    p.number("receivedRate"), p.number("decodedRate"))
+                    p.number("receivedRate"), p.number("decodedRate"), GenerationSample.read(p.optJSONObject("frameGeneration")))
             }, readList("events", MAX_EVENTS) { e ->
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
@@ -68,7 +89,7 @@ internal class SessionHealthRecorder {
         networkWarning = false
     }
 
-    fun sample(ms: Long, m: StreamMetrics, submitted: Long?) {
+    fun sample(ms: Long, m: StreamMetrics, submitted: Long?, generation: GenerationSample? = null) {
         val previous = lastAt
         val token = lastToken
         val delta = previous?.let { ms - it }
@@ -85,7 +106,7 @@ internal class SessionHealthRecorder {
         val received = interval?.let { m.receivedFrames?.div(it) }
         val decoded = interval?.let { m.decodedFrames?.div(it) }
         points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed,
-            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded))
+            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded, generation))
         val issue = when {
             received != null && received >= 10 && decoded == 0.0 -> HealthEventKind.DECODER_STALL
             decoded != null && decoded >= 20 && displayed != null && displayed < decoded * 0.4 ->

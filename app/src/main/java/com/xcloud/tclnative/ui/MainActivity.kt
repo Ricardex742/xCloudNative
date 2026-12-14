@@ -712,7 +712,8 @@ open class MainActivity : Activity() {
         val tv4k = devicePlatform.television && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
             (settings.nativeUpscaling || (!settings.tryDirectOutput && settings.fsr != FsrMode.OFF &&
                 settings.videoMode != VideoMode.COMPATIBILITY))
-        surfaceRenderer.setFrameRateMatching(playbackDisplay.apply(display, settings.displayCadence, tv4k))
+        val matched = playbackDisplay.apply(display, settings.displayCadence, tv4k, settings.highRefreshGeneration)
+        surfaceRenderer.setFrameRateMatching(matched, playbackDisplay.requestedHz)
         AppControllerWindows.refreshPlaybackDisplay(this)
     }
 
@@ -3536,7 +3537,7 @@ open class MainActivity : Activity() {
                             val metrics = localVideo.enrich(rtcMetrics, now, submissions,
                                 android.os.Process.getElapsedCpuTime(), surfaceRenderer.directOutputState())
                             timeline.observe(token, metrics.codec, metrics.width, metrics.height)
-                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,submissions)
+                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,submissions,surfaceRenderer.generationSample())
                             runOnUiThread {
                                 if (current()) {
                                     if (!compatible) surfaceRenderer.observeFsrPerformance(now, metrics,

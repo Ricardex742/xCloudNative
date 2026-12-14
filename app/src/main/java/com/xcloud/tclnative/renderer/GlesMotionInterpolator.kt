@@ -25,7 +25,7 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
 
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
-    private var protection: Int, useFence: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
+    private var protection: Int, useFence: Boolean = false, highRate: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
     private var egl: EglBase?=null
     private val frameDrawer=VideoFrameDrawer()
     private val copy=GlRectDrawer()
@@ -53,7 +53,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private val gatePixel = ByteBuffer.allocateDirect(4)
     private val luma=ByteArray(32*18)
     private var width=0;private var height=0;private var rotation=0
-    private var quality = MotionQuality.FULL
+    private var quality = if (highRate) MotionQuality.HD else MotionQuality.FULL
     private var workingSize = VideoViewport(0, 0)
     private var valid=false;private var closing=false;private var released=false
     private var closeCallback: (() -> Unit)?=null

@@ -69,7 +69,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         override fun onDisplayRemoved(id: Int) { onOutputModesChanged?.invoke() }
         override fun onDisplayChanged(id: Int) {
             if (!released && display?.displayId == id) {
-                if (!supportsHighRefresh()) suspendHighRateGeneration()
+                refreshGenerationRate()
                 updateVideoLayout()
                 onOutputModesChanged?.invoke()
             }
@@ -235,7 +235,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var aspectDrawer: AspectVideoDrawer? = null
     private var trackSink: VideoSink? = null
     private var pacedSink: FramePacedVideoSink?=null
-    private var frameInterpolation: MotionFrameSink?=null
+    @Volatile private var frameInterpolation: MotionFrameSink?=null
+    @Volatile private var activeDisplayHz: Float? = null
+    internal fun generationSample() = frameInterpolation?.sample(activeDisplayHz)
     private var interpolationSession=false
     private var interpolationMode = ExperimentalFrameGeneration.OFF
     private var pacingMode=PresentationPacing.OFF
@@ -274,45 +276,58 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal var presentationFps = 0
     private val eglFpsLimit get() = if (compatibility) 30 else presentationFps
     private val nominalPresentationFps get() = eglFpsLimit.takeIf { it > 0 } ?: 60
-    private var highRateHint = false
-
-    private fun supportsHighRefresh() = display?.refreshRate?.let { it.isFinite() && it >= 119f } == true
-
-    private fun canTryHighRate() = presentationFps == 0 && supportsHighRefresh() &&
+    private var highRateHint = 0
+    private var requestedHz = 0f
+    private fun activeTarget(mode: ExperimentalFrameGeneration) = mode.targetFps(display?.refreshRate ?: 0f)
+    private fun highRateWindow() = presentationFps == 0 &&
         (context as? android.app.Activity)?.let { !it.isInMultiWindowMode && !it.isInPictureInPictureMode } == true
+
+    private fun refreshGenerationRate() {
+        if (interpolationMode.sourceFps != 60) return
+        val motion = frameInterpolation ?: return
+        if (!motion.acceptingGeneration) return updateHighRateHint(false)
+        if (!highRateWindow()) return suspendHighRateGeneration()
+        // The window request is asynchronous. Only the rate Android actually grants enables work.
+        motion.updateDisplayTarget(activeTarget(interpolationMode))
+        updateHighRateHint(true)
+    }
 
     private fun thermalLimitReached(power: android.os.PowerManager?) =
         Build.VERSION.SDK_INT >= 29 && power != null &&
             power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
 
     internal fun suspendHighRateGeneration() {
-        if (interpolationMode != ExperimentalFrameGeneration.TRIAL_60_TO_120) return
+        if (interpolationMode.sourceFps != 60) return
         frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "high refresh, display mode or thermal limit")
         updateHighRateHint(false)
     }
 
     private fun updateHighRateHint(enabled: Boolean) {
-        if (highRateHint == enabled) return
-        highRateHint = enabled
+        val rate = if (enabled) maxOf(activeTarget(interpolationMode), interpolationMode.targetFps(requestedHz)) else 0
+        if (highRateHint == rate) return
+        highRateHint = rate
         renderer?.holder?.let(::applyFrameRateHint)
     }
 
-    internal fun setFrameRateMatching(enabled: Boolean) {
-        if (matchFrameRate == enabled) return
+    internal fun setFrameRateMatching(enabled: Boolean, refreshHz: Float = 0f) {
+        if (matchFrameRate == enabled && requestedHz == refreshHz) return
         matchFrameRate = enabled
+        requestedHz = if (enabled) refreshHz else 0f
+        refreshGenerationRate()
         (directView ?: renderer)?.holder?.let(::applyFrameRateHint)
     }
 
     private fun applyFrameRateHint(holder: android.view.SurfaceHolder) {
         frameRateHintRequested = false
         if (Build.VERSION.SDK_INT < 30 || !holder.surface.isValid) return
-        val rate = if (!matchFrameRate) 0f else if (highRateHint) 120f else nominalPresentationFps.toFloat()
+        val rate = if (!matchFrameRate) 0f else surfaceHintFps.toFloat()
         val type = if (matchFrameRate) android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
         val applied = runCatching { holder.surface.setFrameRate(rate, type) }.isSuccess
         frameRateHintRequested = matchFrameRate && applied
     }
 
+    private val surfaceHintFps get() = highRateHint.takeIf { it > 0 } ?: nominalPresentationFps
     private var frameRateHintRequested = false
     private var videoWidth = 1920
     private var videoHeight = 1080
@@ -809,6 +824,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 applyTreatmentBudget();fsrPerformance.reset()
             }
         }
+        if (frameInterpolation != null) activeDisplayHz = display?.refreshRate
         frameInterpolation?.observePresentation(draws, now, foreground && fresh)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         val automatic = autoToneLab
@@ -850,9 +866,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if (power?.isPowerSaveMode == true) {
             frameInterpolation?.setEnabled(false, FrameGenerationPhase.PROTECTED, "Android power saving enabled")
             updateHighRateHint(false)
-        } else if (interpolationMode == ExperimentalFrameGeneration.TRIAL_60_TO_120) {
-            if (!canTryHighRate() || thermalLimitReached(power)) suspendHighRateGeneration()
-            else if (frameInterpolation?.acceptingGeneration != true) updateHighRateHint(false)
+        } else if (interpolationMode.sourceFps == 60) {
+            if (thermalLimitReached(power)) suspendHighRateGeneration() else refreshGenerationRate()
         }
         val hasImageTreatment = treatmentBudget.image.active || treatmentBudget.image.simpleSharpness > 0
         val manualLab = !automatic && imageLabLevel > 0
@@ -941,16 +956,23 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !compatibility && presentationFps != 30
         val glVersion=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         val power=context.getSystemService(android.os.PowerManager::class.java)
-        val highRate = lab.frameGeneration == ExperimentalFrameGeneration.TRIAL_60_TO_120
+        val highRate = lab.frameGeneration.sourceFps == 60
         val eligible = glVersion >= 0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode != true &&
-            (!highRate || canTryHighRate() && !thermalLimitReached(power))
+            (!highRate || highRateWindow() && !thermalLimitReached(power) &&
+                (activeTarget(lab.frameGeneration) > 60 || lab.frameGeneration.targetFps(requestedHz) > 60))
         val motion=if(requestedGeneration && eligible) {
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
-            MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence)},scheduler,
-                sourceFps = lab.frameGeneration.sourceFps,
+            MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate)},scheduler,
+                sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = activeTarget(lab.frameGeneration),
                 suspendOnPerformance = lab.frameGeneration != ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION)
         }else null
+        // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
+        // the original if a generated frame finished a few milliseconds late.
+        if (eglFpsLimit == 60) {
+            if (motion != null) view.disableFpsReduction() else view.setFpsReduction(60f)
+        }
+        activeDisplayHz = display?.refreshRate
         frameInterpolation=motion
         interpolationSession = motion != null
         updateOutputBuffer()
@@ -1080,10 +1102,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if(!imageLab.enabled || imageLab.frameGeneration==ExperimentalFrameGeneration.OFF) return null
         val gl=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         val power = context.getSystemService(android.os.PowerManager::class.java)
-        val highRate = imageLab.frameGeneration == ExperimentalFrameGeneration.TRIAL_60_TO_120
+        val highRate = imageLab.frameGeneration.sourceFps == 60
         return FrameGenerationSnapshot(when {
             compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
-                (highRate && !canTryHighRate()) ->
+                (highRate && (!highRateWindow() || activeTarget(imageLab.frameGeneration) <= 60)) ->
                 FrameGenerationPhase.UNSUPPORTED
             power?.isPowerSaveMode == true || highRate && thermalLimitReached(power) -> FrameGenerationPhase.PROTECTED
             imageComparison!=ImageComparison.PROCESSED || imageLab.comparison!=ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
@@ -1132,7 +1154,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         val minimalSupport=if(android.os.Build.VERSION.SDK_INT>=30) runCatching { display?.isMinimalPostProcessingSupported }.getOrNull() else null
         val minimalLabel=when(minimalSupport) { true -> UiText.text("sim");false -> UiText.text("não");null -> "n/d" }
-        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(nominalPresentationFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics() + "\nVIDEO_RENDERER/${directOutputState()}\n" + directCadence.diagnostics()
+        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(surfaceHintFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(frameInterpolation?.targetFps ?: nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics() + "\nVIDEO_RENDERER/${directOutputState()}\n" + directCadence.diagnostics()
     }
 
     fun liveImageStatus(): String {

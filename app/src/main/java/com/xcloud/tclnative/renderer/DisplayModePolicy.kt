@@ -1,12 +1,23 @@
 package com.xcloud.tclnative.renderer
 
+import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
+
 data class OutputMode(val id: Int, val width: Int, val height: Int, val hz: Float)
 
 object DisplayModePolicy {
     /** Treat incomplete or conflicting firmware lists as a request to leave the system mode alone. */
-    internal fun playbackMode(current: OutputMode, supported: List<OutputMode>, fps: Int, tv4k: Boolean): Int? {
+    internal fun playbackMode(current: OutputMode, supported: List<OutputMode>, fps: Int, tv4k: Boolean,
+        generation: ExperimentalFrameGeneration = ExperimentalFrameGeneration.OFF): Int? {
         val valid = supported.filter { it.id > 0 && it.width > 0 && it.height > 0 && it.hz.isFinite() && it.hz > 0f }
         if (current !in valid || valid.distinct().groupBy(OutputMode::id).any { (_, modes) -> modes.size != 1 }) return null
+        if (generation.sourceFps == 60) {
+            // Never lower the physical resolution for generation. Prefer 120 over 144 for 2x.
+            val fast = valid.filter {
+                it.width == current.width && it.height == current.height && generation.targetFps(it.hz) > 60
+            }.maxWithOrNull(compareBy<OutputMode> { generation.targetFps(it.hz) }
+                .thenBy { -kotlin.math.abs(it.hz - 120f) }.thenBy { it.id == current.id })
+            if (fast != null) return fast.id
+        }
         return (if (tv4k) preferred4k60(current, valid) else null) ?: preferredCadence(current, valid, fps)
     }
 

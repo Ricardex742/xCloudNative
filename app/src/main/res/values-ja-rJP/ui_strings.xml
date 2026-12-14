@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDRシミュレーション：{0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自動画質ラボ：{0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"文字を保護し、フレームレート、メモリ、温度に合わせて細部を調整します。保存した設定を使うには自動モードをオフにしてください。"</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 画面の上限"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"画面の上限には自動表示と 60 FPS の映像が必要です。60 Hz を超える現在のリフレッシュレートに合わせ、最大 120 FPS を目指します。90 Hz なら目標は 90 FPS です。"</string>
 </resources>

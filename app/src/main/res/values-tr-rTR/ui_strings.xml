@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonu: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Otomatik görüntü laboratuvarı: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Metni korur ve ayrıntıları kare hızına, belleğe ve sıcaklığa göre ayarlar. Kayıtlı ayarlarınızı kullanmak için otomatik modu kapatın."</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → ekran sınırı"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Ekran sınırı için otomatik sunum ve 60 FPS video gerekir. 60 Hz üzerindeki etkin yenileme hızı izlenir ve en fazla 120 FPS hedeflenir. 90 Hz için hedef 90 FPS olur."</string>
 </resources>

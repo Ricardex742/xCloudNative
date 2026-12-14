@@ -51,6 +51,19 @@ class SessionReportTest {
         details="outro modo"
         assertSame(r,t.finish(3000,SessionEnd.USER)); assertTrue(r.inputDetails!!.contains("1280×720"))
     }
+    @Test fun generationCountersSurviveHealthExportSeparatelyFromDecodedAndSubmittedFrames() {
+        val tracker = tracker()
+        val generation = GenerationSample(89.96, 90, com.xcloud.tclnative.renderer.FrameGenerationPhase.ACTIVE, 50, 2, 1)
+        tracker.begin(0, "Ethernet")
+        tracker.add(1000, sample(), InputMetrics(), 60)
+        tracker.add(3000, sample(), InputMetrics(), 240, generation)
+        val health = finish(tracker, 3000).shareableJson("test").getJSONObject("health")
+        val points = SessionHealth.read(health).points
+        assertNull(points.first().generation)
+        assertEquals(generation, points.last().generation)
+        assertEquals(90.0, points.last().displayedFps!!, 0.01)
+    }
+
     @Test fun videoFlowUsesObservedRtcDeltasAndReportsEglSubmissionsSeparately() {
         val tracker = tracker()
         tracker.timeline = PlaybackTimeline(1, PlaybackOrigin.CATALOG) { 0 }

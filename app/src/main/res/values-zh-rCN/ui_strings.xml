@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR 模拟：{0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自动图像实验室：{0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"保护文字并根据流畅度、内存和温度调整细节。关闭自动模式即可使用已保存的设置。"</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 屏幕上限"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"屏幕上限模式需要自动呈现和 60 FPS 视频。目标跟随当前高于 60 Hz 的刷新率，最高为 120 FPS。在 90 Hz 下，目标为 90 FPS。"</string>
 </resources>

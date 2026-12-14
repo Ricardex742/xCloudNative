@@ -1,5 +1,7 @@
 package com.xcloud.tclnative.renderer
 
+import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
+
 import com.xcloud.tclnative.i18n.UiText
 
 import android.view.Window
@@ -12,6 +14,7 @@ class PlaybackDisplayPreference(private val window: Window) {
     private data class Original(val mode: OutputMode?, val refreshRate: Float, val displayId: Int?)
     private var original: Original? = null
     private var requested: OutputMode? = null
+    internal val requestedHz get() = requested?.hz ?: 0f
     private var result = "SYSTEM"
 
     private fun mode(value: Display.Mode) =
@@ -23,12 +26,13 @@ class PlaybackDisplayPreference(private val window: Window) {
 
     private fun List<OutputMode>.uniqueMode(id: Int) = filter { it.id == id }.distinct().singleOrNull()
 
-    internal fun apply(display: Display?, fps: Int, tv4k: Boolean): Boolean {
+    internal fun apply(display: Display?, fps: Int, tv4k: Boolean,
+        generation: ExperimentalFrameGeneration = ExperimentalFrameGeneration.OFF): Boolean {
         val next = runCatching {
             if (display == null || !display.isValid) null
             else {
                 val modes = display.supportedModes.map(::mode)
-                val id = DisplayModePolicy.playbackMode(mode(display.mode), modes, fps, tv4k)
+                val id = DisplayModePolicy.playbackMode(mode(display.mode), modes, fps, tv4k, generation)
                 modes.firstOrNull { it.id == id }
             }
         }.getOrNull()

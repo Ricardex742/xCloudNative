@@ -258,6 +258,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - **Vídeo › Ajustes avançados** reúne os controles de tratamento, fluidez e codec. Os filtros de imagem atuam no vídeo recebido. Filtros desativados são retirados do shader compilado.
 - Proteção progressiva reduz efeitos e saída quando os desenhos ficam abaixo da cadência recebida, preservando as preferências salvas e registrando os cortes da partida.
 - **Geração de quadros experimental de 30 para até 60 quadros enviados/s**, com estimativa de movimento a partir da imagem e suspensão por custo ou atraso excessivo. O diagnóstico mostra o estado efetivo, o total gerado, os envios e os desenhos por segundo; essas medidas não são FPS físicos da tela nem do jogo. Ativar somente a geração dispensa as etapas neutras do laboratório de imagem.
+- **60 → limite da tela** no Laboratório de imagem do Renderizador Nativo. Selecione **FPS de exibição › Automático**. Com vídeo a 60 FPS e tela a 90 Hz, o app pode gerar até 30 quadros intermediários por segundo. A meta acompanha a frequência concedida pelo Android até 120 FPS. Em 60 Hz, o app mantém os quadros originais. O teste fixo **60 → até 120 FPS** exige tela operando a 120 Hz ou mais.
 - Preferência por uma taxa de atualização compatível com a apresentação do vídeo.
 
 <table>

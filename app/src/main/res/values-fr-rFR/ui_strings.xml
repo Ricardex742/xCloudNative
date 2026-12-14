@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"Simulation en SDR: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Laboratoire automatique : {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protège le texte et adapte les détails selon la fluidité, la mémoire et la température. Désactivez le mode automatique pour utiliser vos réglages enregistrés."</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → limite de l’écran"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"La limite de l’écran exige une présentation automatique et une vidéo à 60 FPS. Elle suit la fréquence active au-dessus de 60 Hz, jusqu’à 120 FPS. À 90 Hz, la cible est de 90 FPS."</string>
 </resources>

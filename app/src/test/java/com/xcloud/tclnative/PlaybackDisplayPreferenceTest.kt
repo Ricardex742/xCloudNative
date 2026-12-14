@@ -5,7 +5,7 @@ import android.os.Build
 import android.content.res.Configuration
 import android.view.Display
 import com.xcloud.tclnative.renderer.*
-import com.xcloud.tclnative.settings.PlaybackSettings
+import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.signaling.GameTitle
 import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.dashboard.ConsoleDialog
@@ -26,6 +26,34 @@ class PlaybackDisplayPreferenceTest {
     private val phone90 = OutputMode(1, 1080, 2340, 90f)
     private val phone60 = phone90.copy(id = 2, hz = 60f)
     private val phone120 = phone90.copy(id = 3, hz = 120f)
+
+    @Test fun displayGenerationRequestsTheHighestUsefulRateAtTheCurrentResolution() {
+        val auto = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        val fixed = ExperimentalFrameGeneration.TRIAL_60_TO_120
+        val modes = listOf(phone60, phone90, phone120.copy(id = 4, width = 720))
+        assertEquals(phone90.id, DisplayModePolicy.playbackMode(phone60, modes, 60, false, auto))
+        assertEquals(phone90.id, DisplayModePolicy.playbackMode(phone90, modes, 60, false, auto))
+        assertEquals(phone120.id, DisplayModePolicy.playbackMode(phone60,
+            modes + phone120 + phone120.copy(id = 5, hz = 144f), 60, false, auto))
+        assertNull(DisplayModePolicy.playbackMode(phone60, modes + phone90.copy(hz = 80f), 60, false, auto))
+        assertEquals(60, fixed.targetFps(90f))
+        assertEquals(120, fixed.targetFps(119.88f))
+        assertEquals(60, auto.targetFps(Float.NaN))
+        assertEquals(60, auto.targetFps(59.94f))
+        assertEquals(90, auto.targetFps(89.95f))
+        assertEquals(120, auto.targetFps(144f))
+    }
+
+    @Test fun onlyAutomaticNativePlaybackRequestsHighRefresh() {
+        val mode = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        val settings = PlaybackSettings(imageLab = ImageLabSettings(enabled = true, frameGeneration = mode))
+        assertEquals(mode, settings.highRefreshGeneration)
+        listOf(settings.copy(tryDirectOutput = true).forSession(), settings.copy(presentationRate = PresentationRate.FPS_60),
+            settings.copy(videoMode = VideoMode.COMPATIBILITY), settings.copy(imageComparison = ImageComparison.SPLIT),
+            settings.copy(imageLab = settings.imageLab.copy(enabled = false))).forEach {
+            assertEquals(ExperimentalFrameGeneration.OFF, it.highRefreshGeneration)
+        }
+    }
 
     @Test fun sixtyFpsChoosesSixtyInsteadOfNinetyWithoutChangingResolution() {
         val otherSize = OutputMode(4, 720, 1560, 60f)

@@ -17,6 +17,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         ExperimentalFrameGeneration.OFF -> UiText.text("Desativado")
         ExperimentalFrameGeneration.AUTO_30_TO_60 -> UiText.text("30 → até 60 FPS — experimental")
         ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION -> UiText.text("30 → até 60 FPS — sem suspensão por desempenho")
+        ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY -> UiText.text("60 → limite da tela")
         ExperimentalFrameGeneration.TRIAL_60_TO_120 -> UiText.text("60 → até 120 FPS — teste")
     }
     private fun scale(v: ImageSupersampling)=if(v==ImageSupersampling.OFF)UiText.text("Desativado")else String.format(UiText.locale,"%.2f×",v.scale)
@@ -63,7 +64,9 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             if (lab.enabled || automatic) {
                 val current = if (lab.enabled) lab.frameGeneration else ExperimentalFrameGeneration.OFF
                 if(!live) addMenuItem(UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
-                    choose(UiText.text("Geração de quadros"),UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."),
+                    choose(UiText.text("Geração de quadros"),UiText.join(
+                        UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."), "\n",
+                        UiText.text("No modo Limite da tela, use apresentação automática e vídeo a 60 FPS. A meta acompanha a tela acima de 60 Hz, até 120 FPS. Em 90 Hz, a meta é 90 FPS.")),
                         ExperimentalFrameGeneration.entries.map {generation(it) to (it==current)}) {
                             val selected = ExperimentalFrameGeneration.entries[it]
                             save(base,lab.copy(enabled=lab.enabled || selected!=ExperimentalFrameGeneration.OFF, frameGeneration=selected))

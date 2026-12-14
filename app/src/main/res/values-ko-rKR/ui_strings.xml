@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR 시뮬레이션: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"자동 이미지 실험실: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"텍스트를 보호하고 프레임 속도, 메모리 및 온도에 따라 세부 묘사를 조정합니다. 저장한 설정을 사용하려면 자동 모드를 끄세요."</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 화면 한도"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"화면 한도 모드는 자동 표시와 60 FPS 영상이 필요합니다. 60 Hz를 넘는 현재 주사율에 맞추며 최대 120 FPS까지 지원합니다. 90 Hz에서는 90 FPS를 목표로 합니다."</string>
 </resources>

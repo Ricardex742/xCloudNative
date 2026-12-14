@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR-Simulation: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Automatisches Bildlabor: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Schützt Text und passt Details an Bildrate, Speicher und Temperatur an. Deaktiviere den Automatikmodus, um deine gespeicherten Einstellungen zu verwenden."</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → Bildschirmgrenze"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Die Bildschirmgrenze erfordert automatische Ausgabe und Video mit 60 FPS. Sie folgt der aktiven Bildwiederholrate über 60 Hz bis zu 120 FPS. Bei 90 Hz ist das Ziel 90 FPS."</string>
 </resources>

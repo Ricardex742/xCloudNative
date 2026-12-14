@@ -91,6 +91,12 @@ data class PlaybackSettings(
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
+    val highRefreshGeneration: ExperimentalFrameGeneration
+        get() = if (!tryDirectOutput && presentationRate == PresentationRate.AUTO &&
+            videoMode != VideoMode.COMPATIBILITY && imageLab.enabled &&
+            effectiveImageComparison() == ImageComparison.PROCESSED && imageLab.frameGeneration.sourceFps == 60)
+            imageLab.frameGeneration else ExperimentalFrameGeneration.OFF
+
     fun effectiveImageComparison(): ImageComparison = when {
         imageComparison!=ImageComparison.PROCESSED -> imageComparison
         imageLab.enabled -> imageLab.comparison

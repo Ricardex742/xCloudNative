@@ -115,6 +115,128 @@ class MotionFrameSinkTest {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
 
+    @Test fun displayRateOnlyGeneratesTheRequiredMidpointsAndKeepsEveryOriginal() {
+        for (rate in listOf(72, 75, 90, 100, 120)) {
+            val clock = Clock()
+            val backend = Backend(clock).apply { costNs = 2_000_000L }
+            val output = mutableListOf<Long>()
+            val times = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { output += it.timestampNs; times += clock.now },
+                { backend }, clock, sourceFps = 60, initialTargetFps = rate)
+            val originals = mutableListOf<Long>()
+            // Five warm-up frames, then exactly two seconds of qualified pairs.
+            repeat(125) { index ->
+                backend.signature = 32 + index % 2 * 12
+                originals += clock.now
+                val input = push(sink, clock.now)
+                clock.advance(16_666_667L)
+                assertEquals(0, input.refs)
+            }
+            assertEquals(2 * (rate - 60), backend.buffers.size)
+            assertEquals(5 + 2 * rate, output.size)
+            assertTrue(output.containsAll(originals))
+            assertTrue(output.zipWithNext().all { (a,b) -> a < b })
+            if (rate == 90) assertTrue(times.takeLast(90).zipWithNext().all { (a,b) -> b-a in 10_000_000L..12_000_000L })
+            sink.close()
+            clock.flush()
+            assertTrue(backend.buffers.all { it.refs == 0 })
+        }
+    }
+
+    @Test fun displayRateWaitsForAndroidAndStopsWorkAtSixtyWithoutLosingAnOriginal() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val outputs = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { outputs += it.timestampNs }, { backend }, clock,
+            sourceFps = 60, initialTargetFps = 60)
+        val originals = mutableListOf<Long>()
+        fun feed(count: Int) {
+            repeat(count) {
+                backend.signature = 32 + originals.size % 2 * 12
+                originals += clock.now
+                push(sink, clock.now)
+                clock.advance(16_666_667L)
+            }
+        }
+        feed(15)
+        assertEquals(0, backend.prepared)
+        assertEquals(FrameGenerationPhase.UNSUPPORTED, sink.snapshot().phase)
+        sink.updateDisplayTarget(90)
+        feed(65)
+        assertEquals(30L, sink.snapshot().generated)
+        sink.updateDisplayTarget(60)
+        feed(30)
+        assertEquals(65, backend.prepared)
+        assertEquals(FrameGenerationPhase.UNSUPPORTED, sink.snapshot().phase)
+        sink.updateDisplayTarget(120)
+        feed(65)
+        assertEquals(90L, sink.snapshot().generated)
+        assertTrue(outputs.containsAll(originals))
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun pacedNativeThirtyBalancesTheGapAfterGpuWork() {
+        val clock = Clock()
+        val backend = NativeBackend(clock).apply { costNs = 4_000_000L }
+        val times = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { times += clock.now }, { backend }, clock)
+        repeat(96) {
+            push(sink, -1_000L)
+            clock.advance(33_333_333L)
+        }
+        assertEquals(90L, sink.snapshot().generated)
+        assertTrue(times.takeLast(180).zipWithNext().all { (a,b) -> b-a in 16_000_000L..17_000_000L })
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun displayLimitToleratesCallbackJitterButNeverInterpolatesDuplicates() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val sink = MotionFrameSink(VideoSink {}, { backend }, clock, sourceFps = 60, initialTargetFps = 90)
+        repeat(125) { i ->
+            backend.signature = 32 + i % 2 * 12
+            push(sink, -1_000L)
+            clock.advance(if (i % 2 == 0) 12_000_000L else 21_333_333L)
+        }
+        assertEquals(60L, sink.snapshot().generated)
+        repeat(60) {
+            push(sink, -1_000L)
+            clock.advance(16_666_667L)
+        }
+        assertEquals(60L, sink.snapshot().generated)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun mildSustainedPressureStepsDownWithoutSuspendingGeneration() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        var attempts = 0
+        backend.onReduce = { ++attempts == 1 }
+        val sink = MotionFrameSink(VideoSink {}, { backend }, clock)
+        repeat(10) {
+            push(sink, clock.now)
+            clock.advance(33_333_333L)
+        }
+        sink.observePresentation(0L, 1000L)
+        clock.flush()
+        repeat(7) { second ->
+            repeat(30) {
+                push(sink, clock.now)
+                clock.advance(33_333_333L)
+            }
+            sink.observePresentation((second + 1) * 54L, (second + 2) * 1000L)
+            clock.flush()
+        }
+        assertTrue(attempts >= 2)
+        assertTrue(sink.acceptingGeneration)
+        assertTrue(sink.diagnostics().contains("workload reductions=1"))
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun highRefreshTrialOnlyInterpolatesDistinctSixtyFpsFrames() {
         val clock = Clock()
         val backend = Backend(clock)

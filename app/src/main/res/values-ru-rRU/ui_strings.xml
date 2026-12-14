@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"Имитация в SDR: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Автоматическая обработка: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Защищает текст и подстраивает детализацию с учётом частоты кадров, памяти и температуры. Отключите автоматический режим, чтобы использовать сохранённые настройки."</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → предел экрана"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Для режима предела экрана нужны автоматический вывод и видео с 60 кадрами/с. Цель зависит от активной частоты выше 60 Гц и ограничена 120 кадрами/с. При 90 Гц цель составляет 90 кадров/с."</string>
 </resources>

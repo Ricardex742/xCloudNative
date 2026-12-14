@@ -10,6 +10,7 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
     private var contentTimestamp=0L
     private var previousDuplicate: Boolean?=null
     private var alternations=0
+    private val fastIntervals = LongArray(5)
     private var nativeRun=0
     private val nativeThirty = NativeThirtyCadence()
     var duplicateCadence=false;private set
@@ -27,8 +28,16 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
             return Decision(Action.RESET,difference=difference)
         }
         if (sourceFps == 60) {
-            nativeRun = if (delta in FAST_INTERVAL_NS && difference > 3.0) nativeRun + 1 else 0
-            return Decision(if (nativeRun >= 5) Action.INTERPOLATE else Action.PASS, delta, difference)
+            // Without WebRTC timestamps, a late callback is frequently followed by an early
+            // one. Qualify their average while still requiring five distinct moving frames.
+            val range = if (arrivalTimed) 10_000_000L..24_000_000L else FAST_INTERVAL_NS
+            if (delta in range && difference > 3.0) {
+                fastIntervals[nativeRun % fastIntervals.size] = delta
+                nativeRun++
+            } else nativeRun = 0
+            val stable = nativeRun >= fastIntervals.size &&
+                (!arrivalTimed || fastIntervals.average() in 14_500_000.0..18_500_000.0)
+            return Decision(if (stable) Action.INTERPOLATE else Action.PASS, delta, difference)
         }
         val stable = nativeThirty.observe(delta, arrivalTimed)
         if(delta in NativeThirtyCadence.intervalRange(arrivalTimed)){
@@ -81,7 +90,11 @@ internal class NativeThirtyCadence {
 
     fun observe(deltaNs: Long, arrivalTimed: Boolean): Boolean {
         val normalRange = intervalRange(arrivalTimed)
-        val accepted = if (arrivalTimed) ARRIVAL_JITTER_RANGE else normalRange
+        val accepted = when {
+            arrivalTimed && stable -> LOCKED_ARRIVAL_RANGE
+            arrivalTimed -> ARRIVAL_JITTER_RANGE
+            else -> normalRange
+        }
         fastRun = if (arrivalTimed && deltaNs < FAST_ARRIVAL_NS) fastRun + 1 else 0
         if (deltaNs !in accepted || fastRun >= 2) {
             reset()
@@ -106,6 +119,7 @@ internal class NativeThirtyCadence {
         private val TIMESTAMP_RANGE = 31_000_000L..39_000_000L
         private val ARRIVAL_RANGE = 24_000_000L..44_000_000L
         private val ARRIVAL_JITTER_RANGE = 12_000_000L..58_000_000L
+        private val LOCKED_ARRIVAL_RANGE = 9_000_000L..65_000_000L
         private const val FAST_ARRIVAL_NS = 23_000_000L
         const val NOMINAL_INTERVAL_NS = 33_333_333L
         fun intervalRange(arrivalTimed: Boolean) = if (arrivalTimed) ARRIVAL_RANGE else TIMESTAMP_RANGE

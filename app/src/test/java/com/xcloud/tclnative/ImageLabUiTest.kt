@@ -47,6 +47,8 @@ class ImageLabUiTest {
             assertEquals(ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Geração de quadros:");click("60 → até 120")
             assertEquals(ExperimentalFrameGeneration.TRIAL_60_TO_120, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
+            click("Geração de quadros:");click("60 → limite da tela")
+            assertEquals(ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Reconstrução neural:");assertTrue(store.read().imageLab.neural)
             val d=latest();val v=d.window!!.decorView
             v.measure(View.MeasureSpec.makeMeasureSpec(d.window!!.attributes.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(648,View.MeasureSpec.AT_MOST))

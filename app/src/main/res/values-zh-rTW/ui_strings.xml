@@ -1707,4 +1707,6 @@
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR 模擬：{0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自動影像實驗室：{0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"保護文字並根據流暢度、記憶體及溫度調整細節。關閉自動模式即可使用已儲存的設定。"</string>
+    <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 螢幕上限"</string>
+    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"螢幕上限模式需要自動呈現和 60 FPS 影片。目標會跟隨目前高於 60 Hz 的更新率，最高為 120 FPS。在 90 Hz 下，目標為 90 FPS。"</string>
 </resources>
