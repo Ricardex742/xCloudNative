@@ -223,7 +223,7 @@ for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
             verify(max(abs(a-b) for a,b in zip(vivid,film)) >= 6,
                    f"Profiles collapsed at {color}: {vivid} and {film}")
             verify(all(0 < c < 255 for c in film), "Film profile clipped a saturated channel")
-# The cinema profile meters the actual viewport on the GPU, not the overlay or a CPU copy.
+# Both SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"
 meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}
 checks+=len(meters)
@@ -233,14 +233,17 @@ def exposure(source, previous, response, matrix=IDENTITY):
     out=texture(None,1,1)
     measured=draw(meters["rgb"],{"rgb_tex":source,"previous_scene":previous},1,1,
                   {"response":response},target=framebuffer(out),matrix=matrix)
-    return out,measured[0]
+    return out,measured[:3]
 black=gray_patch(0)
 dark,low=exposure(gray_patch(25),black,1.)
 bright,high=exposure(gray_patch(230),dark,1.)
-verify(abs(low-25)<=1 and abs(high-230)<=1,"Meter failed to initialize on a new shot")
+verify(abs(low[0]-25)<=1 and abs(high[0]-230)<=1,"Meter failed to initialize on a new shot")
+verify(low[1]>240 and low[2]==0 and high[1]==0 and high[2]>240,
+       "Shadow and highlight coverage must be independent of mean luma")
 _,held=exposure(gray_patch(26),dark,.25)
 _,soft=exposure(gray_patch(230),dark,.25)
-verify(held==low and 70<=soft<=80,"Meter should ignore tiny changes and ease into bright scenes")
+verify(held==low and 70<=soft[0]<=80 and 180<=soft[1]<=190 and 60<=soft[2]<=65,
+       "All three statistics should ignore tiny changes and ease into bright scenes")
 halves=texture([v for y in range(16) for x in range(16)
                 for v in ([25]*3+[255] if x<8 else [230]*3+[255])],16,16)
 crop=IDENTITY.copy()
@@ -248,7 +251,12 @@ crop[0]=.5
 _,left=exposure(halves,bright,1.,crop)
 crop[12]=.5
 _,right=exposure(halves,dark,1.,crop)
-verify(abs(left-low)<=1 and abs(right-high)<=1,"Meter must follow the decoder crop")
+verify(left==low and right==high,"All three statistics must follow the decoder crop")
+mixed,backlit=exposure(halves,dark,1.)
+neutral,flat_key=exposure(gray_patch(128),bright,1.)
+verify(abs(backlit[0]-flat_key[0])<=1 and min(backlit[1:])>115 and flat_key[1:]==[0,0],
+       "A backlit view and flat gray have the same mean but different extremes")
+hdr_swatches=[(254,175,32), (22,1,170), (253,226,178), (27,42,192), (245,18,140)]
 for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
     def adaptive_grade(key,cinema=1.,amount=.75):
         return draw(grade,{"rgb_tex":ramp_tex,"scene_key":key},256,4,
@@ -261,7 +269,30 @@ for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
     for row in (shadows,highlights):
         verify(row[0]==0 and row[-1]==255 and all(b>=a for a,b in zip(row,row[1:])),
                "Scene adaptation must preserve the black and white points and the gradient")
-    verify(adaptive_grade(dark,0.)==adaptive_grade(bright,0.),"HDR simulation must keep a stable curve")
+    night,day,split,gray=[adaptive_grade(k,0.) for k in (dark,bright,mixed,neutral)]
+    verify(night[64]>split[64]>gray[64] and day[192]<split[192]<gray[192],
+           "SDR HDR must separate shadows and highlights even at equal mean luma")
+    verify(len(set(night[:65]))>=61 and len(set(day[192:]))>=61,
+           "Keep shadow steps in a dark scene and highlight steps in a bright one")
+    for k in (dark,bright,mixed,neutral):
+        row=adaptive_grade(k,0.,1.)
+        verify(row[0]==0 and row[-1]==255 and all(0<=b-a<=2 for a,b in zip(row,row[1:])),
+               "Dynamic HDR must preserve endpoints and ordered gradients at full strength")
+        verify(adaptive_grade(k,0.,0.)==list(range(256)),"Disabled HDR must bypass scene changes")
+        settings={"finish_image":1,"cinema":0.,"tone_amount":1.,"use_scene":1}
+        def hdr_draw(data):
+            return draw(grade,{"rgb_tex":texture(data,16,16),"scene_key":k},16,16,settings)
+        verify(hdr_draw(hud)[32:36]==hud[32:36] and hdr_draw(primaries)==primaries,
+               "A metered HDR grade must protect HUD lines and saturated primaries")
+        for color in hdr_swatches:
+            rgb=hdr_draw([*color,255]*256)[:3]
+            verify(all(0<c<255 for c in rgb) and all((color[i]-color[j])*(rgb[i]-rgb[j])>0 for i,j in ((0,1),(1,2),(2,0))),
+                   f"Dynamic HDR clipped a channel or changed channel ordering: {color} -> {rgb}")
+    fallback=draw(grade,{"rgb_tex":ramp_tex},256,4,
+                  {"finish_image":1,"cinema":0.,"tone_amount":.75},target=ramp_target)[:1024:4]
+    verify(fallback==gray,"Without the meter HDR must use a neutral scene")
+    verify(max(abs(a-b) for a,b in zip(adaptive_grade(mixed),adaptive_grade(neutral)))<=1,
+           "Cinema must use only the mean luma")
     verify(adaptive_grade(dark,amount=0.)==list(range(256)), "Zero intensity must be an exact bypass")
     if grade==grade_programs[0]:
         print("SDR scene test, input 64/192, dark",shadows[64],shadows[192],

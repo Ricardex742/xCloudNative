@@ -6,7 +6,7 @@ import com.xcloud.tclnative.i18n.UiText
 enum class ImageProfile(private val source: String, val tone: SdrTone = SdrTone.OFF) {
     ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"),
     LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"),
-    HDR("HDR simulado", SdrTone.HDR), CINEMA("Dolby Vision simulado", SdrTone.CINEMA),
+    HDR("HDR10+ simulado", SdrTone.HDR), CINEMA("Dolby Vision simulado", SdrTone.CINEMA),
     CUSTOM("Personalizado");
     val label get()=UiText.text(source)
     val adjustable get() = this != ORIGINAL && this != CUSTOM

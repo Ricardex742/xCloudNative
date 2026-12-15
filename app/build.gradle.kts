@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 204
-        versionName = "0.50.36-tv-filters"
+        versionCode = 205
+        versionName = "0.50.37-dynamic-hdr"
     }
 
     signingConfigs {

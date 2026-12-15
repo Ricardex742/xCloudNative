@@ -1699,10 +1699,10 @@
     <string name="ui_cbef699bb0ed0345">"Reconnect to the same session at this resolution"</string>
     <string name="ui_15c013eb865d6444">"Local presentation: {0} frames/s"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → up to 60 FPS — no performance suspension"</string>
-    <string name="ui_517d0fe4e4c9c540" formatted="false" tools:ignore="UnusedResources">"Simulated HDR"</string>
+    <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"Simulated HDR10+"</string>
     <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Simulated Dolby Vision"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDR simulation"</string>
-    <string name="ui_e365494598d59df1" formatted="false" tools:ignore="UnusedResources">"SDR simulations in the native renderer. HDR boosts highlights and colors. Dolby Vision softens highlights and brings out shadow detail."</string>
+    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"SDR simulations in the native renderer. HDR10+ adapts contrast to each scene’s shadows and highlights. Dolby Vision softens highlights and reveals shadow detail."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Adjust light, color and local detail. At 0%, only the simulation is off."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR simulation: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Automatic image lab: {0}"</string>

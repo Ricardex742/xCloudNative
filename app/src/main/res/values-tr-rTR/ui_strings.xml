@@ -1699,10 +1699,10 @@
     <string name="ui_cbef699bb0ed0345">"Aynı oturuma bu çözünürlükle yeniden bağlan"</string>
     <string name="ui_15c013eb865d6444">"Yerel görüntüleme: {0} kare/sn"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 60 FPS’ye kadar — performansa bağlı askıya alma yok"</string>
-    <string name="ui_517d0fe4e4c9c540" formatted="false" tools:ignore="UnusedResources">"HDR simülasyonu"</string>
+    <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"HDR10+ simülasyonu"</string>
     <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Dolby Vision simülasyonu"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonu"</string>
-    <string name="ui_e365494598d59df1" formatted="false" tools:ignore="UnusedResources">"Yerel işleyicide SDR simülasyonları. HDR, parlak alanları ve renkleri vurgular. Dolby Vision parlak alanları yumuşatır ve gölgelerdeki ayrıntıları ortaya çıkarır."</string>
+    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"Yerel işleyicide SDR simülasyonları. HDR10+ kontrastı her sahnenin gölgelerine ve parlak alanlarına göre ayarlar. Dolby Vision parlak alanları yumuşatır ve gölgelerdeki ayrıntıları ortaya çıkarır."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Işığı, rengi ve yerel ayrıntıları ayarlar. %0 düzeyinde yalnızca simülasyon kapanır."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonu: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Otomatik görüntü laboratuvarı: {0}"</string>

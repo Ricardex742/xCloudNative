@@ -47,7 +47,7 @@ vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2
 /* ADAPTIVE_SHARPEN */
 #if SDR_TONE
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
-// Both curves preserve black and white. Only the cinema curve uses a smoothed scene key.
+// Both curves preserve black and white. The meter is optional on older GPUs.
 uniform float tone_amount,cinema;
 uniform sampler2D scene_key;
 uniform bool use_scene;
@@ -67,17 +67,20 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float hud=smoothstep(.18,.45,span)*smoothstep(.12,.35,thin);
  #endif
  float envelope=y*(1.-y);
- float vivid=.60*(2.*y-1.)+.085+.36*(1.-smoothstep(.03,.24,y));
- float film=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
- if(use_scene && cinema>0.){
-  float key=texture2D(scene_key,vec2(.5)).r;
-  // Dark scenes get shadow separation. Bright scenes get a softer highlight shoulder.
-  // Scale by the envelope below so the endpoints do not move.
-  float dark=1.-smoothstep(.10,.43,key);
-  float bright=smoothstep(.47,.83,key);
-  film+=.30*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
+ vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
+ float curve;
+ if(cinema>0.){
+  float dark=1.-smoothstep(.10,.43,scene.r);
+  float bright=smoothstep(.47,.83,scene.r);
+  curve=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
+  curve+=.30*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
+ }else{
+  // HDR10+-inspired SDR grade. Restore separation where the scene has
+  // many dark or bright pixels, without shifting the entire exposure.
+  curve=.52*(2.*y-1.)+.075+.28*(1.-smoothstep(.05,.28,y));
+  curve+=.54*scene.g*(1.-smoothstep(.08,.54,y))-.58*scene.b*smoothstep(.46,.89,y);
  }
- float change=envelope*mix(vivid,film,cinema);
+ float change=envelope*curve;
 
  #ifndef TV_SINGLE_SAMPLE
  // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
@@ -106,7 +109,13 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float target=clamp(y+change*headroom,0.,1.);
  float chromaGain=mix(mix(.28,.12,cinema),mix(.04,-.11,cinema),saturated);
  float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
- float gain=min(boost,min(target/max(y-low,1.e-5),(1.-target)/max(high-y,1.e-5)));
+ // Keep a quarter of the available RGB margin plus a small rounding guard.
+ // At an 8-bit input of 1 or 254, >0.5 code values must survive quantization.
+ vec2 room=vec2(low,1.-high);
+ vec2 reserve=(1.-cinema)*min(room,.25*room+.00125);
+ target=clamp(target,reserve.x,1.-reserve.y);
+ float gain=min(boost,min((target-reserve.x)/max(y-low,1.e-5),
+                         (1.-target-reserve.y)/max(high-y,1.e-5)));
  vec3 graded=vec3(target)+(rgb-y)*gain;
  return mix(rgb,graded,tone_amount*(1.-hud));
 }

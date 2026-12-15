@@ -1699,10 +1699,10 @@
     <string name="ui_cbef699bb0ed0345">"この解像度で同じセッションに再接続"</string>
     <string name="ui_15c013eb865d6444">"ローカル出力：{0} フレーム/秒"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 最大60 FPS — 処理負荷による停止なし"</string>
-    <string name="ui_517d0fe4e4c9c540" formatted="false" tools:ignore="UnusedResources">"疑似HDR"</string>
+    <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"疑似HDR10+"</string>
     <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"疑似Dolby Vision"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDRシミュレーション"</string>
-    <string name="ui_e365494598d59df1" formatted="false" tools:ignore="UnusedResources">"ネイティブレンダラーでのSDRシミュレーション。HDRは明部と色を強調します。Dolby Visionは明部を和らげ、暗部の細部を引き出します。"</string>
+    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"ネイティブレンダラーでのSDRシミュレーションです。HDR10+はシーンごとの暗部と明部に応じてコントラストを調整します。Dolby Visionは明部を和らげ、暗部の細部を引き出します。"</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"明るさ、色、局所的なディテールを調整します。0%ではシミュレーションのみがオフになります。"</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDRシミュレーション：{0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自動画質ラボ：{0}"</string>

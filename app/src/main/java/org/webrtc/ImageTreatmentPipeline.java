@@ -71,6 +71,7 @@ public final class ImageTreatmentPipeline {
   }
   public void configure(TreatmentOptions requested,int sharpness,int saturation,int brightness,int contrast,int simpleSharpness) {
     if(options!=requested) {
+      if (options.tone!=requested.tone && meter!=null) meter.reset();
       historyValid=false;finishingOptions=new TreatmentOptions(requested.sharpening,0,0,0,0,0,0);
       filtersOnly=requested.tone==0 ? requested : new TreatmentOptions(requested.sharpening,
           requested.deband,requested.cleanup,requested.chroma,requested.antialias,requested.temporal,requested.neural);
@@ -145,7 +146,7 @@ public final class ImageTreatmentPipeline {
       passes=0;usedTemporal=false;usedNeural=false;usedNeuralAmount=0;usedScaling=false;usedMotion=false;mergedRestoration=false;
       comparison=globalComparison!=0?globalComparison:lab.enabled()?lab.comparison():0;
       sceneActive=false;
-      if (comparison==1 || options.tone!=2) {
+      if (comparison==1 || options.tone==0) {
         if (meter!=null) meter.reset();
         lastScene="OFF";
       }
@@ -162,12 +163,14 @@ public final class ImageTreatmentPipeline {
       if(pixels>3840L*2160 || pixels*12>MAX_BYTES) throw new IllegalStateException("source exceeds treatment memory limit");
       boolean restoreFsr=fsr!=null && reconstructionLevel>0 && reconstructionStrength>0 && pixels<=NEURAL_PIXELS;
       boolean changed=iw!=lastW || ih!=lastH;
-      if(changed || started-lastFrameNs>200_000_000L) historyValid=false;
-      if(!transformKnown || !java.util.Arrays.equals(matrix,lastTransform)) {
-        historyValid=false;System.arraycopy(matrix,0,lastTransform,0,16);transformKnown=true;
+      boolean transformChanged=!transformKnown || !java.util.Arrays.equals(matrix,lastTransform);
+      boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
+      if(restart) historyValid=false;
+      if(transformChanged) {
+        System.arraycopy(matrix,0,lastTransform,0,16);transformKnown=true;
       }
-      if (options.tone==2 && !meterRejected)
-        updateScene(kind,texture,textures,matrix,fw,fh,started,changed || started-lastFrameNs>200_000_000L);
+      if (options.tone!=0 && !meterRejected)
+        updateScene(kind,texture,textures,matrix,fw,fh,started,restart);
       lastW=iw;lastH=ih;lastFrameNs=started;
       boolean wantsHistory=options.temporal>0;
       boolean labNeural=lab.neural();
@@ -322,7 +325,7 @@ public final class ImageTreatmentPipeline {
         }
       }
       GlUtil.checkNoGLES2Error("image treatment");
-      if (options.tone==2) lastScene=sceneActive?"GPU":"FALLBACK";
+      if (options.tone!=0) lastScene=sceneActive?"GPU":"FALLBACK";
       long elapsed=System.nanoTime()-started;totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
       workingBytes=pixels*4*((a!=null?1:0)+(b!=null?1:0)+(history!=null?1:0))+(featureA!=null?pixels*16:0)+lab.bytes()+(motion!=null?64L*36*4:0);
       return true;
@@ -382,7 +385,7 @@ public final class ImageTreatmentPipeline {
     return lab.diagnostics()+"\n"+(reconstructionLevel>0?"FSR detail: level="+reconstructionLevel+" | strength="+reconstructionStrength+"% | comparison="+comparison+" | ":"")+String.format(Locale.US,"Treatment: spatial=%s | sharpen=%d | temporal=%s | neural=%s | passes=%d | storage=%.1f MiB | CPU/GL submission=%.2f/%.2f ms (not GPU/display)",
         options.spatial(),options.sharpening,usedTemporal,(options.neural>0||lab.neural())?neuralStatus:"off",passes,
         workingBytes/1048576.,frames==0?0:totalNs/1e6/frames,maxNs/1e6)+
-        (options.tone==2?" | SDR_SCENE/"+lastScene:"")+
+        (options.tone!=0?" | SDR_SCENE/"+lastScene:"")+
         " | motion="+(usedMotion?motionStatus:"off/local")+" | merged restoration="+mergedRestoration+(failure==null?"":" | "+failure);
   }
   public void release() {

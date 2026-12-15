@@ -111,7 +111,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         f("tone_amount",options.toneIntensity/100f);
         f("cinema",options.tone==2?1f:0f);
         i("scene_key",3);
-        i("use_scene",sceneActive && options.tone==2?1:0);
+        i("use_scene",sceneActive?1:0);
       }
       f("deband",options.deband/100f);
       f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
