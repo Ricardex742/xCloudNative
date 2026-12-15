@@ -1701,8 +1701,8 @@
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → hasta 60 FPS — sin suspensión por rendimiento"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"HDR10+ simulado"</string>
     <!-- Dolby Vision is a product name. Keep its original spelling in Spanish. -->
-    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
-    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources,Typos">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources,Typos">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"Simulación en SDR"</string>
     <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources,Typos">"Simulaciones en SDR. Dolby Vision Bright aclara las sombras en salas luminosas. Dolby Vision Dark ofrece más profundidad de noche. Ambos usan tonos cálidos. HDR10+ ajusta el contraste y el color en cada escena."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Ajusta luz, color y detalle local. Al 0% solo se desactiva la simulación."</string>
