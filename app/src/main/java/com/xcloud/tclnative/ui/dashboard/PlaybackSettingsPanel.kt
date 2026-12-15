@@ -93,7 +93,7 @@ class PlaybackSettingsPanel(
     private var appearanceBack: (() -> Unit)?=null
     private fun directOutput(value: PlaybackSettings) = liveDirectOutput ?: (Build.VERSION.SDK_INT >= 29 && value.tryDirectOutput)
     private fun directNotice() = UiText.text("A Saída direta usa H.264 por hardware e prioriza o menor atraso. Os filtros salvos ficam inativos.")
-    private fun toneHelp() = UiText.text("Simulações em SDR no Renderizador Nativo. HDR10+ ajusta o contraste conforme as sombras e luzes da cena. Dolby Vision suaviza os realces e revela detalhes nas sombras.")
+    private fun toneHelp() = UiText.text("Simulações em SDR. Dolby Vision Bright abre as sombras para salas claras. Dolby Vision Dark dá mais profundidade à noite. Ambos usam tons quentes. HDR10+ ajusta contraste e cor por cena.")
     private fun compatibility(value: PlaybackSettings)=(liveVideoMode ?: value.videoMode)==VideoMode.COMPATIBILITY
     private fun resetImageLab(value: PlaybackSettings)=if(liveVideoMode==null) ImageLabSettings()
         else ImageLabSettings(frameGeneration=value.imageLab.frameGeneration)

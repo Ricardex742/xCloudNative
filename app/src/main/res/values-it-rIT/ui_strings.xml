@@ -1700,9 +1700,10 @@
     <string name="ui_15c013eb865d6444">"Presentazione locale: {0} fotogrammi/s"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → fino a 60 FPS — senza sospensione per prestazioni"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"HDR10+ simulato"</string>
-    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Dolby Vision simulato"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"Simulazione in SDR"</string>
-    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"Simulazioni in SDR con il renderer nativo. HDR10+ adatta il contrasto alle ombre e alle luci di ogni scena. Dolby Vision attenua le alte luci e rivela i dettagli nelle ombre."</string>
+    <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources">"Simulazioni SDR. Dolby Vision Bright schiarisce le ombre in ambienti luminosi. Dolby Vision Dark aumenta la profondità di sera. Entrambi usano toni caldi. HDR10+ adatta contrasto e colore alla scena."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Regola luce, colore e dettagli locali. Allo 0% si disattiva solo la simulazione."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"Simulazione in SDR: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Laboratorio automatico: {0}"</string>

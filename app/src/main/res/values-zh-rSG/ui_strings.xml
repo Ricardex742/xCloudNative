@@ -1700,9 +1700,10 @@
     <string name="ui_15c013eb865d6444">"本地呈现：{0} 帧/秒"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 最高 60 FPS — 不因性能而暂停"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"模拟 HDR10+"</string>
-    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"模拟 Dolby Vision"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDR 模拟"</string>
-    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"原生渲染器中的 SDR 模拟。HDR10+ 根据每个场景的暗部和高光调整对比度。Dolby Vision 柔化高光，呈现更多暗部细节。"</string>
+    <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources">"SDR 模拟。Dolby Vision Bright 在明亮的房间中提亮暗部，Dolby Vision Dark 在夜间增强层次感。两者均采用暖色调。HDR10+ 按场景调整对比度和色彩。"</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"调整明暗、色彩和局部细节。设为 0% 时仅关闭模拟效果。"</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR 模拟：{0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自动图像实验室：{0}"</string>

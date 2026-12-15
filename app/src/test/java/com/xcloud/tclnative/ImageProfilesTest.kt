@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProfilesTest {
+    @Test fun legacyCinemaKeepsItsShadowLiftAndIntensityWhileSwitchingRoomModes() {
+        assertEquals(SdrTone.CINEMA_BRIGHT, SdrTone.fromStored("CINEMA"))
+        assertEquals(SdrTone.OFF, SdrTone.fromStored("invalid"))
+        for (tone in SdrTone.entries) assertEquals(tone, SdrTone.fromStored(tone.name))
+        val bright = PlaybackSettings(imageTreatment = ImageTreatmentSettings(tone=SdrTone.CINEMA_BRIGHT, toneIntensity=50))
+        val dark = ImageProfiles.apply(bright, ImageProfile.CINEMA_DARK)
+        assertEquals(50, ImageProfiles.intensity(dark))
+        assertEquals(SdrTone.CINEMA_DARK, dark.imageTreatment.tone)
+        assertEquals(50, ImageProfiles.intensity(ImageProfiles.apply(dark, ImageProfile.CINEMA_BRIGHT)))
+    }
+
     @Test fun switchingProfilesKeepsOptedInMotionWithoutEnablingDormantChoices() {
         val lab = ImageLabSettings(enabled = true, frameGeneration = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
         var current = PlaybackSettings(imageLab = lab)
@@ -43,7 +54,8 @@ class ImageProfilesTest {
         val base = PlaybackSettings(contrast=110, saturation=115, brightness=5,
             imageTreatment=ImageTreatmentSettings(simpleSharpness=100),
             imageLab=ImageLabSettings(enabled=true, restoration=25, frameGeneration=ExperimentalFrameGeneration.AUTO_30_TO_60))
-        for ((profile, tone) in listOf(ImageProfile.HDR to SdrTone.HDR, ImageProfile.CINEMA to SdrTone.CINEMA)) {
+        for ((profile, tone) in listOf(ImageProfile.HDR to SdrTone.HDR, ImageProfile.CINEMA_BRIGHT to SdrTone.CINEMA_BRIGHT,
+            ImageProfile.CINEMA_DARK to SdrTone.CINEMA_DARK)) {
             val preset = ImageProfiles.apply(base, profile)
             assertEquals(profile, ImageProfiles.selected(preset))
             assertEquals(75, ImageProfiles.intensity(preset))

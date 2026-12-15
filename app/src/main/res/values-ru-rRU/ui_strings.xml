@@ -1700,9 +1700,10 @@
     <string name="ui_15c013eb865d6444">"Локальный вывод: {0} кадр/с"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → до 60 FPS — без приостановки из-за нагрузки"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"Имитация HDR10+"</string>
-    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Имитация Dolby Vision"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"Имитация в SDR"</string>
-    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"Имитация в SDR в штатном рендерере. HDR10+ подстраивает контраст под тени и светлые участки каждой сцены. Dolby Vision смягчает блики и раскрывает детали в тенях."</string>
+    <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources">"Имитация в SDR. Dolby Vision Bright осветляет тени в ярко освещённой комнате. Dolby Vision Dark добавляет глубины вечером. Оба режима используют тёплые тона. HDR10+ подстраивает контраст и цвет под каждую сцену."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Регулирует свет, цвет и локальную детализацию. При 0% отключается только имитация."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"Имитация в SDR: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Автоматическая обработка: {0}"</string>

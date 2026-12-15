@@ -196,7 +196,7 @@ class PlaybackSettingsStore(context: Context,
                 prefs.getInt("image_deband",0),prefs.getInt("image_cleanup",0),prefs.getInt("image_chroma",0),
                 prefs.getInt("image_antialias",0),prefs.getInt("image_temporal",0),prefs.getInt("image_neural",0),
                 prefs.getBoolean("image_auto_protect",true),prefs.getInt("image_simple_sharpness",0),
-                SdrTone.entries.firstOrNull { it.name == prefs.getString("image_sdr_tone",null) } ?: SdrTone.OFF,
+                SdrTone.fromStored(prefs.getString("image_sdr_tone",null)),
                 prefs.getInt("image_sdr_intensity",75)).bounded(),
             PresentationPacing.entries.firstOrNull { it.name==prefs.getString("presentation_pacing",null) } ?: PresentationPacing.OFF,
             ReconstructionSettings(

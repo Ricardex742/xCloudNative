@@ -177,26 +177,44 @@ for mask in (16,48,31,63,80):
             program(code,True,kind);checks+=1
         grade=program(code,True)
     grade_programs.append(grade)
-    for cinema in (0.,1.):
+    for cinema in (0.,1.,2.):
         settings={"finish_image":1,"cinema":cinema,"tone_amount":1.}
         pixels=draw(grade,{"rgb_tex":ramp_tex},256,4,settings,target=ramp_target)
         if mask==80:
             reference=draw(grade_programs[0],{"rgb_tex":ramp_tex},256,4,settings,target=ramp_target)
-            verify(max(abs(a-b) for a,b in zip(pixels,reference))<=1,"TV must retain both SDR curves")
+            verify(max(abs(a-b) for a,b in zip(pixels,reference))<=1,"TV must retain all SDR curves")
         values=pixels[:1024:4]
-        verify(pixels[0::4]==pixels[1::4]==pixels[2::4],"Neutral ramp has a color cast")
-        verify(values[0]==0 and values[-1]==255 and all(0<=b-a<=2 for a,b in zip(values,values[1:])),
-               "Black/white endpoints, ordering or smoothness lost")
+        for channel in range(3):
+            row=pixels[channel:1024:4]
+            verify(row[0]==0 and row[-1]==255 and all(0<=b-a<=2 for a,b in zip(row,row[1:])),
+                   "Black/white endpoints, ordering or smoothness lost")
         if cinema:
-            verify(values[32]>35 and 192<values[192]<205,"Cinema grade must lift shadows and soften highlights")
+            r,g,b=pixels[512:515]
+            verify(r>g>b and 10<=r-b<=17,"Cinema warmth should be visible but bounded in midtones")
+            verify(all(0<=r-b<=17 for r,b in zip(values,pixels[2:1024:4])),
+                   "Warm grade must fade toward both endpoints")
+            if cinema==1.:
+                bright_room=values
+                def luma(index):
+                    r,g,b=pixels[4*index:4*index+3]
+                    return .2126*r+.7152*g+.0722*b
+                verify(luma(32)>35 and 192<luma(192)<205,"Bright must lift shadows and soften highlights")
+            else:
+                verify(all(bright_room[v]-values[v]>=8 for v in (32,64,128,192)),
+                       "Dark must have deeper shadows and midtones than Bright")
         else:
+            verify(pixels[0::4]==pixels[1::4]==pixels[2::4],"HDR must keep the neutral axis")
             verify(values[70]<65 and values[192]>205,"Vivid grade must increase contrast")
         verify(draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":0.},target=ramp_target)==ramp,
                "Zero SDR strength must be a pixel-exact bypass")
         halfway=draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":.5},target=ramp_target)
         verify(max(abs(a+b-2*c) for a,b,c in zip(ramp,pixels,halfway))<=2,"Tone strength is nonlinear")
         actual=draw(grade,{"rgb_tex":flat_tex},16,16,settings)
-        verify(actual[2]-actual[0]>flat[2]-flat[0],"Moderate colors should get a selective boost")
+        if cinema:
+            verify(actual[2]>actual[1]>actual[0] and actual[2]-actual[0]>=30,
+                   "Warming should keep a cool swatch visibly cool")
+        else:
+            verify(actual[2]-actual[0]>flat[2]-flat[0],"Moderate colors should get a selective boost")
         verify(draw(grade,{"rgb_tex":flat_tex},16,16,settings|{"finish_image":0})==actual,
                "Pre-scaler grade must match the final grade with neutral controls")
         verify(draw(grade,{"rgb_tex":edge_tex},16,16,settings)==
@@ -208,7 +226,7 @@ for mask in (16,48,31,63,80):
         verify(draw(grade,{"rgb_tex":texture(primaries,16,16)},16,16,settings)==primaries,
                "Saturated primary colors must survive the grade")
         if mask==48:
-            print("SDR","cinema" if cinema else "vivid", {i:values[i] for i in (0,32,70,128,192,240,255)})
+            print("SDR",("HDR","Bright","Dark")[int(cinema)], {i:values[i] for i in (0,32,70,128,192,240,255)})
 # Use exactly the same saturated input for each profile. A chroma guard must not
 # inadvertently turn off the luminance curves, even with simple sharpening at 100%.
 for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
@@ -216,14 +234,15 @@ for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
     for grade in grade_programs[:2]:
         for finish in (0, 1):
             settings = {"finish_image":finish, "sharpness":1., "tone_amount":.75}
-            vivid, film = (draw(grade,{"rgb_tex":swatch},16,16,settings|{"cinema":mode})[:3]
-                           for mode in (0.,1.))
+            vivid, film, dim = (draw(grade,{"rgb_tex":swatch},16,16,settings|{"cinema":mode})[:3]
+                           for mode in (0.,1.,2.))
             if grade==grade_programs[0] and finish:
                 print("Saturated SDR",color,"vivid",vivid,"cinema",film)
             verify(max(abs(a-b) for a,b in zip(vivid,film)) >= 6,
                    f"Profiles collapsed at {color}: {vivid} and {film}")
-            verify(all(0 < c < 255 for c in film), "Film profile clipped a saturated channel")
-# Both SDR profiles meter the cropped source on the GPU before rendering the overlay.
+            verify(all(0 < c < 255 for c in film+dim), "Film profile clipped a saturated channel")
+            verify(max(abs(a-b) for a,b in zip(film,dim))>=6,"Room modes collapsed on a saturated color")
+# All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"
 meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}
 checks+=len(meters)
@@ -269,6 +288,34 @@ for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
     for row in (shadows,highlights):
         verify(row[0]==0 and row[-1]==255 and all(b>=a for a,b in zip(row,row[1:])),
                "Scene adaptation must preserve the black and white points and the gradient")
+    dim_shadows=adaptive_grade(dark,2.)
+    dim_highlights=adaptive_grade(bright,2.)
+    verify(dim_shadows[64]-dim_highlights[64]>=4 and dim_shadows[192]-dim_highlights[192]>=6,
+           "Dark room profile must still follow the scene")
+    for k in (dark,bright,mixed,neutral):
+        bright_row,dim_row=adaptive_grade(k,1.),adaptive_grade(k,2.)
+        verify(all(bright_row[v]>=dim_row[v] for v in range(256)), "Room profiles crossed")
+        for mode in (1.,2.):
+            settings={"finish_image":1,"tone_amount":1.,"use_scene":1,"cinema":mode}
+            def film_draw(data):
+                return draw(grade,{"rgb_tex":texture(data,16,16),"scene_key":k},16,16,settings)
+            gradient=draw(grade,{"rgb_tex":ramp_tex,"scene_key":k},256,4,settings,target=ramp_target)
+            for ch in range(3):
+                row=gradient[ch:1024:4]
+                verify(row[0]==0 and row[-1]==255 and all(0<=b-a<=2 for a,b in zip(row,row[1:])),
+                       "Adaptive film curve must preserve smooth gradients in every channel")
+            verify(film_draw(primaries)==primaries and film_draw(hud)[32:36]==hud[32:36],
+                   "Warm profiles must preserve primaries and HUD strokes")
+            verify(adaptive_grade(k,mode,0.)==list(range(256)),"Zero strength must disable the tint")
+    def hdr_spread(color,k):
+        source=texture([*color,255]*256,16,16)
+        settings={"finish_image":1,"tone_amount":.75,"use_scene":1,"cinema":0.}
+        channels=draw(grade,{"rgb_tex":source,"scene_key":k},16,16,settings)[:3]
+        return max(channels)-min(channels)
+    warm=hdr_spread((180,115,85),neutral)
+    cool=hdr_spread((85,150,180),neutral)
+    verify(95<=warm<=105 and cool>=warm+6,"HDR should protect warm hues while enlivening cool colors")
+    verify(hdr_spread((85,150,180),bright)<cool,"Bright scenes must ease off the extra chroma")
     night,day,split,gray=[adaptive_grade(k,0.) for k in (dark,bright,mixed,neutral)]
     verify(night[64]>split[64]>gray[64] and day[192]<split[192]<gray[192],
            "SDR HDR must separate shadows and highlights even at equal mean luma")
@@ -284,6 +331,11 @@ for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
             return draw(grade,{"rgb_tex":texture(data,16,16),"scene_key":k},16,16,settings)
         verify(hdr_draw(hud)[32:36]==hud[32:36] and hdr_draw(primaries)==primaries,
                "A metered HDR grade must protect HUD lines and saturated primaries")
+        # A saturated channel must not pull its near-white neighbors into clipping.
+        for rgb in ((255,255,254),(250,254,255),(253,254,255),(254,255,246)):
+            output=hdr_draw([*rgb,255]*256)[:3]
+            verify(all(out<255 or src==255 for src,out in zip(rgb,output)),
+                   f"Lost highlight separation on {rgb} -> {output}")
         for color in hdr_swatches:
             rgb=hdr_draw([*color,255]*256)[:3]
             verify(all(0<c<255 for c in rgb) and all((color[i]-color[j])*(rgb[i]-rgb[j])>0 for i,j in ((0,1),(1,2),(2,0))),
@@ -300,7 +352,7 @@ for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
 # Exercise the user's simple sharpening at maximum, combined with the local grade.
 detail_tex=texture([v for _ in range(16) for x in range(16) for v in
                     ([95+int(17*math.sin(x*.85))]*3+[255])],16,16)
-for cinema in (0.,1.):
+for cinema in (0.,1.,2.):
     params={"finish_image":1,"cinema":cinema,"tone_amount":.75}
     compact,full=[draw(p,{"rgb_tex":detail_tex},16,16,params) for p in grade_programs[:2]]
     difference=max(abs(a-b) for a,b in zip(compact,full))

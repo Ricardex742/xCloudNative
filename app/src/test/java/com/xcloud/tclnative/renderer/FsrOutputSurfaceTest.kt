@@ -93,7 +93,7 @@ class FsrOutputSurfaceTest {
         val drawer = AspectVideoDrawer(false)
         ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
         try {
-            for (tone in listOf(SdrTone.HDR, SdrTone.CINEMA)) {
+            for (tone in SdrTone.entries.filter { it != SdrTone.OFF }) {
                 owner.setImageTreatment(ImageTreatmentSettings(tone=tone, toneIntensity=50))
                 assertEquals(tone, drawer.treatment.tone)
                 assertEquals(50, drawer.treatment.toneIntensity)

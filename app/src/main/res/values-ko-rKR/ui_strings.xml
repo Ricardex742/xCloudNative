@@ -1700,9 +1700,10 @@
     <string name="ui_15c013eb865d6444">"로컬 표시: 초당 {0}프레임"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 최대 60 FPS — 성능에 따른 중단 없음"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"모의 HDR10+"</string>
-    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"모의 Dolby Vision"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDR 시뮬레이션"</string>
-    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"기본 렌더러의 SDR 시뮬레이션입니다. HDR10+는 장면마다 어두운 부분과 밝은 부분에 맞춰 대비를 조절합니다. Dolby Vision은 밝은 부분을 부드럽게 하고 어두운 부분의 세부 묘사를 살립니다."</string>
+    <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources">"SDR 시뮬레이션입니다. Dolby Vision Bright는 밝은 방에서 어두운 부분을 밝게 하고 Dolby Vision Dark는 밤에 깊이감을 더합니다. 두 모드 모두 따뜻한 색조를 사용합니다. HDR10+는 장면별로 대비와 색상을 조절합니다."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"명암, 색상 및 부분 디테일을 조정합니다. 0%에서는 시뮬레이션만 꺼집니다."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR 시뮬레이션: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"자동 이미지 실험실: {0}"</string>

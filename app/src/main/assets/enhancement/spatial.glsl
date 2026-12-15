@@ -47,7 +47,8 @@ vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2
 /* ADAPTIVE_SHARPEN */
 #if SDR_TONE
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
-// Both curves preserve black and white. The meter is optional on older GPUs.
+// cinema is uniform for the draw: 0 = HDR, 1 = bright room, 2 = dark room.
+// All grades preserve black and white. Metering is optional on older GPUs.
 uniform float tone_amount,cinema;
 uniform sampler2D scene_key;
 uniform bool use_scene;
@@ -68,12 +69,18 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  float envelope=y*(1.-y);
  vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
+ float film=min(cinema,1.);
+ float night=max(cinema-1.,0.);
  float curve;
  if(cinema>0.){
   float dark=1.-smoothstep(.10,.43,scene.r);
   float bright=smoothstep(.47,.83,scene.r);
-  curve=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
-  curve+=.30*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
+  // Lift near-black detail in daylight. In a dark room keep the midtones
+  // deeper, while still adapting to dimly lit shots and bright skies.
+  float toe=1.-smoothstep(0.,.46,y);
+  float shoulder=smoothstep(.54,1.,y);
+  curve=.30*(2.*y-1.)+mix(.15+.51*toe,-.065+.27*toe,night)-.25*shoulder;
+  curve+=mix(.30,.19,night)*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
  }else{
   // HDR10+-inspired SDR grade. Restore separation where the scene has
   // many dark or bright pixels, without shifting the entire exposure.
@@ -85,14 +92,14 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #ifndef TV_SINGLE_SAMPLE
  // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
  float fine=mid-.25*(l+r+u+d);
- float detail=sign(fine)*max(abs(fine)-.008,0.)*mix(.48,.26,cinema)*(1.-sharpness);
+ float detail=sign(fine)*max(abs(fine)-.008,0.)*mix(.48,.26,film)*(1.-sharpness);
  #if SDR_DETAIL
  // Four wider bilinear taps only on the full profile. Reject neighbors across large steps.
  vec4 surround=vec4(lum(at(vec2(-3.5,0.))),lum(at(vec2(3.5,0.))),
                     lum(at(vec2(0.,-3.5))),lum(at(vec2(0.,3.5))));
  vec4 delta=vec4(mid)-surround;
  vec4 weights=1.-smoothstep(vec4(.055),vec4(.24),abs(delta));
- detail+=dot(delta,weights)*mix(.085,.055,cinema);
+ detail+=dot(delta,weights)*mix(.085,.055,film);
  #endif
  float textureWeight=smoothstep(.012,.045,span)*(1.-smoothstep(.18,.40,span));
  float limit=min(.024,span*.14);
@@ -101,22 +108,39 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  // A shared chroma scale maintains hue. Leave already saturated primaries alone.
  float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
- // Limit additional chroma before it clips, independently of the tone curve.
- // Vivid emphasizes contrast, while film rolls off chroma in bright saturated scenes.
  float spread=high-low;
- float saturated=smoothstep(.24,.82,spread);
+ // Roll off shifts toward a channel boundary over the last eight
+ // RGB codes, while allowing shadow lift to move away from black.
+ float edge=min(1.,32.*min(low,1.-high));
  float headroom=1.-smoothstep(.92,1.,spread);
- float target=clamp(y+change*headroom,0.,1.);
- float chromaGain=mix(mix(.28,.12,cinema),mix(.04,-.11,cinema),saturated);
- float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
- // Keep a quarter of the available RGB margin plus a small rounding guard.
- // At an 8-bit input of 1 or 254, >0.5 code values must survive quantization.
+ float margin=change>0.?1.-high:low;
+ float target=clamp(y+change*headroom*min(1.,32.*margin),0.,1.);
+ // Keep some margin even at the final 8-bit rounding step.
  vec2 room=vec2(low,1.-high);
- vec2 reserve=(1.-cinema)*min(room,.25*room+.00125);
+ vec2 reserve=min(room,.25*room+.00125);
  target=clamp(target,reserve.x,1.-reserve.y);
- float gain=min(boost,min((target-reserve.x)/max(y-low,1.e-5),
-                         (1.-target-reserve.y)/max(high-y,1.e-5)));
- vec3 graded=vec3(target)+(rgb-y)*gain;
+ vec3 pivot=vec3(target);
+ float chromaGain;
+ if(cinema>0.){
+  // A gentle warm bias on low-chroma midtones. The offset is nearly
+  // luma-neutral in Rec.709 and fades toward black, white and vivid hues.
+  float warmth=edge*target*(1.-target)*(1.-smoothstep(.035,.42,spread));
+  pivot+=vec3(.082,-.009,-.152)*warmth;
+  chromaGain=mix(.105,-.115,smoothstep(.19,.75,spread))-.045*scene.b;
+ }else{
+  // Boost moderately colorful surfaces, easing off near neutrals,
+  // warm skin-like hues, luminous colors and scenes full of highlights.
+  float body=smoothstep(.015,.12,spread)*(1.-smoothstep(.26,.78,spread));
+  float warmHue=smoothstep(0.,.065,min(rgb.r-rgb.g,rgb.g-rgb.b));
+  chromaGain=(.05+.265*body)*(1.-.64*warmHue)*
+             (1.-.70*smoothstep(.60,.96,y))*(1.-.45*scene.b);
+ }
+ float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
+ // The blue and red pivots are the lower and upper bounds respectively.
+ // Use the same scale for all channels to avoid hue shifts at the gamut limit.
+ float gain=min(boost,min((pivot.b-reserve.x)/max(y-low,1.e-5),
+                         (1.-pivot.r-reserve.y)/max(high-y,1.e-5)));
+ vec3 graded=pivot+(rgb-y)*max(0.,gain);
  return mix(rgb,graded,tone_amount*(1.-hud));
 }
 #endif

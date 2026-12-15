@@ -109,7 +109,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
       if(options.tone!=0) {
         f("tone_amount",options.toneIntensity/100f);
-        f("cinema",options.tone==2?1f:0f);
+        f("cinema",options.tone==TreatmentOptions.TONE_CINEMA_DARK ? 2f :
+            options.tone==TreatmentOptions.TONE_CINEMA_BRIGHT ? 1f : 0f);
         i("scene_key",3);
         i("use_scene",sceneActive?1:0);
       }

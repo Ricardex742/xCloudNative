@@ -9,7 +9,7 @@ import org.junit.Test
 class ToneLabControllerTest {
     private val controller = ToneLabController()
     private val hdr = ImageTreatmentSettings(tone=SdrTone.HDR)
-    private val cinema = hdr.copy(tone=SdrTone.CINEMA)
+    private val cinema = hdr.copy(tone=SdrTone.CINEMA_BRIGHT)
     private val clean = StreamMetrics(intervalSeconds=1.0, receivedVideoBytes=500000,
         receivedFrames=30, decodedFrames=30, packetLossPercent=0.0, decodeMs=12.0)
     private var now = 0L

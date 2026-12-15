@@ -14,7 +14,17 @@ enum class PresentationPacing(private val text: String) {
 }
 
 /** Display-referred SDR rendering only. Never advertises an HDR surface or changes the stream. */
-enum class SdrTone(val shaderId: Int) { OFF(0), HDR(1), CINEMA(2) }
+enum class SdrTone(val shaderId: Int) {
+    OFF(0), HDR(TreatmentOptions.TONE_HDR),
+    CINEMA_BRIGHT(TreatmentOptions.TONE_CINEMA_BRIGHT),
+    CINEMA_DARK(TreatmentOptions.TONE_CINEMA_DARK);
+
+    companion object {
+        // The legacy cinema preset lifted shadows. Keep that behavior on upgrade.
+        fun fromStored(name: String?) = if (name == "CINEMA") CINEMA_BRIGHT
+            else entries.firstOrNull { it.name == name } ?: OFF
+    }
+}
 
 /** Opt-in stages; saved values are never rewritten by the per-session performance guard. */
 data class ImageTreatmentSettings(

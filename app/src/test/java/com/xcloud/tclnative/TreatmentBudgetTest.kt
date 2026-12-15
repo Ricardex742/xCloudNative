@@ -9,7 +9,7 @@ import org.junit.Test
 
 class TreatmentBudgetTest {
     @Test fun compactGradeKeepsColorAndSavesTheWiderSamplesBeforeDroppingTheEffect() {
-        val preset=ImageTreatmentSettings(simpleSharpness=100,tone=SdrTone.CINEMA)
+        val preset=ImageTreatmentSettings(simpleSharpness=100,tone=SdrTone.CINEMA_BRIGHT)
         val full=TreatmentBudget(preset,FsrOutput.AUTO,false)
         assertTrue(full.toneDetail)
         for (light in listOf(full.forCompactVideo(),full.underMemoryPressure(),full.reduce(1080)!!.effective)) {

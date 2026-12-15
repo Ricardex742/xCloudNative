@@ -1700,9 +1700,10 @@
     <string name="ui_15c013eb865d6444">"Yerel görüntüleme: {0} kare/sn"</string>
     <string name="ui_460f81be224aa9e1" formatted="false">"30 → 60 FPS’ye kadar — performansa bağlı askıya alma yok"</string>
     <string name="ui_57aab2bed066e004" formatted="false" tools:ignore="UnusedResources">"HDR10+ simülasyonu"</string>
-    <string name="ui_25981f230b4c2212" formatted="false" tools:ignore="UnusedResources">"Dolby Vision simülasyonu"</string>
+    <string name="ui_45e3d833b77d6f94" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Bright"</string>
+    <string name="ui_4099c7c381d8be4e" formatted="false" tools:ignore="UnusedResources">"Dolby Vision Dark"</string>
     <string name="ui_f1243e363d1e2880" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonu"</string>
-    <string name="ui_b23be4bc619ee12f" formatted="false" tools:ignore="UnusedResources">"Yerel işleyicide SDR simülasyonları. HDR10+ kontrastı her sahnenin gölgelerine ve parlak alanlarına göre ayarlar. Dolby Vision parlak alanları yumuşatır ve gölgelerdeki ayrıntıları ortaya çıkarır."</string>
+    <string name="ui_2b33e1e4c79c9a6c" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonları. Dolby Vision Bright aydınlık odalarda gölgeleri açar. Dolby Vision Dark gece derinlik katar. Her ikisi de sıcak tonlar kullanır. HDR10+ kontrastı ve rengi sahneye göre ayarlar."</string>
     <string name="ui_bd0c18780b0e25be" formatted="false" tools:ignore="UnusedResources">"Işığı, rengi ve yerel ayrıntıları ayarlar. %0 düzeyinde yalnızca simülasyon kapanır."</string>
     <string name="ui_40dc2cce43ffe349" formatted="false" tools:ignore="UnusedResources">"SDR simülasyonu: {0}"</string>
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Otomatik görüntü laboratuvarı: {0}"</string>

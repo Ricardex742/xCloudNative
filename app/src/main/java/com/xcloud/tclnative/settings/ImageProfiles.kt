@@ -6,7 +6,9 @@ import com.xcloud.tclnative.i18n.UiText
 enum class ImageProfile(private val source: String, val tone: SdrTone = SdrTone.OFF) {
     ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"),
     LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"),
-    HDR("HDR10+ simulado", SdrTone.HDR), CINEMA("Dolby Vision simulado", SdrTone.CINEMA),
+    HDR("HDR10+ simulado", SdrTone.HDR),
+    CINEMA_BRIGHT("Dolby Vision Bright", SdrTone.CINEMA_BRIGHT),
+    CINEMA_DARK("Dolby Vision Dark", SdrTone.CINEMA_DARK),
     CUSTOM("Personalizado");
     val label get()=UiText.text(source)
     val adjustable get() = this != ORIGINAL && this != CUSTOM
@@ -35,7 +37,8 @@ object ImageProfiles {
 
     fun toneProfile(tone: SdrTone): ImageProfile = when (tone) {
         SdrTone.HDR -> ImageProfile.HDR
-        SdrTone.CINEMA -> ImageProfile.CINEMA
+        SdrTone.CINEMA_BRIGHT -> ImageProfile.CINEMA_BRIGHT
+        SdrTone.CINEMA_DARK -> ImageProfile.CINEMA_DARK
         SdrTone.OFF -> ImageProfile.ORIGINAL
     }
 
@@ -63,15 +66,17 @@ object ImageProfiles {
                 imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
             ImageProfile.LINHA_CLARA -> base.copy(fsr=FsrMode.LINHA_CLARA,fsrSharpness=100)
             ImageProfile.PULSO_DE_COR -> base.copy(fsr=FsrMode.PULSO_DE_COR,fsrSharpness=100)
-            ImageProfile.HDR, ImageProfile.CINEMA -> base.copy(
-                imageTreatment = base.imageTreatment.copy(tone = profile.tone),
+            ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> base.copy(
+                imageTreatment = base.imageTreatment.copy(tone = profile.tone,
+                    toneIntensity = if (value.imageTreatment.tone != SdrTone.OFF) value.imageTreatment.toneIntensity
+                        else base.imageTreatment.toneIntensity),
                 // Keep manual choices and any explicit frame generation opt-in. Auto tuning is session-only.
                 imageLab = value.imageLab.copy(comparison = ImageComparison.PROCESSED))
             else -> base
         }
     }
     fun intensity(value: PlaybackSettings)=when(selected(value)) {
-        ImageProfile.HDR, ImageProfile.CINEMA -> value.imageTreatment.toneIntensity
+        ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> value.imageTreatment.toneIntensity
         ImageProfile.LIGHT -> value.sharpness
         ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.fsrSharpness
         else -> 0
@@ -79,7 +84,7 @@ object ImageProfiles {
     fun withIntensity(value: PlaybackSettings,amount: Int): PlaybackSettings {
         val level=amount.coerceIn(0,100)
         return when(selected(value)) {
-            ImageProfile.HDR, ImageProfile.CINEMA -> value.copy(imageTreatment=value.imageTreatment.copy(toneIntensity=level))
+            ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> value.copy(imageTreatment=value.imageTreatment.copy(toneIntensity=level))
             ImageProfile.LIGHT -> value.copy(sharpness=level)
             ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
             else -> value
