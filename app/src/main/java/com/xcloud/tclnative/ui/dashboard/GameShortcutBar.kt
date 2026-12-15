@@ -20,7 +20,6 @@ import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.GameShortcutId
 import com.xcloud.tclnative.settings.GameShortcutSettings
 import com.xcloud.tclnative.ui.ImmersiveWindow
-import com.xcloud.tclnative.webrtc.AndroidControllerMonitor
 import kotlin.math.roundToInt
 
 /** Keeps the stream visible and handles overlay gestures in a separate, immersive input window. */
@@ -230,7 +229,6 @@ internal class GameShortcutBar(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        AndroidControllerMonitor.key(event)
         if (AppControllerWindows.suppressed(activity, event.deviceId)) return true
         return AppControllerWindows.triggers(activity).dispatch(
             event, focused = { isShowing && window?.decorView?.hasWindowFocus() == true }
@@ -238,7 +236,6 @@ internal class GameShortcutBar(
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        AndroidControllerMonitor.motion(event)
         if (AppControllerWindows.suppressed(activity, event.deviceId)) return true
         AppControllerWindows.triggers(activity).observe(event)
         return super.dispatchGenericMotionEvent(event)

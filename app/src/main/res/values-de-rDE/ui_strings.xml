@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Im Energiesparmodus pausiert"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Wegen hoher Temperatur pausiert"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Warten auf eine kompatible Bildwiederholrate"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Digitale Trigger"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Aktiviere diese Option, wenn L2 oder R2 nicht reagiert. Die App nutzt die Taste, bis sie Druck auf der Achse desselben Triggers erkennt. Bei analogen Controllern ausgeschaltet lassen."</string>
 </resources>

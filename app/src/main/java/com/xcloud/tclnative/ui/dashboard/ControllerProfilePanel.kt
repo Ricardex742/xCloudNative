@@ -37,6 +37,18 @@ class ControllerProfilePanel(private val context: Context,private val store: Con
         if (scope == null && primary == null && triggers == null) return edit(name,key,back)
         val rows = mutableListOf(ConsoleAction("Perfil padrão") { edit(name, key, back) })
         if (device != null && triggers != null) {
+            val fallback = triggers.digitalFallback(device)
+            val label = UiText.text("Gatilhos digitais")
+            val status = if (fallback) UiText.text("Ativado") else UiText.text("Desativado")
+            rows += ConsoleAction(UiText.text("{0} · {1}", UiText.nested(label), UiText.nested(status))) {
+                ConsoleDialogs.message(context, label,
+                    UiText.text("Ative se L2 ou R2 não responder. O app usa o botão até detectar pressão no eixo do mesmo gatilho. Para controles analógicos, deixe desativado."),
+                    listOf(ConsoleAction(if (fallback) UiText.text("Desativar") else UiText.text("Ativar")) {
+                        triggers.setDigitalFallback(device, !fallback)
+                        selectScope(name, key, source, back)
+                    }, ConsoleAction(UiText.text("Voltar")) { selectScope(name, key, source, back) }),
+                    onCancel = { selectScope(name, key, source, back) })
+            }
             val enabled = triggers.enabled(device)
             rows += ConsoleAction("Filtro de gatilhos duplicados · " + if (enabled) "Ativado" else "Desativado") {
                 ConsoleDialogs.message(context, "Filtro de gatilhos duplicados",

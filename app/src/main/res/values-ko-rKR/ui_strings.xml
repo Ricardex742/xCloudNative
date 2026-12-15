@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"절전 모드로 일시 중지됨"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"발열로 일시 중지됨"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"호환되는 화면 주사율을 기다리는 중"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"디지털 트리거"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 또는 R2가 반응하지 않으면 켜세요. 해당 트리거 축에서 압력이 감지될 때까지 버튼 입력을 사용합니다. 아날로그 컨트롤러에서는 꺼 두세요."</string>
 </resources>

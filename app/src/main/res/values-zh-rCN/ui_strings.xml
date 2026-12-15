@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"已因省电模式暂停"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"已因设备发热暂停"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待兼容的刷新率"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"数字扳机键"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"如果 L2 或 R2 没有反应，请开启此选项。应用会使用按键输入，直到在同一扳机轴上检测到压力。使用模拟手柄时请保持关闭。"</string>
 </resources>

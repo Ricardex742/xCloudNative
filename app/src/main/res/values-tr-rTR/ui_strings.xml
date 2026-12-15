@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Güç tasarrufu nedeniyle duraklatıldı"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Isınma nedeniyle duraklatıldı"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Uyumlu ekran yenileme hızı bekleniyor"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Dijital tetikler"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 veya R2 yanıt vermiyorsa etkinleştirin. Uygulama, aynı tetiğin ekseninde basınç algılayana kadar düğmeyi kullanır. Analog oyun kumandalarında kapalı bırakın."</string>
 </resources>

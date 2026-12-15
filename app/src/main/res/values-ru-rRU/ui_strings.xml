@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Приостановлено для экономии энергии"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Приостановлено из-за нагрева"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Ожидание совместимой частоты обновления экрана"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Цифровые курки"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Включите, если L2 или R2 не реагирует. Приложение использует кнопку, пока не обнаружит нажатие по оси этого же курка. Для аналоговых геймпадов оставьте выключенным."</string>
 </resources>

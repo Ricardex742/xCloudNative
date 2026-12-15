@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"已因省電模式暫停"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"已因裝置發熱暫停"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待相容的更新率"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"數位扳機鍵"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"若 L2 或 R2 沒有反應，請開啟此選項。應用程式會使用按鍵輸入，直到在同一扳機軸上偵測到壓力。使用類比控制器時請保持關閉。"</string>
 </resources>

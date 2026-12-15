@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"In pausa per il risparmio energetico"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"In pausa per temperatura elevata"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"In attesa di una frequenza di aggiornamento compatibile"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Grilletti digitali"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Attiva se L2 o R2 non risponde. L’app usa il pulsante finché non rileva una pressione sull’asse dello stesso grilletto. Lascia disattivato per i controller analogici."</string>
 </resources>

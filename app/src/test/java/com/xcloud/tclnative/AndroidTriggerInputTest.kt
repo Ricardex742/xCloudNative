@@ -1,6 +1,9 @@
 package com.xcloud.tclnative
 
 import android.os.Looper
+import android.view.MotionEvent
+import com.xcloud.tclnative.webrtc.AndroidControllerMonitor
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import android.view.InputDevice
 import android.view.KeyEvent
 import com.xcloud.tclnative.webrtc.AndroidTriggerInput
@@ -25,14 +28,108 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [28])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AndroidTriggerInputTest {
+    private fun device(id: Int, vararg axes: Int) = ShadowInputDevice.makeInputDeviceNamed("Controller fixture $id").apply {
+        ReflectionHelpers.setField(this, "mId", id)
+        ReflectionHelpers.setField(this, "mDescriptor", "device-$id")
+        ReflectionHelpers.setField(this, "mSources", InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)
+        ReflectionHelpers.setField(this, "mMotionRanges", ArrayList<InputDevice.MotionRange>())
+        for (axis in axes) {
+            ReflectionHelpers.callInstanceMethod<Unit>(InputDevice::class.java, this, "addMotionRange",
+                ClassParameter.from(Int::class.javaPrimitiveType, axis),
+                ClassParameter.from(Int::class.javaPrimitiveType, InputDevice.SOURCE_JOYSTICK),
+                ClassParameter.from(Float::class.javaPrimitiveType, -1f), ClassParameter.from(Float::class.javaPrimitiveType, 1f),
+                ClassParameter.from(Float::class.javaPrimitiveType, 0f), ClassParameter.from(Float::class.javaPrimitiveType, 0f),
+                ClassParameter.from(Float::class.javaPrimitiveType, 0f))
+        }
+    }
+
+    private fun key(device: InputDevice, time: Long, code: Int, scan: Int = 0, action: Int = KeyEvent.ACTION_DOWN,
+                    repeat: Int = 0, flags: Int = 0) =
+        KeyEvent(time, time, action, code, repeat, 0, device.id, scan, flags, InputDevice.SOURCE_GAMEPAD).also {
+            Shadow.extract<ShadowKeyEvent>(it).setDevice(device)
+        }
+
+    private fun motion(id: Int, time: Long, axis: Int, value: Float, apply: (MotionEvent) -> Unit) {
+        val pointer = MotionEvent.PointerProperties().apply { this.id = 0 }
+        val coords = MotionEvent.PointerCoords().apply { x = .5f; setAxisValue(axis, value) }
+        val event = MotionEvent.obtain(0, time, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(coords),
+            0, 0, 1f, 1f, id, 0, InputDevice.SOURCE_JOYSTICK, 0)
+        try { apply(event) } finally { event.recycle() }
+    }
+
+    @Test fun advertisedAxesProtectKeyFirstAnalogPadsAndAllowOptInForInertAxes() {
+        val app = RuntimeEnvironment.getApplication()
+        val filter = AndroidTriggerInput(app)
+        val primary = device(41, MotionEvent.AXIS_RTRIGGER)
+        val alternate = device(42, MotionEvent.AXIS_GAS, MotionEvent.AXIS_BRAKE)
+        val presses = mutableListOf<Pair<Int, TriggerSide>>()
+        fun press(pad: InputDevice, time: Long, code: Int) {
+            assertTrue(filter.dispatch(key(pad, time, code), { true }, { _, d, side -> presses.add(d.id to side) }) {
+                fail("Unexpected button"); false
+            })
+        }
+        try {
+            press(primary, 10, KeyEvent.KEYCODE_BUTTON_R2)
+            press(alternate, 20, KeyEvent.KEYCODE_BUTTON_R2)
+            press(alternate, 30, KeyEvent.KEYCODE_BUTTON_L2)
+            assertTrue(presses.isEmpty())
+            assertEquals(GamepadState(), AndroidControllerMonitor.snapshot().state)
+            press(primary, 40, KeyEvent.KEYCODE_BUTTON_L2)
+            assertEquals(listOf(41 to TriggerSide.LEFT), presses)
+            filter.setDigitalFallback(primary, true)
+            assertTrue(AndroidTriggerInput(app).digitalFallback(primary))
+            assertFalse(filter.enabled(primary))
+            press(primary, 50, KeyEvent.KEYCODE_BUTTON_R2)
+            assertEquals(GamepadState(rightTrigger = 1f), AndroidControllerMonitor.snapshot().state)
+            press(alternate, 60, KeyEvent.KEYCODE_BUTTON_R2)
+            assertEquals(listOf(41 to TriggerSide.LEFT, 41 to TriggerSide.RIGHT), presses)
+            motion(42, 61, MotionEvent.AXIS_GAS, -.5f) {
+                assertEquals(.25f, TriggerSide.RIGHT.pressure(it, alternate), .0001f)
+            }
+        } finally {
+            filter.setDigitalFallback(primary, false)
+            AndroidControllerMonitor.clear()
+        }
+    }
+
+    @Test fun monitorSeparatesControllersAndDoesNotDropQuickReleasesOrTranslateScanCodesTwice() {
+        val filter = AndroidTriggerInput(RuntimeEnvironment.getApplication())
+        val one = device(51)
+        val two = device(52)
+        val events = mutableListOf<TriggerSide>()
+        fun send(e: KeyEvent) {
+            assertTrue(filter.dispatch(e, { true }, { _, _, side -> events.add(side) }) { false })
+        }
+        AndroidControllerMonitor.clear()
+        try {
+            send(key(one, 100, KeyEvent.KEYCODE_BUTTON_A, 312))
+            send(key(one, 101, KeyEvent.KEYCODE_BUTTON_A, 312, repeat = 2))
+            assertEquals(GamepadState(leftTrigger = 1f), AndroidControllerMonitor.snapshot().state)
+            send(key(two, 102, KeyEvent.KEYCODE_BUTTON_R2))
+            assertEquals(GamepadState(rightTrigger = 1f), AndroidControllerMonitor.snapshot().state)
+            motion(51, 103, MotionEvent.AXIS_RTRIGGER, .35f, filter::observe)
+            assertEquals(GamepadState(leftX = .5f, leftTrigger = 1f, rightTrigger = .35f), AndroidControllerMonitor.snapshot().state)
+            send(key(one, 104, KeyEvent.KEYCODE_BUTTON_R2))
+            assertEquals(.35f, AndroidControllerMonitor.snapshot().state.rightTrigger, .0001f)
+            motion(51, 105, MotionEvent.AXIS_RTRIGGER, 0f, filter::observe)
+            assertEquals(GamepadState(leftX = .5f, leftTrigger = 1f), AndroidControllerMonitor.snapshot().state)
+            send(key(one, 106, KeyEvent.KEYCODE_BUTTON_A, 312, KeyEvent.ACTION_UP, 1, KeyEvent.FLAG_CANCELED))
+            assertEquals(GamepadState(leftX = .5f), AndroidControllerMonitor.snapshot().state)
+            assertEquals(listOf(TriggerSide.LEFT, TriggerSide.RIGHT, TriggerSide.RIGHT, TriggerSide.LEFT), events)
+            filter.forget(52)
+            motion(52, 107, MotionEvent.AXIS_RTRIGGER, 0f, filter::observe)
+            assertEquals(GamepadState(leftX = .5f), AndroidControllerMonitor.snapshot().state)
+            AndroidControllerMonitor.resetInputs()
+            assertEquals(GamepadState(), AndroidControllerMonitor.snapshot().state)
+            assertEquals(3L, AndroidControllerMonitor.snapshot().moves)
+        } finally {
+            AndroidControllerMonitor.clear()
+        }
+    }
+
     @Test fun separatesRawTriggersAndShieldsMenusFromAAndShoulderDuplicatesInEitherOrder() {
         val app = RuntimeEnvironment.getApplication()
         val filter = AndroidTriggerInput(app)
-        fun device(id: Int) = ShadowInputDevice.makeInputDeviceNamed("Controller fixture $id").apply {
-            ReflectionHelpers.setField(this,"mId",id)
-            ReflectionHelpers.setField(this,"mDescriptor","device-$id")
-            ReflectionHelpers.setField(this,"mSources",InputDevice.SOURCE_GAMEPAD)
-        }
         val affected = device(11)
         val other = device(12)
         val keys = mutableListOf<Pair<Int,Int>>()
@@ -90,10 +187,10 @@ class AndroidTriggerInputTest {
         val router = ControllerRouter()
         router.beginSession(false)
         val slot = checkNotNull(router.slot(11))
-        assertTrue(router.updateAndroidTrigger(slot,TriggerSide.LEFT,true))
+        assertTrue(router.updateAndroidTrigger(slot,11,TriggerSide.LEFT,true))
         router.updateAndroidMotion(slot,GamepadState(leftX = .7f,rightTrigger = .25f))
         assertEquals(GamepadState(leftX = .7f,leftTrigger = 1f,rightTrigger = .25f),router.combined(slot))
-        assertTrue(router.updateAndroidTrigger(slot,TriggerSide.LEFT,false))
+        assertTrue(router.updateAndroidTrigger(slot,11,TriggerSide.LEFT,false))
         assertEquals(GamepadState(leftX = .7f,rightTrigger = .25f),router.combined(slot))
         router.reset()
         assertEquals(GamepadState(),router.combined(slot))

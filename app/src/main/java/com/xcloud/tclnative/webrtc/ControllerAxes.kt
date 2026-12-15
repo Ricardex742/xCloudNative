@@ -18,10 +18,11 @@ object ControllerAxes {
         return if (span > 0) ((raw - center) / span).coerceIn(-1f, 1f) else 0f
     }
 
-    fun trigger(raw: Float, range: ControllerAxisRange? = null): Float {
+    fun trigger(raw: Float, range: ControllerAxisRange? = null): Float =
+        trigger(raw, range?.min ?: 0f, range?.max ?: 1f)
+
+    internal fun trigger(raw: Float, min: Float, max: Float): Float {
         if (!raw.isFinite()) return 0f
-        val min = range?.min ?: 0f
-        val max = range?.max ?: 1f
         if (!min.isFinite() || !max.isFinite() || min >= max) return raw.coerceIn(0f, 1f)
         return ((raw - min) / (max - min)).coerceIn(0f, 1f)
     }

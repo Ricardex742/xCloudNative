@@ -3180,16 +3180,15 @@ open class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        AndroidControllerMonitor.key(event)
         if (usbDirect.ownsAndroid(event.deviceId)) return true
         return AppControllerWindows.triggers(this).dispatch(event, ::hasWindowFocus, ::dispatchDigitalTrigger, ::dispatchGameOrMenuKey)
     }
 
-    private fun dispatchDigitalTrigger(event: KeyEvent, device: InputDevice, side: com.xcloud.tclnative.webrtc.TriggerSide) {
-        if (!gameplayInputEnabled() || side.hasAnalogAxis(device) || event.repeatCount != 0) return
+    private fun dispatchDigitalTrigger(event: KeyEvent, device: InputDevice, side: TriggerSide) {
+        if (!gameplayInputEnabled()) return
         val down = event.action == KeyEvent.ACTION_DOWN && !event.isCanceled
         val slot = controllerSlot(device.id, device.sources, confirmedGamepad = true, register = down) ?: return
-        if (controllers.updateAndroidTrigger(slot, side, down)) {
+        if (controllers.updateAndroidTrigger(slot, device.id, side, down)) {
             if (down) touchView.physicalInput(controllers.physical(slot))
             publishGamepad(slot)
         }
@@ -4622,12 +4621,12 @@ open class MainActivity : Activity() {
         phoneState = GamepadState()
         phoneArmed = false
         controllers.reset()
+        AndroidControllerMonitor.resetInputs()
         webrtcClient?.resetInput()
         rumble.enabled=false; rumble.stop()
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        AndroidControllerMonitor.motion(event)
         if(usbDirect.ownsAndroid(event.deviceId)) return true
         AppControllerWindows.triggers(this).observe(event)
         return super.dispatchGenericMotionEvent(event)
@@ -4644,13 +4643,6 @@ open class MainActivity : Activity() {
                 }
             fun stick(id: Int, hardwareDeadzone: Boolean = false) = com.xcloud.tclnative.webrtc.ControllerAxes.stick(
                 event.getAxisValue(id), range(id), hardwareDeadzone)
-            fun trigger(primary: Int, fallback: Int): Float {
-                fun read(id: Int): Float {
-                    val limits = range(id)
-                    return com.xcloud.tclnative.webrtc.ControllerAxes.trigger(event.getAxisValue(id), limits)
-                }
-                return maxOf(read(primary), read(fallback))
-            }
             var buttons = 0
             val x = stick(MotionEvent.AXIS_HAT_X); val y = stick(MotionEvent.AXIS_HAT_Y)
             if (y < -0.5f) buttons = buttons or 256
@@ -4662,8 +4654,8 @@ open class MainActivity : Activity() {
             val axes = GamepadState(buttons = buttons,
                 leftX = stick(MotionEvent.AXIS_X, true), leftY = stick(MotionEvent.AXIS_Y, true),
                 rightX = stick(rightX), rightY = stick(rightY),
-                leftTrigger = trigger(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE),
-                rightTrigger = trigger(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS))
+                leftTrigger = TriggerSide.LEFT.pressure(event, device),
+                rightTrigger = TriggerSide.RIGHT.pressure(event, device))
             if (televisionInput && controllers.existingSlot(ControllerSource.Android(event.deviceId)) == null &&
                 !AndroidGamepadPolicy.confirmsJoystick(axes)) return true
             val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = true) ?: return true

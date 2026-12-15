@@ -526,7 +526,9 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 
 ## Gatilhos em controles Android
 
-- Os códigos evdev BTN_TL2 e BTN_TR2 identificam gatilhos mesmo quando o layout Android os traduz para outros botões. Se o controle expuser eixos de gatilho, os eixos preservam valores analógicos. Em controles com gatilhos digitais, o estado persiste até soltar ou reiniciar o controle. O filtro opcional por controle aguarda 24 ms para correlacionar A, LB e RB com um sinal de gatilho do mesmo aparelho. A janela aplica-se aos botões ambíguos no app. Validar o Fire OS e o controle afetado em hardware.
+- Os códigos evdev BTN_TL2 e BTN_TR2 prevalecem sobre rótulos de botões incorretos. Cada lado usa o eixo de gatilho ou BRAKE/GAS normalizado. Na ausência de um eixo válido, o botão mantém a pressão até soltar, cancelar ou reiniciar a entrada. Em Perfis de controle, Gatilhos digitais permite o mesmo recurso quando o driver anuncia eixos inativos. A opção é por descritor e começa desligada. Quando o eixo mostra pressão, ele passa a prevalecer nesse lado até reiniciar a entrada, inclusive ao voltar a zero.
+- O roteador separa jogadores e descarta teclas de outro dispositivo no mesmo índice. O painel de diagnóstico usa a mesma regra de pressão por controle e atualiza as transições dos gatilhos mesmo dentro do intervalo de 50 ms dos direcionais. O filtro opcional de duplicatas continua independente e espera até 24 ms para correlacionar A, LB e RB com um gatilho do mesmo aparelho.
+- Os testes simulam teclas e eixos combinados, repetição, cancelamento, desconexão, troca de jogador, passagem para USB e os valores enviados no pacote. Validar em hardware a leitura de ZL/ZR no Switch Pro, a pressão parcial nos controles híbridos e os eventos duplicados no Fire OS.
 
 ## Continuação de vídeo após retirar o tema experimental
 

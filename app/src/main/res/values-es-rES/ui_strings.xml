@@ -1715,4 +1715,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Pausada por ahorro de energía"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Pausada por temperatura elevada"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Esperando una frecuencia de actualización compatible"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gatillos digitales"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Activa esta opción si L2 o R2 no responde. La aplicación usa el botón hasta detectar presión en el eje del mismo gatillo. Déjala desactivada para mandos analógicos."</string>
 </resources>

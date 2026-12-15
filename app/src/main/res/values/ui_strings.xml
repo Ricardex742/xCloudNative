@@ -1716,4 +1716,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Pausada pela economia de energia"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Pausada por aquecimento"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Aguardando taxa de atualização compatível"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gatilhos digitais"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Ative se L2 ou R2 não responder. O app usa o botão até detectar pressão no eixo do mesmo gatilho. Para controles analógicos, deixe desativado."</string>
 </resources>

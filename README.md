@@ -282,6 +282,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 - Controles USB, Bluetooth e dongles reconhecidos pelo Android.
 - Perfis por controle com zonas mortas, sensibilidade, curvas dos analógicos, inversão, gatilhos e remapeamento.
+- O app reconhece L2 e R2 digitais automaticamente e preserva a pressão dos gatilhos analógicos. Se um controle digital anunciar eixos que não respondem, abra **Perfis de controle**, escolha o controle e ative **Gatilhos digitais**. Se o gatilho também acionar A, LB ou RB, use **Filtro de gatilhos duplicados**.
 - Coop local com até quatro controles, quando aceito pelo jogo e pela sessão.
 - Mouse e teclado nativos nos jogos compatíveis ou emulação de controle.
 - Giroscópio opcional para mira, com sensibilidade, inversão vertical e ativação por LT, LB ou contínua. Selecione o aparelho ou um controle com sensor reconhecido pelo Android 12 ou superior. **Testar giroscópio** mostra amostras e a resposta do analógico.

@@ -1714,4 +1714,6 @@
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"省電力モードのため一時停止中"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"発熱のため一時停止中"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"対応するリフレッシュレートを待っています"</string>
+    <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"デジタルトリガー"</string>
+    <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 または R2 が反応しない場合にオンにします。そのトリガーの軸で押し込みを検出するまで、ボタン入力を使用します。アナログコントローラーではオフのままにしてください。"</string>
 </resources>

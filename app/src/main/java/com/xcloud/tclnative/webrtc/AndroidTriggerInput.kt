@@ -12,8 +12,18 @@ internal enum class TriggerSide(val keyCode: Int, val primaryAxis: Int, val alte
     LEFT(KeyEvent.KEYCODE_BUTTON_L2, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE),
     RIGHT(KeyEvent.KEYCODE_BUTTON_R2, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
 
-    fun hasAnalogAxis(device: InputDevice): Boolean = listOf(primaryAxis, alternateAxis).any {
-        device.getMotionRange(it, InputDevice.SOURCE_JOYSTICK)?.let { range -> range.max > range.min } == true
+    fun hasAnalogAxis(device: InputDevice): Boolean = device.motionRanges.any {
+        (it.axis == primaryAxis || it.axis == alternateAxis) &&
+            it.isFromSource(InputDevice.SOURCE_JOYSTICK) &&
+            it.max.isFinite() && it.min.isFinite() && it.max > it.min
+    }
+
+    fun pressure(event: MotionEvent, device: InputDevice?): Float {
+        fun axis(id: Int): Float {
+            val range = device?.getMotionRange(id, event.source)
+            return ControllerAxes.trigger(event.getAxisValue(id), range?.min ?: 0f, range?.max ?: 1f)
+        }
+        return maxOf(axis(primaryAxis), axis(alternateAxis))
     }
 
     companion object {
@@ -59,7 +69,19 @@ internal class AndroidTriggerInput(context: Context) {
         forget(device.id)
     }
 
-    fun forget(device: Int) { devices.remove(device) }
+    // Some drivers advertise an axis but only ever report L2/R2 keys. Opt in per pad,
+    // never promote a normal analog threshold key to full pressure by default.
+    fun digitalFallback(device: InputDevice) = prefs.getBoolean("digital:${device.descriptor}", false)
+
+    fun setDigitalFallback(device: InputDevice, enabled: Boolean) {
+        prefs.edit().putBoolean("digital:${device.descriptor}", enabled).apply()
+        forget(device.id)
+    }
+
+    fun forget(device: Int) {
+        devices.remove(device)
+        AndroidControllerMonitor.forget(device)
+    }
 
     fun dispatch(
         event: KeyEvent,
@@ -72,11 +94,14 @@ internal class AndroidTriggerInput(context: Context) {
             ?: return send(event)
         val side = TriggerSide.from(event.scanCode, event.keyCode)
         val down = event.action == KeyEvent.ACTION_DOWN && !event.isCanceled
+        val digital = side != null && (!down || !side.hasAnalogAxis(device) || digitalFallback(device))
+        AndroidControllerMonitor.key(event, device, side, digital)
         if (side != null) {
-            if (enabled(device) && event.repeatCount == 0) {
+            if (down && event.repeatCount != 0) return true
+            if (enabled(device)) {
                 devices.getOrPut(device.id, ::State).record(side, down, event.eventTime, digital = true)
             }
-            onTrigger(event, device, side)
+            if (digital) onTrigger(event, device, side)
             return true
         }
         val candidates = conflictingSides(event.keyCode)
@@ -115,15 +140,14 @@ internal class AndroidTriggerInput(context: Context) {
     /** Called even in our menus, where no joystick samples are forwarded to the Xbox. */
     fun observe(event: MotionEvent) {
         if (event.actionMasked != MotionEvent.ACTION_MOVE || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return
-        val device = event.device?.takeIf(::enabled) ?: return
+        val device = event.device
+        val left = TriggerSide.LEFT.pressure(event, device)
+        val right = TriggerSide.RIGHT.pressure(event, device)
+        AndroidControllerMonitor.motion(event, device, left, right)
+        if (device == null || !enabled(device)) return
         val state = devices.getOrPut(device.id, ::State)
         for (side in TriggerSide.entries) {
-            fun axis(id: Int): Float {
-                val range = device.getMotionRange(id, event.source)
-                val limits = range?.let { ControllerAxisRange(it.min, it.max, it.flat) }
-                return ControllerAxes.trigger(event.getAxisValue(id), limits)
-            }
-            val value = maxOf(axis(side.primaryAxis), axis(side.alternateAxis))
+            val value = if (side == TriggerSide.LEFT) left else right
             val threshold = if (state.analogDown[side.ordinal]) .08f else .19f
             state.record(side, value >= threshold, event.eventTime)
         }
