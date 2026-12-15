@@ -96,10 +96,24 @@ vec3 phaseColor(vec2 output_pixel, out float detail) {
 #endif
 
 vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine) {
+#ifdef PROFILE_FINE_DETAIL
+    // Clamp the cross once in source pixels. The unchanged axis also needs a
+    // clamped center near the half-pixel border of a scaled or cropped frame.
+    vec2 low = max(-position, vec2(-0.7));
+    vec2 high = min(source_size - 1.0 - position, vec2(0.7));
+    vec2 offset = clamp(vec2(0.0), low, high);
+    vec2 row = tc - step_y * offset.y;
+    vec2 column = tc + step_x * offset.x;
+    vec3 a = sample(row + step_x * low.x).rgb;
+    vec3 b = sample(row + step_x * high.x).rgb;
+    vec3 c = sample(column - step_y * low.y).rgb;
+    vec3 d = sample(column - step_y * high.y).rgb;
+#else
     vec3 a = atPixel(position + vec2(-0.7, 0.0),position);
     vec3 b = atPixel(position + vec2( 0.7, 0.0),position);
     vec3 c = atPixel(position + vec2(0.0,-0.7),position);
     vec3 d = atPixel(position + vec2(0.0, 0.7),position);
+#endif
     vec3 residual = base - 0.25 * (a+b+c+d);
     detail = dot(residual, LUMA);
     float edge = max(abs(dot(a-b,LUMA)), abs(dot(c-d,LUMA)));
@@ -141,7 +155,8 @@ void main() {
 #elif PROFILE_PERIOD > 0
     color = phaseColor(floor(uv*output_size), detail);
 #else
-    color = adaptiveColor(sample(tc).rgb, position, detail, fine);
+    vec3 center = sample(tc).rgb;
+    color = adaptiveColor(center, position, detail, fine);
 #endif
     if (vivid > 0.0) {
         float y = dot(color,LUMA);
@@ -162,12 +177,16 @@ void main() {
 #if TV_QHD_MODE == 3
     color = mix(center, color, strength) + residual * simple_sharpness;
 #else
-#if TV_QHD_MODE != 2
+#if TV_QHD_MODE == 0 && PROFILE_PERIOD == 0
+    color = mix(center, color, strength);
+#elif TV_QHD_MODE != 2
     if (strength < 1.0) color = mix(sample(tc).rgb,color,strength);
 #endif
     if (simple_sharpness > 0.0) {
         // Add the decoded image's local contrast in the existing scaling pass.
+#if TV_QHD_MODE != 0 || PROFILE_PERIOD > 0
         vec3 center = sample(tc).rgb;
+#endif
         vec3 average = (atPixel(position + vec2(1.0,0.0), position) +
                         atPixel(position - vec2(1.0,0.0), position) +
                         atPixel(position + vec2(0.0,1.0), position) +
