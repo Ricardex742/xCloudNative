@@ -50,10 +50,11 @@ public final class ImageTreatmentPipeline {
   private volatile boolean usedScaling;
   private volatile long frames,totalNs,maxNs,workingBytes;
 
-  public ImageTreatmentPipeline(Context context) {
+  public ImageTreatmentPipeline(Context context) { this(context,false); }
+  public ImageTreatmentPipeline(Context context,boolean television) {
     this.context=context.getApplicationContext();
     lab=new ImageLabPipeline(this.context);
-    spatial = new TextureDrawers<>(() -> new TreatmentShaderDrawer(this.context));
+    spatial = new TextureDrawers<>(() -> new TreatmentShaderDrawer(this.context,television));
   }
   public void configureLab(boolean enabled,int restoration,int protection,float scale,int comparison,int level,boolean neural) {
     if(lab.configure(enabled,restoration,protection,scale,comparison,level,neural))historyValid=false;

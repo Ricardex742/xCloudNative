@@ -37,6 +37,30 @@ class Fsr1PipelineTest {
         override fun release() { calls+="release";allocated=false;target=0 }
     }
     private val identity=floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f)
+    @Test fun tvRetainsRcasOnReducedOutputWithoutAllocatingAnUpscalePass() {
+        val gpu=Gpu()
+        val tv=Fsr1Drawer(gpu,true)
+        tv.configure(1920,1080,50,100)
+        for (height in listOf(1080,900,810,720)) {
+            val width=height*16/9
+            gpu.calls.clear()
+            assertTrue(tv.drawOes(7,identity,1920,1080,0,0,width,height))
+            assertTrue(gpu.calls.contains("directRcas:OES"))
+            assertFalse(tv.isBypassed())
+            assertEquals(1,tv.lastPassCount())
+            val plan=checkNotNull(gpu.lastPlan)
+            assertEquals(width,plan.inputWidth)
+            assertEquals(height,plan.inputHeight)
+            assertEquals(0L,plan.workingBytes)
+            assertSame(identity,gpu.lastMatrix)
+        }
+        assertTrue(tv.drawYuv(intArrayOf(1,2,3),identity,1920,1080,0,0,1600,900))
+        assertEquals(listOf("copy:YUV","rcas","restore"),gpu.calls.takeLast(3))
+        tv.configure(1280,720,50,100)
+        assertTrue(tv.drawRgb(1,identity,1280,720,0,0,1600,900))
+        assertEquals(2,tv.lastPassCount())
+    }
+
     @Test fun hardwareFrameSkipsPreparationAndRestoresTheOriginalTargetWithViewportOrigin() {
         val gpu=Gpu();val renderer=Fsr1Drawer(gpu)
         renderer.configure(1280,720,50,125)

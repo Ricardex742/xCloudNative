@@ -31,6 +31,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile boolean directRejected;
   private int sourceWidth,sourceHeight,lastWidth=-1,lastHeight=-1,lastOutputWidth,lastOutputHeight;
   private boolean lastDirect,lastNative;
+  private final boolean allowReducedRcas;
   private int[] caps;
   private volatile int sharpness=50,saturation=100,brightness=0,contrast=100;
   private volatile int finishingMode,simpleSharpness;
@@ -38,8 +39,15 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile Fsr1Plan plan;
   private volatile String status="aguardando vídeo";
   private volatile long frames,totalNs,maxNs;
-  public Fsr1Drawer(Context context) { this(new GlesBackend(context.getApplicationContext())); }
-  Fsr1Drawer(Backend backend) { this.backend=backend; }
+  public Fsr1Drawer(Context context) { this(context, false); }
+  public Fsr1Drawer(Context context,boolean allowReducedRcas) {
+    this(new GlesBackend(context.getApplicationContext()),allowReducedRcas);
+  }
+  Fsr1Drawer(Backend backend) { this(backend,false); }
+  Fsr1Drawer(Backend backend,boolean allowReducedRcas) {
+    this.backend=backend;
+    this.allowReducedRcas=allowReducedRcas;
+  }
   @Override public void configure(int width,int height,int sharpness,int saturation) {
     sourceWidth=width;sourceHeight=height;
     this.sharpness=Math.max(0,Math.min(100,sharpness));this.saturation=Math.max(0,Math.min(200,saturation));
@@ -66,7 +74,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     if(closed || broken) return false;
     boolean direct=kind!=Input.YUV && !directRejected;
-    boolean nativeRcas=(sharpness>0 || simpleSharpness>0) && sourceWidth==w && sourceHeight==h;
+    // RCAS samples the full decoded texture on the output grid. A smaller TV Surface
+    // needs neither an EASU upscale nor a full-resolution intermediate texture.
+    boolean reduced=allowReducedRcas && w<=sourceWidth && h<=sourceHeight && w>0 && h>0;
+    int gridWidth=reduced?w:sourceWidth,gridHeight=reduced?h:sourceHeight;
+    boolean nativeRcas=(sharpness>0 || simpleSharpness>0) && gridWidth==w && gridHeight==h;
     boolean easuOnly=sharpness==0 && simpleSharpness==0 && saturation==100 && brightness==0 && contrast==100 && !finishDither;
     boolean changed=plan==null || lastWidth!=sourceWidth || lastHeight!=sourceHeight || lastOutputWidth!=w ||
         lastOutputHeight!=h || lastDirect!=direct || lastNative!=nativeRcas || plan.easuOnly!=easuOnly;
@@ -79,7 +91,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if(changed) {
         lastWidth=sourceWidth;lastHeight=sourceHeight;lastOutputWidth=w;lastOutputHeight=h;
         lastDirect=direct;lastNative=nativeRcas;
-        plan=Fsr1Plan.create(sourceWidth,sourceHeight,w,h,caps[0],caps[1],caps[2],direct,nativeRcas,easuOnly);
+        plan=Fsr1Plan.create(gridWidth,gridHeight,w,h,caps[0],caps[1],caps[2],direct,nativeRcas,easuOnly);
         if(!plan.active()) { status=plan.bypass;backend.release();return false; }
       }
       try {
@@ -89,7 +101,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         // One bounded compatibility retry: never recompile a rejected direct path every frame.
         directRejected=true;lastDirect=false;
         backend.discardDirect();
-        plan=Fsr1Plan.create(sourceWidth,sourceHeight,w,h,caps[0],caps[1],caps[2],false,nativeRcas,easuOnly);
+        plan=Fsr1Plan.create(gridWidth,gridHeight,w,h,caps[0],caps[1],caps[2],false,nativeRcas,easuOnly);
         if(!plan.active()) { status=plan.bypass;backend.release();return false; }
         render(kind,texture,textures,matrix,fw,fh,x,y);
       }

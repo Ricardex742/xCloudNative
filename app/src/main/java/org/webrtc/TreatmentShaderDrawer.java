@@ -19,7 +19,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private final String source;
   private GlGenericDrawer drawer;
   private int features=-1;
-  public TreatmentShaderDrawer(Context context) {
+  private final boolean television;
+  public TreatmentShaderDrawer(Context context) { this(context,false); }
+  TreatmentShaderDrawer(Context context,boolean television) {
+    this.television=television;
     values=new Parameters();
     source=asset(context,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",asset(context,"adaptive.glsl"));
   }
@@ -27,21 +30,33 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     return (options.cleanup>0?1:0)|(options.deband>0?2:0)|(options.chroma>0?4:0)|(options.antialias>0?8:0)
         |(options.tone!=0?16:0)|(options.toneDetail?32:0);
   }
+  static int featureMask(TreatmentOptions options,boolean television,boolean finish,float sharpness) {
+    int mask=featureMask(options);
+    // Never skip a requested neighborhood operation to qualify for the single-sample grade.
+    return television && finish && mask==16 && sharpness==0 ? mask|64 : mask;
+  }
+  static String fragment(String source,GlGenericDrawer.ShaderType type,boolean singleSample) {
+    String code=GlGenericDrawer.createFragmentShaderString(source,type)
+        .replace("precision mediump float;","precision highp float;")
+        .replace("varying vec2 tc;","varying highp vec2 tc;");
+    // Extension directives must precede the precision declaration emitted by WebRTC.
+    if(!singleSample) return code;
+    return "#ifdef GL_OES_standard_derivatives\n#extension GL_OES_standard_derivatives : enable\n"+
+        "#define TV_SINGLE_SAMPLE 1\n#endif\n"+code;
+  }
   static String specialize(String source,int mask) {
     return "\n#define SPATIAL_CLEANUP "+((mask&1)!=0?1:0)+"\n#define SPATIAL_DEBAND "+((mask&2)!=0?1:0)+
       "\n#define SPATIAL_CHROMA "+((mask&4)!=0?1:0)+"\n#define SPATIAL_ANTIALIAS "+((mask&8)!=0?1:0)+
       "\n#define SDR_TONE "+((mask&16)!=0?1:0)+"\n#define SDR_DETAIL "+((mask&32)!=0?1:0)+"\n"+source;
   }
   private GlGenericDrawer drawer() {
-    int desired=featureMask(values.options);
+    int desired=featureMask(values.options,television,values.finish,values.sharpness);
     if(drawer==null || desired!=features) {
       if(drawer!=null) drawer.release();
       features=desired;final String code=specialize(source,desired);
       drawer=new GlGenericDrawer(Fsr1Drawer.copyVertexShader(),code,values) {
         @Override GlShader createShader(ShaderType type) {
-          String fragment=GlGenericDrawer.createFragmentShaderString(code,type)
-              .replace("precision mediump float;","precision highp float;")
-              .replace("varying vec2 tc;","varying highp vec2 tc;");
+          String fragment=TreatmentShaderDrawer.fragment(code,type,(desired&64)!=0);
           return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment);
         }
       };

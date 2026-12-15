@@ -51,6 +51,22 @@ class SessionReportTest {
         details="outro modo"
         assertSame(r,t.finish(3000,SessionEnd.USER)); assertTrue(r.inputDetails!!.contains("1280×720"))
     }
+    @Test fun filterSampleRoundTripsWithMeasuredSurfaceAndIgnoresUnknownProfiles() {
+        val tracker = tracker()
+        tracker.begin(0, "Ethernet")
+        val sample = ImageFilterSample(true, com.xcloud.tclnative.settings.ImageProfile.FSR, 50,
+            com.xcloud.tclnative.settings.FsrMode.FSR1, 20, 0, 1600, 900, true)
+        tracker.add(1000, sample(), InputMetrics(), 60)
+        tracker.add(3000, sample(), InputMetrics(), 177, imageFilter = sample)
+        val health = finish(tracker, 3000).shareableJson("test").getJSONObject("health")
+        val points = SessionHealth.read(health).points
+        assertNull(points.first().imageFilter)
+        assertEquals(sample, points.last().imageFilter)
+        assertEquals(58.5, points.last().displayedFps!!, 0.01)
+        health.getJSONArray("samples").getJSONObject(1).getJSONObject("imageFilter").put("profile","unknown")
+        assertNull(SessionHealth.read(health).points.last().imageFilter)
+    }
+
     @Test fun generationCountersSurviveHealthExportSeparatelyFromDecodedAndSubmittedFrames() {
         val tracker = tracker()
         val generation = GenerationSample(89.96, 90, com.xcloud.tclnative.renderer.FrameGenerationPhase.ACTIVE, 50, 2, 1, 4, 3, 1, 8.25)

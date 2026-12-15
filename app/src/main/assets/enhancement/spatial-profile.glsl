@@ -111,7 +111,18 @@ void main() {
     vec2 position = uv * source_size - 0.5;
     float detail;
     vec3 color;
-#if TV_QHD_MODE == 2
+#if TV_QHD_MODE == 3
+    vec3 center = sample(tc).rgb;
+    vec3 average = 0.25 * (atPixel(position + vec2(1.0,0.0),position)
+                          + atPixel(position - vec2(1.0,0.0),position)
+                          + atPixel(position + vec2(0.0,1.0),position)
+                          + atPixel(position - vec2(0.0,1.0),position));
+    vec3 residual = center - average;
+    detail = dot(residual, LUMA);
+    // Suppress quantization noise and limit overshoot on HUD text.
+    float crisp = sign(detail) * max(abs(detail) - 1.5/255.0, 0.0);
+    color = center + vec3(clamp(crisp * 0.38, -4.0/255.0, 4.0/255.0));
+#elif TV_QHD_MODE == 2
     // Sharpen bilinear interpolation slightly with a bounded, subpixel coordinate shift.
     vec2 f = fract(position);
     vec2 offset = f * (1.0 - f) * (2.0 * f - 1.0) * strength;
@@ -138,6 +149,9 @@ void main() {
         color += finish;
 #endif
     }
+#if TV_QHD_MODE == 3
+    color = mix(center, color, strength) + residual * simple_sharpness;
+#else
 #if TV_QHD_MODE != 2
     if (strength < 1.0) color = mix(sample(tc).rgb,color,strength);
 #endif
@@ -150,6 +164,7 @@ void main() {
                         atPixel(position - vec2(0.0,1.0), position)) * 0.25;
         color = clamp(color + (center - average) * simple_sharpness, 0.0, 1.0);
     }
+#endif
     color = mix(vec3(dot(color,LUMA)),color,saturation);
     color = (color-0.5)*contrast + 0.5 + brightness;
     gl_FragColor = vec4(clamp(color,0.0,1.0),1.0);

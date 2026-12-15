@@ -23,6 +23,8 @@ import com.xcloud.tclnative.settings.FsrOutput
 import com.xcloud.tclnative.settings.FsrMode
 import com.xcloud.tclnative.settings.ImageTreatmentSettings
 import com.xcloud.tclnative.settings.ImageProfiles
+import com.xcloud.tclnative.settings.ImageProfile
+import com.xcloud.tclnative.diagnostics.ImageFilterSample
 import com.xcloud.tclnative.settings.PresentationPacing
 import com.xcloud.tclnative.settings.ReconstructionSettings
 import com.xcloud.tclnative.settings.ImageComparison
@@ -237,6 +239,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var pacedSink: FramePacedVideoSink?=null
     @Volatile private var frameInterpolation: MotionFrameSink?=null
     @Volatile private var activeDisplayHz: Float? = null
+    @Volatile internal var imageFilterSample: ImageFilterSample? = null
+        private set
     internal fun generationSample() = frameInterpolation?.sample(activeDisplayHz)
     private var interpolationSession=false
     private var interpolationMode = ExperimentalFrameGeneration.OFF
@@ -347,6 +351,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var imageLab=ImageLabSettings()
     private var imageLabLevel=0
     private val toneLab = ToneLabController()
+    private val tvFilterBudget = TvFilterBudget()
+    private val tvFiltersActive get() = platform.television && !directOutputOnly && !compatibility &&
+        imageComparison == ImageComparison.PROCESSED && requestedTreatment.autoProtect &&
+        (fsrEnabled || sharpness > 0 || saturation != 100 || brightness != 0 || contrast != 100 ||
+            (treatmentFailure == null && (treatmentBudget.image.spatial || treatmentBudget.image.toneActive ||
+                treatmentBudget.image.simpleSharpness > 0 || treatmentBudget.image.temporal > 0 ||
+                treatmentBudget.image.neural > 0 || imageLab.hasImageEffects && imageLabLevel > 0)))
+
     private var toneCapacity = ToneLabController.Capacity(-1, false)
     private var lastToneMemoryCheck = 0L
     private var tonePowerLimited = false
@@ -369,7 +381,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val output = requestedBuffer
         val outputPixels = if (output != null) output.width.toLong() * output.height else width.toLong() * height
         return toneLab.constrain(toneCapacity.ceiling(treatmentBudget.image, videoWidth.toLong() * videoHeight,
-            outputPixels, fsrEnabled, devicePolicy.compactVideo || !treatmentBudget.toneDetail,
+            outputPixels, fsrEnabled, devicePolicy.compactVideo || !treatmentBudget.toneDetail || tvFilterBudget.shortEdge != null,
             interpolationSession, tonePowerLimited || constrainOptionalEffects))
     }
 
@@ -379,6 +391,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         imageComparison=value;aspectDrawer?.globalImageComparison=value.ordinal;fsrPerformance.reset()
         toneLab.resetCadence()
         automaticImageQuality.resetCadence()
+        tvFilterBudget.resetCadence()
         updateOutputBuffer()
         if (value != ImageComparison.PROCESSED) {
             frameInterpolation?.setEnabled(false, FrameGenerationPhase.COMPARISON)
@@ -396,6 +409,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if(imageLab==value.bounded())return
         // A temporary Original/Split comparison must not unlock a previously rejected tier.
         if (imageLab.autoToneLab != value.autoToneLab) toneLab.reset()
+        if (imageLab.copy(comparison=value.comparison) != value.bounded()) tvFilterBudget.reset()
         imageLab=value.bounded()
         imageLabLevel=requestedLabLevel(imageLab)
         fsrPerformance.reset();applyTreatmentBudget()
@@ -456,6 +470,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         reconstructionController.reset(reconstructionSettings.quality, constrainOptionalEffects || devicePolicy.compactVideo)
     }
     private fun resetTreatmentBudget() {
+        tvFilterBudget.reset()
         toneLab.reset()
         imageLabLevel=requestedLabLevel(imageLab)
         treatmentCuts.clear()
@@ -500,10 +515,16 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     fun setFsrSharpness(sharpness: Int) { fsrSharpness=sharpness.coerceIn(0,100);aspectDrawer?.fsrSharpness=fsrSharpness }
     fun setImageAdjustments(sharpness: Int,saturation: Int,brightness: Int=0,contrast: Int=100) {
+        val wasFiltered = tvFiltersActive
         this.brightness=brightness.coerceIn(-50,50);this.contrast=contrast.coerceIn(50,150)
         this.sharpness=sharpness.coerceIn(0,100); this.saturation=saturation.coerceIn(0,200)
         aspectDrawer?.sharpness=this.sharpness; aspectDrawer?.saturation=this.saturation
         aspectDrawer?.brightness=this.brightness;aspectDrawer?.contrast=this.contrast
+        if (wasFiltered != tvFiltersActive) {
+            tvFilterBudget.reset()
+            fsrPerformance.reset()
+            updateOutputBuffer()
+        }
     }
     fun touchCoordinates(x: Float,y: Float): Pair<Float,Float>? = VideoScalingPolicy.touchCoordinates(
         width,height,videoWidth,videoHeight,outputAspect,x,y)
@@ -542,6 +563,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     /** A new renderer has a new first-frame event for every session, including retries. */
     fun prepareForSession(expectedWidth: Int = 1920, expectedHeight: Int = 1080, directOutput: Boolean = false) {
         check(!released && renderer == null && !directOutputOnly && !rendererChanges.isLocked)
+        imageFilterSample = null
         directOutputOnly = directOutput
         directSetupStatus = null
         videoWidth = expectedWidth; videoHeight = expectedHeight
@@ -568,10 +590,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         frameRateHintRequested = false
         val id = generation
-        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context) },
+        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context,platform.television) },
             spatialFactory={ mode -> org.webrtc.SpatialProfileDrawer(context,mode==FsrMode.PULSO_DE_COR,mode.label,platform.television) },
             onScaleFailure={ mode,reason -> post { if(!released && generation==id && fsrMode==mode) fallbackFsr(reason) } },
-            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context) },onTreatmentFailure={ reason ->
+            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context,platform.television) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
@@ -613,7 +635,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                         if (videoWidth.toLong() * nextHeight != videoHeight.toLong() * nextWidth) {
                             onVideoAspectChanged?.invoke()
                         }
-                        if (videoWidth != nextWidth || videoHeight != nextHeight) toneLab.resetCadence()
+                        if (videoWidth != nextWidth || videoHeight != nextHeight) {
+                            toneLab.resetCadence()
+                            tvFilterBudget.reset()
+                        }
                         videoWidth = nextWidth
                         videoHeight = nextHeight
                         applyTreatmentBudget()
@@ -754,6 +779,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     else it
                 }
                 val canProbe = fullScreen && imageComparison == ImageComparison.PROCESSED &&
+                    tvFilterBudget.shortEdge == null &&
                     !interpolationSession && !imageLab.hasImageEffects && reconstructionSettings.strength == 0 &&
                     !treatmentBudget.image.spatial && !treatmentBudget.image.toneActive && treatmentBudget.image.temporal == 0 &&
                     treatmentBudget.image.neural == 0 && !systemMemoryPressure
@@ -777,8 +803,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 }
             }
         }
-        val target = upscaleTarget ?: viewport.takeIf { constrainedTvSurface }?.let(SurfaceMemoryBudget::cap)
+        val baseTarget = upscaleTarget ?: viewport.takeIf { constrainedTvSurface }?.let(SurfaceMemoryBudget::cap)
+        val target = if (tvFiltersActive && tvFilterBudget.shortEdge != null)
+            tvFilterBudget.cap(baseTarget ?: viewport) else baseTarget
         if(target!=requestedBuffer) {
+            tvFilterBudget.resetCadence()
             toneLab.resetCadence()
             cancelBufferVerification()
             fsrPerformance.reset()
@@ -807,7 +836,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }.also { postDelayed(it,2000) }
     }
     private fun handleOutputBufferFailure(reason: String) {
-        if (automaticScaling && automaticImageQuality.reduce("Surface rejected output")) updateOutputBuffer()
+        if (tvFiltersActive && tvFilterBudget.shortEdge != null) {
+            tvFilterBudget.rejectSize()
+            treatmentCuts.add("TV Surface rejected reduced size")
+            updateOutputBuffer()
+        } else if (automaticScaling && automaticImageQuality.reduce("Surface rejected output")) updateOutputBuffer()
         else fallbackFsr(reason)
     }
     private fun fallbackFsr(reason: String) {
@@ -816,10 +849,37 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         applyTreatmentBudget()
         updateOutputBuffer()
     }
+    // Sample on the UI thread at stats cadence, never query SurfaceHolder on the RTC callback.
+    private fun currentFilterSample(): ImageFilterSample? {
+        val frame = renderer?.holder?.surfaceFrame ?: return null
+        if (frame.isEmpty || compatibility || imageComparison != ImageComparison.PROCESSED) return null
+        val drawer = aspectDrawer ?: return null
+        val scale = if (fsrEnabled && !drawer.isFsrBypassed()) fsrMode else FsrMode.OFF
+        val image = drawer.treatment
+        val profile = when {
+            image.toneActive -> ImageProfiles.toneProfile(image.tone)
+            scale == FsrMode.FSR1 -> ImageProfile.FSR
+            scale == FsrMode.LINHA_CLARA -> ImageProfile.LINHA_CLARA
+            scale == FsrMode.PULSO_DE_COR -> ImageProfile.PULSO_DE_COR
+            image.spatial || image.temporal > 0 || image.neural > 0 || drawer.imageLab.hasImageEffects -> ImageProfile.CUSTOM
+            sharpness > 0 && image.sharpening == com.xcloud.tclnative.settings.ImageSharpening.RCAS_LUMA -> ImageProfile.LIGHT
+            sharpness > 0 || image.simpleSharpness > 0 || brightness != 0 || contrast != 100 || saturation != 100 -> ImageProfile.CUSTOM
+            else -> ImageProfile.ORIGINAL
+        }
+        val intensity = when {
+            image.toneActive -> image.toneIntensity
+            scale != FsrMode.OFF -> fsrSharpness
+            else -> sharpness
+        }
+        return ImageFilterSample(platform.television, profile, intensity, scale, image.simpleSharpness,
+            drawer.imageLabLevel, frame.width(), frame.height(), tvFiltersActive && tvFilterBudget.shortEdge != null)
+    }
+
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
     fun observeFsrPerformance(sampledAtMs: Long,metrics: StreamMetrics,foreground: Boolean) {
         if (directOutputOnly) return
         val now=android.os.SystemClock.elapsedRealtime()
+        imageFilterSample = currentFilterSample()
         val fresh=now>=sampledAtMs && now-sampledAtMs<=500
         val draws = allDraws.get()
         val targetFps = nominalPresentationFps
@@ -875,6 +935,27 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             frameInterpolation?.setEnabled(false, FrameGenerationPhase.POWER_SAVE, "Android power saving enabled")
             updateHighRateHint(false)
         }
+        // Give optional passes and output above the base tier their existing rollback first.
+        // For the remaining native filters, lower local fill cost before dropping the effect.
+        if (platform.television) {
+            val frame = renderer?.holder?.surfaceFrame
+            val width = frame?.width() ?: 0
+            val height = frame?.height() ?: 0
+            val ready = foreground && fresh && tvFiltersActive &&
+                (requestedBuffer?.let { it.width == width && it.height == height } != false) &&
+                (!automaticScaling || automaticImageQuality.output == AutomaticImageQuality.Tier.LIGHT) &&
+                (!automatic || toneLab.tier == ToneLabController.Tier.COMPACT) &&
+                (!fsrEnabled || minOf(width,height) <= 1080) && fsrDetailLevel == 0
+            val panelFps = display?.refreshRate?.takeIf { it.isFinite() && it >= 24f }?.let { kotlin.math.round(it).toInt() }
+            if (tvFilterBudget.observe(sampledAtMs, eglSubmissions.get(), metrics, minOf(targetFps, panelFps ?: targetFps),
+                    ready, width, height)) {
+                treatmentCuts.add("TV • ${tvFilterBudget.shortEdge}p")
+                applyTreatmentBudget()
+                fsrPerformance.reset()
+                updateOutputBuffer()
+                return
+            }
+        }
         val hasImageTreatment = treatmentBudget.image.active || treatmentBudget.image.simpleSharpness > 0
         val manualLab = !automatic && imageLabLevel > 0
         if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && !manualLab) ||
@@ -920,6 +1001,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun resetPerformanceCadence(videoStreamId: String? = null) {
         performanceVideoStreamId = videoStreamId
+        tvFilterBudget.resetCadence()
         toneLab.resetCadence()
         fsrPerformance.reset()
         automaticImageQuality.resetCadence()

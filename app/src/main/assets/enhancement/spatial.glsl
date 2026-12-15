@@ -53,12 +53,19 @@ uniform sampler2D scene_key;
 uniform bool use_scene;
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
- float y=lum(rgb),mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
+ float y=lum(rgb);
+ #ifdef TV_SINGLE_SAMPLE
+ // The quad already contains neighboring luma. Keep high-contrast HUD strokes
+ // without four more external texture reads or a separate edge texture.
+ float hud=smoothstep(.18,.45,max(abs(dFdx(y)),abs(dFdy(y))));
+ #else
+ float mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
  float hi=max(mid,max(max(l,r),max(u,d))),lo=min(mid,min(min(l,r),min(u,d)));
  float span=hi-lo;
  // The lab's thin-feature mask keeps bright text, reticles and HUD outlines legible.
  float thin=max(abs(l+r-2.*mid),abs(u+d-2.*mid));
  float hud=smoothstep(.18,.45,span)*smoothstep(.12,.35,thin);
+ #endif
  float envelope=y*(1.-y);
  float vivid=.60*(2.*y-1.)+.085+.36*(1.-smoothstep(.03,.24,y));
  float film=.32*(2.*y-1.)+.03+.57*(1.-smoothstep(0.,.43,y))-.12*smoothstep(.65,1.,y);
@@ -72,6 +79,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  }
  float change=envelope*mix(vivid,film,cinema);
 
+ #ifndef TV_SINGLE_SAMPLE
  // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
  float fine=mid-.25*(l+r+u+d);
  float detail=sign(fine)*max(abs(fine)-.008,0.)*mix(.48,.26,cinema)*(1.-sharpness);
@@ -87,6 +95,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float limit=min(.024,span*.14);
  change+=clamp(detail,-limit,limit)*textureWeight*min(1.,envelope*8.);
 
+ #endif
  // A shared chroma scale maintains hue. Leave already saturated primaries alone.
  float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
  // Limit additional chroma before it clips, independently of the tone curve.
@@ -103,6 +112,10 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
 }
 #endif
 void main(){
+ #ifdef TV_SINGLE_SAMPLE
+ vec3 c=sample(tc).rgb;
+ vec3 result=gradeSdr(c,c,c,c,c,c);
+ #else
  highp vec2 p=vec2(0.);vec3 c=at(p), result=c;
  vec3 west=at(p-vec2(1,0)),east=at(p+vec2(1,0));
  vec3 south=at(p-vec2(0,1)),north=at(p+vec2(0,1));
@@ -242,6 +255,7 @@ void main(){
  }
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);
+ #endif
  #endif
  if(finish_image){
   float y=dot(result,vec3(.299,.587,.114));result=mix(vec3(y),result,saturation);

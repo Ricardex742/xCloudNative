@@ -9,7 +9,7 @@ import org.json.JSONException;
 /** Draws the calibrated spatial profiles directly from WebRTC's input textures. */
 public final class SpatialProfileDrawer implements FsrUpscaler {
   // Numeric values are shared with the TV_QHD_MODE preprocessor switch.
-  private static final int STANDARD = 0, TV_CALIBRATED = 1, TV_LIGHT = 2;
+  private static final int STANDARD = 0, TV_CALIBRATED = 1, TV_LIGHT = 2, TV_NATIVE = 3;
   private static final String VERTEX =
       "attribute vec4 in_pos; attribute vec4 in_tc; uniform mat4 tex_mat; " +
       "varying highp vec2 tc; varying highp vec2 profile_uv; " +
@@ -217,6 +217,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       } catch (RuntimeException rejected) {
         // Some GLES2 drivers reject dynamically indexed fragment uniforms at link or draw time.
         if (tvMode == TV_CALIBRATED) tvKernelRejected = true;
+        else if (tvMode == TV_NATIVE) tvKernelRejected = true;
         else if (adaptiveOnly || tvMode == TV_LIGHT) throw rejected;
         else adaptiveOnly = true;
         release();
@@ -271,7 +272,11 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     }
     Kernel selected = null;
     int selectedTvMode = STANDARD;
-    if (compactScaling) {
+    if (television && outputWidth <= width && outputHeight <= height && !tvKernelRejected) {
+      // A subpixel shift alone becomes identity at 1:1. Share the neighborhood
+      // between the profile and manual sharpening, even on the compact TV tier.
+      selectedTvMode = TV_NATIVE;
+    } else if (compactScaling) {
       selectedTvMode = TV_LIGHT;
     } else if (television && width == 1920 && height == 1080 && outputWidth == 2560 && outputHeight == 1440) {
       selectedTvMode = preferLightTvScaling || tvKernelRejected || fragmentUniformVectors < 80 ? TV_LIGHT : TV_CALIBRATED;
@@ -321,7 +326,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     if (failure != null) return name + " · " + failure;
     if (drawnWidth == 0) return name + " · aguardando vídeo";
     return String.format(Locale.US, "%s · 1 passagem · %s · %dx%d", name,
-        drawnTvMode == TV_CALIBRATED ? "TV QHD calibrado" : drawnTvMode == TV_LIGHT ? (compactScaling ? "espacial leve" : "TV QHD leve") :
+        drawnTvMode == TV_NATIVE ? "TV nativo" : drawnTvMode == TV_CALIBRATED ? "TV QHD calibrado" : drawnTvMode == TV_LIGHT ? (compactScaling ? "espacial leve" : "TV QHD leve") :
         activePeriod > 0 ? activePeriod + "/" + (activePeriod - 1) + " calibrado" : "adaptativo", drawnWidth, drawnHeight);
   }
 

@@ -159,15 +159,30 @@ ramp=[v for x in range(256) for v in (x,x,x,255)]*4
 ramp_tex=texture(ramp,256,4)
 ramp_target=framebuffer(texture(None,256,4))
 grade_programs=[]
-for mask in (16,48,31,63):
-    code=(root / "app/build/reports/treatment-shaders" / f"spatial-{mask}.glsl").read_text()
-    for kind in ("OES","YUV"):
-        program(code,True,kind);checks+=1
-    grade=program(code,True)
+for mask in (16,48,31,63,80):
+    folder=root / "app/build/reports/treatment-shaders"
+    if mask==80:
+        # Compile the exact runtime adapter, including extension order and fallback
+        # on drivers without derivatives. Only the TV tone-only variant skips taps.
+        for kind in ("oes","yuv","rgb"):
+            code=(folder / f"tv-{kind}.frag").read_text()
+            program(code.replace("#ifdef GL_OES_standard_derivatives","#if 0"))
+            grade=program(code)
+            checks+=2
+        verify(uniform_location(grade,b"step_x")==-1 and uniform_location(grade,b"step_y")==-1,
+               "Single-sample TV grade must not request neighbor coordinates")
+    else:
+        code=(folder / f"spatial-{mask}.glsl").read_text()
+        for kind in ("OES","YUV"):
+            program(code,True,kind);checks+=1
+        grade=program(code,True)
     grade_programs.append(grade)
     for cinema in (0.,1.):
         settings={"finish_image":1,"cinema":cinema,"tone_amount":1.}
         pixels=draw(grade,{"rgb_tex":ramp_tex},256,4,settings,target=ramp_target)
+        if mask==80:
+            reference=draw(grade_programs[0],{"rgb_tex":ramp_tex},256,4,settings,target=ramp_target)
+            verify(max(abs(a-b) for a,b in zip(pixels,reference))<=1,"TV must retain both SDR curves")
         values=pixels[:1024:4]
         verify(pixels[0::4]==pixels[1::4]==pixels[2::4],"Neutral ramp has a color cast")
         verify(values[0]==0 and values[-1]==255 and all(0<=b-a<=2 for a,b in zip(values,values[1:])),
@@ -234,7 +249,7 @@ _,left=exposure(halves,bright,1.,crop)
 crop[12]=.5
 _,right=exposure(halves,dark,1.,crop)
 verify(abs(left-low)<=1 and abs(right-high)<=1,"Meter must follow the decoder crop")
-for grade in grade_programs[:2]:
+for grade in (grade_programs[0],grade_programs[1],grade_programs[-1]):
     def adaptive_grade(key,cinema=1.,amount=.75):
         return draw(grade,{"rgb_tex":ramp_tex,"scene_key":key},256,4,
                     {"finish_image":1,"cinema":cinema,"tone_amount":amount,"use_scene":1},

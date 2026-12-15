@@ -255,7 +255,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         if(!value) { probeAt=null; token=null; stalled=false; health.resetObservation() }
     }
     @Synchronized fun add(now: Long,m: StreamMetrics,i: InputMetrics,submittedToken: Long? = null,
-                          generation: GenerationSample? = null) {
+                          generation: GenerationSample? = null, imageFilter: ImageFilterSample? = null) {
         if(start==null || frozen || now<=lastSample) return
         val previousTime=lastSample
         lastSample=now; input=i
@@ -271,7 +271,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         val seconds=minOf(interval,elapsed).takeIf { it.isFinite() && it>0 && it<=10 } ?: return
         samples++
         observed+=seconds
-        health.sample(now - start!!, m, submittedToken, generation)
+        health.sample(now - start!!, m, submittedToken, generation, imageFilter)
         fun add(k: ReportMetric,v: Double?,w: Double=seconds)=values.getValue(k).add(v,w)
         add(ReportMetric.RTT,m.rttMs); add(ReportMetric.LOSS,m.packetLossPercent); add(ReportMetric.JITTER,m.jitterMs)
         add(ReportMetric.FPS,m.fps); add(ReportMetric.BITRATE,m.bitrateMbps)

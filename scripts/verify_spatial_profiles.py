@@ -233,9 +233,28 @@ if __name__ == '__main__':
     # and in the adaptive path used when the stream already fills its output buffer.
     edge = bytes(value for y in range(h) for x in range(w)
                  for value in ((100,100,100,255) if x < w//2 else (156,156,156,255)))
-    for period, mode in [(0,0),(3,0),(4,1),(0,2)]:
+    # A phase-only displacement used to leave a native-resolution TV image unchanged.
+    native = program(0,tv_mode=3)
+    program(0,'YUV',3)
+    if oes_available:
+        program(0,'OES',3)
+    for uniform in ('source_size','step_x','step_y','strength','simple_sharpness','vivid'):
+        assert uniform_location(native,uniform.encode()) >= 0, uniform
+    for ow,oh in [(w,h),(20,15),(16,12)]:
+        for vivid in (0,1):
+            filtered = [draw(native,edge,w,h,ow,oh,vivid=vivid,tv_mode=3,strength=level)
+                        for level in (0,.5,1)]
+            row = 4*ow*(oh//2)
+            before,half,full = (frame[row:row+4*ow:4] for frame in filtered)
+            if not vivid:
+                assert before[0]==full[0] and before[-1]==full[-1]
+            else:
+                assert before[0]>full[0] and before[-1]<full[-1]
+            assert max(abs(a-b) for a,b in zip(before,full)) >= 2, (ow,vivid,before,full)
+            assert max(abs(a+b-2*c) for a,b,c in zip(before,full,half)) <= 2
+    for period, mode in [(0,0),(3,0),(4,1),(0,2),(0,3)]:
         shader = program(period, tv_mode=mode)
-        test_w, test_h = (36,27) if period == 3 else (32,24) if mode else (w,h)
+        test_w, test_h = (36,27) if period == 3 else (32,24) if mode in (1,2) else (w,h)
         # A common sharpness setting must not hide the color profile, even at native size.
         neutral, vivid_color = (draw(shader,patch,w,h,test_w,test_h,period,v,mode,simple_sharpness=1)
                                 for v in (0,1))

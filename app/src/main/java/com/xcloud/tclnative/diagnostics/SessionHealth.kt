@@ -2,6 +2,8 @@ package com.xcloud.tclnative.diagnostics
 
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import com.xcloud.tclnative.renderer.FrameGenerationPhase
+import com.xcloud.tclnative.settings.FsrMode
+import com.xcloud.tclnative.settings.ImageProfile
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,16 +31,39 @@ data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phas
     }
 }
 
+/** Effective native renderer settings and the observed video Surface, without device identifiers. */
+data class ImageFilterSample(val television: Boolean, val profile: ImageProfile, val intensity: Int,
+                             val scaling: FsrMode, val simpleSharpness: Int, val labLevel: Int,
+                             val width: Int, val height: Int, val reduced: Boolean) {
+    internal fun json() = JSONObject().put("tv", television).put("profile", profile.name)
+        .put("intensity", intensity).put("scaling", scaling.name).put("simpleSharpness", simpleSharpness)
+        .put("labLevel", labLevel).put("surfaceWidth", width).put("surfaceHeight", height).put("reduced", reduced)
+
+    companion object {
+        internal fun read(value: JSONObject?): ImageFilterSample? {
+            if (value == null) return null
+            val profile = ImageProfile.entries.firstOrNull { it.name == value.optString("profile") } ?: return null
+            val scaling = FsrMode.entries.firstOrNull { it.name == value.optString("scaling") } ?: return null
+            val width = value.optInt("surfaceWidth").takeIf { it in 1..16384 } ?: return null
+            val height = value.optInt("surfaceHeight").takeIf { it in 1..16384 } ?: return null
+            return ImageFilterSample(value.optBoolean("tv"), profile, value.optInt("intensity").coerceIn(0,100),
+                scaling, value.optInt("simpleSharpness").coerceIn(0,100), value.optInt("labLevel").coerceIn(0,3),
+                width, height, value.optBoolean("reduced"))
+        }
+    }
+}
+
 data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bitrate: Double?,
                        val fps: Double?, val displayedFps: Double?, val jitter: Double? = null,
                        val buffer: Double? = null, val decode: Double? = null, val droppedPerSecond: Double? = null,
                        val receivedRate: Double? = null, val decodedRate: Double? = null,
-                       val generation: GenerationSample? = null) {
+                       val generation: GenerationSample? = null, val imageFilter: ImageFilterSample? = null) {
     internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
         .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
         .put("jitterMs", jitter.validMetric()).put("bufferMs", buffer.validMetric()).put("decodeMs", decode.validMetric())
         .put("droppedFramesPerSecond", droppedPerSecond.validMetric())
         .put("frameGeneration", generation?.json())
+        .put("imageFilter", imageFilter?.json())
         .put("receivedRate", receivedRate.validMetric()).put("decodedRate", decodedRate.validMetric())
 }
 
@@ -65,7 +90,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                 if (ms < 0) null else HealthPoint(ms, p.number("rttMs"), p.number("lossPercent"),
                     p.number("bitrateMbps"), p.number("decodedFps"), p.number("submittedFps"), p.number("jitterMs"),
                     p.number("bufferMs"), p.number("decodeMs"), p.number("droppedFramesPerSecond"),
-                    p.number("receivedRate"), p.number("decodedRate"), GenerationSample.read(p.optJSONObject("frameGeneration")))
+                    p.number("receivedRate"), p.number("decodedRate"), GenerationSample.read(p.optJSONObject("frameGeneration")),
+                    ImageFilterSample.read(p.optJSONObject("imageFilter")))
             }, readList("events", MAX_EVENTS) { e ->
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
@@ -95,7 +121,8 @@ internal class SessionHealthRecorder {
         networkWarning = false
     }
 
-    fun sample(ms: Long, m: StreamMetrics, submitted: Long?, generation: GenerationSample? = null) {
+    fun sample(ms: Long, m: StreamMetrics, submitted: Long?, generation: GenerationSample? = null,
+               imageFilter: ImageFilterSample? = null) {
         val previous = lastAt
         val token = lastToken
         val delta = previous?.let { ms - it }
@@ -112,7 +139,7 @@ internal class SessionHealthRecorder {
         val received = interval?.let { m.receivedFrames?.div(it) }
         val decoded = interval?.let { m.decodedFrames?.div(it) }
         points.addLast(HealthPoint(ms, m.rttMs, m.packetLossPercent, m.bitrateMbps, m.fps, displayed,
-            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded, generation))
+            m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded, generation, imageFilter))
         val issue = when {
             received != null && received >= 10 && decoded == 0.0 -> HealthEventKind.DECODER_STALL
             decoded != null && decoded >= 20 && displayed != null && displayed < decoded * 0.4 ->

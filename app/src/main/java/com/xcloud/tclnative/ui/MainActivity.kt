@@ -3567,7 +3567,8 @@ open class MainActivity : Activity() {
                             val metrics = localVideo.enrich(rtcMetrics, now, submissions,
                                 android.os.Process.getElapsedCpuTime(), surfaceRenderer.directOutputState())
                             timeline.observe(token, metrics.codec, metrics.width, metrics.height)
-                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,submissions,surfaceRenderer.generationSample())
+                            streamHistory.add(now,metrics,input); tracker.add(now,metrics,input,submissions,
+                                surfaceRenderer.generationSample(),surfaceRenderer.imageFilterSample)
                             runOnUiThread {
                                 if (current()) {
                                     if (!compatible) surfaceRenderer.observeFsrPerformance(now, metrics,

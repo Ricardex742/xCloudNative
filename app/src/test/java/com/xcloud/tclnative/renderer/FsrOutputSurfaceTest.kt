@@ -29,6 +29,64 @@ import org.robolectric.annotation.Implementation
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],shadows=[RecordingSurfaceShadow::class])
 class FsrOutputSurfaceTest {
+    @Test fun tvKeepsEachFilterAndItsIntensityWhenReducingOnlyTheVideoSurface() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(c.get(), DevicePlatform(true,false,false))
+        val drawer = AspectVideoDrawer(false)
+        val view = OutputSurfaceViewRenderer(c.get())
+        owner.layout(0,0,1920,1080)
+        ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
+        ReflectionHelpers.setField(owner,"renderer",view)
+        val draws = ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
+        val submitted = ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
+        val source = StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,
+            receivedFrames=60,decodedFrames=43)
+        fun apply(value: PlaybackSettings) {
+            val image = ImageProfiles.forRendering(value)
+            owner.setImageAdjustments(image.sharpness,image.saturation,image.brightness,image.contrast)
+            owner.setImageTreatment(image.imageTreatment)
+            owner.setImageLab(image.imageLab)
+            owner.setFsr(image.fsr,image.fsrSharpness,image.fsrOutput)
+        }
+        fun sample(rate: Long, count: Int) = repeat(count) {
+            draws.addAndGet(rate)
+            submitted.addAndGet(rate)
+            owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),source,true)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        }
+        try {
+            val dimensions = owner.displayDimensions()
+            for (profile in ImageProfile.entries.filter { it.adjustable }) {
+                val selected = ImageProfiles.apply(PlaybackSettings(), profile)
+                apply(ImageProfiles.withIntensity(selected,1))
+                sample(43,5)
+                sample(60,3)
+                val filter = checkNotNull(owner.imageFilterSample)
+                assertEquals(profile, filter.profile)
+                assertEquals(1,filter.intensity)
+                assertTrue(filter.reduced)
+                assertEquals(1600,filter.width)
+                assertEquals(900,filter.height)
+                assertEquals(dimensions,owner.displayDimensions())
+                assertEquals(.25f to .5f,owner.touchCoordinates(480f,540f))
+                apply(ImageProfiles.withIntensity(selected,0))
+                sample(43,7)
+                assertFalse(checkNotNull(owner.imageFilterSample).reduced)
+                assertEquals(1080,checkNotNull(owner.imageFilterSample).height)
+            }
+            apply(PlaybackSettings(imageTreatment=ImageTreatmentSettings(simpleSharpness=80)))
+            sample(43,6)
+            assertEquals(80,owner.imageFilterSample?.simpleSharpness)
+            assertEquals(900,owner.imageFilterSample?.height)
+            apply(PlaybackSettings(imageTreatment=ImageTreatmentSettings(autoProtect=false,simpleSharpness=80)))
+            sample(43,10)
+            assertEquals(1080,owner.imageFilterSample?.height)
+        } finally {
+            runBlocking { owner.release() }
+            c.pause().stop().destroy()
+        }
+    }
+
     @Test fun toneSelectionReachesTheNativeDrawerAndReportsTheActualComparison() {
         val c = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(c.get())
