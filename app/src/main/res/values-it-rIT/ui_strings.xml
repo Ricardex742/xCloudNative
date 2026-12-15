@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Gioca su questa TV e richiedi di nuovo il canale quando ci sono giochi recenti."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"In pausa per il risparmio energetico"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"In pausa per temperatura elevata"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"In attesa di una frequenza di aggiornamento compatibile"</string>
 </resources>

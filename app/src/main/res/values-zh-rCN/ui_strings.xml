@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"在此电视上玩游戏，等有最近玩过的游戏后，再次申请频道。"</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"已因省电模式暂停"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"已因设备发热暂停"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待兼容的刷新率"</string>
 </resources>

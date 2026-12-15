@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check the shipped single-pass image profiles on the software GLES renderer."""
 import math
+import random
+import statistics
 
 from gles_test_context import *
 
@@ -27,7 +29,7 @@ delete_tex = gl('glDeleteTextures', None, integer, C.POINTER(uint))
 get_error = gl('glGetError', uint)
 
 
-def program(period, kind='RGB', tv_mode=0):
+def program(period, kind='RGB', tv_mode=0, fine_detail=False):
     sampler = 'uniform sampler2D video; vec4 sample(vec2 uv){return texture2D(video,uv);}'
     extension = ''
     if kind == 'OES':
@@ -37,6 +39,8 @@ def program(period, kind='RGB', tv_mode=0):
         sampler = ('uniform sampler2D y_tex,u_tex,v_tex; vec4 sample(vec2 p){'
                    'float y=texture2D(y_tex,p).r,u=texture2D(u_tex,p).r-.5,v=texture2D(v_tex,p).r-.5;'
                    'return vec4(y+1.4*v,y-.34*u-.71*v,y+1.77*u,1.);}')
+    if fine_detail:
+        extension += '#define PROFILE_FINE_DETAIL 1\n'
     fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PERIOD {period}\n#define TV_QHD_MODE {tv_mode}\n{sampler}\n{SHADER}'
     result = create_program()
     attach_shader(result, compile_source(0x8B31, VERTEX))
@@ -160,9 +164,52 @@ def expected_pixel(pixels, iw, ih, x, y, period):
     return [round(max(0., min(255., channel))) for channel in out]
 
 
+def verify_fine_detail(reference, oes_available):
+    fine = program(0, fine_detail=True)
+    program(0, 'YUV', fine_detail=True)
+    if oes_available:
+        external = program(0, 'OES', fine_detail=True)
+    width, height = 48, 32
+    rng = random.Random(84)
+
+    def gray(level):
+        return (level, level, level)
+
+    def pattern(pixel):
+        return bytes(c for y in range(height) for x in range(width) for c in (*pixel(x, y), 255))
+
+    strokes = pattern(lambda x, y: (129, 119, 105) if x % 8 == 4 else (97, 87, 73))
+    texture = pattern(lambda x, y: gray(128 + 10 * (-1)**(x+y)))
+    protected = [
+        pattern(lambda x, y: gray(235 if x % 9 == 3 or y % 17 == 9 else 12)),
+        pattern(lambda x, y: gray(28 if x < width//2 else 212)),
+        pattern(lambda x, y: (255, 0, 0) if x % 8 == 4 else (0, 0, 255)),
+        pattern(lambda x, y: (69, 102, 176)),
+        pattern(lambda x, y: gray(128 + rng.randint(-3, 3))),
+    ]
+    noise = pattern(lambda x, y: gray(128 + rng.randint(-6, 6)))
+    for vivid in (0, 1):
+        def render(shader, image, **options):
+            return draw(shader, image, width, height, width, height, vivid=vivid, **options)
+
+        before, after = (render(shader, strokes) for shader in (reference, fine))
+        assert 1 <= after[16] - before[16] <= 3
+        if vivid:
+            assert after[16] - after[18] > before[16] - before[18]
+        assert render(fine, strokes, strength=0) == strokes
+        if oes_available:
+            assert render(external, strokes, external=True) == after
+        assert statistics.pstdev(render(fine, texture)[::4]) > statistics.pstdev(render(reference, texture)[::4])
+        for image in protected:
+            assert render(fine, image) == render(reference, image)
+        a, b = render(reference, noise), render(fine, noise)
+        assert max(abs(x-y) for x, y in zip(a, b)) <= 1
+
+
 if __name__ == '__main__':
     adaptive = program(0)
     oes_available = b'GL_OES_EGL_image_external ' in (get_string(0x1F03) or b'') + b' '
+    verify_fine_detail(adaptive, oes_available)
     w, h = 24, 18
     pixels = bytes(value for y in range(h) for x in range(w)
                    for value in ((x * 61 + y * 19) % 256, (x * 23 + y * 71) % 256,

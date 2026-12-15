@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"이 TV에서 게임을 플레이하고 최근 게임이 표시되면 채널을 다시 요청하세요."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"절전 모드로 일시 중지됨"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"발열로 일시 중지됨"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"호환되는 화면 주사율을 기다리는 중"</string>
 </resources>

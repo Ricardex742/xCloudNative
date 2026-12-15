@@ -35,8 +35,10 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
                 fastIntervals[nativeRun % fastIntervals.size] = delta
                 nativeRun++
             } else nativeRun = 0
+            // Check the moving window for both clocks. A stream of 20 ms timestamps
+            // fits the per-frame jitter bound but is sustained 50 fps, not nominal 60.
             val stable = nativeRun >= fastIntervals.size &&
-                (!arrivalTimed || fastIntervals.average() in 14_500_000.0..18_500_000.0)
+                fastIntervals.average() in 14_500_000.0..18_500_000.0
             return Decision(if (stable) Action.INTERPOLATE else Action.PASS, delta, difference)
         }
         val stable = nativeThirty.observe(delta, arrivalTimed)

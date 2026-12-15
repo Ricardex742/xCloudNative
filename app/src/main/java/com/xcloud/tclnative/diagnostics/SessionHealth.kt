@@ -11,22 +11,26 @@ import org.json.JSONObject
 data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phase: FrameGenerationPhase,
                             val generated: Long, val preserved: Long, val missed: Long,
                             val timingSkips: Long = 0, val replaced: Long = 0,
-                            val workloadReductions: Int = 0, val workP95Ms: Double? = null) {
+                            val workloadReductions: Int = 0, val workP95Ms: Double? = null,
+                            val sourceFps: Int? = null, val thermalStatus: Int? = null) {
     internal fun json() = JSONObject().put("displayHz", displayHz.validMetric()).put("targetFps", targetFps)
         .put("phase", phase.name).put("generated", generated).put("preserved", preserved).put("missed", missed)
         .put("timingSkips", timingSkips).put("replaced", replaced)
         .put("workloadReductions", workloadReductions).put("workP95Ms", workP95Ms.validMetric())
+        .put("sourceFps", sourceFps).put("thermalStatus", thermalStatus)
 
     companion object {
         internal fun read(value: JSONObject?): GenerationSample? {
             if (value == null) return null
             val phase = FrameGenerationPhase.entries.firstOrNull { it.name == value.optString("phase") } ?: return null
-            val target = value.optInt("targetFps").takeIf { it in 60..120 } ?: return null
+            val source = value.optInt("sourceFps").takeIf { it == 30 || it == 60 }
+            val target = value.optInt("targetFps").takeIf { it in 60..120 || it == 30 && source == 30 } ?: return null
             return GenerationSample(value.number("displayHz"), target, phase,
                 value.optLong("generated").coerceAtLeast(0), value.optLong("preserved").coerceAtLeast(0),
                 value.optLong("missed").coerceAtLeast(0),
                 value.optLong("timingSkips").coerceAtLeast(0), value.optLong("replaced").coerceAtLeast(0),
-                value.optInt("workloadReductions").coerceAtLeast(0), value.number("workP95Ms"))
+                value.optInt("workloadReductions").coerceAtLeast(0), value.number("workP95Ms"),
+                source, value.optInt("thermalStatus", -1).takeIf { it in 0..6 })
         }
     }
 }

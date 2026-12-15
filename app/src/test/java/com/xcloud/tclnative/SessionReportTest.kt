@@ -77,6 +77,10 @@ class SessionReportTest {
         val points = SessionHealth.read(health).points
         assertNull(points.first().generation)
         assertEquals(generation, points.last().generation)
+        val paused = generation.copy(phase = com.xcloud.tclnative.renderer.FrameGenerationPhase.THERMAL,
+            sourceFps = 30, targetFps = 30, thermalStatus = 2)
+        assertEquals(paused, GenerationSample.read(paused.json()))
+        assertNull(GenerationSample.read(paused.json().put("thermalStatus",99))?.thermalStatus)
         assertEquals(90.0, points.last().displayedFps!!, 0.01)
     }
 

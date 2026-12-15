@@ -6,6 +6,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -87,10 +88,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != android.view.View.VISIBLE) {
-            frameInterpolation?.setEnabled(false)
-            updateHighRateHint(false)
-        }
+        if (frameInterpolation != null) refreshGenerationRate()
     }
     override fun onDetachedFromWindow() {
         stopWatchingDisplay();cancelBufferVerification();super.onDetachedFromWindow()
@@ -239,9 +237,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var pacedSink: FramePacedVideoSink?=null
     @Volatile private var frameInterpolation: MotionFrameSink?=null
     @Volatile private var activeDisplayHz: Float? = null
+    @Volatile private var generationThermalStatus: Int? = null
     @Volatile internal var imageFilterSample: ImageFilterSample? = null
         private set
-    internal fun generationSample() = frameInterpolation?.sample(activeDisplayHz)
+    internal fun generationSample() = frameInterpolation?.sample(activeDisplayHz, generationThermalStatus)
     private var interpolationSession=false
     private var interpolationMode = ExperimentalFrameGeneration.OFF
     private var pacingMode=PresentationPacing.OFF
@@ -282,38 +281,46 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val nominalPresentationFps get() = eglFpsLimit.takeIf { it > 0 } ?: 60
     private var highRateHint = 0
     private var requestedHz = 0f
-    private fun activeTarget(mode: ExperimentalFrameGeneration) = mode.targetFps(display?.refreshRate ?: 0f)
     private fun highRateWindow() = presentationFps == 0 &&
         (context as? android.app.Activity)?.let { !it.isInMultiWindowMode && !it.isInPictureInPictureMode } == true
 
-    private fun refreshGenerationRate() {
-        if (interpolationMode.sourceFps != 60) return
-        val motion = frameInterpolation ?: return
-        if (!motion.acceptingGeneration) return updateHighRateHint(false)
-        if (!highRateWindow()) return suspendHighRateGeneration()
-        val power = context.getSystemService(android.os.PowerManager::class.java)
-        if (power?.isPowerSaveMode == true) return suspendHighRateGeneration(FrameGenerationPhase.POWER_SAVE)
-        if (thermalLimitReached(power)) return suspendHighRateGeneration(FrameGenerationPhase.THERMAL)
-        // The window request is asynchronous. Only the rate Android actually grants enables work.
-        motion.updateDisplayTarget(activeTarget(interpolationMode))
-        updateHighRateHint(true)
+    private fun thermalStatus(power: PowerManager?): Int? {
+        if (Build.VERSION.SDK_INT < 29 || power == null) return null
+        return runCatching { power.currentThermalStatus }.getOrNull()
+            ?.takeIf { it in PowerManager.THERMAL_STATUS_NONE..PowerManager.THERMAL_STATUS_SHUTDOWN }
     }
 
-    private fun thermalLimitReached(power: android.os.PowerManager?) =
-        Build.VERSION.SDK_INT >= 29 && power != null &&
-            power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+    private fun thermalLimitReached(status: Int?) =
+        Build.VERSION.SDK_INT >= 29 && status != null && status >= PowerManager.THERMAL_STATUS_MODERATE
 
-    internal fun suspendHighRateGeneration(why: FrameGenerationPhase = FrameGenerationPhase.UNSUPPORTED) {
+    private fun generationTarget(mode: ExperimentalFrameGeneration): GenerationTarget {
+        val power = context.getSystemService(PowerManager::class.java)
+        generationThermalStatus = thermalStatus(power)
+        activeDisplayHz = display?.takeIf { it.isValid }?.let {
+            GenerationTarget.effectiveHz(it.refreshRate, it.mode.refreshRate)
+        }
+        val ready = windowVisibility == VISIBLE && (mode.sourceFps != 60 || highRateWindow())
+        return GenerationTarget.select(mode, activeDisplayHz, ready, power?.isPowerSaveMode == true,
+            thermalLimitReached(generationThermalStatus))
+    }
+
+    private fun refreshGenerationRate() {
+        val motion = frameInterpolation ?: return
+        if (!motion.acceptingGeneration) return updateHighRateHint(false)
+        val target = generationTarget(interpolationMode)
+        motion.updateDisplayTarget(target.fps, target.pause ?: FrameGenerationPhase.WAITING_DISPLAY)
+        updateHighRateHint(interpolationMode.sourceFps == 60 && highRateWindow() && windowVisibility == VISIBLE &&
+            (target.pause == null || target.pause == FrameGenerationPhase.WAITING_DISPLAY))
+    }
+
+    internal fun suspendHighRateGeneration() {
         if (interpolationMode.sourceFps != 60) return
-        // A temporary Android restriction must not retire the user's display-limit session.
-        if (interpolationMode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
-            frameInterpolation?.updateDisplayTarget(60, why)
-        else frameInterpolation?.setEnabled(false, why, "high refresh unavailable: $why")
+        frameInterpolation?.updateDisplayTarget(60, FrameGenerationPhase.WAITING_DISPLAY)
         updateHighRateHint(false)
     }
 
     private fun updateHighRateHint(enabled: Boolean) {
-        val rate = if (enabled) maxOf(activeTarget(interpolationMode), interpolationMode.targetFps(requestedHz)) else 0
+        val rate = if (enabled) interpolationMode.targetFps(maxOf(activeDisplayHz ?: 0f, requestedHz)) else 0
         if (highRateHint == rate) return
         highRateHint = rate
         renderer?.holder?.let(::applyFrameRateHint)
@@ -890,13 +897,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 applyTreatmentBudget();fsrPerformance.reset()
             }
         }
-        if (frameInterpolation != null) activeDisplayHz = display?.refreshRate
+        refreshGenerationRate()
         frameInterpolation?.observePresentation(draws, now, foreground && fresh)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         val automatic = autoToneLab
         val checkTone = treatmentBudget.toneDetail && requestedTreatment.autoProtect
         val limited = (automatic || checkTone || automaticScaling) &&
-            (power?.isPowerSaveMode == true || thermalLimitReached(power))
+            (power?.isPowerSaveMode == true || thermalLimitReached(thermalStatus(power)))
         if (automatic) {
             tonePowerLimited = limited
             if (lastToneMemoryCheck == 0L || now - lastToneMemoryCheck >= 5_000) refreshToneCapacity(now)
@@ -928,12 +935,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     foreground && fresh && validSurface, automaticFps)
             }
             if (changed) updateOutputBuffer()
-        }
-        if (interpolationMode.sourceFps == 60) {
-            refreshGenerationRate()
-        } else if (power?.isPowerSaveMode == true) {
-            frameInterpolation?.setEnabled(false, FrameGenerationPhase.POWER_SAVE, "Android power saving enabled")
-            updateHighRateHint(false)
         }
         // Give optional passes and output above the base tier their existing rollback first.
         // For the remaining native filters, lower local fill cost before dropping the effect.
@@ -1043,16 +1044,17 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             lab.comparison==ImageComparison.PROCESSED && imageComparison==ImageComparison.PROCESSED &&
             !compatibility && presentationFps != 30
         val glVersion=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-        val power=context.getSystemService(android.os.PowerManager::class.java)
         val highRate = lab.frameGeneration.sourceFps == 60
-        val eligible = glVersion >= 0x30000 && !constrainOptionalEffects && power?.isPowerSaveMode != true &&
-            (!highRate || highRateWindow() && !thermalLimitReached(power) &&
-                (activeTarget(lab.frameGeneration) > 60 || lab.frameGeneration.targetFps(requestedHz) > 60))
+        // Power, window and panel state can change after the track arrives. Install a
+        // pass-through sink even when paused. Its GPU backend is created only on demand.
+        val eligible = glVersion >= 0x30000 && !constrainOptionalEffects && (!highRate || presentationFps == 0)
         val motion=if(requestedGeneration && eligible) {
+            val initial = generationTarget(lab.frameGeneration)
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
             MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate)},scheduler,
-                sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = activeTarget(lab.frameGeneration),
+                sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = initial.fps,
+                initialPause = initial.pause ?: FrameGenerationPhase.WAITING_DISPLAY,
                 suspendOnPerformance = lab.frameGeneration.suspendOnPerformance)
         }else null
         // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
@@ -1060,12 +1062,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         if (eglFpsLimit == 60) {
             if (motion != null) view.disableFpsReduction() else view.setFpsReduction(60f)
         }
-        activeDisplayHz = display?.refreshRate
         frameInterpolation=motion
         interpolationSession = motion != null
         updateOutputBuffer()
         interpolationMode = if (motion != null) lab.frameGeneration else ExperimentalFrameGeneration.OFF
-        updateHighRateHint(motion != null && highRate)
+        refreshGenerationRate()
         applyTreatmentBudget()
         val paced=if(motion==null && pacingMode==PresentationPacing.SMOOTH && !compatibility) FramePacedVideoSink(delivery,failed={ error ->
             post { if (acceptsDelivery()) onRenderError?.invoke(error) }
@@ -1130,6 +1131,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val motion = frameInterpolation
         val paced = pacedSink
         frameInterpolation = null
+        generationThermalStatus = null
+        activeDisplayHz = null
         interpolationMode = ExperimentalFrameGeneration.OFF
         updateHighRateHint(false)
         pacedSink = null
@@ -1189,14 +1192,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         if(!imageLab.enabled || imageLab.frameGeneration==ExperimentalFrameGeneration.OFF) return null
         val gl=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-        val power = context.getSystemService(android.os.PowerManager::class.java)
         val highRate = imageLab.frameGeneration.sourceFps == 60
+        // Without an installed sink a transient sensor reading cannot pause generation.
         return FrameGenerationSnapshot(when {
-            compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
-                (highRate && (!highRateWindow() || activeTarget(imageLab.frameGeneration) <= 60)) ->
+            directOutputOnly || compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
+                (highRate && presentationFps != 0) ->
                 FrameGenerationPhase.UNSUPPORTED
-            power?.isPowerSaveMode == true -> FrameGenerationPhase.POWER_SAVE
-            highRate && thermalLimitReached(power) -> FrameGenerationPhase.THERMAL
             imageComparison!=ImageComparison.PROCESSED || imageLab.comparison!=ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
             else -> FrameGenerationPhase.NEXT_SESSION
         }).text()

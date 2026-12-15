@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Bu TV’de oyun oynayın ve son oynanan oyunlar olduğunda kanalı tekrar isteyin."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Güç tasarrufu nedeniyle duraklatıldı"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Isınma nedeniyle duraklatıldı"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Uyumlu ekran yenileme hızı bekleniyor"</string>
 </resources>

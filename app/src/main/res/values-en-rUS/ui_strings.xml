@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Play on this TV and request the channel again once there are recent games."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Paused for battery saver"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Paused to cool down"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Waiting for a compatible refresh rate"</string>
 </resources>

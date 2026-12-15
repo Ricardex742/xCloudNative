@@ -216,8 +216,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         render(kind, texture, textures, matrix, fw, fh, x, y, w, h);
       } catch (RuntimeException rejected) {
         // Some GLES2 drivers reject dynamically indexed fragment uniforms at link or draw time.
-        if (tvMode == TV_CALIBRATED) tvKernelRejected = true;
-        else if (tvMode == TV_NATIVE) tvKernelRejected = true;
+        if (tvMode == TV_CALIBRATED || tvMode == TV_NATIVE) tvKernelRejected = true;
         else if (adaptiveOnly || tvMode == TV_LIGHT) throw rejected;
         else adaptiveOnly = true;
         release();
@@ -305,7 +304,10 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
       tvMode = selectedTvMode;
       activeKernel = selected;
       int period = selected == null ? 0 : selected.period;
-      String code = "#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n" + shaderSource;
+      // Keep the compact path and the retry after a driver rejection on the simpler shader.
+      boolean fineDetail = !television && !adaptiveOnly && tvMode == STANDARD && period == 0;
+      String code = "#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n"
+          + (fineDetail ? "#define PROFILE_FINE_DETAIL 1\n" : "") + shaderSource;
       drawers = new TextureDrawers<>(() -> new Drawer(code, new Parameters(vivid, activeKernel)));
     }
     previousWidth = width;

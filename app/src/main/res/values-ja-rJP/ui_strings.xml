@@ -1712,4 +1712,5 @@
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"このテレビでゲームをプレイし、最近プレイしたゲームが表示されてから再度チャンネルをリクエストしてください。"</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"省電力モードのため一時停止中"</string>
     <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"発熱のため一時停止中"</string>
+    <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"対応するリフレッシュレートを待っています"</string>
 </resources>

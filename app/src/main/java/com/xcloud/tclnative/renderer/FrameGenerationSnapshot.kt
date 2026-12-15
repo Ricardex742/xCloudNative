@@ -1,16 +1,41 @@
 package com.xcloud.tclnative.renderer
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import java.util.Locale
 
 enum class FrameGenerationPhase(private val source: String) {
     OFF("Desativada"), WAITING("Aguardando conteúdo estável a 30 FPS"),
     WAITING_60("Aguardando conteúdo estável a 60 FPS"), ACTIVE("Ativa"), ORIGINAL("Imagem original"),
+    WAITING_DISPLAY("Aguardando taxa de atualização compatível"),
     UNSUPPORTED("Indisponível neste aparelho ou modo"), NEXT_SESSION("Aplica na próxima partida"),
     POWER_SAVE("Pausada pela economia de energia"), THERMAL("Pausada por aquecimento"),
     PROTECTED("Suspensa pela proteção de desempenho"), LATE("Quadros gerados fora do prazo"),
     ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
     val label get()=UiText.text(source)
+}
+
+/** Only an active display rate can authorize synthesis. The requested mode is just a hint. */
+internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPhase? = null) {
+    companion object {
+        fun effectiveHz(appHz: Float, panelHz: Float): Float? {
+            if (!appHz.isFinite() || appHz <= 0 || !panelHz.isFinite() || panelHz <= 0) return null
+            return minOf(appHz, panelHz)
+        }
+
+        fun select(mode: ExperimentalFrameGeneration, hz: Float?, windowReady: Boolean,
+                   powerSave: Boolean, thermalLimited: Boolean): GenerationTarget {
+            val target = mode.targetFps(hz ?: 0f)
+            val pause = when {
+                !windowReady -> FrameGenerationPhase.WAITING_DISPLAY
+                powerSave -> FrameGenerationPhase.POWER_SAVE
+                thermalLimited -> FrameGenerationPhase.THERMAL
+                hz == null || hz < 59f || target <= mode.sourceFps -> FrameGenerationPhase.WAITING_DISPLAY
+                else -> return GenerationTarget(target)
+            }
+            return GenerationTarget(mode.sourceFps, pause)
+        }
+    }
 }
 
 /** Rates describe our renderer pipeline, never the game's or the physical display's FPS. */

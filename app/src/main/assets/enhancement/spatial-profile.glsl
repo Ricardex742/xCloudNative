@@ -95,21 +95,31 @@ vec3 phaseColor(vec2 output_pixel, out float detail) {
 }
 #endif
 
-vec3 adaptiveColor(vec3 base, vec2 position, out float detail) {
+vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine) {
     vec3 a = atPixel(position + vec2(-0.7, 0.0),position);
     vec3 b = atPixel(position + vec2( 0.7, 0.0),position);
     vec3 c = atPixel(position + vec2(0.0,-0.7),position);
     vec3 d = atPixel(position + vec2(0.0, 0.7),position);
-    detail = dot(base - 0.25 * (a+b+c+d), LUMA);
+    vec3 residual = base - 0.25 * (a+b+c+d);
+    detail = dot(residual, LUMA);
     float edge = max(abs(dot(a-b,LUMA)), abs(dot(c-d,LUMA)));
     float amount = smoothstep(2.0/255.0, 15.0/255.0, edge);
-    return base + vec3(clamp(detail,-12.0/255.0,12.0/255.0) * (0.2 * amount));
+    fine = 0.0;
+#ifdef PROFILE_FINE_DETAIL
+    // A thin stroke can have a strong center residual but similar opposing neighbors.
+    // Reject small fluctuations, asymmetric steps and high-contrast HUD strokes.
+    // RGB energy also catches saturated boundaries with similar luminance.
+    float band = min(abs(detail) - 4.0/255.0, 24.0/255.0 - 3.5 * dot(residual,residual));
+    fine = clamp((band - 0.5 * edge) * (255.0/6.0), 0.0, 1.0);
+#endif
+    return base + vec3(clamp(detail,-12.0/255.0,12.0/255.0) * (0.2 * amount + 0.20 * fine));
 }
 
 void main() {
     vec2 uv = vec2(profile_uv.x, 1.0-profile_uv.y);
     vec2 position = uv * source_size - 0.5;
     float detail;
+    float fine = 0.0;
     vec3 color;
 #if TV_QHD_MODE == 3
     vec3 center = sample(tc).rgb;
@@ -131,7 +141,7 @@ void main() {
 #elif PROFILE_PERIOD > 0
     color = phaseColor(floor(uv*output_size), detail);
 #else
-    color = adaptiveColor(sample(tc).rgb, position, detail);
+    color = adaptiveColor(sample(tc).rgb, position, detail, fine);
 #endif
     if (vivid > 0.0) {
         float y = dot(color,LUMA);
@@ -140,7 +150,7 @@ void main() {
         float headroom = clamp(min(low,1.0-high) * (255.0/45.0),0.0,1.0);
         float tone = clamp((y-0.5)*0.045,-4.5/255.0,4.5/255.0)*headroom;
         float crisp = clamp(detail,-9.0/255.0,9.0/255.0)*0.13;
-        vec3 finish = vec3(tone+crisp) + 0.085*headroom*(color-vec3(y));
+        vec3 finish = vec3(tone+crisp) + (0.085 + 0.03*fine)*headroom*(color-vec3(y));
 #if TV_QHD_MODE == 1
         color += 0.92 * finish;
 #elif TV_QHD_MODE == 2

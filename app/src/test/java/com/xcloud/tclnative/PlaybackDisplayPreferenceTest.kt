@@ -2,8 +2,10 @@ package com.xcloud.tclnative
 
 import android.app.Activity
 import android.os.Build
+import android.os.PowerManager
 import android.content.res.Configuration
 import android.view.Display
+import android.view.View
 import com.xcloud.tclnative.renderer.*
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.signaling.GameTitle
@@ -26,6 +28,69 @@ class PlaybackDisplayPreferenceTest {
     private val phone90 = OutputMode(1, 1080, 2340, 90f)
     private val phone60 = phone90.copy(id = 2, hz = 60f)
     private val phone120 = phone90.copy(id = 3, hz = 120f)
+
+    @Test @Config(sdk = [29])
+    fun androidThermalStatusOnlyPausesAnInstalledSessionAndClearsAfterCooling() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val power = shadowOf(activity.getSystemService(PowerManager::class.java))
+        val renderer = AiPqSurfaceRenderer(activity)
+        activity.setContentView(renderer)
+        val mode = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        renderer.setImageLab(ImageLabSettings(enabled = true, frameGeneration = mode))
+        val scheduler = object : FramePacingScheduler {
+            override fun nowNs() = 0L
+            override fun post(task: Runnable, delayMs: Long) = task.run()
+            override fun remove(task: Runnable) {}
+            override fun close() {}
+        }
+        val sink = MotionFrameSink({}, { error("GPU should stay idle") }, scheduler,
+            sourceFps = 60, initialTargetFps = 60)
+        fun windowVisibility(value: Int) {
+            // Legacy Robolectric leaves the Activity window GONE without a compositor.
+            val info = ReflectionHelpers.getField<Any>(renderer, "mAttachInfo")
+            ReflectionHelpers.setField(info, "mWindowVisibility", value)
+            renderer.dispatchWindowVisibilityChanged(value)
+        }
+        try {
+            power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_MODERATE)
+            assertFalse(renderer.frameGenerationSummary().orEmpty().contains(FrameGenerationPhase.THERMAL.label))
+            ReflectionHelpers.setField(renderer, "interpolationMode", mode)
+            ReflectionHelpers.setField(renderer, "frameInterpolation", sink)
+            windowVisibility(View.VISIBLE)
+            assertEquals(FrameGenerationPhase.THERMAL, renderer.generationSample()?.phase)
+            assertEquals(2, renderer.generationSample()?.thermalStatus)
+            power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_LIGHT)
+            windowVisibility(View.VISIBLE)
+            assertEquals(FrameGenerationPhase.WAITING_DISPLAY, renderer.generationSample()?.phase)
+            assertTrue(sink.acceptingGeneration)
+            renderer.setImageLab(ImageLabSettings(enabled = true,
+                frameGeneration = ExperimentalFrameGeneration.AUTO_30_TO_60))
+            assertTrue(renderer.frameGenerationSummary().orEmpty().contains(FrameGenerationPhase.NEXT_SESSION.label))
+        } finally {
+            power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE)
+            kotlinx.coroutines.runBlocking { renderer.release() }
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun synthesisUsesBothAppAndPanelLimitsWhileTheModeRequestIsPending() {
+        val auto = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        fun target(app: Float, panel: Float) = GenerationTarget.select(auto,
+            GenerationTarget.effectiveHz(app, panel), true, false, false)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(60f, 120f).pause)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(90f, 60f).pause)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(Float.NaN, 90f).pause)
+        assertEquals(90, target(90f, 120f).fps)
+        assertEquals(90, target(120f, 89.95f).fps)
+        assertEquals(120, target(144f, 144f).fps)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, GenerationTarget.select(
+            ExperimentalFrameGeneration.TRIAL_60_TO_120, 90f, true, false, false).pause)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, GenerationTarget.select(
+            ExperimentalFrameGeneration.AUTO_30_TO_60, 50f, true, false, false).pause)
+        assertEquals(60, GenerationTarget.select(
+            ExperimentalFrameGeneration.AUTO_30_TO_60, 59.94f, true, false, false).fps)
+    }
 
     @Test fun displayGenerationRequestsTheHighestUsefulRateAtTheCurrentResolution() {
         val auto = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY

@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.renderer.*
+import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import org.junit.Assert.*
 import org.junit.Test
 import org.webrtc.VideoFrame
@@ -160,20 +161,95 @@ class MotionFrameSinkTest {
         }
         feed(15)
         assertEquals(0, backend.prepared)
-        assertEquals(FrameGenerationPhase.UNSUPPORTED, sink.snapshot().phase)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, sink.snapshot().phase)
         sink.updateDisplayTarget(90)
         feed(65)
         assertEquals(30L, sink.snapshot().generated)
         sink.updateDisplayTarget(60)
         feed(30)
         assertEquals(65, backend.prepared)
-        assertEquals(FrameGenerationPhase.UNSUPPORTED, sink.snapshot().phase)
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, sink.snapshot().phase)
         sink.updateDisplayTarget(120)
         feed(65)
         assertEquals(90L, sink.snapshot().generated)
         assertTrue(outputs.containsAll(originals))
         sink.close()
         clock.flush()
+    }
+
+    @Test fun nominalSixtyTracksThePanelWithoutSynthesizingAcrossGaps() {
+        for (rate in 59..61) for (arrival in listOf(false, true)) {
+            val clock = Clock()
+            val backend = Backend(clock)
+            val seen = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock,
+                sourceFps = 60, initialTargetFps = 90)
+            val originals = mutableListOf<Long>()
+            fun feed(interval: Long) {
+                backend.signature = 32 + originals.size % 2 * 12
+                originals += clock.now
+                push(sink, if (arrival) 0 else clock.now)
+                clock.advance(interval)
+            }
+            val interval = 1_000_000_000L / rate
+            repeat(5 + rate * 2) { feed(interval) }
+            assertEquals(2L * (90 - rate), sink.snapshot().generated)
+            assertEquals(185, seen.size)
+            assertTrue(seen.containsAll(originals))
+            assertTrue(seen.zipWithNext().all { (a, b) -> a < b })
+            feed(48_000_000L)
+            val beforeGap = sink.snapshot().generated
+            repeat(4) { feed(interval) }
+            assertEquals(beforeGap, sink.snapshot().generated)
+            repeat(35) { feed(if (it % 2 == 0) 9_000_000L else 24_333_333L) }
+            assertEquals(beforeGap, sink.snapshot().generated)
+            repeat(35) { feed(20_000_000L) }
+            assertEquals(beforeGap, sink.snapshot().generated)
+            sink.close()
+            clock.flush()
+        }
+    }
+
+    @Test fun initialThermalPauseTracksPowerAndRestartsWithFreshHistoryForBothSourceRates() {
+        for (mode in listOf(ExperimentalFrameGeneration.AUTO_30_TO_60,
+            ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY, ExperimentalFrameGeneration.TRIAL_60_TO_120)) {
+            val clock = Clock()
+            val backend = Backend(clock)
+            val fps = mode.sourceFps
+            val hz = if (mode == ExperimentalFrameGeneration.TRIAL_60_TO_120) 120f else 90f
+            val initial = GenerationTarget.select(mode, hz, true, false, true)
+            val sink = MotionFrameSink(VideoSink {}, { backend }, clock, sourceFps = fps,
+                initialTargetFps = initial.fps, initialPause = checkNotNull(initial.pause))
+            fun feed(count: Int) = repeat(count) {
+                backend.signature = 32 + it % 2 * 12
+                push(sink, clock.now)
+                clock.advance(1_000_000_000L / fps)
+            }
+            feed(10)
+            push(sink, 0)
+            clock.advance(35_000_000L)
+            assertEquals(FrameGenerationPhase.THERMAL, sink.snapshot().phase)
+            assertEquals(0, backend.prepared)
+            sink.updateDisplayTarget(fps, FrameGenerationPhase.POWER_SAVE)
+            feed(10)
+            assertEquals(FrameGenerationPhase.POWER_SAVE, sink.snapshot().phase)
+            assertEquals(0, backend.prepared)
+            val recovered = GenerationTarget.select(mode, hz, true, false, false)
+            sink.updateDisplayTarget(recovered.fps)
+            feed(4)
+            assertEquals(if (fps == 60) FrameGenerationPhase.WAITING_60 else FrameGenerationPhase.WAITING,
+                sink.snapshot().phase)
+            feed(32)
+            assertTrue(sink.snapshot().generated > 0)
+            val generated = sink.snapshot().generated
+            sink.updateDisplayTarget(fps, FrameGenerationPhase.THERMAL)
+            feed(20)
+            sink.updateDisplayTarget(recovered.fps)
+            feed(4)
+            assertEquals(generated, sink.snapshot().generated)
+            sink.close()
+            clock.flush()
+        }
     }
 
     @Test fun displayLimitSurvivesSlowWarmupAndRecoversAfterTemperatureAndPowerLimits() {
