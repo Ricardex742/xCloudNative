@@ -668,12 +668,16 @@ class PlaybackSettingsPanel(
     fun chooseCodec(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
         val current=store.read()
-        return choices(UiText.text("Codec de vídeo"),UiText.join(UiText.text("Padrão mantém a negociação H.264 habitual. Leve oferece somente Baseline, solicita 720p e até 6 Mbps no Automático. O teto manual da partida pode substituir esse orçamento. É um perfil do H.264, sem garantia de ganho se o jogo já usava Baseline. A resolução e o bitrate recebidos dependem do serviço. Compatibilidade também usa Baseline. Aplica-se à próxima partida."),"\n\n",
-            UiText.text("Experimentos: High, HEVC, VP9 e AV1 exigem decoder de hardware e suporte do serviço. Se indisponíveis, usamos H.264. Confira o codec recebido no diagnóstico."),"\n\n",UiText.text("Para comparar codecs, use Restaurar imagem original em Upscaling e tratamento. Mais compressão não garante imagem melhor.")),
+        val description = UiText.join(
+            UiText.text("Atualmente, o xCloud só negocia H.264 padrão e H.264 Main."), "\n",
+            UiText.text("H.264 High, H.265 (HEVC), VP9 e AV1 são opções experimentais para o caso de a Microsoft oferecer suporte no futuro."), "\n\n",
+            UiText.text("H.264 leve e Compatibilidade solicitam o perfil Baseline em 720p, com até 6 Mbps no Automático. Confira o codec recebido no diagnóstico."), " ", UiText.text("Vale na próxima partida.")
+        )
+        return choices(UiText.text("Codec de vídeo"), description,
             VideoCodecMode.entries.map { it.label to (it==sessionCodec(current)) }) {
             val selected=current.copy(videoCodec=VideoCodecMode.entries[it])
             if (selected.videoCodec == VideoCodecMode.H265 && (directOutput(current) || compatibility(current))) {
-                choices(selected.videoCodec.label, UiText.text("A Saída direta e o modo Compatibilidade usam H.264. Para tentar H.265, mudar para o Renderizador Nativo no modo Adaptativo?"),
+                choices(selected.videoCodec.label, UiText.text("O xCloud ainda não oferece H.265. Salvar essa preferência experimental e mudar para o Renderizador Nativo no modo Adaptativo?"),
                     listOf(UiText.text("Cancelar") to true, UiText.text("Confirmar") to false), { chooseCodec() }) { choice ->
                     if (choice == 0) chooseCodec()
                     else save(current, selected.copy(tryDirectOutput = false, videoMode = VideoMode.ADAPTIVE))

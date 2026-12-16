@@ -165,7 +165,7 @@
     <string name="ui_33aa74c990133347" formatted="false">"AMD FidelityFX Super Resolution"</string>
     <string name="ui_34189d7d4bc30aea" formatted="false">"ボルケーノレッド"</string>
     <string name="ui_349a1e5b5ad05003" formatted="false">"セッション状態 Xbox"</string>
-    <string name="ui_35ba73e089626c8e" formatted="false">"パターンは通常の H.264 取引を維持します。 Light は Baseline のみを提供し、720p と自動で最大 6 つの Mbps を要求します。手動開始上限は、この予算を置き換えることができます。これは H.264 プロファイルであり、ゲームですでに Baseline が使用されている場合に勝つ保証はありません。受信する解像度とビットレートはサービスによって異なります。互換性もBaselineを使用します。次の試合に適用されます。"</string>
+    <string name="ui_1274a5dd495a9ece" formatted="false" tools:ignore="UnusedResources">"現在、xCloud が接続時に選択するのは標準の H.264 と H.264 Main のみです。"</string>
     <string name="ui_35bb70353b8e6473" formatted="false">"コントロールシュート"</string>
     <string name="ui_36164ad19a82b356" formatted="false">"最近追加されたものは現在利用できません。\nゲームは [すべてのゲーム] タブに残ります。"</string>
     <string name="ui_368b2b2e7200770e" formatted="false">"自動 • {0}"</string>
@@ -845,7 +845,7 @@
     <string name="ui_40f6cd55c2c2622a" formatted="false">"パフォーマンス保護: {0}"</string>
     <string name="ui_2035d973bf9e515e" formatted="false">"パフォーマンスの保護"</string>
     <string name="ui_5bc89f56c8f6a2fb" formatted="false">"レンダリングが受信フレームに遅れる場合、時間的ブレンディング、出力解像度、アンチエイリアス、ニューラル再構成、フィルターが低下します。保存された設定は保持されます。削減はこのセッション中継続し、診断に表示されます。"</string>
-    <string name="ui_1b84e208cc1a58a8" formatted="false">"H.264 Main — 実験的"</string>
+    <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"アダプティブ RCAS — 輝度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 輝度"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"スムーズ — 実験的"</string>
@@ -903,8 +903,8 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTCが{0}を提示していません • H.264へフォールバック"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDKが選択したコーデックに対応するオファーを生成しませんでした"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"サービスが提示したコーデック以外の形式で応答しました"</string>
-    <string name="ui_91a7a80e08acb982" formatted="false">"実験：High、HEVC、VP9、AV1にはハードウェアデコードとサービス側の対応が必要です。利用できない場合はH.264を使います。受信コーデックを診断で確認してください。"</string>
-    <string name="ui_48c8bf25efdb371a" formatted="false">"コーデックの比較には「アップスケーリングと処理」で「元の画像に戻す」を使ってください。圧縮効率が高くても画質が良くなるとは限りません。"</string>
+    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9、AV1 は、将来 Microsoft が対応した場合に備えた実験的な選択肢です。"</string>
+    <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"軽量 H.264 と互換モードは 720p の Baseline プロファイルを要求します。自動設定では最大 6 Mbps です。受信したコーデックは診断で確認できます。"</string>
     <string name="ui_90ab319797841779" formatted="false">"H.264 High — 実験的"</string>
     <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — 実験的"</string>
     <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — 実験的"</string>
@@ -1721,7 +1721,7 @@
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"このゲームでは画質設定のコピーを使用します。端末の既定値に戻すと、このゲームのコピーは削除されます。"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC が H.265 を拒否しました。このセッションでは H.264 を使用します。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"H.265 の提案に対し、Xbox は H.264 のみを返しました。"</string>
-    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"直接出力と互換モードでは H.264 を使用します。H.265 を試すために、適応モードのネイティブレンダラーに切り替えますか？"</string>
+    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"現在、xCloud は H.265 に対応していません。この実験的な設定を保存して、適応モードのネイティブレンダラーに切り替えますか？"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"バックアップと復元"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"タブレットと外部ディスプレイ"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"スマホをコントローラーにする"</string>

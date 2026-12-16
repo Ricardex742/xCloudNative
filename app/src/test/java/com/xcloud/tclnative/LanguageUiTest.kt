@@ -114,6 +114,38 @@ class LanguageUiTest {
             assertEquals(before,SessionOptionsStore(app,"chinese-regions").read())
         }
     }
+    @Test fun codecMenuExplainsCurrentAndFutureSupportInEveryLanguage() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        try {
+            activity.setContentView(FrameLayout(activity))
+            layout(activity.window.decorView)
+            val store = PlaybackSettingsStore(activity)
+            val saved = store.read()
+            val panel = PlaybackSettingsPanel(activity, store, { fail("Opening the menu changed playback") }, {}, {}, {})
+            for (language in AppLanguage.entries) {
+                UiText.apply(activity, language)
+                val dialog = panel.chooseCodec()
+                val text = (dialog.body.getChildAt(0) as TextView).text.toString()
+                val support = text.substringBefore('\n')
+                val future = text.substringAfter('\n').substringBefore('\n')
+                assertTrue(language.tag, support.contains("xCloud") && support.contains("H.264 Main"))
+                for (term in listOf("Microsoft", "H.264 High", "H.265", "HEVC", "VP9", "AV1")) {
+                    assertTrue("${language.tag} $term", future.contains(term))
+                }
+                assertEquals("H.264 Main", VideoCodecMode.H264_MAIN.label)
+                if (language == AppLanguage.ENGLISH || language == AppLanguage.PORTUGUESE) {
+                    assertTrue(support.contains(if (language == AppLanguage.ENGLISH) "only" else "só negocia"))
+                    assertTrue(future.contains(if (language == AppLanguage.ENGLISH) "future" else "futuro"))
+                    layout(dialog.window!!.decorView)
+                    capture(dialog.window!!.decorView, "codec-${language.tag}")
+                }
+                dialog.dismiss()
+            }
+            assertEquals(saved, store.read())
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun theLastChineseRegionRemainsFocusedAndReachableWhenReopeningTheMenu() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup();val a=controller.get()
         try {

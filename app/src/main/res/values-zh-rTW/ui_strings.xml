@@ -165,7 +165,7 @@
     <string name="ui_33aa74c990133347" formatted="false">"AMD FidelityFX Super Resolution"</string>
     <string name="ui_34189d7d4bc30aea" formatted="false">"火山紅"</string>
     <string name="ui_349a1e5b5ad05003" formatted="false">"會話狀態 Xbox"</string>
-    <string name="ui_35ba73e089626c8e" formatted="false">"形態維持通常的 H.264 交易。 Light 僅提供 Baseline，在 Auto 上請求 720p 和最多 6 個 Mbps。手動啟動上限可以替代此預算。這是一個 H.264 配置檔案，如果遊戲已經使用了 Baseline，則不能保證獲勝。接收到的解析度和位元率取決於服務。相容也使用Baseline。適用於下一場比賽。"</string>
+    <string name="ui_1274a5dd495a9ece" formatted="false" tools:ignore="UnusedResources">"xCloud 目前只會協商標準 H.264 和 H.264 Main。"</string>
     <string name="ui_35bb70353b8e6473" formatted="false">"搓射"</string>
     <string name="ui_36164ad19a82b356" formatted="false">"最近新增的內容當前不可用。\n遊戲保留在“所有遊戲”選項卡中。"</string>
     <string name="ui_368b2b2e7200770e" formatted="false">"自動 • {0}"</string>
@@ -845,7 +845,7 @@
     <string name="ui_40f6cd55c2c2622a" formatted="false">"效能保護：{0}"</string>
     <string name="ui_2035d973bf9e515e" formatted="false">"效能保障"</string>
     <string name="ui_5bc89f56c8f6a2fb" formatted="false">"當渲染落後於傳入幀時，減少時間混合、輸出解析度、抗鋸齒、神經重建和濾波器。已儲存的首選項將被保留。減少持續此會話並出現在診斷中。"</string>
-    <string name="ui_1b84e208cc1a58a8" formatted="false">"H.264 Main — 實驗性"</string>
+    <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"自適應 RCAS — 亮度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 亮度"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"平滑——實驗性的"</string>
@@ -903,8 +903,8 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTC 未宣告 {0} • 回退到 H.264"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDK 未生成與所選編解碼器相容的提議"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"服務返回的格式不在提議的編解碼器中"</string>
-    <string name="ui_91a7a80e08acb982" formatted="false">"實驗：High、HEVC、VP9 和 AV1 需要硬體解碼和服務支援。不可用時使用 H.264。請在診斷中確認實際接收的編解碼器。"</string>
-    <string name="ui_48c8bf25efdb371a" formatted="false">"比較編解碼器時，請在上取樣和處理中恢復原始影象。更高的壓縮效率並不保證更好的畫質。"</string>
+    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9 和 AV1 是實驗性選項，供 Microsoft 日後可能提供支援時使用。"</string>
+    <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"輕量 H.264 和相容模式會要求 720p Baseline 設定檔，自動模式下最高為 6 Mbps。可在診斷中查看實際接收的編解碼器。"</string>
     <string name="ui_90ab319797841779" formatted="false">"H.264 High — 實驗性"</string>
     <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — 實驗性"</string>
     <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — 實驗性"</string>
@@ -1721,7 +1721,7 @@
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"此遊戲使用獨立的影像設定副本。還原裝置預設值會刪除此副本。"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC 拒絕了 H.265。本次連線將使用 H.264。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox 僅以 H.264 回應 H.265 提議。"</string>
-    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"直接輸出和相容模式使用 H.264。是否切換至自適應模式的原生轉譯器以嘗試 H.265？"</string>
+    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud 目前不支援 H.265。是否儲存此實驗性偏好設定並切換至自適應模式的原生轉譯器？"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"備份與還原"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"平板電腦與外接螢幕"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"將手機當作控制器"</string>

@@ -165,7 +165,7 @@
     <string name="ui_33aa74c990133347" formatted="false">"AMD FidelityFX Super Resolution"</string>
     <string name="ui_34189d7d4bc30aea" formatted="false">"볼케이노 레드"</string>
     <string name="ui_349a1e5b5ad05003" formatted="false">"세션 상태 Xbox"</string>
-    <string name="ui_35ba73e089626c8e" formatted="false">"패턴은 일반적인 H.264 거래를 유지합니다. Light는 Baseline만 제공하며 Auto에서는 720p 및 최대 6개의 Mbps를 요청합니다. 수동 시작 한도는 이 예산을 대체할 수 있습니다. 게임에서 이미 Baseline를 사용한 경우 승리가 보장되지 않는 H.264 프로필입니다. 수신되는 해상도와 비트 전송률은 서비스에 따라 다릅니다. 호환성에는 Baseline도 사용됩니다. 다음 경기에 적용됩니다."</string>
+    <string name="ui_1274a5dd495a9ece" formatted="false" tools:ignore="UnusedResources">"현재 xCloud는 표준 H.264와 H.264 Main만 협상합니다."</string>
     <string name="ui_35bb70353b8e6473" formatted="false">"감아차기"</string>
     <string name="ui_36164ad19a82b356" formatted="false">"최근 추가 항목은 현재 사용할 수 없습니다.\n게임은 모든 게임 탭에 남아 있습니다."</string>
     <string name="ui_368b2b2e7200770e" formatted="false">"자동 • {0}"</string>
@@ -845,7 +845,7 @@
     <string name="ui_40f6cd55c2c2622a" formatted="false">"성능 보호: {0}"</string>
     <string name="ui_2035d973bf9e515e" formatted="false">"성능 보호"</string>
     <string name="ui_5bc89f56c8f6a2fb" formatted="false">"렌더링이 들어오는 프레임보다 뒤떨어질 때 시간적 블렌딩, 출력 해상도, 앤티앨리어싱, 신경 재구성 및 필터를 줄입니다. 저장된 기본 설정은 유지됩니다. 감소는 이 세션 동안 지속되며 진단에 나타납니다."</string>
-    <string name="ui_1b84e208cc1a58a8" formatted="false">"H.264 Main — 실험적"</string>
+    <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"적응형 RCAS — 휘도"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 휘도"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"부드러움 — 실험적"</string>
@@ -903,8 +903,8 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTC에서 {0} 미제공 • H.264 대안"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDK가 선택한 코덱과 호환되는 제안을 생성하지 못했습니다"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"서비스가 제안한 코덱 범위를 벗어난 형식으로 응답했습니다"</string>
-    <string name="ui_91a7a80e08acb982" formatted="false">"실험: High, HEVC, VP9, AV1은 하드웨어 디코딩과 서비스 지원이 필요합니다. 사용할 수 없으면 H.264를 사용합니다. 진단에서 수신 코덱을 확인하세요."</string>
-    <string name="ui_48c8bf25efdb371a" formatted="false">"코덱을 비교할 때 업스케일링 및 처리에서 원본 이미지 복원을 사용하세요. 압축 효율이 높아도 화질 향상이 보장되지는 않습니다."</string>
+    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9, AV1은 향후 Microsoft에서 지원할 경우에 대비한 실험용 옵션입니다."</string>
+    <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"경량 H.264와 호환 모드는 720p Baseline 프로필을 요청하며 자동 설정에서는 최대 6 Mbps를 사용합니다. 진단에서 수신한 코덱을 확인하세요."</string>
     <string name="ui_90ab319797841779" formatted="false">"H.264 High — 실험적"</string>
     <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — 실험적"</string>
     <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — 실험적"</string>
@@ -1721,7 +1721,7 @@
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"이 게임은 화면 설정의 사본을 사용합니다. 기기 기본값으로 돌아가면 이 게임의 사본이 삭제됩니다."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC에서 H.265를 거부했습니다. 이번 세션에서 H.264를 사용합니다."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox가 H.265 제안에 H.264로만 응답했습니다."</string>
-    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"직접 출력과 호환 모드는 H.264를 사용합니다. H.265를 시도하려면 적응형 모드의 기본 렌더러로 전환할까요?"</string>
+    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"현재 xCloud는 H.265를 지원하지 않습니다. 이 실험 설정을 저장하고 적응형 모드의 기본 렌더러로 전환할까요?"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"백업 및 복원"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"태블릿 및 외부 디스플레이"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"휴대폰을 컨트롤러로 사용"</string>

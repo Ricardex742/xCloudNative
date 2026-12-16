@@ -165,7 +165,7 @@
     <string name="ui_33aa74c990133347" formatted="false">"AMD FidelityFX Super Resolution"</string>
     <string name="ui_34189d7d4bc30aea" formatted="false">"Volkanik Kırmızı"</string>
     <string name="ui_349a1e5b5ad05003" formatted="false">"Oturum durumu Xbox"</string>
-    <string name="ui_35ba73e089626c8e" formatted="false">"Desen olağan H.264 ticaretini korur. Light yalnızca Baseline sunar, Otomatik\'te 720p ve 6\'ya kadar Mbps ister. Manuel başlangıç tavanı bu bütçenin yerini alabilir. Bu bir H.264 profilidir ve oyun zaten Baseline kullanıyorsa kazanma garantisi yoktur. Alınan çözünürlük ve bit hızı hizmete bağlıdır. Uyumluluk ayrıca Baseline\'yi kullanır. Bir sonraki maç için geçerlidir."</string>
+    <string name="ui_1274a5dd495a9ece" formatted="false" tools:ignore="UnusedResources">"xCloud şu anda yalnızca standart H.264 ve H.264 Main için anlaşma sağlar."</string>
     <string name="ui_35bb70353b8e6473" formatted="false">"Plase şut"</string>
     <string name="ui_36164ad19a82b356" formatted="false">"Son eklemeler şu anda kullanılamıyor.\nOyunlar Tüm Oyunlar sekmesinde kalır."</string>
     <string name="ui_368b2b2e7200770e" formatted="false">"Otomatik • {0}"</string>
@@ -845,7 +845,7 @@
     <string name="ui_40f6cd55c2c2622a" formatted="false">"Performans koruması: {0}"</string>
     <string name="ui_2035d973bf9e515e" formatted="false">"Performans koruması"</string>
     <string name="ui_5bc89f56c8f6a2fb" formatted="false">"İşleme gelen karelerin gerisinde kaldığında zamansal harmanlamayı, çıktı çözünürlüğünü, kenar yumuşatmayı, sinirsel yeniden yapılandırmayı ve filtreleri azaltır. Kaydedilen tercihler korunur. İndirimler bu oturum için geçerlidir ve teşhiste görünür."</string>
-    <string name="ui_1b84e208cc1a58a8" formatted="false">"H.264 Main — deneysel"</string>
+    <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Uyarlanabilir RCAS — parlaklık"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — parlaklık"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Pürüzsüz — deneysel"</string>
@@ -903,8 +903,8 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTC {0} sunmuyor • H.264 yedeği"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDK seçilen codec ile uyumlu teklif oluşturmadı"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"hizmet sunulan codec dışında bir biçimle yanıt verdi"</string>
-    <string name="ui_91a7a80e08acb982" formatted="false">"Deneyler: High, HEVC, VP9 ve AV1 donanım çözme ve hizmet desteği gerektirir. Kullanılamazsa H.264 kullanılır. Alınan codec’i tanılamadan kontrol edin."</string>
-    <string name="ui_48c8bf25efdb371a" formatted="false">"Codec karşılaştırması için Yükseltme ve işleme bölümünde Özgün görüntüyü geri yükle seçeneğini kullanın. Verimli sıkıştırma daha iyi görüntüyü garanti etmez."</string>
+    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 ve AV1, Microsoft’un ileride destek sunması ihtimaline karşı eklenen deneysel seçeneklerdir."</string>
+    <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"Hafif H.264 ve Uyumluluk modu, 720p Baseline profilini ister. Otomatik ayarda üst sınır 6 Mbps’dir. Alınan kodlayıcıyı tanılama bölümünde görebilirsiniz."</string>
     <string name="ui_90ab319797841779" formatted="false">"H.264 High — deneysel"</string>
     <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — deneysel"</string>
     <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — deneysel"</string>
@@ -1721,7 +1721,7 @@
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Bu oyun görüntü ayarlarının bir kopyasını kullanır. Cihaz varsayılanlarına dönersen bu kopya silinir."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC H.265’i reddetti. Bu oturumda H.264 kullanılıyor."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox, H.265 teklifine yalnızca H.264 ile yanıt verdi."</string>
-    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"Doğrudan çıkış ve Uyumluluk modu H.264 kullanır. H.265’i denemek için Uyarlanabilir modda yerel işleyiciye geçilsin mi?"</string>
+    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud şu anda H.265’i desteklemiyor. Bu deneysel tercih kaydedilip Uyarlanabilir modda yerel işleyiciye geçilsin mi?"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Yedekleme ve geri yükleme"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet ve harici ekran"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Telefonu kumanda olarak kullan"</string>

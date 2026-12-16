@@ -165,7 +165,7 @@
     <string name="ui_33aa74c990133347" formatted="false">"AMD FidelityFX Super Resolution"</string>
     <string name="ui_34189d7d4bc30aea" formatted="false">"Vermelho Vulcânico"</string>
     <string name="ui_349a1e5b5ad05003" formatted="false">"Estado da sessão Xbox"</string>
-    <string name="ui_35ba73e089626c8e" formatted="false">"Padrão mantém a negociação H.264 habitual. Leve oferece somente Baseline, solicita 720p e até 6 Mbps no Automático. O teto manual da partida pode substituir esse orçamento. É um perfil do H.264, sem garantia de ganho se o jogo já usava Baseline. A resolução e o bitrate recebidos dependem do serviço. Compatibilidade também usa Baseline. Aplica-se à próxima partida."</string>
+    <string name="ui_1274a5dd495a9ece" formatted="false" tools:ignore="UnusedResources">"Atualmente, o xCloud só negocia H.264 padrão e H.264 Main."</string>
     <string name="ui_35bb70353b8e6473" formatted="false">"Colocado"</string>
     <string name="ui_36164ad19a82b356" formatted="false">"Adições recentes indisponíveis no momento.\nOs jogos continuam na aba Todos os jogos."</string>
     <string name="ui_368b2b2e7200770e" formatted="false">"Automático • {0}"</string>
@@ -845,7 +845,7 @@
     <string name="ui_40f6cd55c2c2622a" formatted="false">"Proteção de desempenho: {0}"</string>
     <string name="ui_2035d973bf9e515e" formatted="false">"Proteção de desempenho"</string>
     <string name="ui_5bc89f56c8f6a2fb" formatted="false">"Reduz temporal, saída, antialiasing, neural e filtros quando a cadência desenhada fica abaixo da recebida. As escolhas salvas são preservadas. Os cortes valem nesta partida e aparecem no diagnóstico."</string>
-    <string name="ui_1b84e208cc1a58a8" formatted="false">"H.264 Main — experimental"</string>
+    <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"RCAS adaptativo — luminância"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminância"</string>
     <string name="ui_bb3b1f11046a95a8" formatted="false">"Suave — experimental"</string>
@@ -903,8 +903,8 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"{0} não anunciado pelo WebRTC • alternativa H.264"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"o SDK não gerou uma oferta compatível com o codec escolhido"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"o serviço respondeu um formato fora dos codecs oferecidos"</string>
-    <string name="ui_91a7a80e08acb982" formatted="false">"Experimentos: High, HEVC, VP9 e AV1 exigem decoder de hardware e suporte do serviço. Se indisponíveis, usamos H.264. Confira o codec recebido no diagnóstico."</string>
-    <string name="ui_48c8bf25efdb371a" formatted="false">"Para comparar codecs, use Restaurar imagem original em Upscaling e tratamento. Mais compressão não garante imagem melhor."</string>
+    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 e AV1 são opções experimentais para o caso de a Microsoft oferecer suporte no futuro."</string>
+    <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"H.264 leve e Compatibilidade solicitam o perfil Baseline em 720p, com até 6 Mbps no Automático. Confira o codec recebido no diagnóstico."</string>
     <string name="ui_90ab319797841779" formatted="false">"H.264 High — experimental"</string>
     <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — experimental"</string>
     <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — experimental"</string>
@@ -1723,7 +1723,7 @@
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Este jogo usa uma cópia dos ajustes de imagem. Voltar ao padrão do aparelho remove a cópia deste jogo."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"O WebRTC recusou H.265. Usando H.264 nesta partida."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"O Xbox respondeu apenas com H.264 à oferta de H.265."</string>
-    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"A Saída direta e o modo Compatibilidade usam H.264. Para tentar H.265, mudar para o Renderizador Nativo no modo Adaptativo?"</string>
+    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"O xCloud ainda não oferece H.265. Salvar essa preferência experimental e mudar para o Renderizador Nativo no modo Adaptativo?"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Backup e restauração"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet e tela externa"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Celular como controle"</string>

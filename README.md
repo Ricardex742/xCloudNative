@@ -195,10 +195,10 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Perfis solicitados de **720p, 1080p, 1080p HQ e 1440p (2560×1440)**.
 - Pedido de qualidade enviado ao Xbox pelo canal de controle. A resolução recebida depende da assinatura, do jogo e do serviço e pode ser menor que a escolhida.
 - Modos **Menor atraso**, **Adaptativo** e **Compatibilidade — TVs mais fracas**.
-- Opção **H.264 leve — Baseline (720p)**.
-- **H.264 Main experimental**, oferecido quando o decoder de hardware declara suporte ao perfil e à resolução solicitada a 60 FPS. Baseline permanece disponível na negociação; o diagnóstico informa o perfil realmente recebido.
-- Em **Vídeo › Codec**, H.264 High, H.265/HEVC Main, VP9 e AV1 são experimentais. O app só oferece esses formatos se o decoder de hardware aceitar a resolução solicitada a 60 FPS. O Xbox escolhe o formato recebido.
-- Ao escolher **H.265** com a Saída direta ou o modo Compatibilidade, confirme a mudança para o Renderizador Nativo em modo Adaptativo. Se o WebRTC recusar H.265 ou o Xbox responder apenas com H.264, o diagnóstico indica o motivo. O app preserva a preferência para a próxima partida.
+- Em **Configurações › Vídeo › Codec**, o xCloud atualmente só negocia **H.264 padrão** e **H.264 Main**. O app oferece Main quando o decodificador de hardware declara suporte ao perfil e à resolução solicitada a 60 FPS. Confira o perfil recebido no diagnóstico da partida.
+- **H.264 leve** e **Compatibilidade** solicitam o perfil Baseline do H.264 em 720p, com até 6 Mbps no Automático. Um limite manual de bitrate pode substituir esse valor.
+- **H.264 High**, **H.265 (HEVC)**, **VP9** e **AV1** estão disponíveis como preferências experimentais para o caso de a Microsoft oferecer suporte no futuro. Selecionar uma delas hoje mantém a transmissão do xCloud em H.264.
+- Ao escolher **H.265** com a Saída direta ou o modo Compatibilidade, o app pede confirmação antes de mudar para o Renderizador Nativo no modo Adaptativo.
 - **Fluidez da apresentação opcional** em Adaptativo, com fila de um quadro pendente e descarte de quadros substituídos. Pode acrescentar atraso; Menor atraso e Compatibilidade usam apresentação imediata.
 - Fila com arte do jogo, estimativa do serviço, tempo aguardado e cancelamento. Os seis dashboards Xbox têm telas de espera próprias, acompanhando o visual do tema escolhido.
 - Recuperação de vídeo por solicitação de quadro-chave, decoder e superfície de exibição. O diagnóstico preserva o estado de input anterior à substituição da transmissão e identifica o canal encerrado.
@@ -494,7 +494,7 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/compatibility.png" alt="Modo de compatibilidade — Opção de vídeo para dispositivos mais modestos." /><br /><strong>Modo de compatibilidade</strong> — Opção de vídeo para dispositivos mais modestos.</td>
-    <td width="50%"><img src="docs/screenshots/light-codec.png" alt="H.264 leve — Perfil Baseline com solicitação de 720p." /><br /><strong>H.264 leve</strong> — Perfil Baseline com solicitação de 720p.</td>
+    <td width="50%"><img src="docs/screenshots/light-codec.png" alt="Tela de codecs com os perfis H.264 atuais e as opções experimentais." /><br /><strong>Codec de vídeo</strong> — Perfis H.264 e opções experimentais.</td>
   </tr>
 </table>
 
