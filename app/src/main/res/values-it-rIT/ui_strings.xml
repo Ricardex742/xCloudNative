@@ -1417,7 +1417,7 @@
     <string name="ui_f5302f0a194c88ed" formatted="false">"Rete avanzata"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR migliora i dettagli e adatta il video allo schermo. La qualità automatica segue la fluidità della partita."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Originale mantiene l’immagine ricevuta e le regolazioni dei colori. Leggero aumenta la nitidezza. FSR unisce upscaling e nitidezza adattiva."</string>
-    <string name="ui_7b5996b71f396f0f" formatted="false">"Regola la nitidezza. Allo 0%, il profilo FSR usa il ridimensionamento standard."</string>
+    <string name="ui_2d762358e1b45fa3" formatted="false" tools:ignore="UnusedResources">"FSR regola nitidezza e contrasto. Allo 0% usa il ridimensionamento standard."</string>
     <string name="ui_7d36b1c8e07efdf2" formatted="false">"Intensità dei dettagli: {0}%"</string>
     <string name="ui_a3eb48b566c209fc" formatted="false">"Predefinito usa il ridimensionamento del dispositivo. FSR amplia il video e migliora i dettagli."</string>
     <string name="ui_f9fd64861bd35c21" formatted="false">"Automatico parte in modalità leggera e migliora la qualità finché la partita è fluida. Con poca memoria, FSR privilegia il ridimensionamento."</string>
@@ -1663,7 +1663,7 @@
     <string name="ui_d4ee49ce4ce1b7c8">"Ogni renderer riproduce due volte lo stesso filmato a 1080p60. Tieni aperta questa schermata."</string>
     <string name="ui_2b1563a857039f74">"P95 misura il tempo tra ingresso del decoder e lettura della superficie. PSNR confronta la cattura con il riferimento prima del pannello."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Nitidezza semplice: {0}%"</string>
-    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"Questa impostazione si applica a tutti i profili. A 0% ogni profilo usa la sua nitidezza abituale."</string>
+    <string name="ui_2c499638e671f97f" formatted="false" tools:ignore="UnusedResources">"L’immagine originale sospende le regolazioni manuali. Per gli altri profili, lo 0% usa la nitidezza del profilo."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Predefinita (XGPUWEB)"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Offerta cloud: {0}"</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Giocati di recente · xCLOUD"</string>

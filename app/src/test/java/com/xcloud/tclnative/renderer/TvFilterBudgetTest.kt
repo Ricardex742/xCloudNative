@@ -20,6 +20,23 @@ class TvFilterBudgetTest {
         }
     }
 
+    @Test fun localDropsCanHideBehindIdenticalReceiveAndDecodeCounts() {
+        val stalled = input.copy(receivedFrames=42, decodedFrames=42, droppedFrames=18, jitterMs=2.0, decodeMs=8.5)
+        sample(12,42,stalled.copy(droppedFrames=0))
+        sample(12,42,stalled.copy(droppedFrames=4))
+        sample(12,42,stalled.copy(jitterMs=24.0))
+        sample(12,42,stalled.copy(decodeMs=22.0))
+        sample(12,42,stalled.copy(packetLossPercent=2.0))
+        sample(12,30,stalled,target=30)
+        sample(12,42,stalled,active=false)
+        sample(4,42,stalled)
+        assertNull(budget.shortEdge)
+        sample(1,42,stalled)
+        assertEquals(900,budget.shortEdge)
+        sample(12,60,input.copy(decodedFrames=60,droppedFrames=0))
+        assertEquals(900,budget.shortEdge)
+    }
+
     @Test fun limitsOnlyAfterSustainedLossAndNeverOscillatesOrGoesBelowHd() {
         sample(4)
         assertNull(budget.shortEdge)

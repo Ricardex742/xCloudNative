@@ -38,7 +38,18 @@ internal class ImageCadenceWindow {
             slowMs = 0
             return
         }
-        val expected = minOf(sourceFps, targetFps.toDouble())
+        // Some WebRTC paths report received == decoded even with sustained frame drops.
+        // Only infer a 60 Hz source when the independent drop counter closes the gap,
+        // the network is quiet and decode has headroom. Never add drops to received.
+        val decoded = metrics.decodedFrames
+        val dropped = metrics.droppedFrames
+        val expected = if (targetFps >= 60 && decoded != null && decoded == metrics.receivedFrames &&
+            dropped != null && dropped > 0 && sourceFps < 56.0 &&
+            metrics.jitterMs?.let { it in 0.0..12.0 } == true &&
+            metrics.decodeMs?.let { it in 0.0..14.0 } == true &&
+            (sourceFps + dropped / interval) in 55.0..65.0) {
+            60.0
+        } else minOf(sourceFps, targetFps.toDouble())
         val ratio = (frames * 1000.0 / elapsed) / expected
         val decodeHasHeadroom = metrics.decodeMs?.let { it >= 0 && it * sourceFps < 850.0 } ?: true
         stableMs = if (ratio >= 0.96 && decodeHasHeadroom) stableMs + elapsed else 0L

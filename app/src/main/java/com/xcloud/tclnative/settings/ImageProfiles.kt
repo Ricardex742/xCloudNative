@@ -27,7 +27,10 @@ object ImageProfiles {
         if(value.fsr.spatialProfile && !filters.active && value.sharpness==0) {
             return if(value.fsr==FsrMode.LINHA_CLARA) ImageProfile.LINHA_CLARA else ImageProfile.PULSO_DE_COR
         }
-        if(value.fsr==FsrMode.OFF && value.sharpness==0 && !filters.active)return ImageProfile.ORIGINAL
+        if(value.fsr==FsrMode.OFF && value.sharpness==0 && !filters.active) {
+            val manual = filters.simpleSharpness > 0 || value.saturation != 100 || value.brightness != 0 || value.contrast != 100
+            return if (manual && !value.neutralOriginal) ImageProfile.CUSTOM else ImageProfile.ORIGINAL
+        }
         if(value.fsr==FsrMode.OFF && filters.sharpening==ImageSharpening.RCAS_LUMA && !filters.spatial &&
             filters.temporal==0 && filters.neural==0)return ImageProfile.LIGHT
         if(isFsrProfileBase(value) && value.reconstruction.strength==0 && filters.temporal==0)
@@ -56,20 +59,21 @@ object ImageProfiles {
             lab.copy(restoration = 0, supersampling = ImageSupersampling.OFF, neural = false,
                 comparison = ImageComparison.PROCESSED)
         else lab.copy(enabled = false)
-        val base=value.copy(nativeUpscaling=true,fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,sharpness=0,
-            imageTreatment=ImageTreatmentSettings(simpleSharpness=value.imageTreatment.simpleSharpness),
+        val fsrLevel = if (value.fsr == FsrMode.FSR1) value.fsrSharpness else value.savedFsrIntensity
+        val base=value.copy(neutralOriginal = profile == ImageProfile.ORIGINAL, savedFsrIntensity = fsrLevel,
+            nativeUpscaling=true,fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,sharpness=0,
+            imageTreatment=ImageTreatmentSettings(simpleSharpness=value.imageTreatment.simpleSharpness,
+                toneIntensity=value.imageTreatment.toneIntensity),
             reconstruction=ReconstructionSettings(),imageLab=motionOnly,
             imageComparison=ImageComparison.PROCESSED)
         return when(profile) {
             ImageProfile.LIGHT -> base.copy(sharpness=25,imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
-            ImageProfile.FSR -> base.copy(fsr=FsrMode.FSR1,fsrSharpness=50,
+            ImageProfile.FSR -> base.copy(fsr=FsrMode.FSR1,fsrSharpness=fsrLevel,
                 imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
             ImageProfile.LINHA_CLARA -> base.copy(fsr=FsrMode.LINHA_CLARA,fsrSharpness=100)
             ImageProfile.PULSO_DE_COR -> base.copy(fsr=FsrMode.PULSO_DE_COR,fsrSharpness=100)
             ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> base.copy(
-                imageTreatment = base.imageTreatment.copy(tone = profile.tone,
-                    toneIntensity = if (value.imageTreatment.tone != SdrTone.OFF) value.imageTreatment.toneIntensity
-                        else base.imageTreatment.toneIntensity),
+                imageTreatment = base.imageTreatment.copy(tone = profile.tone),
                 // Keep manual choices and any explicit frame generation opt-in. Auto tuning is session-only.
                 imageLab = value.imageLab.copy(comparison = ImageComparison.PROCESSED))
             else -> base
@@ -86,7 +90,8 @@ object ImageProfiles {
         return when(selected(value)) {
             ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> value.copy(imageTreatment=value.imageTreatment.copy(toneIntensity=level))
             ImageProfile.LIGHT -> value.copy(sharpness=level)
-            ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
+            ImageProfile.FSR -> value.copy(fsrSharpness=level, savedFsrIntensity=level)
+            ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
             else -> value
         }
     }
@@ -104,12 +109,19 @@ object ImageProfiles {
         }
     }
 
+    /** Original is a reversible bypass. Keep the stored sliders for the next processed profile. */
+    internal fun manualAdjustments(value: PlaybackSettings): PlaybackSettings =
+        if (value.neutralOriginal && selected(value) == ImageProfile.ORIGINAL)
+            value.copy(saturation = 100, brightness = 0, contrast = 100,
+                imageTreatment = value.imageTreatment.copy(simpleSharpness = 0))
+        else value
+
     internal fun forRendering(value: PlaybackSettings, directOutput: Boolean = false): PlaybackSettings = when {
         directOutput -> value.copy(fsr = FsrMode.OFF, sharpness = 0, saturation = 100, brightness = 0, contrast = 100,
             imageTreatment = ImageTreatmentSettings(), reconstruction = ReconstructionSettings(),
             imageLab = ImageLabSettings(), imageComparison = ImageComparison.PROCESSED)
         value.fsrSharpness == 0 && (value.fsr.spatialProfile || selected(value) == ImageProfile.FSR) ->
             value.copy(fsr = FsrMode.OFF, imageTreatment = value.imageTreatment.copy(sharpening = ImageSharpening.LEGACY))
-        else -> value
+        else -> manualAdjustments(value)
     }
 }

@@ -96,6 +96,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         return fsr?.also {
             if (it is org.webrtc.SpatialProfileDrawer) it.setPreferLightScaling(compactSpatialProfile, preferLightTvScaling)
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
+            // The selected SDR curve already owns contrast when combined with an upscaler.
+            it.setProfileContrast(!treatment.toneActive && treatment.sharpening == ImageSharpening.RCAS_LUMA)
             it.setSimpleSharpness(treatment.simpleSharpness)
             it.setColorAdjustments(brightness,contrast)
             it.setTreatmentFinishing(treatment.sharpening.ordinal,treatment.deband>0)

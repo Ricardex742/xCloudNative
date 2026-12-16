@@ -20,6 +20,7 @@ uniform float rcas_strength;
 uniform float saturation;
 uniform int sharpening_mode;
 uniform float adaptive_amount;
+uniform float profile_amount;
 uniform float simple_sharpness;
 uniform bool finish_dither;
 uniform float brightness;
@@ -45,12 +46,12 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  if(mode==2){float d=y-(yn+ys+yw+yr)*.25;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
  else{
   float noise=1.-.5*clamp(abs((yn+ys+yw+yr)*.25-y)/max(range,1.e-6),0.,1.);
-  vec3 mn=min(min(n,s),min(w,r)),mx=max(max(n,s),max(w,r));
-  vec3 hitMin=min(mn,e)/max(4.*mx,vec3(1.e-6));
-  vec3 hitMax=(1.-max(mx,e))/min(4.*mn-4.,vec3(-1.e-6));
-  vec3 hit=max(-hitMin,hitMax);
-  float lobe=max(-.1875,min(max(max(hit.r,hit.g),hit.b),0.))*pow(2.,-2.*(1.-amount))*noise;
-  delta=Y((lobe*(n+s+w+r)+e)/(4.*lobe+1.))-y;
+  // RCAS on luma. Reuse the four edge samples and the strength computed by Fsr1Plan.
+  // One scalar lobe avoids three-channel division and a per-pixel exponential on TV.
+  float mn=min(min(yn,ys),min(yw,yr)),mx=max(max(yn,ys),max(yw,yr));
+  float limit=min(lo/max(4.*mx,1.e-6),(1.-hi)/max(4.-4.*mn,1.e-6));
+  float lobe=-min(.1875,limit)*rcas_strength*noise;
+  delta=(lobe*(yn+ys+yw+yr)+y)/(4.*lobe+1.)-y;
  }
  delta*=smoothstep(4./255.,8./255.,range);
  float margin=(2.+4.*amount)/255.;
@@ -94,8 +95,17 @@ void main() {
         }
         if(simple_sharpness>0.0) {
             vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);
-            color=mix(color,simple,simple_sharpness/(adaptive_amount+simple_sharpness));
+            float manual=simple_sharpness/(adaptive_amount+simple_sharpness);
+            color=mix(color,simple,manual*(1.-.48*profile_amount));
         }
+    }
+    // App preset only. Separate broad surfaces even at a 1:1 pixel ratio. Keep
+    // neutral hues, endpoints and HUD strokes. The AMD reference path stays neutral.
+    if(profile_amount>0.) {
+        float y=Y(color);
+        float delta=profile_amount*y*(1.-y)*(.55*(2.*y-1.)+.038);
+        float room=delta>0.?1.-max(max(color.r,color.g),color.b):min(min(color.r,color.g),color.b);
+        color+=vec3(delta*clamp(6.*room,0.,1.));
     }
     float luminance=dot(color,vec3(0.299,0.587,0.114));
     color=mix(vec3(luminance),color,saturation);

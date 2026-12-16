@@ -1417,7 +1417,7 @@
     <string name="ui_f5302f0a194c88ed" formatted="false">"Advanced network"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR restores detail and scales video for your screen. Auto quality adapts the processing to the session's frame cadence."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Original keeps the incoming image and color adjustments. Light adds sharpening. FSR combines upscaling and adaptive sharpening."</string>
-    <string name="ui_7b5996b71f396f0f" formatted="false">"Adjusts sharpness. At 0%, the FSR profile uses standard scaling."</string>
+    <string name="ui_2d762358e1b45fa3" formatted="false" tools:ignore="UnusedResources">"FSR adjusts sharpness and contrast. At 0%, it uses standard scaling."</string>
     <string name="ui_7d36b1c8e07efdf2" formatted="false">"Detail strength: {0}%"</string>
     <string name="ui_a3eb48b566c209fc" formatted="false">"Default uses device scaling. FSR upscales video and improves visible detail."</string>
     <string name="ui_f9fd64861bd35c21" formatted="false">"Auto starts light and increases quality while playback remains smooth. On devices with limited memory, FSR prioritizes upscaling."</string>
@@ -1663,7 +1663,7 @@
     <string name="ui_d4ee49ce4ce1b7c8">"Each renderer plays the same 1080p60 clip twice. Keep this screen open."</string>
     <string name="ui_2b1563a857039f74">"P95 measures decoder input to surface readback. PSNR compares the captured image with the reference before display processing."</string>
     <string name="ui_9709414de560bcd6" formatted="false" tools:ignore="UnusedResources">"Simple sharpening: {0}%"</string>
-    <string name="ui_aa494b40859fd179" formatted="false" tools:ignore="UnusedResources">"This setting applies to every profile. At 0%, each profile uses its usual sharpening."</string>
+    <string name="ui_2c499638e671f97f" formatted="false" tools:ignore="UnusedResources">"Original image pauses manual adjustments. For other profiles, 0% uses the profile’s own sharpening."</string>
     <string name="ui_3158055d8229892d" formatted="false" tools:ignore="UnusedResources">"Default (XGPUWEB)"</string>
     <string name="ui_cbe0a959cc563adc" formatted="false" tools:ignore="UnusedResources">"Cloud offering: {0}"</string>
     <string name="ui_b1a5f428ae180c0c" formatted="false" tools:ignore="UnusedResources">"Recently played · xCLOUD"</string>

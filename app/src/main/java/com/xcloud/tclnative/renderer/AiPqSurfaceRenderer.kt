@@ -1256,7 +1256,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 val tone = ImageProfiles.toneProfile(image.tone).label + " " + image.toneIntensity + "%"
                 if (fsrEnabled) "$tone • ${fsrMode.label}" else tone
             }
-            fsrEnabled -> fsrMode.label
+            fsrEnabled -> fsrMode.label + " " + fsrSharpness + "%"
+            treatmentFailure == null && treatmentBudget.image.simpleSharpness == 0 && !treatmentBudget.image.active &&
+                sharpness == 0 && saturation == 100 && brightness == 0 && contrast == 100 &&
+                aspectDrawer?.imageLab?.hasImageEffects != true -> UiText.text("Imagem original")
             treatmentBudget.image.sharpening == com.xcloud.tclnative.settings.ImageSharpening.RCAS_LUMA &&
                 sharpness > 0 && treatmentFailure == null -> UiText.text("Perfil leve")
             else -> UiText.text("Padrão do aparelho")

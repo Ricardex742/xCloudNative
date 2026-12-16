@@ -79,13 +79,17 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // deeper, while still adapting to dimly lit shots and bright skies.
   float toe=1.-smoothstep(0.,.46,y);
   float shoulder=smoothstep(.54,1.,y);
-  curve=.30*(2.*y-1.)+mix(.15+.51*toe,-.065+.27*toe,night)-.25*shoulder;
-  curve+=mix(.30,.19,night)*dark*(1.-smoothstep(.15,.62,y))-.26*bright*smoothstep(.33,.87,y);
+  // Open lower midtones for a lit room. Keep a toe in Dark so black detail
+  // survives, and compress the upper highlights in both modes.
+  curve=.34*(2.*y-1.)+mix(.265+.54*toe,-.15+.37*toe,night)-.39*shoulder;
+  curve+=mix(.25,.24,night)*dark*(1.-smoothstep(.15,.62,y))-.28*bright*smoothstep(.33,.87,y);
  }else{
   // HDR10+-inspired SDR grade. Restore separation where the scene has
   // many dark or bright pixels, without shifting the entire exposure.
-  curve=.52*(2.*y-1.)+.075+.28*(1.-smoothstep(.05,.28,y));
-  curve+=.54*scene.g*(1.-smoothstep(.08,.54,y))-.58*scene.b*smoothstep(.46,.89,y);
+  // A brighter upper midrange than the FSR preset, with a soft toe and
+  // shoulder. Coverage controls how far each end can expand in this scene.
+  curve=.865*(2.*y-1.)+.24+.37*(1.-smoothstep(.045,.29,y))-.425*smoothstep(.69,1.,y);
+  curve+=.60*scene.g*(1.-smoothstep(.08,.54,y))-.76*scene.b*smoothstep(.43,.81,y);
  }
  float change=envelope*curve;
 
@@ -113,6 +117,8 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // RGB codes, while allowing shadow lift to move away from black.
  float edge=min(1.,32.*min(low,1.-high));
  float headroom=1.-smoothstep(.92,1.,spread);
+ // Keep saturated highlights colorful instead of lifting them toward white.
+ if(cinema==0.) change*=1.-.72*smoothstep(.52,.90,spread);
  float margin=change>0.?1.-high:low;
  float target=clamp(y+change*headroom*min(1.,32.*margin),0.,1.);
  // Keep some margin even at the final 8-bit rounding step.
@@ -125,15 +131,15 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // A gentle warm bias on low-chroma midtones. The offset is nearly
   // luma-neutral in Rec.709 and fades toward black, white and vivid hues.
   float warmth=edge*target*(1.-target)*(1.-smoothstep(.035,.42,spread));
-  pivot+=vec3(.082,-.009,-.152)*warmth;
-  chromaGain=mix(.105,-.115,smoothstep(.19,.75,spread))-.045*scene.b;
+  pivot+=vec3(.096,-.012,-.165)*warmth;
+  chromaGain=mix(.145,-.092,smoothstep(.19,.75,spread))-.045*scene.b;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
-  float body=smoothstep(.015,.12,spread)*(1.-smoothstep(.26,.78,spread));
+  float body=smoothstep(.012,.105,spread)*(1.-smoothstep(.36,.86,spread));
   float warmHue=smoothstep(0.,.065,min(rgb.r-rgb.g,rgb.g-rgb.b));
-  chromaGain=(.05+.265*body)*(1.-.64*warmHue)*
-             (1.-.70*smoothstep(.60,.96,y))*(1.-.45*scene.b);
+  chromaGain=(.075+.51*body)*(1.-.805*warmHue)*
+             (1.-.62*smoothstep(.64,.96,y))*(1.-.48*scene.b);
  }
  float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
  // The blue and red pivots are the lower and upper bounds respectively.

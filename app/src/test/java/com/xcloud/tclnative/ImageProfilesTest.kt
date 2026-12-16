@@ -41,13 +41,38 @@ class ImageProfilesTest {
             val budget = com.xcloud.tclnative.renderer.TreatmentBudget(rendered.imageTreatment,
                 rendered.fsrOutput, rendered.fsr != FsrMode.OFF).forCompactVideo()
             val gl = budget.image.glOptions(budget.toneDetail)
-            assertEquals(100, budget.image.simpleSharpness)
+            assertEquals(if (profile == ImageProfile.ORIGINAL) 0 else 100, budget.image.simpleSharpness)
             assertEquals(profile.tone.shaderId, gl.tone)
             if (profile == ImageProfile.LIGHT || profile == ImageProfile.FSR)
                 assertEquals(ImageSharpening.RCAS_LUMA.ordinal, gl.sharpening)
             assertTrue(profile.name, outputs.add(listOf(rendered.fsr, rendered.sharpness,
                 gl.sharpening, gl.tone, gl.toneIntensity)))
         }
+    }
+
+    @Test fun originalBypassesManualAdjustmentsWithoutDeletingThemOrTheLastProfileStrength() {
+        val manual = PlaybackSettings(saturation = 125, brightness = 10, contrast = 110,
+            imageTreatment = ImageTreatmentSettings(simpleSharpness = 100))
+        assertEquals(ImageProfile.CUSTOM, ImageProfiles.selected(manual))
+        assertSame(manual, ImageProfiles.forRendering(manual))
+        val hdr = ImageProfiles.withIntensity(ImageProfiles.apply(manual, ImageProfile.HDR), 100)
+        val fsr = ImageProfiles.withIntensity(ImageProfiles.apply(hdr, ImageProfile.FSR), 75)
+        val original = ImageProfiles.apply(fsr, ImageProfile.ORIGINAL)
+        val active = ImageProfiles.forRendering(original)
+        assertEquals(ImageProfile.ORIGINAL, ImageProfiles.selected(original))
+        assertEquals(0, active.imageTreatment.simpleSharpness)
+        assertEquals(0, active.brightness)
+        assertEquals(100, active.saturation)
+        assertEquals(100, active.contrast)
+        assertEquals(FsrMode.OFF, active.fsr)
+        assertFalse(active.imageTreatment.active)
+        val bright = ImageProfiles.apply(original, ImageProfile.CINEMA_BRIGHT)
+        assertEquals(100, ImageProfiles.intensity(bright))
+        assertEquals(100, ImageProfiles.forRendering(bright).imageTreatment.simpleSharpness)
+        assertEquals(125, ImageProfiles.forRendering(bright).saturation)
+        val line = ImageProfiles.withIntensity(ImageProfiles.apply(bright, ImageProfile.LINHA_CLARA), 25)
+        assertEquals(75, ImageProfiles.intensity(ImageProfiles.apply(line, ImageProfile.FSR)))
+        assertEquals(100, ImageProfiles.intensity(ImageProfiles.apply(line, ImageProfile.HDR)))
     }
 
     @Test fun simulatedProfilesStayInSdrAndKeepIndependentControls() {

@@ -202,9 +202,12 @@ for mask in (16,48,31,63,80):
             else:
                 verify(all(bright_room[v]-values[v]>=8 for v in (32,64,128,192)),
                        "Dark must have deeper shadows and midtones than Bright")
+                verify(bright_room[128]-values[128]>=24 and bright_room[64]-values[64]>=20,
+                       "Bright and Dark must remain distinct across broad tonal regions")
         else:
             verify(pixels[0::4]==pixels[1::4]==pixels[2::4],"HDR must keep the neutral axis")
             verify(values[70]<65 and values[192]>205,"Vivid grade must increase contrast")
+            verify(values[128]>=139 and values[192]>=217,"HDR must lift broad midtones and highlights")
         verify(draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":0.},target=ramp_target)==ramp,
                "Zero SDR strength must be a pixel-exact bypass")
         halfway=draw(grade,{"rgb_tex":ramp_tex},256,4,settings|{"tone_amount":.5},target=ramp_target)

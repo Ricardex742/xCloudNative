@@ -87,7 +87,10 @@ data class PlaybackSettings(
     val gyroSensitivityY: Int = gyroSensitivity,
     val gyroInvertX: Boolean = false,
     val portraitPlayback: Boolean = false,
-    val tryDirectOutput: Boolean = false
+    val tryDirectOutput: Boolean = false,
+    // The spatial profiles share the render parameter fsrSharpness, not the FSR preset preference.
+    val savedFsrIntensity: Int = 50,
+    val neutralOriginal: Boolean = false
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -220,7 +223,9 @@ class PlaybackSettingsStore(context: Context,
             gyroInvertY=prefs.getBoolean("gyro_invert_y",false),
             gyroSensitivityY=prefs.getInt("gyro_sensitivity_y", prefs.getInt("gyro_sensitivity",100)).coerceIn(25,300),
             gyroInvertX=prefs.getBoolean("gyro_invert_x",false),
-            portraitPlayback=prefs.getBoolean("portrait_playback", false))
+            portraitPlayback=prefs.getBoolean("portrait_playback", false),
+            savedFsrIntensity=prefs.getInt("image_fsr_intensity",50).coerceIn(0,100),
+            neutralOriginal=prefs.getBoolean("image_neutral_original",false))
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
@@ -295,6 +300,8 @@ class PlaybackSettingsStore(context: Context,
         "image_neural" to settings.imageTreatment.neural.coerceIn(0,100),
         "image_auto_protect" to settings.imageTreatment.autoProtect,
         "image_simple_sharpness" to settings.imageTreatment.simpleSharpness.coerceIn(0,100),
+        "image_neutral_original" to settings.neutralOriginal,
+        "image_fsr_intensity" to settings.savedFsrIntensity.coerceIn(0,100),
         "image_sdr_tone" to settings.imageTreatment.tone.name,
         "image_sdr_intensity" to settings.imageTreatment.toneIntensity.coerceIn(0,100),
         "presentation_pacing" to settings.presentationPacing.name,

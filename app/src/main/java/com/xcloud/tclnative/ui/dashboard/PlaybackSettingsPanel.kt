@@ -403,7 +403,7 @@ class PlaybackSettingsPanel(
                 addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showUpscaling() } }
                 addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Avançado — métodos e filtros")) { showAdvancedImage { showUpscaling() } }
                 addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
-                    save(value,ImageProfiles.apply(value,ImageProfile.ORIGINAL).copy(imageTreatment=ImageTreatmentSettings(),saturation=100,brightness=0,contrast=100,
+                    save(value,ImageProfiles.apply(value,ImageProfile.ORIGINAL).copy(neutralOriginal=false,savedFsrIntensity=50,imageTreatment=ImageTreatmentSettings(),saturation=100,brightness=0,contrast=100,
                         imageLab=resetImageLab(value)))
                 }
             }
@@ -418,13 +418,13 @@ class PlaybackSettingsPanel(
             profiles.map {it.label to (it==ImageProfiles.selected(value))},onReturn) { save(value,ImageProfiles.apply(value,profiles[it]),onReturn) }
     }
     private fun ConsoleDialog.addSimpleSharpness(value: PlaybackSettings, onReturn: () -> Unit) {
-        addMenuItem(ConsoleGlyph.SLIDERS, UiText.text("Nitidez simples: {0}%", UiText.nested(value.imageTreatment.simpleSharpness))) {
+        addMenuItem(ConsoleGlyph.SLIDERS, UiText.text("Nitidez simples: {0}%", UiText.nested(ImageProfiles.manualAdjustments(value).imageTreatment.simpleSharpness))) {
             val current = store.read()
             val levels = listOf(0, 25, 50, 75, 100)
             choices(UiText.text("Nitidez simples"),
-                UiText.text("O ajuste vale para todos os perfis. Em 0%, cada perfil usa sua nitidez habitual."),
-                levels.map { "$it%" to (it == current.imageTreatment.simpleSharpness) }, onReturn) { index ->
-                save(current, current.copy(imageTreatment = current.imageTreatment.copy(simpleSharpness = levels[index])), onReturn)
+                UiText.text("A imagem original pausa os ajustes manuais. Nos outros perfis, 0% usa a nitidez do próprio perfil."),
+                levels.map { "$it%" to (it == ImageProfiles.manualAdjustments(current).imageTreatment.simpleSharpness) }, onReturn) { index ->
+                save(current, current.copy(neutralOriginal = false, imageTreatment = current.imageTreatment.copy(simpleSharpness = levels[index])), onReturn)
             }
         }
     }
@@ -434,7 +434,8 @@ class PlaybackSettingsPanel(
         val description=if (value.imageTreatment.tone != SdrTone.OFF)
             UiText.text("Ajusta luz, cor e detalhe local. Em 0%, só a simulação é desligada.")
             else if(value.fsr.spatialProfile) UiText.text("Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão.")
-            else UiText.text("Ajusta a nitidez. Em 0%, o perfil FSR usa a escala padrão.")
+            else if (ImageProfiles.selected(value) == ImageProfile.FSR) UiText.text("O FSR ajusta nitidez e contraste. Em 0%, usa a escala padrão.")
+            else UiText.text("Nitidez")
         return choices(UiText.text("Intensidade"),description,
             levels.map {"$it%" to (it==ImageProfiles.intensity(value))},onReturn) {save(value,ImageProfiles.withIntensity(value,levels[it]),onReturn)}
     }
@@ -722,6 +723,7 @@ class PlaybackSettingsPanel(
     fun showImageAdjustments(onBack: () -> Unit = { showImage() }): ConsoleDialog {
         enter(SettingsPage.IMAGE)
         val settings=store.read()
+        val shown = ImageProfiles.manualAdjustments(settings)
         fun backToImage() { showImageAdjustments(onBack) }
         return settingsDialog(UiText.text("Cores da imagem")).apply {
             body.addView(text(UiText.text("Brilho, contraste e saturação são ajustes de cor compartilhados. A nitidez fica em Upscaling e tratamento, junto ao método escolhido."),20,color=DashboardTheme.muted))
@@ -731,7 +733,7 @@ class PlaybackSettingsPanel(
                 addMenuItem(ConsoleGlyph.PALETTE, UiText.text("Simulação em SDR: {0}", UiText.nested(label(filter.tone)))) {
                     choices(UiText.text("Simulação em SDR"), toneHelp(),
                         SdrTone.entries.map { label(it) to (it == filter.tone) }, ::backToImage) { index ->
-                        save(settings, settings.copy(imageTreatment=filter.copy(tone=SdrTone.entries[index])), ::backToImage)
+                        save(settings, settings.copy(neutralOriginal=false, imageTreatment=filter.copy(tone=SdrTone.entries[index])), ::backToImage)
                     }
                 }
                 if (filter.tone != SdrTone.OFF) {
@@ -740,21 +742,21 @@ class PlaybackSettingsPanel(
                     }
                 }
             }
-            addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Brilho: {0}%",UiText.nested(settings.brightness))) {
+            addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Brilho: {0}%",UiText.nested(shown.brightness))) {
                 val levels=listOf(-50,-25,-10,0,10,25,50)
                 choices(UiText.text("Brilho"),UiText.text("0% preserva a imagem original. Aplicado junto aos filtros existentes, inclusive no FSR."),
-                    levels.map { "$it%" to (it==settings.brightness) },::backToImage) { save(settings,settings.copy(brightness=levels[it]),::backToImage) }
+                    levels.map { "$it%" to (it==shown.brightness) },::backToImage) { save(settings,settings.copy(neutralOriginal=false, brightness=levels[it]),::backToImage) }
             }
-            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Contraste: {0}%",UiText.nested(settings.contrast))) {
+            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Contraste: {0}%",UiText.nested(shown.contrast))) {
                 val levels=listOf(50,75,90,100,110,125,150)
                 choices(UiText.text("Contraste"),UiText.text("100% preserva o contraste original. Valores extremos podem esconder detalhes claros ou escuros."),
-                    levels.map { "$it%" to (it==settings.contrast) },::backToImage) { save(settings,settings.copy(contrast=levels[it]),::backToImage) }
+                    levels.map { "$it%" to (it==shown.contrast) },::backToImage) { save(settings,settings.copy(neutralOriginal=false, contrast=levels[it]),::backToImage) }
             }
-            addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Saturação: {0}%",UiText.nested(settings.saturation))) {
+            addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Saturação: {0}%",UiText.nested(shown.saturation))) {
                 val levels=listOf(0,75,100,110,125,150,200)
                 choices(UiText.text("Saturação"),UiText.text("100% mantém as cores originais. Valores maiores intensificam as cores; 0% deixa a imagem em cinza."),
-                    levels.map { UiText.text("{0}%{1}",UiText.nested(it),UiText.nested(if(it==100) UiText.text(" — original") else "")) to (it==settings.saturation) },::backToImage) {
-                    save(settings,settings.copy(saturation=levels[it]),::backToImage)
+                    levels.map { UiText.text("{0}%{1}",UiText.nested(it),UiText.nested(if(it==100) UiText.text(" — original") else "")) to (it==shown.saturation) },::backToImage) {
+                    save(settings,settings.copy(neutralOriginal=false, saturation=levels[it]),::backToImage)
                 }
             }
             addAction(UiText.text("Voltar"),onBack); setOnCancelListener { onBack() }; show()

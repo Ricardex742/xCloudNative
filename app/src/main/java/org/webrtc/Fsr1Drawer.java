@@ -20,6 +20,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     void easuDirect(Input kind,int texture,float[] matrix,Fsr1Plan plan,int x,int y);
     void rcasDirect(Input kind,int texture,float[] matrix,Fsr1Plan plan,int x,int y,float strength,float saturation);
     void discardDirect();
+    default void profileContrast(float amount) {}
     default void colors(int brightness,int contrast) {}
     default void finishing(int mode,boolean dither,int percent,int simplePercent) {}
     void rcas(Fsr1Plan plan,int x,int y,float strength,float saturation);
@@ -35,7 +36,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private int[] caps;
   private volatile int sharpness=50,saturation=100,brightness=0,contrast=100;
   private volatile int finishingMode,simpleSharpness;
-  private volatile boolean finishDither;
+  private volatile boolean finishDither,profileContrast;
   private volatile Fsr1Plan plan;
   private volatile String status="aguardando vídeo";
   private volatile long frames,totalNs,maxNs;
@@ -52,6 +53,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     sourceWidth=width;sourceHeight=height;
     this.sharpness=Math.max(0,Math.min(100,sharpness));this.saturation=Math.max(0,Math.min(200,saturation));
   }
+  @Override public void setProfileContrast(boolean enabled) { profileContrast=enabled; }
   @Override public void setSimpleSharpness(int amount) {
     simpleSharpness=Math.max(0,Math.min(100,amount));
   }
@@ -127,6 +129,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       }
       return;
     }
+    backend.profileContrast(profileContrast && finishingMode==1 ? sharpness/100f : 0f);
     backend.colors(brightness,contrast);backend.finishing(finishingMode,finishDither,sharpness,simpleSharpness);
     float strength=Fsr1Plan.rcasStrength(sharpness),sat=saturation/100f;
     if(p.directInput) {
@@ -209,7 +212,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private static final class Pass {
     final GlShader shader;
     final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
-    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,dither;
+    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) {
       GlShader s=ImageShaderPreparation.compile(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
@@ -219,6 +222,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
         finishingMode=rcas?s.getUniformLocation("sharpening_mode"):-1;
+        profileAmount=rcas?s.getUniformLocation("profile_amount"):-1;
         adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
         simpleAmount=rcas?s.getUniformLocation("simple_sharpness"):-1;dither=rcas?s.getUniformLocation("finish_dither"):-1;
         sourceOrigin=direct==null?-1:s.getUniformLocation("source_origin");
@@ -229,7 +233,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
   }
   private static final class GlesBackend implements Backend {
     private float brightness,contrast;
-    private int finishingMode;private float adaptiveAmount,simpleAmount;private boolean dither;
+    private int finishingMode;private float adaptiveAmount,simpleAmount,profileAmount;private boolean dither;
+    @Override public void profileContrast(float amount) { profileAmount=amount; }
     @Override public void finishing(int mode,boolean dither,int percent,int simplePercent) {
       finishingMode=mode;this.dither=dither;adaptiveAmount=percent/100f;simpleAmount=simplePercent/100f;
     }
@@ -345,6 +350,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glUniform2f(pass.origin,x,y);GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
       GLES20.glUniform1f(pass.brightness,brightness);GLES20.glUniform1f(pass.contrast,contrast);
       GLES20.glUniform1i(pass.finishingMode,finishingMode);GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
+      GLES20.glUniform1f(pass.profileAmount,profileAmount);
       GLES20.glUniform1f(pass.simpleAmount,simpleAmount);
       GLES20.glUniform1i(pass.dither,dither?1:0);
     }

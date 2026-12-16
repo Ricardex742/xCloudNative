@@ -16,6 +16,13 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A opção experimental CLOUDGAMING foi retirada. Preferências antigas de oferta são ignoradas e os tokens de conta continuam válidos para tentar o login normal. O diagnóstico de conexão copia o estágio, o status HTTP e o código sanitizado do serviço. **Ajuda e diagnóstico › Testar conexão** consulta o país estimado pela Cloudflare e a autorização XGPUWEB sem abrir jogo.
 
+## Perfis em resolução nativa
+
+- Na 0.50.40, a seleção explícita de Imagem original suspende a nitidez simples e os ajustes de brilho, contraste e saturação. O próximo perfil processado recupera esses valores. Ajustes manuais sem perfil ativo aparecem como Personalizado. Restaurar imagem original apaga os ajustes. A intensidade do FSR fica separada da de Linha Clara e Pulso de Cor. Os três perfis de simulação em SDR compartilham a intensidade, preservada ao sair e voltar. O escopo por jogo inclui a pausa dos ajustes e a intensidade lembrada.
+- Na grade nativa o FSR usa RCAS sem EASU. O acabamento adaptativo usa a luminância dos vizinhos e o preset inclui contraste de áreas maiores com margem nos canais. Quando há uma simulação SDR ativa, a curva da simulação assume o contraste. A referência AMD sem o acabamento do app permanece separada. As três simulações têm maior separação de meios-tons. O HDR10+ simulado reduz o clareamento de cores muito saturadas e comprime altas luzes mais cedo em cenas claras.
+- A proteção de fluidez considera um possível fluxo de 60 FPS se os contadores de recebimento e decodificação coincidirem e os descartes no mesmo intervalo explicarem a diferença para 60. Exige rede estável, baixa variação, margem no decoder e alvo de pelo menos 60. A janela e os degraus de redução continuam os mesmos. A estimativa serve para a decisão local e não altera as métricas exportadas.
+- Cobertura com gradientes e cores no GLES, troca de perfis, restauração de ajustes, uso de uma passagem no tamanho nativo e contadores de vídeo simulados. Conferir em TV física a leitura à distância, detalhes escuros e claros, ruído de compressão, cadência e transições de resolução.
+
 ## Custo dos filtros em TV no Renderizador Nativo
 
 - Na 0.50.36, com Proteção de fluidez e imagem tratada, `TvFilterBudget` observa a cadência de envios EGL em relação ao vídeo recebido e ao limite da apresentação. Quatro segundos abaixo de 94% em primeiro plano com amostras válidas e perda de até 0,5% permitem baixar o tamanho da Surface do vídeo. As etapas em 16:9 são 1080p, 900p, 810p e 720p. A preferência de intensidade, a resolução negociada, a janela, o mapeamento do toque e a Saída direta permanecem independentes.
@@ -41,7 +48,7 @@ O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A op�
 
 ## Nitidez simples nos perfis de imagem
 
-O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre os perfis. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
+O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre perfis processados. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
 
 ## Protótipo de apresentação direta
 

@@ -190,7 +190,7 @@ def texture(w,h,data=None,linear=False):
     return t
 
 
-def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.):
+def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.):
     x,y=origin;tw,th=(ow,oh) if keep_texture else (ow+x+2,oh+y+2)
     result=texture(tw,th)
     fbo=uint();gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
@@ -210,6 +210,7 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform1i(uniform_location(p,b"sharpening_mode"),int(adaptive))
     uniform1f(uniform_location(p,b"adaptive_amount"),adaptive_amount if adaptive else 0.)
     uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
+    uniform1f(uniform_location(p,b"profile_amount"),profile_amount)
     uniform1f(uniform_location(p,b"saturation"),saturation)
     uniform1f(uniform_location(p,b"brightness"),brightness)
     uniform1f(uniform_location(p,b"contrast_adjust"),contrast)
@@ -450,6 +451,26 @@ for step in (1,32):
             assert abs(rgb[1]-rgb[0]-20)<=1 and abs(rgb[2]-rgb[1]-20)<=1,"Colored sharpening fringe"
             assert abs(rgb[0]-patch[i])<=6,"Sharpening halo exceeded the local bound"
     delete_textures(1,C.byref(source));checks+=1
+# The app's FSR preset must separate large areas even without scaling, while retaining
+# neutral colors and smooth gradations. Test the exact path with both sliders at 100%.
+ramp = [v for _ in range(4) for x in range(256) for v in (x,x,x,255)]
+source = texture(256,4,ramp)
+for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
+    def native_profile(amount,manual):
+        return draw(variant,source,256,4,256,4,strength=2**(-2*(1-amount)) if amount else 0.,
+                    adaptive=True,adaptive_amount=amount,simple_sharpness=manual,
+                    profile_amount=amount,source_matrix=identity)
+    assert native_profile(0.,0.) == ramp
+    for manual in (0.,1.):
+        half = native_profile(.5,manual)[0:1024:4]
+        pixels = native_profile(1.,manual)
+        row = pixels[0:1024:4]
+        assert row==pixels[1:1024:4]==pixels[2:1024:4], "FSR introduced a color cast"
+        assert row[0]==0 and row[-1]==255 and all(0<=b-a<=2 for a,b in zip(row,row[1:]))
+        assert row[64] <= 55 and row[192] >= 204, "Missing contrast on broad areas at native size"
+        assert row[64] < half[64] < 64 and row[192] > half[192] > 192
+        checks += 1
+delete_textures(1,C.byref(source))
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]

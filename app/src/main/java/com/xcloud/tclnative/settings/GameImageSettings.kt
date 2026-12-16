@@ -39,7 +39,8 @@ internal class GameImageSettings(context: Context, account: String, title: Strin
         fsr = source.fsr, fsrOutput = source.fsrOutput, fsrSharpness = source.fsrSharpness,
         nativeUpscaling = source.nativeUpscaling, sharpness = source.sharpness,
         saturation = source.saturation, brightness = source.brightness, contrast = source.contrast,
-        imageTreatment = source.imageTreatment,
+        imageTreatment = source.imageTreatment, neutralOriginal = source.neutralOriginal,
+        savedFsrIntensity = source.savedFsrIntensity,
         reconstruction = source.reconstruction, imageComparison = source.imageComparison, imageLab = source.imageLab
     )
 }

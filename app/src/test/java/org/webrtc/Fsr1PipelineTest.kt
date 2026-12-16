@@ -9,6 +9,8 @@ class Fsr1PipelineTest {
         var target=42;var allocated=false;var allocations=0
         var lastPlan: Fsr1Plan?=null;var lastMatrix: FloatArray?=null
         var brightness=0;var contrast=100
+        var profileAmount = 0f
+        override fun profileContrast(amount: Float) { profileAmount = amount }
         override fun colors(brightness: Int,contrast: Int) { this.brightness=brightness;this.contrast=contrast }
         var strength=-1f;var saturation=-1f;var lastX=-1;var lastY=-1
         private fun call(stage: String) { calls+=stage;if(fail==stage) throw IllegalStateException("private driver body") }
@@ -37,6 +39,24 @@ class Fsr1PipelineTest {
         override fun release() { calls+="release";allocated=false;target=0 }
     }
     private val identity=floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f)
+    @Test fun nativeContrastUsesTheExistingPassAndCanYieldToAnExternalToneCurve() {
+        val gpu = Gpu()
+        val tv = Fsr1Drawer(gpu, true)
+        tv.configure(1920,1080,75,100)
+        tv.setTreatmentFinishing(1,false)
+        tv.setSimpleSharpness(100)
+        for (enabled in listOf(true,false,true)) {
+            tv.setProfileContrast(enabled)
+            assertTrue(tv.drawOes(1,identity,1920,1080,0,0,1920,1080))
+            assertEquals(if (enabled) .75f else 0f,gpu.profileAmount,0f)
+            assertEquals(1,tv.lastPassCount())
+        }
+        assertEquals(1,gpu.allocations)
+        tv.setTreatmentFinishing(0,false)
+        assertTrue(tv.drawOes(1,identity,1920,1080,0,0,1920,1080))
+        assertEquals(0f,gpu.profileAmount,0f)
+    }
+
     @Test fun tvRetainsRcasOnReducedOutputWithoutAllocatingAnUpscalePass() {
         val gpu=Gpu()
         val tv=Fsr1Drawer(gpu,true)
