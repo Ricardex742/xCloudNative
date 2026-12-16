@@ -36,7 +36,13 @@ vec3 sampleInput(vec2 p) {
 #else
     vec2 uv=(p+0.5)/input_size;
 #endif
+#ifdef TV_NATIVE
+    // Direct 1:1 SDR input already has normalized samples. Keep coordinate bounds
+    // in loadPixel, and protect the center and final output once per fragment.
+    return texture2D(source_tex,uv).rgb;
+#else
     return clamp(texture2D(source_tex,uv).rgb,0.0,1.0);
+#endif
 }
 vec3 loadPixel(vec2 p) {
     return sampleInput(clamp(p,vec2(0.0),input_size-1.0));
@@ -86,7 +92,7 @@ void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
 #ifdef TV_NATIVE
     // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
-    vec3 e=sampleInput(p),b,d,f,h;
+    vec3 e=clamp(sampleInput(p),0.,1.),b,d,f,h;
     tvCross(p,e,d,f,b,h);
     vec3 lumaColor=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
     vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);

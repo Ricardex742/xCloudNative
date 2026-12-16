@@ -191,7 +191,7 @@ def texture(w,h,data=None,linear=False):
     return t
 
 
-def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.):
+def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.,auto_filter=0.):
     x,y=origin;tw,th=(ow,oh) if keep_texture else (ow+x+2,oh+y+2)
     result=texture(tw,th)
     fbo=uint();gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
@@ -212,6 +212,7 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform1f(uniform_location(p,b"adaptive_amount"),adaptive_amount if adaptive else 0.)
     uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
     uniform1f(uniform_location(p,b"profile_amount"),profile_amount)
+    uniform1f(uniform_location(p,b"auto_filter"),auto_filter)
     if adaptive and adaptive_amount>0:
         manual=simple_sharpness/(adaptive_amount+simple_sharpness)
         uniform1f(uniform_location(p,b"manual_weight"),manual*(1.-.48*profile_amount))
@@ -390,10 +391,11 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
           else ([0,0,0,255] if pattern=="flat-black" else [255,255,255,255])*48)
     rgb=texture(8,6,data,linear=True);oes,image=external_texture(rgb)
     for kind,source,target in [("rgb",rgb,0x0DE1),("oes",oes,0x8D65)]:
-        for amount,manual in ((.01,0.),(.5,.35),(1.,1.)):
+        for amount,manual,automatic in ((.01,0.,0.),(.5,.35,0.),(1.,1.,0.),(1.,1.,.2),(.75,0.,.4)):
             for matrix,cw,ch in matrices:
                 args=dict(strength=2**(-2*(1-amount)),adaptive=True,adaptive_amount=amount,
-                          simple_sharpness=manual,profile_amount=amount,source_target=target,source_matrix=matrix)
+                          simple_sharpness=manual,profile_amount=amount,auto_filter=automatic,
+                          source_target=target,source_matrix=matrix)
                 ref=draw(direct_programs[kind]["rcas"],source,cw,ch,cw,ch,**args)
                 for shader in tv_programs[kind]:
                     actual=draw(shader,source,cw,ch,cw,ch,**args)
