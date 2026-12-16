@@ -150,6 +150,12 @@ truth=field(0,2)
 aligned=sum(1 for v in vectors[::4] if abs(v-120)<=5)
 verify(aligned>64*36*.40,f'Wrong subpixel motion sign or magnitude: {aligned}')
 verify(mse(resolved,truth,6,ow,oh)<mse(standard,truth,6,ow,oh),'Output phase did not improve the subpixel pan')
+# Graded modes also refine the phase at an enlarged presentation size.
+params={'frame_size':(tw,th),'scaler_only':0,'graded_sdr':1,'protection':1}
+_,cinema=draw(composite,{'source':now,'processed':up},ow,oh,params)
+cinema_history,_=temporal_pair(before,now,up,tw,th,ow,oh,params)
+verify(mse(cinema_history,truth,6,ow,oh)<min(mse(cinema,truth,6,ow,oh),mse(standard,truth,6,ow,oh)),
+       'Scaled SDR treatment lost the detail resolved by motion')
 # Reusing a real motion field must never damage a stationary reticle.
 hud=field(0)
 for y in range(12,56):
@@ -158,6 +164,25 @@ src=texture(hud,tw,th)
 actual,_=temporal_pair(before,src,src,tw,th,tw,th)
 verify(all(actual[4*(tw*y+48):4*(tw*y+50)]==hud[4*(tw*y+48):4*(tw*y+50)]
            for y in range(12,56)), 'History changed thin HUD edges')
+
+# At 3:2 scaling, bilinear sampling spreads one isolated source error over
+# several output pixels. Include a thin stroke and a uniform grade in the test.
+def enlarged_patch():
+    ow,oh=tw*3//2,th*3//2
+    src=texture(rgba([176+(26 if (x,y)==(44,32) else 0)+(62 if x==76 else 0)
+                      for y in range(th) for x in range(tw)]),tw,th)
+    stage,uncorrected=draw(composite,{'source':src,'processed':src},ow,oh,
+                           {'frame_size':(tw,th),'scaler_only':1})
+    args={'source':src,'processed':stage}
+    _,spatial=draw(composite,args,ow,oh,{'frame_size':(tw,th),'graded_sdr':1,'protection':1,'scaler_only':0})
+    out,_=temporal_pair(src,src,stage,tw,th,ow,oh,{'scaler_only':0,'graded_sdr':1})
+    dot=4*(48*ow+66)
+    stroke=4*(48*ow+114)
+    for corrected in (spatial,out):
+        verify(176<corrected[dot]<=uncorrected[dot]-4, 'Enlarged bright compression spike survived')
+        verify(corrected[stroke]==uncorrected[stroke] and corrected[0]==176,
+               'Enlarged SDR grade blurred a stroke or shifted a flat patch')
+enlarged_patch()
 
 # Exact 2x resolve against a manually averaged high-resolution checker pattern.
 source=texture(rgba([100]*(32*24)),32,24)

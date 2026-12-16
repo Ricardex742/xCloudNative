@@ -40,6 +40,10 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
  float noise=(1.-smoothstep(.024,.079,range))*smoothstep(.001,.012,abs(residual));
  float stable=clamp(correction,min(0.,-residual),max(0.,-residual))*noise;
  if(any(greaterThan(output_size,frame_size))){
+  // Low-resolution compression errors spread to multiple output pixels.
+  // Limit the historical contribution on enlarged cinema grades.
+  bool scaledTone=graded_sdr==1 && !scaler_only;
+  if(scaledTone)stable*=.70;
   // Interleave the two source grids along the axis with the most useful
   // fractional displacement. Even at 2x two interpolated samples can have
   // identical phases, so fetch the two real bracketing texels instead.
@@ -56,7 +60,8 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
    float detail=clamp(mix(left,right,t),lo,hi)-c;
    // Newly visible texture must not be inferred from a poor directional match.
    coverage*=1.-smoothstep(.012,.032,abs(correction));
-   return trust*mix(.40*stable,.65*clamp(detail,-.018,.018),coverage);
+   float extra=scaledTone ? .55*clamp(detail,-.012,.012) : .65*clamp(detail,-.018,.018);
+   return trust*mix(.40*stable,extra,coverage);
   }
  }
  return trust*.40*stable;
@@ -106,7 +111,14 @@ void main(){
  // Permit slightly larger residuals only if all four neighbors agree.
  // A stroke running through the center has a much broader neighborhood.
  float evidence=max(upper-lower,.62*range);
- float clean=error*(.24*(1.-smoothstep(6./255.,21./255.,evidence)));
+ // Resampling spreads a single bad texel over several neighbors, so a
+ // native-size cutoff misses it entirely. Keep the same cross, fade the
+ // correction out before strong edges and preserve the native 1:1 curve.
+ bool enlarged=graded_sdr==1 && any(greaterThan(output_size,frame_size));
+ vec2 cleanup=enlarged ? vec2(.38,38./255.) : vec2(.24,21./255.);
+ float clean=error*(cleanup.x*(1.-smoothstep(6./255.,cleanup.y,evidence)));
+ // Keep the small, smooth variations that carry subpixel texture when enlarged.
+ if(enlarged)clean*=smoothstep(2./255.,5./255.,abs(error));
  #ifdef LAB_TEMPORAL
  float temporal=reconstruct(raw,c,lo,hi,error);
  if(scaler_only){
