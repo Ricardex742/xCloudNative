@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Hesap lisansları kontrol ediliyor…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Bu filtre için doğrulanmış oyun yok.\nSahipliği doğrulanmamış oyunlar ayrı bir seçenektedir."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} OYUN • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Bir profil seçin ve aynı sahneyi karşılaştırın. Daha yüksek yoğunluk daha fazla ayrıntı garanti etmez. Özel ayarlar Gelişmiş bölümündedir."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Görüntü profili: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Yoğunluk: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Gelişmiş — yöntemler ve filtreler"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Görüntü profili"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Yoğunluk"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Ayrıntı vurgusunu ve Yeniden yapılandırmada zamansal ağırlığı ayarlar. %0 alınan ayrıntıları korur. Yoğunluk GPU maliyetini ölçmez."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Otomatik ekran ayarı: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Oyun ayrıntıları"</string>
     <string name="ui_ed017ee27ce19a31">"Performans denemeleri"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"Bu denemeler sonraki oturumdan itibaren geçerlidir. Alternatif kod çözücü, Uyarlanabilir modda H.264 gerektirir. Fence senkronizasyonu kare üretimi gerektirir. Dokunmatik kapalıyken giriş olmayan kumanda 60 Hz hızında veri gönderir. Ses analizi yoksa %100 üzeri kazanç için yeni oturum gerekir."</string>
     <string name="ui_cc53733aa7793208">"Alternatif H.264 kod çözücü"</string>
     <string name="ui_05b5beea584b768c">"Fence senkronizasyonu"</string>
     <string name="ui_382512eae2b74f8f">"Boştaki kumandanın bildirim hızını düşür"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"İstatistikler ve sorun giderme bilgileri."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Gelen videonun kalitesi. Sonraki oyunda uygulanır."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"FSR yükseltme dahil ekrandaki görüntüyü ayarlar."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Gelişmiş ayarlar"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Gelişmiş ağ"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR ayrıntıları iyileştirir ve videoyu büyütür. Otomatik kalite, işlemeyi akıcılığa göre ayarlar."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Orijinal profil, gelen görüntüyü ve renk ayarlarını korur. Hafif profil keskinlik ekler. FSR, yükseltme ve adaptif keskinleştirmeyi birleştirir."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Uyumlu ekran yenileme hızı bekleniyor"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Dijital tetikler"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 veya R2 yanıt vermiyorsa etkinleştirin. Uygulama, aynı tetiğin ekseninde basınç algılayana kadar düğmeyi kullanır. Analog oyun kumandalarında kapalı bırakın."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filtreler ve performans"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"H.264 ve Uyarlanabilir mod gerekir."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Kare oluşturma gerekir."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Kare oluşturmayı ayarlamak için laboratuvarı açın."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Analiz kapalıysa kazancı %100’ün üstüne çıkarmak için oturumu yeniden başlatın."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Ayarların kaydedileceği yer"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Bu oyun görüntü ayarlarının bir kopyasını kullanır. Cihaz varsayılanlarına dönersen bu kopya silinir."</string>
 </resources>

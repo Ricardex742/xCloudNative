@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Verifica delle licenze dell’account…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Nessun gioco confermato per questo filtro.\nIl possesso non confermato ha un’opzione separata."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} GIOCHI • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Scegli un profilo e confronta la stessa scena. Una maggiore intensità non garantisce più dettagli. Le impostazioni personalizzate sono in Avanzate."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Profilo immagine: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Intensità: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Avanzate — metodi e filtri"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Profilo immagine"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Intensità"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Regola il miglioramento dei dettagli e, con Ricostruzione, il peso temporale. 0% conserva i dettagli ricevuti. L’intensità non misura il costo della GPU."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Regolazione automatica dello schermo: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Dettagli del gioco"</string>
     <string name="ui_ed017ee27ce19a31">"Prove di prestazioni"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"Queste prove si applicano dalla prossima sessione. Il decoder alternativo richiede H.264 in modalità Adattiva. La sincronizzazione con fence richiede la generazione dei fotogrammi. Il controller inattivo usa 60 Hz con i comandi tattili disattivati. Senza analisi audio, un guadagno superiore al 100% richiede una nuova sessione."</string>
     <string name="ui_cc53733aa7793208">"Decoder H.264 alternativo"</string>
     <string name="ui_05b5beea584b768c">"Sincronizzazione con fence"</string>
     <string name="ui_382512eae2b74f8f">"Frequenza ridotta per il controller inattivo"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Statistiche e informazioni per risolvere i problemi."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Qualità del video ricevuto. Vale dalla prossima partita."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Regola l’immagine sullo schermo, incluso il ridimensionamento FSR."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Impostazioni avanzate"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Rete avanzata"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR migliora i dettagli e adatta il video allo schermo. La qualità automatica segue la fluidità della partita."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Originale mantiene l’immagine ricevuta e le regolazioni dei colori. Leggero aumenta la nitidezza. FSR unisce upscaling e nitidezza adattiva."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"In attesa di una frequenza di aggiornamento compatibile"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Grilletti digitali"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Attiva se L2 o R2 non risponde. L’app usa il pulsante finché non rileva una pressione sull’asse dello stesso grilletto. Lascia disattivato per i controller analogici."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filtri e prestazioni"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Richiede H.264 e la modalità adattiva."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Richiede la generazione di fotogrammi."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Attiva il laboratorio per configurare la generazione di fotogrammi."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Senza analisi, riavvia la partita per aumentare il guadagno oltre il 100%."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Salva impostazioni per"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Questo gioco usa una copia delle impostazioni immagine. Tornando alle impostazioni predefinite del dispositivo, la copia viene eliminata."</string>
 </resources>

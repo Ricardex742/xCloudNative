@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"正在查询账号许可证…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"此筛选条件下没有已确认的游戏。\n所有权未确认的游戏有单独的选项。"</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} 款游戏 • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"选择预设并比较同一场景。提高强度不保证增加细节。自定义设置位于高级选项中。"</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"图像预设：{0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"强度：{0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"高级 — 处理方式和滤镜"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"图像预设"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"强度"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"调整细节增强和重建模式的时域权重。0%保留接收的细节。强度不代表GPU开销。"</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"自动调整显示模式：{0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"游戏详情"</string>
     <string name="ui_ed017ee27ce19a31">"性能试验"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"这些设置从下一次会话开始生效。备用解码器需要自适应模式下的 H.264。围栏同步需要帧生成。关闭触控时，无输入的手柄以 60 Hz 上报。跳过音频分析后，增益超过 100% 需要开始新会话。"</string>
     <string name="ui_cc53733aa7793208">"备用 H.264 解码器"</string>
     <string name="ui_05b5beea584b768c">"围栏同步"</string>
     <string name="ui_382512eae2b74f8f">"降低无输入时的手柄上报频率"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"统计数据与故障排查信息。"</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"接收的视频质量，下次游玩时生效。"</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"调整屏幕上的画面，包括 FSR 放大。"</string>
-    <string name="ui_1fa249941e925122" formatted="false">"高级设置"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"高级网络"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR 可改善细节并放大视频。自动画质会根据游玩流畅度调整处理。"</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"原始模式保留接收的画面和颜色调整。轻量模式增加锐度。FSR 结合放大和自适应锐化。"</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待兼容的刷新率"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"数字扳机键"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"如果 L2 或 R2 没有反应，请开启此选项。应用会使用按键输入，直到在同一扳机轴上检测到压力。使用模拟手柄时请保持关闭。"</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"滤镜与性能"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"需要 H.264 和自适应模式。"</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"需要开启帧生成。"</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"启用实验室即可设置帧生成。"</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"关闭分析后，需重新开始游戏会话才能将增益调至 100% 以上。"</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"设置保存位置"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"本游戏使用单独的图像设置副本。恢复设备默认设置会删除此副本。"</string>
 </resources>

@@ -58,7 +58,7 @@ class ConsoleIdentityUiTest {
                 val settings=PlaybackSettingsPanel(a,store,{fail("Appearance must not change playback")},{},{},{})
                 val d=settings.show();val items=all(d.body).filterIsInstance<TextView>().filter { it.isClickable }
                 assertEquals(3,items.size)
-                assertEquals(5,all(d.panel).count { it.tag?.toString()?.startsWith("settings-section-")==true })
+                assertEquals(6,all(d.panel).count { it.tag?.toString()?.startsWith("settings-section-")==true })
                 signatures+=render(d,"settings-${theme.name.lowercase()}")
                 assertTrue(items.all { it.parent===d.body })
                 items[0].requestFocus();render(d,"settings-focus-${theme.name.lowercase()}")

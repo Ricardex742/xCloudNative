@@ -31,7 +31,7 @@ class ImageTreatmentUiTest {
             activity.getSharedPreferences("stream_preferences",0).edit().clear().commit()
             val store=PlaybackSettingsStore(activity);val original=store.read()
             val panel=PlaybackSettingsPanel(activity,store,{},{},{},{})
-            val first=panel.showAdvancedImage();capture(first,"fsr-detail-options")
+            val first=panel.showImage();capture(first,"fsr-detail-options")
             assertEquals(original,store.read())
             click(first,"Método:")
             click(ShadowDialog.getLatestDialog() as ConsoleDialog,"AMD FSR 1.0.2")
@@ -106,7 +106,7 @@ class ImageTreatmentUiTest {
             image.dismiss()
             for(mode in FsrMode.entries) {
                 val settings=original.copy(fsr=mode,videoMode=VideoMode.LOW_LATENCY);store.save(settings)
-                val dialog=panel.showAdvancedImage();capture(dialog,"organized-image-${mode.name.lowercase()}")
+                val dialog=panel.showImage();capture(dialog,"organized-image-${mode.name.lowercase()}")
                 val names=all(dialog.body).filterIsInstance<TextView>().filter { it.isClickable }.map { it.text.toString() }
                 assertEquals(settings,store.read())
                 assertEquals(mode!=FsrMode.OFF,names.any { it.contains("Saída do escalador:") })
@@ -118,11 +118,10 @@ class ImageTreatmentUiTest {
             }
             store.save(original)
             var back=0
-            val session=panel.showUpscaling(onBack={back++});click(session,"Avançado — métodos e filtros")
-            click(ShadowDialog.getLatestDialog() as ConsoleDialog,"Método:")
+            val session=panel.showUpscaling(onBack={back++})
+            click(session,"Método:")
             click(ShadowDialog.getLatestDialog() as ConsoleDialog,"AMD FSR 1.0.2")
-            (ShadowDialog.getLatestDialog() as ConsoleDialog).cancel()
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(all((ShadowDialog.getLatestDialog() as ConsoleDialog).body).filterIsInstance<TextView>().any { it.text.startsWith("Saída do escalador:") })
             (ShadowDialog.getLatestDialog() as ConsoleDialog).cancel()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(1,back)

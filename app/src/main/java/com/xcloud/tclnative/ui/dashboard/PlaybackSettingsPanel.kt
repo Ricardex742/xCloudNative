@@ -23,13 +23,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class SettingsPage { ROOT, VIDEO, IMAGE, APPEARANCE, NETWORK, CONTROLS, PHYSICAL, MOUSE, GYRO, RUMBLE, AUDIO, DIAGNOSTICS, ACCOUNT, TREATMENT, UPSCALING, IMAGE_ADVANCED, VIDEO_ADVANCED }
+enum class SettingsPage { ROOT, VIDEO, IMAGE, APPEARANCE, NETWORK, CONTROLS, PHYSICAL, MOUSE, GYRO, RUMBLE, AUDIO, DIAGNOSTICS, ACCOUNT, TREATMENT, UPSCALING }
 
 private val SettingsPage.icon: ConsoleGlyph get() = when (this) {
     SettingsPage.ROOT -> ConsoleGlyph.SETTINGS
     SettingsPage.VIDEO -> ConsoleGlyph.DISPLAY
     SettingsPage.IMAGE, SettingsPage.UPSCALING -> ConsoleGlyph.IMAGE
-    SettingsPage.IMAGE_ADVANCED, SettingsPage.VIDEO_ADVANCED, SettingsPage.TREATMENT -> ConsoleGlyph.SLIDERS
+    SettingsPage.TREATMENT -> ConsoleGlyph.SLIDERS
     SettingsPage.APPEARANCE -> ConsoleGlyph.PALETTE
     SettingsPage.NETWORK -> ConsoleGlyph.NETWORK
     SettingsPage.CONTROLS, SettingsPage.PHYSICAL, SettingsPage.RUMBLE -> ConsoleGlyph.CONTROLLER
@@ -88,7 +88,9 @@ class PlaybackSettingsPanel(
 ) {
     private var currentPage=SettingsPage.ROOT
     private var upscalingBack: () -> Unit = { showImage() }
-    private var advancedImageBack: () -> Unit={ showUpscaling() }
+    // Image controls are shared by the catalog tab and the in-game panel.
+    private var imagePage = SettingsPage.IMAGE
+    private fun returnToImage() { open(imagePage) }
     private var gyroBack: () -> Unit = { showControls() }
     private var appearanceBack: (() -> Unit)?=null
     private fun directOutput(value: PlaybackSettings) = liveDirectOutput ?: (Build.VERSION.SDK_INT >= 29 && value.tryDirectOutput)
@@ -104,9 +106,7 @@ class PlaybackSettingsPanel(
         SettingsPage.MOUSE -> showMouse();SettingsPage.GYRO -> showGyro();SettingsPage.RUMBLE -> showRumble()
         SettingsPage.AUDIO -> showAudio();SettingsPage.DIAGNOSTICS -> showDiagnostics();SettingsPage.ACCOUNT -> showAccount()
         SettingsPage.TREATMENT -> showTreatment()
-        SettingsPage.VIDEO_ADVANCED -> showAdvancedVideo()
         SettingsPage.UPSCALING -> showUpscaling()
-        SettingsPage.IMAGE_ADVANCED -> showAdvancedImage()
     }
     private fun settingsDialog(title: String, glyph: ConsoleGlyph = currentPage.icon) =
         settingsPanel(context, title, glyph, ConsolePanelPurpose.SETTINGS_LIST)
@@ -126,6 +126,7 @@ class PlaybackSettingsPanel(
         val pages=listOf(
             Triple(SettingsPage.ROOT, UiText.text("Geral"), ConsoleGlyph.SETTINGS),
             Triple(SettingsPage.VIDEO, UiText.text("Vídeo"), ConsoleGlyph.DISPLAY),
+            Triple(SettingsPage.IMAGE, UiText.text("Imagem"), ConsoleGlyph.IMAGE),
             Triple(SettingsPage.NETWORK, UiText.text("Rede"), ConsoleGlyph.NETWORK),
             Triple(SettingsPage.CONTROLS, UiText.text("Controles"), ConsoleGlyph.CONTROLLER),
             Triple(SettingsPage.AUDIO, UiText.text("Áudio"), ConsoleGlyph.AUDIO)
@@ -141,9 +142,10 @@ class PlaybackSettingsPanel(
             dialog.clearSettingsRows()
             when(page) {
                 SettingsPage.VIDEO -> appendVideo(dialog)
+                SettingsPage.IMAGE -> appendImage(dialog, store.read())
                 SettingsPage.NETWORK -> appendNetwork(dialog)
                 SettingsPage.CONTROLS -> appendControls(dialog)
-                SettingsPage.AUDIO -> audioRows { showSettings(SettingsPage.AUDIO) }.forEach { dialog.addSettingsAction(it) }
+                SettingsPage.AUDIO -> appendAudio(dialog) { showAudio() }
                 else -> with(dialog) {
                     addSetting(UiText.text("Aparência e temas"),UiText.text("Tema, cor e idioma do aplicativo."),ConsoleGlyph.PALETTE) { showAppearance() }
                     if (Build.VERSION.SDK_INT >= 29) {
@@ -158,15 +160,18 @@ class PlaybackSettingsPanel(
                 }
             }
         }
-        val tabHeight = maxOf(dialog.touchSize(), dialog.px(62))
+        val tabHeight = maxOf(dialog.touchSize(), dialog.px(64))
         pages.forEachIndexed { index,(page,label,glyph) ->
             val tab=dialog.keyButton(label) { select(page) }.apply {
                 tag="settings-section-${page.name.lowercase(java.util.Locale.ROOT)}"
                 minHeight=dialog.touchSize()
                 setPadding(dialog.px(4),dialog.px(6),dialog.px(4),dialog.px(3))
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,dialog.px(19).toFloat())
-                maxLines=2
-                dialog.setIcon(this, glyph, 25, above = true)
+                maxLines=1
+                if (Build.VERSION.SDK_INT >= 26) setAutoSizeTextTypeUniformWithConfiguration(
+                    dialog.px(12).coerceAtLeast(1), dialog.px(19).coerceAtLeast(2), 1,
+                    android.util.TypedValue.COMPLEX_UNIT_PX)
+                dialog.setIcon(this, glyph, 23, above = true)
             }
             buttons[page]=tab
             tabs.addView(tab,LinearLayout.LayoutParams(0,tabHeight,1f).apply { if(index<pages.lastIndex) marginEnd=dialog.px(4) })
@@ -181,6 +186,7 @@ class PlaybackSettingsPanel(
 
     private fun appendVideo(dialog: ConsoleDialog) = with(dialog) {
         val value=store.read()
+        addSection(UiText.text("Vídeo e transmissão"), body, ConsoleGlyph.VIDEO)
         if (sessionPanel != null) sessionPanel.appendTransmission(this, { showVideo() })
         else addSetting(UiText.text("Resolução: {0}",UiText.nested(value.forSession().resolution.label)),
             UiText.text("Qualidade do vídeo recebido. Vale na próxima partida."),ConsoleGlyph.DISPLAY) { chooseResolution() }
@@ -194,21 +200,31 @@ class PlaybackSettingsPanel(
             save(value,value.copy(matchDisplayMode=!value.matchDisplayMode)) { showVideo() }
         }
         addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
-        screenOptions?.let { addMenuItem(ConsoleGlyph.DISPLAY, "Tablet e tela externa", it) }
-        if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
-        if (directSelected) {
-            body.addView(text(directNotice(), 18, color=DashboardTheme.muted))
-        } else if(!compatibility(value)) {
-            val profile=ImageProfiles.selected(value)
-            addSetting(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value))),
-                UiText.text("Ajusta a imagem na sua tela. Inclui a ampliação com FSR."),ConsoleGlyph.IMAGE) { chooseImageProfile { showVideo() } }
-            addSimpleSharpness(value) { showVideo() }
-            if(profile.adjustable)
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity { showVideo() } }
-            addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showVideo() } }
+        if (sessionPanel != null) addSetting(
+            UiText.text("Resolução: {0}", UiText.nested(value.forSession().resolution.label)),
+            UiText.text("Padrão do aparelho"), ConsoleGlyph.DISPLAY) { chooseResolution() }
+        if (screenOptions != null || sessionPanel == null) {
+            addSection(UiText.text("Imagem e tela"), body, ConsoleGlyph.DISPLAY)
+            screenOptions?.let { addMenuItem(ConsoleGlyph.DISPLAY, "Tablet e tela externa", it) }
+            if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,
+                UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         }
-        addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Ajustes avançados")) { showAdvancedVideo() }
+        addSection(UiText.text("Testes de desempenho"), body, ConsoleGlyph.SPEED)
+        addTrial(UiText.text("Decoder H.264 alternativo"), value.tryAlternateDecoder,
+            UiText.text("Requer H.264 e o modo Adaptativo.")) {
+            save(value, value.copy(tryAlternateDecoder = !value.tryAlternateDecoder)) { showVideo() }
+        }
+        addTrial(UiText.text("Sincronização por fence"), value.tryMotionFence,
+            UiText.text("Requer geração de quadros.")) {
+            save(value, value.copy(tryMotionFence = !value.tryMotionFence)) { showVideo() }
+        }
         Unit
+    }
+
+    private fun ConsoleDialog.addTrial(label: String, enabled: Boolean, hint: String, toggle: () -> Unit) {
+        val state = if (enabled) UiText.text("Ativado") else UiText.text("Desativado")
+        addSetting(UiText.text("{0}: {1}", UiText.nested(label), UiText.nested(state)),
+            UiText.join(hint, " ", UiText.text("Vale na próxima partida.")), ConsoleGlyph.SPEED, toggle)
     }
 
     private fun appendNetwork(dialog: ConsoleDialog) {
@@ -219,40 +235,6 @@ class PlaybackSettingsPanel(
         dialog.addMenuItem(ConsoleGlyph.NETWORK,UiText.text("IPv4 / IPv6: {0}",UiText.nested(value.ipPreference.label))) { chooseNetwork() }
         dialog.addMenuItem(ConsoleGlyph.LOCATION,UiText.text("Bypass de região: {0}",UiText.nested(RegionBypassStore(context).read().label))) {
             RegionBypassPanel.show(context) { showNetwork() }
-        }
-    }
-
-    private fun showAdvancedVideo(): ConsoleDialog {
-        enter(SettingsPage.VIDEO_ADVANCED)
-        val value=store.read()
-        return settingsDialog(UiText.text("Ajustes avançados")).apply {
-            if (sessionPanel != null) addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Resolução: {0}",
-                UiText.nested(value.forSession().resolution.label))) { chooseResolution() }
-            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Avançado — métodos e filtros")) { showAdvancedImage { showAdvancedVideo() } }
-            addMenuItem(ConsoleGlyph.DIAGNOSTICS,UiText.text("Testes de desempenho")) { showPerformanceTrials() }
-            addAction(UiText.text("Voltar")) { showVideo() }
-            setOnCancelListener { showVideo() }
-            show()
-        }
-    }
-    private fun showPerformanceTrials(): ConsoleDialog {
-        val value = store.read()
-        return settingsDialog(UiText.text("Testes de desempenho")).apply {
-            body.addView(text(UiText.text("Esses testes valem na próxima partida. O decoder alternativo exige H.264 no modo Adaptativo. A sincronização por fence exige geração de quadros. O controle neutro usa 60 Hz no modo sem toque. Sem análise de áudio, ganho acima de 100% exige iniciar outra partida."), 20, color = DashboardTheme.muted))
-            fun toggle(label: String, enabled: Boolean, next: PlaybackSettings) {
-                val state = if (enabled) UiText.text("Ativado") else UiText.text("Desativado")
-                addMenuItem("$label • $state") { save(value, next) { showPerformanceTrials() } }
-            }
-            toggle(UiText.text("Decoder H.264 alternativo"), value.tryAlternateDecoder,
-                value.copy(tryAlternateDecoder = !value.tryAlternateDecoder))
-            toggle(UiText.text("Sincronização por fence"), value.tryMotionFence,
-                value.copy(tryMotionFence = !value.tryMotionFence))
-            addIdleGamepadCadence(value) { showPerformanceTrials() }
-            toggle(UiText.text("Pular análise de áudio com ganho até 100%"), value.trySkipAudioSamples,
-                value.copy(trySkipAudioSamples = !value.trySkipAudioSamples))
-            addAction(UiText.text("Voltar")) { showAdvancedVideo() }
-            setOnCancelListener { showAdvancedVideo() }
-            show()
         }
     }
 
@@ -340,7 +322,7 @@ class PlaybackSettingsPanel(
             addAction(UiText.text("Voltar")) { showAppearance() };setOnCancelListener { showAppearance() };show()
         }
     }
-    fun showImage(): ConsoleDialog = showVideo()
+    fun showImage(): ConsoleDialog = showSettings(SettingsPage.IMAGE)
     private fun methodName(mode: FsrMode): String = when(mode) {
         FsrMode.OFF -> UiText.text("Padrão do aparelho")
         else -> mode.label
@@ -351,11 +333,11 @@ class PlaybackSettingsPanel(
         FsrMode.LINHA_CLARA -> UiText.text("Linha Clara reconstrói detalhes com prioridade para a fidelidade da imagem.")
         FsrMode.PULSO_DE_COR -> UiText.text("Pulso de Cor realça nitidez, contraste e saturação com proteção de cores.")
     }
-    /** A few everyday chains; saved custom combinations stay available under Advanced. */
+    /** In-game controls share the same rows, with the session scope and live status above them. */
     fun showUpscaling(onBack: (() -> Unit)? = null): ConsoleDialog {
         if(onBack!=null) upscalingBack=onBack
         enter(SettingsPage.UPSCALING)
-        val value=store.read();val profile=ImageProfiles.selected(value)
+        val value=store.read()
         val live=liveVideoMode!=null
         val compatible=compatibility(value)
         val direct=directOutput(value)
@@ -372,11 +354,18 @@ class PlaybackSettingsPanel(
                 label.postDelayed(refresh, 1000)
                 addCleanup { label.removeCallbacks(refresh) }
             }
-            if (gameImageScope != null && switchImageScope != null) {
-                val scope = if (gameImageScope.invoke()) UiText.text("Este jogo") else UiText.text("Padrão do aparelho")
-                addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Perfil de imagem: {0}", UiText.nested(scope))) {
-                    switchImageScope.invoke()
-                    showUpscaling()
+            if (!direct && !compatible && gameImageScope != null && switchImageScope != null) {
+                val perGame = gameImageScope.invoke()
+                val scope = UiText.text("Salvar ajustes em")
+                val game = UiText.text("Este jogo")
+                val device = UiText.text("Padrão do aparelho")
+                addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("{0}: {1}", UiText.nested(scope),
+                    UiText.nested(if (perGame) game else device))) {
+                    choices(scope, UiText.text("Este jogo usa uma cópia dos ajustes de imagem. Voltar ao padrão do aparelho remove a cópia deste jogo."),
+                        listOf(game to perGame, device to !perGame), { showUpscaling() }) { index ->
+                        if ((index == 0) != gameImageScope.invoke()) switchImageScope.invoke()
+                        showUpscaling()
+                    }
                 }
             }
             if (!direct && !compatible && toggleOriginal != null) {
@@ -384,34 +373,13 @@ class PlaybackSettingsPanel(
                 addMenuItem(ConsoleGlyph.IMAGE, "⇄ $target") { toggleOriginal.invoke(); showUpscaling() }
             }
             if(live) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showUpscaling() } }
-            if(!direct && (!live || !compatible)) {
-                body.addView(text(UiText.text("Escolha um perfil e compare a mesma cena. Mais intensidade não garante mais detalhes. Os ajustes personalizados ficam em Avançado."),20,color=DashboardTheme.muted))
-            }
-            if(direct) {
-                body.addView(text(directNotice(), 18, color=DashboardTheme.muted))
-            } else if(compatible) {
-                if(!live) {
-                    body.addView(text(UiText.text("Compatibilidade está ativa e desativa os métodos e filtros experimentais. Mude o modo em Vídeo e transmissão para usá-los."),20,color=DashboardTheme.muted))
-                    addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
-                }
-            } else {
-                addMenuItem(UiText.text("Perfil de imagem: {0}",UiText.nested(ImageProfiles.label(value)))) { chooseImageProfile() }
-                addSimpleSharpness(value) { showUpscaling() }
-                if(profile.adjustable)
-                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity() }
-                addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) { chooseGlobalComparison() }
-                addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments { showUpscaling() } }
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Avançado — métodos e filtros")) { showAdvancedImage { showUpscaling() } }
-                addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
-                    save(value,ImageProfiles.apply(value,ImageProfile.ORIGINAL).copy(neutralOriginal=false,savedFsrIntensity=50,imageTreatment=ImageTreatmentSettings(),saturation=100,brightness=0,contrast=100,
-                        imageLab=resetImageLab(value)))
-                }
-            }
+            appendImage(this, value)
             addAction(UiText.text("Voltar"),upscalingBack);setOnCancelListener { upscalingBack() };show()
         }
     }
-    private fun chooseImageProfile(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
-        enter(SettingsPage.UPSCALING);val value=store.read()
+    private fun chooseImageProfile(onReturn: () -> Unit): ConsoleDialog {
+        enter(imagePage)
+        val value=store.read()
         val profiles=ImageProfile.entries.filter { it!=ImageProfile.CUSTOM }
         return choices(UiText.text("Perfil de imagem"),UiText.join(
             UiText.text("Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."), "\n", toneHelp()),
@@ -429,8 +397,9 @@ class PlaybackSettingsPanel(
         }
     }
 
-    private fun chooseImageIntensity(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
-        enter(SettingsPage.UPSCALING);val value=store.read();val levels=listOf(0,25,50,75,100)
+    private fun chooseImageIntensity(onReturn: () -> Unit): ConsoleDialog {
+        enter(imagePage)
+        val value=store.read();val levels=listOf(0,25,50,75,100)
         val description=if (value.imageTreatment.tone != SdrTone.OFF)
             UiText.text("Ajusta luz, cor e detalhe local. Em 0%, só a simulação é desligada.")
             else if(value.fsr.spatialProfile) UiText.text("Ajusta a força do perfil. Em 0%, a imagem usa a escala padrão.")
@@ -439,68 +408,95 @@ class PlaybackSettingsPanel(
         return choices(UiText.text("Intensidade"),description,
             levels.map {"$it%" to (it==ImageProfiles.intensity(value))},onReturn) {save(value,ImageProfiles.withIntensity(value,levels[it]),onReturn)}
     }
-    private fun chooseGlobalComparison(onReturn: () -> Unit={ showUpscaling() }): ConsoleDialog {
-        enter(SettingsPage.UPSCALING);val value=store.read()
+    private fun chooseGlobalComparison(onReturn: () -> Unit): ConsoleDialog {
+        enter(imagePage)
+        val value=store.read()
         return choices(UiText.text("Comparação da imagem"),UiText.text("Compara o mesmo quadro com e sem tratamento, mantendo as cores e o enquadramento. Dividida mostra o original à esquerda. A comparação suspende a geração de quadros até a próxima partida. O custo de meia tela não representa o de tela inteira."),
             ImageComparison.entries.map {it.label to (it==value.effectiveImageComparison())},onReturn) {
             save(value,value.copy(imageComparison=ImageComparison.entries[it],
                 imageLab=value.imageLab.copy(comparison=ImageComparison.PROCESSED)),onReturn)
         }
     }
-    /** The previous method-specific controls remain available without rewriting stored choices. */
-    fun showAdvancedImage(onBack: (() -> Unit)?=null): ConsoleDialog {
-        if(onBack!=null) advancedImageBack=onBack
-        enter(SettingsPage.IMAGE_ADVANCED)
-        val value=store.read();val mode=value.fsr
-        if(liveVideoMode!=null && compatibility(value)) return showUpscaling()
-        fun back() { showAdvancedImage() }
-        return settingsDialog(UiText.text("Avançado — métodos e filtros")).apply {
-            if(compatibility(value)) {
-                body.addView(text(UiText.text("Compatibilidade está ativa e desativa os métodos e filtros experimentais. Mude o modo em Vídeo e transmissão para usá-los."),20,color=DashboardTheme.muted))
-                addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Modo de vídeo: {0}",UiText.nested(value.videoMode.label))) { chooseVideo() }
-            } else {
-                body.addView(text(methodDescription(mode),20,color=DashboardTheme.muted))
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método: {0}",UiText.nested(methodName(mode)))) { chooseFsr() }
-                addSimpleSharpness(value, ::back)
-                if(mode==FsrMode.OFF && liveVideoMode==null) {
-                    addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Upscaling nativo: {0}",UiText.nested(if(value.nativeUpscaling) UiText.text("Ativado") else UiText.text("Desativado")))) { chooseUpscaling() }
-                } else if(mode!=FsrMode.OFF) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Saída do escalador: {0}",UiText.nested(value.fsrOutput.label))) { chooseFsrOutput() }
-                if(!mode.spatialProfile) {
-                    val amount=if(mode==FsrMode.OFF) value.sharpness else value.fsrSharpness
-                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Nitidez: {0}%",UiText.nested(amount))) { chooseSharpeningStrength() }
-                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
-                }
-                if(mode==FsrMode.FSR1) {
-                    addMenuItem(ConsoleGlyph.SPEED,UiText.text("Qualidade do processamento: {0}",UiText.nested(value.reconstruction.quality.label))) { chooseReconstructionQuality() }
-                    addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade dos detalhes: {0}%",UiText.nested(value.reconstruction.strength))) { chooseReconstructionStrength() }
-                }
-                val filters=value.imageTreatment.spatial || value.imageTreatment.temporal>0 || value.imageTreatment.neural>0
-                addMenuItem(ConsoleGlyph.FILTER,UiText.text("Filtros adicionais: {0}",UiText.nested(if(filters) UiText.text("Ativados") else UiText.text("Desativados")))) { showTreatment() }
-                addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) { chooseGlobalComparison(::back) }
-                addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments(onBack=::back) }
-                addMenuItem(ConsoleGlyph.SPEED,UiText.text("Proteção de desempenho: {0}",UiText.nested(if(value.imageTreatment.autoProtect) UiText.text("Ativada") else UiText.text("Desativada")))) { choosePerformanceProtection() }
-                addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Laboratório de imagem: {0}",UiText.nested(when {
-                    value.imageTreatment.toneActive && value.imageLab.autoToneLab -> UiText.text("Automático")
-                    value.imageLab.enabled -> UiText.text("Ativado")
-                    else -> UiText.text("Desativado")
-                }))) {
-                    ImageLabPanel(context,store,changed,live=liveVideoMode!=null) { showAdvancedImage() }.show()
-                }
-                addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
-                    save(value,value.copy(nativeUpscaling=liveVideoMode==null || value.nativeUpscaling,
-                        fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,fsrSharpness=50,
-                        reconstruction=ReconstructionSettings(),imageLab=resetImageLab(value),imageTreatment=ImageTreatmentSettings(),imageComparison=ImageComparison.PROCESSED,sharpness=0,saturation=100,brightness=0,contrast=100),::back)
-                }
-            }
-            addAction(UiText.text("Voltar"),advancedImageBack);setOnCancelListener { advancedImageBack() };show()
+    private fun appendImage(dialog: ConsoleDialog, value: PlaybackSettings) = with(dialog) {
+        imagePage = currentPage
+        val live = liveVideoMode != null
+        val direct = directOutput(value)
+        if (direct || compatibility(value)) {
+            val notice = if (direct) directNotice() else UiText.text("Compatibilidade está ativa e desativa os métodos e filtros experimentais. Mude o modo em Vídeo e transmissão para usá-los.")
+            body.addView(text(notice, 18, color=DashboardTheme.muted))
+            if (!live) addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Vídeo e transmissão")) { showVideo() }
+            return@with
         }
+
+        val profile = ImageProfiles.selected(value)
+        addSection(UiText.text("Imagem e tela"), body, ConsoleGlyph.IMAGE)
+        addMenuItem(ConsoleGlyph.IMAGE, UiText.text("Perfil de imagem: {0}", UiText.nested(ImageProfiles.label(value)))) {
+            chooseImageProfile(::returnToImage)
+        }
+        if (profile.adjustable) addMenuItem(ConsoleGlyph.SLIDERS,
+            UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity(::returnToImage) }
+        addSimpleSharpness(value, ::returnToImage)
+        addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments() }
+        addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) {
+            chooseGlobalComparison(::returnToImage)
+        }
+
+        addSection(UiText.text("Upscaling e tratamento"), body, ConsoleGlyph.SLIDERS)
+        val mode = value.fsr
+        addSetting(UiText.text("Método: {0}",UiText.nested(methodName(mode))), methodDescription(mode), ConsoleGlyph.SLIDERS) {
+            chooseFsr()
+        }
+        if (mode == FsrMode.OFF) {
+            if (!live) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Upscaling nativo: {0}",
+                UiText.nested(if(value.nativeUpscaling) UiText.text("Ativado") else UiText.text("Desativado")))) { chooseUpscaling() }
+        } else {
+            addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Saída do escalador: {0}",UiText.nested(value.fsrOutput.label))) { chooseFsrOutput() }
+        }
+        if (!mode.spatialProfile) {
+            // Light and FSR expose this exact value as the profile intensity above.
+            if (profile != ImageProfile.LIGHT && profile != ImageProfile.FSR) {
+                val amount=if(mode==FsrMode.OFF) value.sharpness else value.fsrSharpness
+                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Nitidez: {0}%",UiText.nested(amount))) { chooseSharpeningStrength() }
+            }
+            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
+        }
+        if (mode == FsrMode.FSR1) {
+            addMenuItem(ConsoleGlyph.SPEED,UiText.text("Qualidade do processamento: {0}",UiText.nested(value.reconstruction.quality.label))) { chooseReconstructionQuality() }
+            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade dos detalhes: {0}%",UiText.nested(value.reconstruction.strength))) { chooseReconstructionStrength() }
+        }
+
+        addSection(UiText.text("Filtros e desempenho"), body, ConsoleGlyph.FILTER)
+        val lab = ImageLabPanel(this@PlaybackSettingsPanel.context, store, changed, live = live, back = ::returnToImage)
+        val automatic = value.imageTreatment.toneActive && value.imageLab.autoToneLab
+        val status = when {
+            automatic -> UiText.text("Automático")
+            value.imageLab.enabled -> UiText.text("Ativado")
+            else -> UiText.text("Desativado")
+        }
+        val labTitle = UiText.text("Laboratório de imagem: {0}", UiText.nested(status))
+        if (!live && !automatic && !value.imageLab.enabled) {
+            addSetting(labTitle, UiText.text("Ative o laboratório para configurar a geração de quadros."), ConsoleGlyph.IMAGE) { lab.show() }
+        } else {
+            addMenuItem(ConsoleGlyph.IMAGE, labTitle) { lab.show() }
+            if (!live) lab.addGeneration(this, value, ::returnToImage)
+        }
+        val filters=value.imageTreatment.spatial || value.imageTreatment.temporal>0 || value.imageTreatment.neural>0
+        addMenuItem(ConsoleGlyph.FILTER,UiText.text("Filtros adicionais: {0}",UiText.nested(if(filters) UiText.text("Ativados") else UiText.text("Desativados")))) { showTreatment() }
+        addMenuItem(ConsoleGlyph.SPEED,UiText.text("Proteção de desempenho: {0}",UiText.nested(if(value.imageTreatment.autoProtect) UiText.text("Ativada") else UiText.text("Desativada")))) { choosePerformanceProtection() }
+        addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
+            val original = ImageProfiles.apply(value,ImageProfile.ORIGINAL)
+            save(value, original.copy(neutralOriginal=false, savedFsrIntensity=50, imageTreatment=ImageTreatmentSettings(),
+                nativeUpscaling=!live || value.nativeUpscaling, saturation=100, brightness=0, contrast=100,
+                imageLab=resetImageLab(value)), ::returnToImage)
+        }
+        Unit
     }
     private fun sharpeningName(value: PlaybackSettings): String = when(value.imageTreatment.sharpening) {
         ImageSharpening.LEGACY -> if(value.fsr==FsrMode.FSR1) UiText.text("RCAS original") else UiText.text("Nitidez simples")
         else -> value.imageTreatment.sharpening.label
     }
     private fun chooseSharpeningStrength(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED);val value=store.read();val levels=listOf(0,25,50,75,100)
+        enter(imagePage);val value=store.read();val levels=listOf(0,25,50,75,100)
         val amount=if(value.fsr==FsrMode.OFF) value.sharpness else value.fsrSharpness
         return choices(UiText.text("{0} — Nitidez",UiText.nested(methodName(value.fsr))),UiText.text("0% desativa somente a nitidez deste método. A ampliação e os filtros adicionais continuam independentes. Comece com 25%."),
             levels.map { "$it%" to (it==amount) }) {
@@ -508,14 +504,14 @@ class PlaybackSettingsPanel(
         }
     }
     private fun chooseSharpeningMethod(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED);val value=store.read()
+        enter(imagePage);val value=store.read()
         return choices(UiText.text("Método de nitidez"),UiText.text("Este ajuste pertence ao método selecionado. RCAS adaptativo e USM trabalham na luminância para limitar ruído e halos."),
             ImageSharpening.entries.map { sharpeningName(value.copy(imageTreatment=value.imageTreatment.copy(sharpening=it))) to (it==value.imageTreatment.sharpening) }) {
             save(value,value.copy(imageTreatment=value.imageTreatment.copy(sharpening=ImageSharpening.entries[it])))
         }
     }
     private fun choosePerformanceProtection(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED);val value=store.read();val image=value.imageTreatment
+        enter(imagePage);val value=store.read();val image=value.imageTreatment
         return choices(UiText.text("Proteção de desempenho"),UiText.text("Reduz temporal, saída, antialiasing, neural e filtros quando a cadência desenhada fica abaixo da recebida. As escolhas salvas são preservadas. Os cortes valem nesta partida e aparecem no diagnóstico."),
             listOf(UiText.text("Ativada") to image.autoProtect,UiText.text("Desativada") to !image.autoProtect)) { save(value,value.copy(imageTreatment=image.copy(autoProtect=it==0))) }
     }
@@ -687,7 +683,7 @@ class PlaybackSettingsPanel(
             StreamResolution.entries.map { it.label to (it==current.resolution) }) { save(current,current.copy(resolution=StreamResolution.entries[it])) }
     }
     fun chooseUpscaling(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED)
+        enter(imagePage)
         val current=store.read()
         return choices(UiText.text("Upscaling nativo"),UiText.text("A imagem se ajusta à janela nos dois modos, respeitando a proporção escolhida. Ativado solicita a escala da Surface Android; desativado usa a escala do renderer. Quando o FSR está ativo, ele usa o renderer na resolução de saída. O processamento da TV é ajustado na própria TV. Aplica-se à próxima partida."),
             listOf(UiText.text("Ativado — escala da Surface") to current.nativeUpscaling,UiText.text("Desativado — escala do renderer") to !current.nativeUpscaling)) {
@@ -695,7 +691,7 @@ class PlaybackSettingsPanel(
         }
     }
     fun chooseFsr(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED)
+        enter(imagePage)
         val current=store.read()
         return choices(UiText.text("Escolher método de imagem"),UiText.text("Padrão usa a escala do aparelho. O FSR amplia o vídeo e melhora os detalhes na tela."),
             FsrMode.entries.map { methodName(it) to (it==current.fsr) }) {
@@ -707,21 +703,21 @@ class PlaybackSettingsPanel(
         }
     }
     fun chooseFsrOutput(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED)
+        enter(imagePage)
         val current=store.read()
         return choices(UiText.text("Saída do escalador"),UiText.text("Com a proteção de desempenho ativa, o modo Automático começa leve e testa uma saída maior quando a imagem está fluida. Se a cadência cair, volta a uma saída mais leve. A resolução recebida do Xbox é mantida."),
             FsrOutput.entries.map { it.label to (it==current.fsrOutput) }) { save(current,current.copy(fsrOutput=FsrOutput.entries[it])) }
     }
-    fun chooseAspect(onBack: () -> Unit = { showImage() }): ConsoleDialog {
-        enter(SettingsPage.IMAGE)
+    fun chooseAspect(onBack: () -> Unit = { showVideo() }): ConsoleDialog {
+        enter(if (currentPage == SettingsPage.UPSCALING) SettingsPage.UPSCALING else SettingsPage.VIDEO)
         val current=store.read()
         return choices(UiText.text("Proporção da imagem"),UiText.text("Original preserva o formato recebido e usa o maior tamanho que cabe na janela. Um vídeo 16:9 pode deixar barras laterais no celular; alguns jogos com toque nativo oferecem vídeo mais largo. Esticar preenche sem cortar, mas deforma a imagem. Zoom preenche sem deformar, cortando as bordas. Proporções fixas também podem deformar. Use ↑/↓ ou deslize para ver todas as opções. A mudança é imediata durante a partida e fica salva para os próximos jogos."),
             VideoAspect.entries.map { it.label to (it==current.aspect) },onBack=onBack) {
             save(current,current.copy(aspect=VideoAspect.entries[it]),onBack)
         }
     }
-    fun showImageAdjustments(onBack: () -> Unit = { showImage() }): ConsoleDialog {
-        enter(SettingsPage.IMAGE)
+    fun showImageAdjustments(onBack: () -> Unit = ::returnToImage): ConsoleDialog {
+        enter(imagePage)
         val settings=store.read()
         val shown = ImageProfiles.manualAdjustments(settings)
         fun backToImage() { showImageAdjustments(onBack) }
@@ -763,17 +759,17 @@ class PlaybackSettingsPanel(
         }
     }
     private fun chooseReconstructionQuality(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED);val value=store.read();val options=value.reconstruction
+        enter(imagePage);val value=store.read();val options=value.reconstruction
         return choices(UiText.text("Qualidade do processamento"),UiText.text("Automático começa leve e aumenta a qualidade enquanto a partida estiver fluida. Em aparelhos com pouca memória, o FSR prioriza a ampliação."),
             ReconstructionQuality.entries.map { it.label to (it==options.quality) }) { save(value,value.copy(reconstruction=options.copy(quality=ReconstructionQuality.entries[it]))) }
     }
     private fun chooseReconstructionStrength(): ConsoleDialog {
-        enter(SettingsPage.IMAGE_ADVANCED);val value=store.read();val options=value.reconstruction;val levels=listOf(0,25,50,75,100)
+        enter(imagePage);val value=store.read();val options=value.reconstruction;val levels=listOf(0,25,50,75,100)
         return choices(UiText.text("Intensidade dos detalhes"),UiText.text("Controla o realce antes da ampliação. Em 0%, o FSR aplica apenas a ampliação e a nitidez escolhida."),
             levels.map { "$it%" to (it==options.strength) }) { save(value,value.copy(reconstruction=options.copy(strength=levels[it]))) }
     }
     fun showTreatment(): ConsoleDialog {
-        if(compatibility(store.read())) return showAdvancedImage()
+        if (store.read().let { compatibility(it) || directOutput(it) }) return open(imagePage)
         enter(SettingsPage.TREATMENT)
         val value=store.read();val image=value.imageTreatment
         fun level(title: String,current: Int,max: Int=100,change: (ImageTreatmentSettings,Int)->ImageTreatmentSettings) {
@@ -792,23 +788,25 @@ class PlaybackSettingsPanel(
             addMenuItem(ConsoleGlyph.FILTER,UiText.text("Antialiasing: {0}%",UiText.nested(image.antialias))) { level("Antialiasing",image.antialias) { s,n -> s.copy(antialias=n) } }
             addMenuItem(ConsoleGlyph.SPEED,UiText.text("Estabilidade temporal: {0}%",UiText.nested(image.temporal))) { level(UiText.text("Estabilidade temporal"),image.temporal,50) { s,n -> s.copy(temporal=n) } }
             addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Reconstrução neural: {0}%",UiText.nested(image.neural))) { level(UiText.text("Reconstrução neural"),image.neural) { s,n -> s.copy(neural=n) } }
-            addAction(UiText.text("Voltar")) { showAdvancedImage() };setOnCancelListener { showAdvancedImage() };show()
+            addAction(UiText.text("Voltar"), ::returnToImage);setOnCancelListener { returnToImage() };show()
         }
     }
     private fun appendControls(dialog: ConsoleDialog) = with(dialog) {
         val value=store.read()
+        addSection(UiText.text("Controles e toque"), body, ConsoleGlyph.TOUCH)
         addSetting(UiText.text("Jogar com toque: {0}",UiText.nested(value.touchMode.label)),
             UiText.text("Escolhe como os jogos respondem ao toque no celular."),ConsoleGlyph.TOUCH) { chooseTouch() }
         gameControls?.let { addMenuItem(ConsoleGlyph.TOUCH,UiText.text("HUD e controles deste jogo"),it) }
+        addSection(UiText.text("Controle físico"), body, ConsoleGlyph.CONTROLLER)
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Controle físico e coop local")) { showPhysical() }
-        phonePad?.let { addMenuItem(ConsoleGlyph.CONTROLLER, "Celular como controle", it) }
         addIdleGamepadCadence(value) { showControls() }
         nanoCloudConnect?.let { test ->
             addMenuItem(ConsoleGlyph.NETWORK,UiText.text("Teste do Xbox Nano")) { test { showControls() } }
         }
         addMenuItem(ConsoleGlyph.GYROSCOPE,UiText.text("Giroscópio: {0}",UiText.nested(value.gyroMode.label))) { showGyro() }
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Vibração do controle e celular")) { showRumble() }
-        addSection(UiText.text("Outras formas de jogar"))
+        addSection(UiText.text("Outras formas de jogar"), body, ConsoleGlyph.KEYBOARD)
+        phonePad?.let { addMenuItem(ConsoleGlyph.CONTROLLER, "Celular como controle", it) }
         addMenuItem(ConsoleGlyph.KEYBOARD,UiText.text("Mouse e teclado")) { showMouse() }
         Unit
     }
@@ -996,10 +994,23 @@ class PlaybackSettingsPanel(
         enter(SettingsPage.AUDIO)
         val back: () -> Unit=onBack ?: { show() }
         return settingsDialog(UiText.text("Áudio e microfone")).apply {
-            audioRows { showAudio(onBack) }.forEach { addSettingsAction(it) }
+            appendAudio(this) { showAudio(onBack) }
             addAction(UiText.text("Voltar"),back)
             setOnCancelListener { back() }
             show()
+        }
+    }
+
+    private fun appendAudio(dialog: ConsoleDialog, onReturn: () -> Unit) = with(dialog) {
+        if (liveVideoMode == null) addSection(UiText.text("Áudio e microfone"), body, ConsoleGlyph.AUDIO)
+        audioRows(onReturn).forEach { addSettingsAction(it) }
+        if (liveVideoMode == null) {
+            val value = store.read()
+            addSection(UiText.text("Testes de desempenho"), body, ConsoleGlyph.SPEED)
+            addTrial(UiText.text("Pular análise de áudio com ganho até 100%"), value.trySkipAudioSamples,
+                UiText.text("Sem análise, aumentar o ganho acima de 100% exige reiniciar a partida.")) {
+                save(value, value.copy(trySkipAudioSamples = !value.trySkipAudioSamples), onReturn)
+            }
         }
     }
 

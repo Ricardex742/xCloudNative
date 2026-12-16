@@ -21,16 +21,17 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         ExperimentalFrameGeneration.TRIAL_60_TO_120 -> UiText.text("60 → até 120 FPS — teste")
     }
     private fun scale(v: ImageSupersampling)=if(v==ImageSupersampling.OFF)UiText.text("Desativado")else String.format(UiText.locale,"%.2f×",v.scale)
-    private fun save(base: PlaybackSettings, lab: ImageLabSettings) {
+    private fun save(base: PlaybackSettings, lab: ImageLabSettings, onReturn: () -> Unit = { show() }) {
         changed(store.update(base,base.copy(imageLab=lab.bounded())))
-        show()
+        onReturn()
     }
     fun show(): ConsoleDialog {
         val base=store.read()
         val lab=base.imageLab
-        val tone = base.imageTreatment.toneActive && base.videoMode != VideoMode.COMPATIBILITY
+        // The parent already checks the active session mode, which can differ from the saved mode.
+        val tone = base.imageTreatment.toneActive
         val automatic = tone && lab.autoToneLab
-        return ConsoleDialog(context,UiText.text("Laboratório de imagem — experimental")).apply {
+        return settingsPanel(context, UiText.text("Laboratório de imagem — experimental"), ConsoleGlyph.IMAGE, ConsolePanelPurpose.SETTINGS_LIST).apply {
             if (tone) {
                 addMenuItem(UiText.text("Laboratório automático: {0}", UiText.nested(state(automatic)))) {
                     save(base, lab.copy(autoToneLab = !automatic))
@@ -62,16 +63,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
                 }
             }
             if (lab.enabled || automatic) {
-                val current = if (lab.enabled) lab.frameGeneration else ExperimentalFrameGeneration.OFF
-                if(!live) addMenuItem(UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
-                    choose(UiText.text("Geração de quadros"),UiText.join(
-                        UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."), "\n",
-                        UiText.text("No modo Limite da tela, use apresentação automática e vídeo a 60 FPS. A meta acompanha a tela acima de 60 Hz, até 120 FPS. Em 90 Hz, a meta é 90 FPS.")),
-                        ExperimentalFrameGeneration.entries.map {generation(it) to (it==current)}) {
-                            val selected = ExperimentalFrameGeneration.entries[it]
-                            save(base,lab.copy(enabled=lab.enabled || selected!=ExperimentalFrameGeneration.OFF, frameGeneration=selected))
-                        }
-                }
+                if (!live) addGeneration(this, base) { this@ImageLabPanel.show() }
                 val comparison = if (automatic) base.effectiveImageComparison() else lab.comparison
                 addMenuItem(UiText.text("Comparação: {0}",UiText.nested(comparison.label))){
                     choose(UiText.text("Comparação"),UiText.text("Compara o mesmo quadro, mantendo os ajustes de cor. Original e Dividida suspendem a geração; reative-a na próxima partida."),
@@ -88,11 +80,26 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             addAction(UiText.text("Voltar"),back);setOnCancelListener{back()};show()
         }
     }
-    private fun choose(title: String,description: String,rows: List<Pair<String,Boolean>>,select: (Int)->Unit){
-        ConsoleDialog(context,title).apply {
+    internal fun addGeneration(dialog: ConsoleDialog, base: PlaybackSettings, onReturn: () -> Unit) {
+        val lab = base.imageLab
+        val current = if (lab.enabled) lab.frameGeneration else ExperimentalFrameGeneration.OFF
+        dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
+            choose(UiText.text("Geração de quadros"),UiText.join(
+                UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."), "\n",
+                UiText.text("No modo Limite da tela, use apresentação automática e vídeo a 60 FPS. A meta acompanha a tela acima de 60 Hz, até 120 FPS. Em 90 Hz, a meta é 90 FPS.")),
+                ExperimentalFrameGeneration.entries.map {generation(it) to (it==current)}, onReturn) {
+                    val selected = ExperimentalFrameGeneration.entries[it]
+                    save(base,lab.copy(enabled=lab.enabled || selected!=ExperimentalFrameGeneration.OFF, frameGeneration=selected), onReturn)
+                }
+        }
+    }
+
+    private fun choose(title: String, description: String, rows: List<Pair<String,Boolean>>,
+                       onReturn: () -> Unit = { show() }, select: (Int)->Unit) {
+        settingsPanel(context, title, ConsoleGlyph.SLIDERS, ConsolePanelPurpose.SETTINGS_LIST).apply {
             body.addView(text(description,18))
             rows.forEachIndexed {i,(label,selected)->val row=addMenuItem((if(selected) "✓  " else "○  ")+label){select(i)};if(selected)focusFirst(row)}
-            addAction(UiText.text("Voltar")){this@ImageLabPanel.show()};setOnCancelListener{this@ImageLabPanel.show()};show()
+            addAction(UiText.text("Voltar"), onReturn);setOnCancelListener { onReturn() };show()
         }
     }
 }

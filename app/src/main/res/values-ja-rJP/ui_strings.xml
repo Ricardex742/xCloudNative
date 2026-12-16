@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"アカウントのライセンスを確認中…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"この条件に一致する確認済みのゲームはありません。\n所有状況が未確認のゲームは別の項目に表示します。"</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} ゲーム • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"プロファイルを選び、同じ場面で比較してください。強度を上げても細部が増えるとは限りません。カスタム設定は詳細設定にあります。"</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"画質プロファイル: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"強度: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"詳細設定 — 方式とフィルター"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"画質プロファイル"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"強度"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"細部の強調と、再構成では時間履歴の重みを調整します。0%は受信した細部を保ちます。強度はGPU負荷を示しません。"</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"画面の自動調整: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"ゲームの詳細"</string>
     <string name="ui_ed017ee27ce19a31">"パフォーマンスの試験設定"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"これらの試験設定は次のセッションから適用されます。代替デコーダーにはアダプティブモードの H.264 が必要です。フェンス同期にはフレーム生成が必要です。タッチ無効時、入力のないコントローラーは 60 Hz で送信します。音声解析を省略した場合、100% を超えるゲインには新しいセッションが必要です。"</string>
     <string name="ui_cc53733aa7793208">"代替 H.264 デコーダー"</string>
     <string name="ui_05b5beea584b768c">"フェンス同期"</string>
     <string name="ui_382512eae2b74f8f">"入力のないコントローラーの送信頻度を低減"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"統計と問題解決に役立つ情報。"</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"受信する映像の品質。次のプレイから適用します。"</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"画面に表示する映像を調整します。FSR 拡大も含みます。"</string>
-    <string name="ui_1fa249941e925122" formatted="false">"詳細設定"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"ネットワークの詳細設定"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR は映像を拡大して細部を補正します。自動品質は映像の滑らかさに応じて処理を調整します。"</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"オリジナルは受信した映像と色調整を維持します。軽量は鮮明さを高めます。FSR は拡大と適応型シャープニングを組み合わせます。"</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"対応するリフレッシュレートを待っています"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"デジタルトリガー"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 または R2 が反応しない場合にオンにします。そのトリガーの軸で押し込みを検出するまで、ボタン入力を使用します。アナログコントローラーではオフのままにしてください。"</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"フィルターとパフォーマンス"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"H.264 と適応モードが必要です。"</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"フレーム生成が必要です。"</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"ラボを有効にするとフレーム生成を設定できます。"</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"解析がオフの場合、ゲインを 100% より上げるにはセッションを再開してください。"</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定の保存先"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"このゲームでは画質設定のコピーを使用します。端末の既定値に戻すと、このゲームのコピーは削除されます。"</string>
 </resources>

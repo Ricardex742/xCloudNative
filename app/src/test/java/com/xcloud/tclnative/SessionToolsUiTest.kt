@@ -269,9 +269,15 @@ class SessionToolsUiTest {
             val before = store.read().matchDisplayMode
             click(latest(), "Ajuste automático da tela:")
             assertEquals(!before, store.read().matchDisplayMode)
-            click(latest(), "Ajustes avançados")
-            val advanced = all(latest().panel).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue(advanced.none { it.startsWith("Codec:") || it.startsWith("Fluidez:") || it.startsWith("Ajuste automático da tela:") })
+            val video = all(latest().body).filterIsInstance<TextView>().map { it.text.toString() }
+            for (row in listOf("Codec:", "Fluidez:", "Ajuste automático da tela:", "Resolução:")) {
+                assertEquals(1, video.count { it.startsWith(row) })
+            }
+            assertFalse(video.any { it.contains("avançado", true) })
+            latest().panel.findViewWithTag<TextView>("settings-section-image").performClick()
+            val image = all(latest().body).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(image.none { it.startsWith("Codec:") || it.startsWith("Fluidez:") || it.startsWith("Ajuste automático da tela:") })
+            assertTrue(image.any { it.startsWith("Perfil de imagem:") })
             latest().dismiss()
         } finally { c.pause().stop().destroy() }
     }

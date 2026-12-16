@@ -115,7 +115,7 @@ class PlayStationPhoneReviewTest {
                         val account=org.robolectric.shadows.ShadowDialog.getLatestDialog() as ConsoleDialog;dialog(account,p,"${theme.name}-profile");account.dismiss()
                         val panel=PlaybackSettingsPanel(a,PlaybackSettingsStore(a),{},{},{},{})
                         val settings=panel.show();dialog(settings,p,"${theme.name}-settings");settings.dismiss()
-                        val panels=listOf("video" to { panel.showVideo() },"advanced" to { panel.showAdvancedImage() },"controls" to { panel.showControls() },"physical" to { panel.showPhysical() },"audio" to { panel.showAudio() },"appearance" to { panel.showAppearance() },"account" to { panel.showAccount() },"diagnostics" to { panel.showDiagnostics() })
+                        val panels=listOf("video" to { panel.showVideo() },"image" to { panel.showImage() },"controls" to { panel.showControls() },"physical" to { panel.showPhysical() },"audio" to { panel.showAudio() },"appearance" to { panel.showAppearance() },"account" to { panel.showAccount() },"diagnostics" to { panel.showDiagnostics() })
                         for((label,open) in panels) { val d=open();dialog(d,p,"${theme.name}-$label");d.dismiss() }
                         val menu=GameMenuPanel.show(a,{},{},{},{},hudToggle={},audio={});dialog(menu,p,"${theme.name}-game-menu");menu.dismiss()
                         home.pauseArtwork()
@@ -228,6 +228,10 @@ class PlayStationPhoneReviewTest {
                     val panel=PlaybackSettingsPanel(a,PlaybackSettingsStore(a),{},{},{},{})
                     androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
                     val root=panel.show();dialog(root,p,"${theme.name}-input-root")
+                    val image=root.panel.findViewWithTag<TextView>("settings-section-image")
+                    tap(root.panel,image)
+                    assertTrue(image.isSelected)
+                    assertTrue(all(root.body).filterIsInstance<TextView>().any { it.text.startsWith("Laboratório de imagem:") })
                     val controls=root.panel.findViewWithTag<TextView>("settings-section-controls")
                     assertTrue(controls.requestFocus())
                     root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_A))
@@ -306,9 +310,12 @@ class PlayStationPhoneReviewTest {
         try { for(theme in listOf(UiTheme.PS4,UiTheme.PS5)) for(language in AppLanguage.entries) {
             DashboardTheme.apply(a,theme);UiText.apply(a,language)
             val panel=PlaybackSettingsPanel(a,PlaybackSettingsStore(a),{},{},{},{})
-            for((name,open) in listOf("root" to { panel.show() },"advanced" to { panel.showAdvancedImage() },"video" to { panel.showVideo() })) {
+            for((name,open) in listOf("root" to { panel.show() },"image" to { panel.showImage() },"video" to { panel.showVideo() })) {
                 val d=open();dialog(d,p,"${theme.name}-${language.name}-$name")
                 try {
+                    val tabs=all(d.panel).filterIsInstance<TextView>().filter { it.tag?.toString()?.startsWith("settings-section-")==true }
+                    assertEquals(6,tabs.size)
+                    tabs.forEach(::fits)
                     all(d.body).filterIsInstance<TextView>().filter { it.isClickable }.forEach(::fits)
                     val last=all(d.body).last { it.isFocusable && it.isClickable };last.requestFocus()
                     last.requestRectangleOnScreen(Rect(0,0,last.width,last.height),true);measure(d.panel,d.panel.width,p.ch,false)

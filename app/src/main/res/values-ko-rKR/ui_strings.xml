@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"계정 라이선스 확인 중…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"이 필터에 해당하는 확인된 게임이 없습니다.\n소유 여부가 확인되지 않은 게임은 별도 옵션에 있습니다."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1}개 게임 • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"프로필을 선택하고 같은 장면을 비교하세요. 강도를 높여도 세부 묘사가 늘어난다는 보장은 없습니다. 사용자 설정은 고급에 있습니다."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"이미지 프로필: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"강도: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"고급 — 방식 및 필터"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"이미지 프로필"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"강도"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"세부 강조와 재구성의 시간 이력 가중치를 조절합니다. 0%는 수신된 세부 묘사를 유지합니다. 강도는 GPU 비용을 나타내지 않습니다."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"자동 디스플레이 조정: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"게임 세부 정보"</string>
     <string name="ui_ed017ee27ce19a31">"성능 시험 설정"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"이 설정은 다음 세션부터 적용됩니다. 대체 디코더에는 적응형 모드의 H.264가 필요합니다. 펜스 동기화에는 프레임 생성이 필요합니다. 터치가 꺼져 있으면 입력이 없는 컨트롤러는 60Hz로 전송합니다. 오디오 분석을 생략하면 100%가 넘는 게인은 새 세션이 필요합니다."</string>
     <string name="ui_cc53733aa7793208">"대체 H.264 디코더"</string>
     <string name="ui_05b5beea584b768c">"펜스 동기화"</string>
     <string name="ui_382512eae2b74f8f">"입력이 없는 컨트롤러의 전송 빈도 낮추기"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"통계 및 문제 해결 정보."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"수신 영상 품질입니다. 다음 게임부터 적용됩니다."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"화면에 표시되는 영상을 조정합니다. FSR 업스케일링 포함."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"고급 설정"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"고급 네트워크"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR은 세부 묘사를 개선하고 영상을 확대합니다. 자동 품질은 재생 흐름에 따라 처리를 조절합니다."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"원본은 수신 영상과 색상 조정을 유지합니다. 가벼운 모드는 선명도를 높입니다. FSR은 업스케일링과 적응형 선명도 조정을 결합합니다."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"호환되는 화면 주사율을 기다리는 중"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"디지털 트리거"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 또는 R2가 반응하지 않으면 켜세요. 해당 트리거 축에서 압력이 감지될 때까지 버튼 입력을 사용합니다. 아날로그 컨트롤러에서는 꺼 두세요."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"필터 및 성능"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"H.264 및 적응형 모드가 필요합니다."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"프레임 생성이 필요합니다."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"실험실을 켜면 프레임 생성을 설정할 수 있습니다."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"분석이 꺼져 있으면 게인을 100% 넘게 높이려면 세션을 다시 시작해야 합니다."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"설정 저장 위치"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"이 게임은 화면 설정의 사본을 사용합니다. 기기 기본값으로 돌아가면 이 게임의 사본이 삭제됩니다."</string>
 </resources>

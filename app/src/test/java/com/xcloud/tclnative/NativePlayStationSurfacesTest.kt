@@ -192,14 +192,14 @@ class NativePlayStationSurfacesTest {
                 val panel=PlaybackSettingsPanel(a,store,{fail("Presentation must not alter playback")},{},{},{})
                 val root=panel.show();layout(root.panel,1100,648)
                 val categories=all(root.panel).filterIsInstance<TextView>().filter { it.tag?.toString()?.startsWith("settings-section-")==true }
-                assertEquals(5,categories.size)
+                assertEquals(6,categories.size)
                 assertEquals(3,all(root.body).count { it is TextView && it.isClickable })
                 assertFalse(all(root.panel).any { it is android.webkit.WebView })
                 assertTrue(categories.all { it.width>0 && it.height>=48*a.resources.displayMetrics.density })
                 capture(root.panel,"${theme.name.lowercase()}-${language.name.lowercase()}-settings")
                 root.dismiss()
-                val deep=panel.showAdvancedImage();layout(deep.panel,1100,648)
-                assertTrue(all(deep.body).any { it.isClickable });capture(deep.panel,"${theme.name.lowercase()}-${language.name.lowercase()}-advanced-image")
+                val deep=panel.showImage();layout(deep.panel,1100,648)
+                assertTrue(all(deep.body).any { it.isClickable });capture(deep.panel,"${theme.name.lowercase()}-${language.name.lowercase()}-image")
                 all(deep.panel).single { it.tag=="close-settings" }.performClick()
                 assertFalse(deep.isShowing);assertEquals(original,store.read())
             }

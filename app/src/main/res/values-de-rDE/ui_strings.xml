@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Kontolizenzen werden geprüft…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Keine bestätigten Spiele für diesen Filter.\nUnbestätigter Besitz hat eine eigene Option."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} SPIELE • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Wähle ein Profil und vergleiche dieselbe Szene. Mehr Intensität garantiert nicht mehr Details. Eigene Einstellungen stehen unter Erweitert."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Bildprofil: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Intensität: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Erweitert — Methoden und Filter"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Bildprofil"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Intensität"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Regelt die Detailverstärkung und bei Rekonstruktion das zeitliche Gewicht. 0% erhält die empfangenen Details. Die Intensität misst keine GPU-Kosten."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Automatische Bildschirmanpassung: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Spieldetails"</string>
     <string name="ui_ed017ee27ce19a31">"Leistungstests"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"Diese Tests gelten ab der nächsten Sitzung. Der alternative Decoder erfordert H.264 im Modus Adaptiv. Die Fence-Synchronisierung erfordert Frame-Generierung. Ein neutraler Controller sendet bei deaktivierter Touchsteuerung mit 60 Hz. Ohne Audioanalyse ist für eine Verstärkung über 100% eine neue Sitzung erforderlich."</string>
     <string name="ui_cc53733aa7793208">"Alternativer H.264-Decoder"</string>
     <string name="ui_05b5beea584b768c">"Fence-Synchronisierung"</string>
     <string name="ui_382512eae2b74f8f">"Niedrigere Rate für neutrale Controller"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Statistiken und Hilfe zur Fehlerbehebung."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Qualität des empfangenen Videos. Gilt ab dem nächsten Spiel."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Passt das Bild auf dem Bildschirm an, einschließlich FSR-Skalierung."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Erweiterte Einstellungen"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Erweitertes Netzwerk"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR verbessert Details und skaliert das Video. Die automatische Qualität passt die Verarbeitung an die Bildrate an."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Original behält das empfangene Bild und die Farbeinstellungen bei. Leicht erhöht die Schärfe. FSR kombiniert Hochskalierung und adaptive Schärfung."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Warten auf eine kompatible Bildwiederholrate"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Digitale Trigger"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Aktiviere diese Option, wenn L2 oder R2 nicht reagiert. Die App nutzt die Taste, bis sie Druck auf der Achse desselben Triggers erkennt. Bei analogen Controllern ausgeschaltet lassen."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filter und Leistung"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Erfordert H.264 und den adaptiven Modus."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Erfordert Frame-Generierung."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Aktiviere das Labor, um die Frame-Generierung einzurichten."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Ohne Analyse ist für eine Verstärkung über 100 % ein Neustart der Sitzung nötig."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Einstellungen speichern für"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Dieses Spiel verwendet eine Kopie der Bildeinstellungen. Wenn du zum Gerätestandard zurückkehrst, wird diese Kopie gelöscht."</string>
 </resources>

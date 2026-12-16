@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Consultando as licenças da conta…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Nenhum jogo confirmado para este filtro.\nA propriedade não confirmada fica em uma opção separada."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} JOGOS • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Escolha um perfil e compare a mesma cena. Mais intensidade não garante mais detalhes. Os ajustes personalizados ficam em Avançado."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Perfil de imagem: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Intensidade: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Avançado — métodos e filtros"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Perfil de imagem"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Intensidade"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Ajusta o realce e, no perfil Reconstrução, o peso temporal. 0% preserva os detalhes recebidos. A intensidade não mede o custo da GPU."</string>
@@ -1400,7 +1398,6 @@
     <string name="ui_7ff6c7b0cb7908a4">"Detalhes do jogo"</string>
     <!-- Resolved at runtime by UiText using the message hash. -->
     <string name="ui_ed017ee27ce19a31" tools:ignore="UnusedResources">"Testes de desempenho"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false" tools:ignore="UnusedResources">"Esses testes valem na próxima partida. O decoder alternativo exige H.264 no modo Adaptativo. A sincronização por fence exige geração de quadros. O controle neutro usa 60 Hz no modo sem toque. Sem análise de áudio, ganho acima de 100% exige iniciar outra partida."</string>
     <string name="ui_cc53733aa7793208" tools:ignore="UnusedResources">"Decoder H.264 alternativo"</string>
     <string name="ui_05b5beea584b768c" tools:ignore="UnusedResources">"Sincronização por fence"</string>
     <string name="ui_382512eae2b74f8f" tools:ignore="UnusedResources">"Cadência reduzida no controle neutro"</string>
@@ -1414,7 +1411,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Estatísticas e informações para resolver problemas."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Qualidade do vídeo recebido. Vale na próxima partida."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Ajusta a imagem na sua tela. Inclui a ampliação com FSR."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Ajustes avançados"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Rede avançada"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"O FSR melhora detalhes e amplia o vídeo para a tela. A qualidade automática ajusta o processamento à fluidez da partida."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Original mantém a imagem recebida e os ajustes de cor. Leve acrescenta nitidez. FSR combina ampliação e nitidez adaptativa."</string>
@@ -1718,4 +1714,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Aguardando taxa de atualização compatível"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gatilhos digitais"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Ative se L2 ou R2 não responder. O app usa o botão até detectar pressão no eixo do mesmo gatilho. Para controles analógicos, deixe desativado."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filtros e desempenho"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Requer H.264 e o modo Adaptativo."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Requer geração de quadros."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Ative o laboratório para configurar a geração de quadros."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Sem análise, aumentar o ganho acima de 100% exige reiniciar a partida."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Salvar ajustes em"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Este jogo usa uma cópia dos ajustes de imagem. Voltar ao padrão do aparelho remove a cópia deste jogo."</string>
 </resources>

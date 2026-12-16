@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Navegação das configurações
+
+- `PlaybackSettingsPanel.appendImage` monta a aba Imagem no catálogo e o painel Imagem e tela na partida. O retorno dos seletores depende da origem. Na partida, **Salvar ajustes em** usa o editor de imagem do jogo ou o do aparelho. Só troque ao selecionar outro destino, pois desativar a cópia do jogo remove os ajustes desse título. Manter a comparação e o estado ao vivo. A Saída direta e o modo Compatibilidade informam por que o tratamento fica inativo.
+- O Laboratório, a proteção e os filtros adicionais ficam em Imagem › Filtros e desempenho. `ImageLabPanel.addGeneration` é compartilhado entre laboratório e atalho na aba. A geração de quadros é configurada antes de iniciar uma partida.
+- Vídeo reúne a transmissão, o decoder alternativo e a sincronização por fence. A cadência do controle neutro fica em Controles e a análise de áudio em Áudio. Os ajustes mantêm as chaves de armazenamento existentes.
+- Na 0.50.45, os 97 testes locais de navegação e temas passaram, incluindo retorno ao painel de origem, escopo por jogo e textos das abas nos 15 idiomas. Lint sem erros ou novos avisos. Ainda é preciso conferir toque, rolagem e controle em aparelhos físicos.
+
 ## Recursos Android e Remote Play em validação
 
 - A validação local cobre o protocolo de pareamento em sockets de teste, a liberação dos comandos após reconectar, os perfis e comandos remotos com dados simulados, a distribuição de jogadores, o HUD de tablet e a importação seletiva por conta. Ainda é preciso validar sessões reais.
@@ -72,7 +79,7 @@ O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A op�
 
 ## Nitidez simples nos perfis de imagem
 
-O controle **Nitidez simples**, acessível em Vídeo e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre perfis processados. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
+O controle **Nitidez simples**, acessível na aba Imagem e em Imagem e tela durante a partida, guarda um nível de 0 a 100% compartilhado entre perfis processados. Em 0%, o perfil usa a nitidez habitual. Acima de 0%, o acabamento simples reutiliza a etapa de nitidez do FSR e dos filtros avançados. Linha Clara e Pulso de Cor adicionam o contraste local do vídeo de entrada na própria passagem de ampliação, inclusive em TV QHD. A proteção de fluidez pode suspender o ajuste durante a sessão sem apagar a preferência. A fluidez com o ajuste ativo na TCL P755 depende de validação física.
 
 ## Protótipo de apresentação direta
 
@@ -116,7 +123,7 @@ O Laboratório de imagem no catálogo oferece uma comparação fora da partida. 
 - O interpolador pode iniciar em espera e retomar depois que a tela, a janela, a economia de energia ou o estado térmico do Android permitirem. O nível MODERATE ou superior suspende a síntese. A retomada reconstrói o histórico de movimento. Uma escolha que exige outro interpolador passa a valer na próxima partida. O JSON aceita os campos opcionais `sourceFps` (modo de entrada) e `thermalStatus` (nível Android de 0 a 6). Validar em aparelho físico as mudanças de modo, de temperatura e de cadência.
 - Os programas de textura de entrada e de quadros gerados são mantidos separadamente no contexto EGL. O caminho de 30 FPS aceita um intervalo curto de 18 a 20 ms após um atraso compensado se o par somar de 62 a 71 ms. O teste de movimento preserva imagens estáticas e ruído esparso. Trocar o perfil de imagem mantém a geração já habilitada.
 - Para 30 → 60, o agendamento do original considera a conclusão da síntese e limita a retenção a 21 ms no caminho de 30 FPS nativos. O JSON em `health.samples[].frameGeneration` separa a taxa da tela, a meta de interpolação e os contadores do transporte da meta base do vídeo. Validar cadência, artefatos e latência em aparelhos físicos com 60, 90 e 120 Hz. Envios ao EGL não medem a apresentação física.
-- O cliente usa o decoder de hardware pelo WebRTC e já inclui fallback por software. Em **Avançado**, o decoder H.264 alternativo pode testar outro componente de hardware em modo Adaptativo. Antes de integrar outro motor, comparar esses caminhos em TV e TV Box no mesmo jogo, rede e resolução. Registrar o primeiro quadro, a estabilidade, o componente efetivo e a recuperação após congelamento.
+- O cliente usa o decoder de hardware pelo WebRTC e já inclui fallback por software. Em **Vídeo › Testes de desempenho**, o decoder H.264 alternativo pode testar outro componente de hardware em modo Adaptativo. Antes de integrar outro motor, comparar esses caminhos em TV e TV Box no mesmo jogo, rede e resolução. Registrar o primeiro quadro, a estabilidade, o componente efetivo e a recuperação após congelamento.
 - Em **Voltar a jogar**, o cartão selecionado usa a presença do Xbox para exibir quem está online no jogo correspondente. A inicial e a ficha reaproveitam a consulta recente pelo ID do título. O painel da inicial encerra a consulta ao perder foco ou sair da seção. A presença fica em memória no catálogo da conta.
 
 ## Guia adicional de temas e compilação
@@ -145,7 +152,7 @@ O usuário prefere execução autônoma, comunicação em português e conclusõ
 Arquivos principais:
 
 - `ui/dashboard/GameMenuPanel.kt` define os atalhos da sessão ativa e a confirmação de saída. `ui/dashboard/GameShortcutBar.kt` apresenta essas ações em uma barra horizontal quando aberta pela seta no celular. A TV e os atalhos físicos continuam usando os painéis do tema. As configurações da próxima partida ficam no catálogo.
-- `ui/dashboard/PlaybackSettingsPanel.kt`: seis categorias: Vídeo e conexão; Controles e toque; Áudio e microfone; Aparência e temas; Conta e amigos; Ajuda e diagnóstico. A página de vídeo usa abas para imagem/tela, rede/sessão e avançado, evitando duas árvores duplicadas.
+- `ui/dashboard/PlaybackSettingsPanel.kt`: as abas fixas são Geral, Vídeo, Imagem, Rede, Controles e Áudio. Aparência, conta e diagnóstico ficam em Geral.
 - `ui/dashboard/ConsoleDialogs.kt`: X no cabeçalho fecha diretamente, sem chamar callbacks de Voltar. Voltar/B retorna ao pai. Restaura foco do item ao retornar a menus. Segurar X do controle limpa somente o campo de pesquisa, sem enviar a busca.
 - `ui/GameTouchView.kt`: o acesso ao menu é uma seta nativa em um círculo pequeno, com nome acessível e alvo de 48×48 dp. Fica fora do recorte e aparece também com toque nativo ou HUD oculto. Preservar solturas de contatos e botões ao abrir menus e durante edição.
 - `ui/dashboard/SessionOptionsPanel.kt` e `settings/SessionOptions.kt`: seletor Este jogo/Padrão das partidas no mesmo painel, indicação de herança por campo e suporte a `zh-CN` no idioma **do jogo**, separado do idioma da interface.
@@ -532,7 +539,7 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 - O painel de estatísticas verifica se a tela de jogo está em primeiro plano antes de aceitar amostras. Sai da tela ao retornar ao catálogo, guardar a sessão, entrar no miniplayer ou deixar o app. O retorno à mesma partida mantém a escolha do painel. Os indicadores usam cartões compactos, com posição, tamanho e opacidade configuráveis. Os cantos superiores usam o recorte da tela e deixam espaço horizontal para os controles ativos.
 - O catálogo mostra um ícone de relógio à esquerda da duração estimada da fila, por exemplo `17s`, junto do jogo selecionado. A consulta reutiliza o título, a conta e a região da ficha do jogo. A seleção precisa estabilizar para iniciar a consulta. Mudanças de título ou de janela descartam respostas pendentes. A indicação some quando a estimativa expira ou o serviço fica sem resposta para o título.
 - Renderizadores, Codec, Fluidez e Ajuste automático da tela ficam em **Configurações › Vídeo**, logo abaixo de **Perfil da transmissão**. Os seletores usam as preferências já salvas. A posição do painel, a legibilidade na TV e o retorno de uma partida real ainda dependem de teste no aparelho.
-- Cadência reduzida no controle neutro fica em **Configurações › Controles**, junto ao controle físico. A opção usa a mesma preferência de **Testes de desempenho** e vale na próxima partida elegível.
+- Cadência reduzida no controle neutro fica em **Configurações › Controles**, junto ao controle físico. A opção mantém a preferência existente e vale na próxima partida elegível.
 - O tamanho das estatísticas inclui 1 a 10 em passos de 1 e mantém 12, 14, 16, 18, 20 e 24. Os cartões reduzem a largura mínima e o preenchimento ao usar texto menor que 10.
 - A proteção de cadência da geração considera amostras no primeiro plano com quadros gerados. Ao detectar queda sustentada no modo 30 → 60, tenta texturas menores antes de suspender. O diagnóstico preserva o primeiro motivo de suspensão por proteção. As verificações de prazo e de energia continuam ativas. A operação no aparelho físico permanece a validar.
 - O Laboratório de imagem oferece um modo 30 → até 60 FPS sem suspensão por desempenho. O teste continua tentando depois de sobrecarga ou cadência insuficiente. Texturas menores, descarte individual de quadros fora do prazo, elegibilidade do aparelho e economia de energia continuam aplicáveis. A seleção entra em vigor na próxima partida, e o diagnóstico registra se a suspensão por desempenho está ativa.

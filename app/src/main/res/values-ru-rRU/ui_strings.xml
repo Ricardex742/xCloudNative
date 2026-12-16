@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Проверка лицензий учётной записи…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Нет подтверждённых игр для этого фильтра.\nДля неподтверждённого владения есть отдельный пункт."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} ИГР • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Выберите профиль и сравните одну и ту же сцену. Повышение интенсивности не гарантирует больше деталей. Свои настройки находятся в разделе «Дополнительно»."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Профиль изображения: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Интенсивность: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Дополнительно — методы и фильтры"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Профиль изображения"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Интенсивность"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Регулирует усиление деталей, а в реконструкции — вес временной истории. 0% сохраняет полученные детали. Интенсивность не измеряет нагрузку GPU."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Автоматическая настройка экрана: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Сведения об игре"</string>
     <string name="ui_ed017ee27ce19a31">"Тесты производительности"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"Настройки действуют со следующего сеанса. Альтернативный декодер требует H.264 в адаптивном режиме. Синхронизация с fence требует генерации кадров. При выключенном сенсорном управлении геймпад без ввода отправляет данные с частотой 60 Гц. Без анализа звука для усиления выше 100% нужен новый сеанс."</string>
     <string name="ui_cc53733aa7793208">"Альтернативный декодер H.264"</string>
     <string name="ui_05b5beea584b768c">"Синхронизация с fence"</string>
     <string name="ui_382512eae2b74f8f">"Сниженная частота отправки при отсутствии ввода"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Статистика и сведения для устранения неполадок."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Качество входящего видео. Применяется со следующей игры."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Настройка изображения на экране, включая масштабирование FSR."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Дополнительные настройки"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Дополнительно о сети"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR улучшает детали и масштабирует видео. Автокачество меняет обработку в зависимости от плавности."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Исходный профиль сохраняет полученное изображение и настройки цвета. Лёгкий повышает резкость. FSR сочетает масштабирование и адаптивное повышение резкости."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Ожидание совместимой частоты обновления экрана"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Цифровые курки"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Включите, если L2 или R2 не реагирует. Приложение использует кнопку, пока не обнаружит нажатие по оси этого же курка. Для аналоговых геймпадов оставьте выключенным."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Фильтры и производительность"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Требуются H.264 и адаптивный режим."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Требуется генерация кадров."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Включите лабораторию для настройки генерации кадров."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Без анализа для усиления выше 100% нужно перезапустить сеанс."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Сохранить настройки для"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Для этой игры используется копия настроек изображения. При возврате к настройкам устройства эта копия удаляется."</string>
 </resources>

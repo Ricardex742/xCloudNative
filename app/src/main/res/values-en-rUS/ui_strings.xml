@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Checking account licenses…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"No confirmed games for this filter.\nUnconfirmed ownership has a separate option."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} GAMES • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Choose a profile and compare the same scene. More intensity does not guarantee more detail. Custom settings are under Advanced."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Image profile: {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Intensity: {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Advanced — methods and filters"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Image profile"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Intensity"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Adjusts detail enhancement and, in Reconstruction, temporal weight. 0% preserves received detail. Intensity does not measure GPU cost."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Automatic display adjustment: {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Game details"</string>
     <string name="ui_ed017ee27ce19a31">"Performance trials"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"These trials apply from the next session. The alternate decoder requires H.264 in Adaptive mode. Fence sync requires frame generation. Neutral gamepads use 60 Hz with touch off. Without audio analysis, gain above 100% requires a new session."</string>
     <string name="ui_cc53733aa7793208">"Alternate H.264 decoder"</string>
     <string name="ui_05b5beea584b768c">"Fence synchronization"</string>
     <string name="ui_382512eae2b74f8f">"Reduced neutral gamepad report rate"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Statistics and troubleshooting information."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Incoming video quality. Applies to the next game."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Adjusts the picture on your screen, including FSR upscaling."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Advanced settings"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Advanced network"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR restores detail and scales video for your screen. Auto quality adapts the processing to the session's frame cadence."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Original keeps the incoming image and color adjustments. Light adds sharpening. FSR combines upscaling and adaptive sharpening."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Waiting for a compatible refresh rate"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Digital triggers"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Enable if L2 or R2 does not respond. The app uses the button until it detects pressure on that trigger’s axis. Leave off for analog controllers."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filters and performance"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Requires H.264 and Adaptive mode."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Requires frame generation."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Enable the lab to configure frame generation."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"If analysis is off, restart the session to raise gain above 100%."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Save settings to"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"This game uses its own copy of the image settings. Returning to device defaults removes that copy."</string>
 </resources>

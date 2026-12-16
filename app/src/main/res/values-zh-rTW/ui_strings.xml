@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"正在查詢賬號許可證…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"此篩選條件下沒有已確認的遊戲。\n所有權未確認的遊戲有單獨的選項。"</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} 款遊戲 • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"選擇預設並比較同一場景。提高強度不保證增加細節。自定義設定位於高階選項中。"</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"影象預設：{0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"強度：{0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"高階 — 處理方式和濾鏡"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"影象預設"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"強度"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"調整細節增強和重建模式的時域權重。0%保留接收的細節。強度不代表GPU開銷。"</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"自動調整顯示模式：{0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"遊戲詳細資訊"</string>
     <string name="ui_ed017ee27ce19a31">"效能試驗"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"這些設定下次工作階段生效。備用解碼器需要自適應模式的 H.264。柵欄同步需要影格生成。關閉觸控時，無輸入的控制器以 60 Hz 回報。略過音訊分析後，超過 100% 的增益需要開始新的工作階段。"</string>
     <string name="ui_cc53733aa7793208">"備用 H.264 解碼器"</string>
     <string name="ui_05b5beea584b768c">"柵欄同步"</string>
     <string name="ui_382512eae2b74f8f">"降低無輸入時的控制器回報頻率"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"統計資料與疑難排解資訊。"</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"接收影片的畫質，下次遊玩時生效。"</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"調整螢幕上的畫面，包含 FSR 放大。"</string>
-    <string name="ui_1fa249941e925122" formatted="false">"進階設定"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"進階網路"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR 可改善細節並放大影片。自動畫質會依遊玩流暢度調整處理。"</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"原始模式保留接收的畫面和色彩調整。輕量模式增加銳利度。FSR 結合放大和自適應銳化。"</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待相容的更新率"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"數位扳機鍵"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"若 L2 或 R2 沒有反應，請開啟此選項。應用程式會使用按鍵輸入，直到在同一扳機軸上偵測到壓力。使用類比控制器時請保持關閉。"</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"濾鏡與效能"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"需要 H.264 和自適應模式。"</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"需要開啟畫格生成。"</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"啟用實驗室即可設定畫格生成。"</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"關閉分析後，必須重新開始遊戲工作階段才能將增益調至 100% 以上。"</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定儲存位置"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"此遊戲使用獨立的影像設定副本。還原裝置預設值會刪除此副本。"</string>
 </resources>

@@ -1118,10 +1118,8 @@
     <string name="ui_ab6b0c2035f831e1" formatted="false">"Vérification des licences du compte…"</string>
     <string name="ui_2ae4b3a37e2251fb" formatted="false">"Aucun jeu confirmé pour ce filtre.\nLes droits non confirmés ont une option distincte."</string>
     <string name="ui_d2bae24c8071ec70" formatted="false">"{0} • {1} JEUX • {2}"</string>
-    <string name="ui_65c12d4523af49ab" formatted="false">"Choisissez un profil et comparez la même scène. Une intensité accrue ne garantit pas plus de détails. Les réglages personnalisés sont dans Avancé."</string>
     <string name="ui_343fc82bcd57cee3" formatted="false">"Profil d’image : {0}"</string>
     <string name="ui_b349d76be7b4196f" formatted="false">"Intensité : {0}%"</string>
-    <string name="ui_130109754b26bd14" formatted="false">"Avancé — méthodes et filtres"</string>
     <string name="ui_d15dfe13919d6bdc" formatted="false">"Profil d’image"</string>
     <string name="ui_22046fdceaf398b6" formatted="false">"Intensité"</string>
     <string name="ui_f95cdd1d6dbc3bbb" formatted="false">"Règle le renforcement des détails et, avec Reconstruction, le poids temporel. 0% préserve les détails reçus. L’intensité ne mesure pas le coût GPU."</string>
@@ -1399,7 +1397,6 @@
     <string name="ui_b0c73282f19cdcc5">"Réglage automatique de l’écran : {0}"</string>
     <string name="ui_7ff6c7b0cb7908a4">"Détails du jeu"</string>
     <string name="ui_ed017ee27ce19a31">"Essais de performances"</string>
-    <string name="ui_e5414ec81c4e4272" formatted="false">"Ces essais prennent effet à la prochaine session. Le décodeur alternatif nécessite H.264 en mode Adaptatif. La synchronisation par fence nécessite la génération d’images. La manette au repos fonctionne à 60 Hz lorsque le tactile est désactivé. Sans analyse audio, un gain supérieur à 100% nécessite une nouvelle session."</string>
     <string name="ui_cc53733aa7793208">"Décodeur H.264 alternatif"</string>
     <string name="ui_05b5beea584b768c">"Synchronisation par fence"</string>
     <string name="ui_382512eae2b74f8f">"Fréquence réduite pour la manette au repos"</string>
@@ -1413,7 +1410,6 @@
     <string name="ui_b6bb2d06879091a8" formatted="false">"Statistiques et informations de dépannage."</string>
     <string name="ui_f2bfe0b8a0ef819b" formatted="false">"Qualité de la vidéo reçue. S’applique à la prochaine partie."</string>
     <string name="ui_513ae50a22f4af28" formatted="false">"Ajuste l’image à l’écran, avec mise à l’échelle FSR."</string>
-    <string name="ui_1fa249941e925122" formatted="false">"Réglages avancés"</string>
     <string name="ui_f5302f0a194c88ed" formatted="false">"Réseau avancé"</string>
     <string name="ui_27cb9f45cd2600fa" formatted="false">"FSR améliore les détails et adapte la vidéo à l’écran. La qualité automatique ajuste le traitement à la fluidité."</string>
     <string name="ui_dba75f2e109f4511" formatted="false">"Original conserve l’image reçue et les réglages de couleur. Léger ajoute de la netteté. FSR combine mise à l’échelle et netteté adaptative."</string>
@@ -1716,4 +1712,11 @@
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"En attente d’une fréquence de rafraîchissement compatible"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gâchettes numériques"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Activez cette option si L2 ou R2 ne répond pas. L’application utilise le bouton jusqu’à détecter une pression sur l’axe de la même gâchette. Laissez cette option désactivée pour les manettes analogiques."</string>
+    <string name="ui_a2e8b89c052eca92" formatted="false" tools:ignore="UnusedResources">"Filtres et performances"</string>
+    <string name="ui_061979c924c02715" formatted="false" tools:ignore="UnusedResources">"Nécessite H.264 et le mode Adaptatif."</string>
+    <string name="ui_50398961c371532f" formatted="false" tools:ignore="UnusedResources">"Nécessite la génération d’images."</string>
+    <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Activez le laboratoire pour configurer la génération d’images."</string>
+    <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Sans analyse, relancez la partie pour augmenter le gain au-delà de 100 %."</string>
+    <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Enregistrer les réglages pour"</string>
+    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Ce jeu utilise une copie des réglages d’image. Revenir aux réglages par défaut de l’appareil supprime cette copie."</string>
 </resources>

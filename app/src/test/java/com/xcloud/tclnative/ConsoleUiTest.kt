@@ -124,19 +124,15 @@ class ConsoleUiTest {
         (ShadowDialog.getLatestDialog() as ConsoleDialog).dismiss()
         val imageCategory=panel.showImage()
         render(imageCategory,"image-settings-0.32.0")
-        choose(imageCategory,"Ajustes avançados")
-        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"Avançado — métodos e filtros")
-        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"Upscaling nativo:")
+        choose(imageCategory,"Upscaling nativo:")
         val upscale=ShadowDialog.getLatestDialog() as ConsoleDialog
         render(upscale,"green-upscaling-choice")
         choose(upscale,"Desativado —")
         assertFalse(store.read().nativeUpscaling); assertEquals(3,updates.size)
-        (ShadowDialog.getLatestDialog() as ConsoleDialog).dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_B))
-        shadowOf(Looper.getMainLooper()).idle()
-        (ShadowDialog.getLatestDialog() as ConsoleDialog).cancel()
-        shadowOf(Looper.getMainLooper()).idle()
-
-        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"Proporção:")
+        val imageHome=ShadowDialog.getLatestDialog() as ConsoleDialog
+        assertTrue(imageHome.panel.findViewWithTag<TextView>("settings-section-image").isSelected)
+        choose(imageHome,"Vídeo")
+        choose(imageHome,"Proporção:")
         val aspect=ShadowDialog.getLatestDialog() as ConsoleDialog
         render(aspect,"green-aspect-choice")
         choose(aspect,"18:9")
@@ -237,7 +233,7 @@ class ConsoleUiTest {
         fun choose(dialog: ConsoleDialog,text: String) {
             all(dialog.body).filterIsInstance<TextView>().single { it.isClickable && it.text.toString().contains(text) }.performClick()
         }
-        val image=panel.showAdvancedImage()
+        val image=panel.showImage()
         render(image,"green-image-adjustments")
         assertEquals(0,store.read().sharpness)
         choose(image,"Nitidez:")
@@ -279,8 +275,8 @@ class ConsoleUiTest {
             assertEquals(FsrMode.FSR1,store.read().fsr)
             assertEquals(StreamResolution.HD_1080_HQ,store.read().resolution)
             (ShadowDialog.getLatestDialog() as ConsoleDialog).dismiss()
-            val image=panel.showAdvancedImage();render(image,"amd-fsr-image-adjustments")
-            all(image.body).filterIsInstance<TextView>().single { it.isClickable && it.text.startsWith("Nitidez:") }.performClick()
+            val image=panel.showImage();render(image,"amd-fsr-image-adjustments")
+            all(image.body).filterIsInstance<TextView>().single { it.isClickable && it.text.startsWith("Intensidade:") }.performClick()
             val strength=ShadowDialog.getLatestDialog() as ConsoleDialog
             all(strength.body).filterIsInstance<TextView>().single { it.isClickable && it.text.contains("75%") }.performClick()
             assertEquals(75,store.read().fsrSharpness);assertEquals(0,store.read().sharpness)

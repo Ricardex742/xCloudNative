@@ -15,7 +15,7 @@ A galeria reúne capturas dos menus nativos, da fila e de partidas. As telas de 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/transition-startup.png" alt="Abertura — Restauração da sessão com a identidade do aplicativo." /><br /><strong>Abertura</strong> — Restauração da sessão com a identidade do aplicativo.</td>
-    <td width="50%"><img src="docs/screenshots/settings-tabs.png" alt="Configurações com as abas Geral, Vídeo, Rede, Controles e Áudio." /><br /><strong>Configurações</strong> — Abas fixas com navegação por toque e controle.</td>
+    <td width="50%"><img src="docs/screenshots/settings-tabs.png" alt="Configurações com as abas Geral, Vídeo, Imagem, Rede, Controles e Áudio." /><br /><strong>Configurações</strong> — Abas fixas com navegação por toque e controle.</td>
   </tr>
 </table>
 
@@ -247,7 +247,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - **AMD FSR 1.0.2 experimental**, com ampliação EASU e nitidez RCAS, RCAS adaptativo ou USM por luminância; em resolução nativa, aplica somente o realce escolhido.
 - Saída do FSR em **Automático, 1440p ou 4K experimental**, com proteção para retorno à escala padrão.
 - Em TVs, o **Renderizador Nativo** mantém a saída em **1920×1080** ao receber vídeo 1080p em tela cheia 16:9, com **Upscaling nativo** ativado, saída automática, apresentação automática ou 60 FPS e geração de quadros desligada. Mesmo com quedas de FPS, o app mantém a resolução, a nitidez e a intensidade escolhidas enquanto a TV aceita essa saída. A fluidez depende do sinal recebido, do decodificador e da GPU da TV.
-- **Perfil de imagem** em **Vídeo** oferece **Imagem original**, **Perfil leve**, **AMD FSR 1.0.2**, **Linha Clara** e **Pulso de Cor**. Linha Clara prioriza a fidelidade. Pulso de Cor usa a mesma ampliação e reforça nitidez, contraste e saturação conforme a margem disponível nas cores. Linha Clara e Pulso de Cor usam uma passagem na GPU e têm controle de intensidade. Em 0%, ou quando a proteção de fluidez corta a ampliação, o app usa a escala padrão.
+- **Imagem › Perfil de imagem** oferece **Imagem original**, **Perfil leve**, **AMD FSR 1.0.2**, **Linha Clara** e **Pulso de Cor**. Linha Clara prioriza a fidelidade. Pulso de Cor usa a mesma ampliação e reforça nitidez, contraste e saturação conforme a margem disponível nas cores. Linha Clara e Pulso de Cor usam uma passagem na GPU e têm controle de intensidade. Em 0%, ou quando a proteção de fluidez corta a ampliação, o app usa a escala padrão.
 - No **Renderizador Nativo**, **Dolby Vision Bright** abre as sombras para ambientes iluminados. **Dolby Vision Dark** mantém sombras mais profundas e realces suaves para ambientes escuros. Os dois perfis aquecem os meios-tons e preservam o preto e o branco puros.
 - **HDR10+ simulado** ajusta o contraste à proporção de sombras e luzes na cena. Realça cores moderadas e limita o ganho em tons de pele e áreas muito claras. Os três perfis simulam esses efeitos em SDR, sem saída HDR nativa ou envio de metadados à tela. Em **Cores da imagem › Simulação em SDR**, é possível trocar o perfil sem mudar o escalador. A intensidade em 0% desativa o efeito.
 - **Imagem original** pausa a nitidez e os ajustes de cor sem apagar suas preferências. Para apagar os ajustes, escolha **Restaurar imagem original**. A comparação dividida permite conferir o tratamento no mesmo quadro.
@@ -261,7 +261,9 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - **Debanding com dithering**, limpeza seletiva de compressão, reconstrução de cor nas bordas e antialiasing ajustáveis.
 - **Estabilização temporal** com alinhamento por movimento estimado da imagem em fontes de até 1080p, busca local como alternativa, descarte de histórico em mudanças de geometria e rejeição de mudanças de cena. A geração de quadros suspende esse histórico temporal durante a sessão.
 - **Reconstrução neural experimental** na luminância, com buffers half-float verificados e fonte de até 1080p; disponibilidade efetiva mostrada no diagnóstico.
-- **Vídeo › Ajustes avançados** reúne os controles de tratamento, fluidez e codec. Os filtros de imagem atuam no vídeo recebido. Filtros desativados são retirados do shader compilado.
+- Durante a partida, abra **Imagem e tela › Salvar ajustes em** e escolha **Este jogo** para personalizar a imagem desse título. Voltar a **Padrão do aparelho** remove a cópia do jogo.
+- **Imagem › Upscaling e tratamento** reúne o método de ampliação e os ajustes de nitidez. Com o método padrão, escolha **Upscaling nativo**. Com um escalador ativo, use **Saída do escalador**.
+- **Imagem › Filtros e desempenho** reúne **Laboratório de imagem**, **Filtros adicionais** e **Proteção de desempenho**. Quando o laboratório está ativo ou automático, a aba também mostra **Geração de quadros** antes da partida. O app retira os filtros desligados do shader compilado.
 - Proteção progressiva reduz efeitos e saída quando os desenhos ficam abaixo da cadência recebida, preservando as preferências salvas e registrando os cortes da partida.
 - **Geração de quadros experimental de 30 para até 60 quadros enviados/s**, com estimativa de movimento a partir da imagem e suspensão por custo ou atraso excessivo. O diagnóstico mostra o estado efetivo, o total gerado, os envios e os desenhos por segundo; essas medidas não são FPS físicos da tela nem do jogo. Ativar somente a geração dispensa as etapas neutras do laboratório de imagem.
 - **60 → limite da tela** no Laboratório de imagem do Renderizador Nativo. Selecione **FPS de exibição › Automático**. Com vídeo a 60 FPS e tela a 90 Hz, o app pode gerar até 30 quadros intermediários por segundo. A meta acompanha a frequência concedida pelo Android até 120 FPS. Em 60 Hz, o app mantém os quadros originais. No modo de limite da tela, o app continua tentando gerar quadros após quedas de desempenho. Durante a partida, o aquecimento ou a economia de energia podem pausar a geração até o Android voltar a permitir uma taxa maior. O teste fixo **60 → até 120 FPS** exige tela operando a 120 Hz ou mais.
@@ -269,7 +271,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/image-settings.png" alt="Imagem e tela — Opções de proporção, escala e FSR." /><br /><strong>Imagem e tela</strong> — Opções de proporção, escala e FSR.</td>
+    <td width="50%"><img src="docs/screenshots/image-settings.png" alt="Aba Imagem com perfil, nitidez, cores e comparação." /><br /><strong>Imagem</strong> — Perfil, nitidez, cores e comparação.</td>
     <td width="50%"><img src="docs/screenshots/image.png" alt="Ajustes básicos — Nitidez e saturação do vídeo." /><br /><strong>Ajustes básicos</strong> — Nitidez e saturação do vídeo.</td>
   </tr>
   <tr>
@@ -396,10 +398,11 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Rede e preferências
 
-- Abas fixas **Geral**, **Vídeo**, **Rede**, **Controles** e **Áudio**. A aba Geral dá acesso a aparência, conta e diagnóstico.
+- Abas fixas **Geral**, **Vídeo**, **Imagem**, **Rede**, **Controles** e **Áudio**. A aba Geral dá acesso a aparência, conta e diagnóstico.
 - **X no canto superior** fecha os ajustes e retorna ao jogo ou catálogo. **Voltar/B** sobe um nível, preservando as escolhas; encerrar a partida é uma ação separada e pede confirmação.
 - Na pesquisa, **segurar X do controle** limpa o campo; o botão visível de limpar continua disponível.
 - Teto de bitrate solicitado em Automático ou entre 1 e 50 Mbps, salvo por jogo.
+- **Vídeo** reúne resolução, renderizador, codec e fluidez. Em **Testes de desempenho**, você pode experimentar outro decoder H.264 ou a sincronização por fence. A cadência do controle neutro fica em **Controles › Controle físico** e a opção **Pular análise de áudio** em **Áudio**.
 - **Vídeo › Perfil da transmissão** oferece **Balanceado**, **Economia de dados**, **Priorizar latência**, **Priorizar qualidade** e **Personalizado**. Escolha o padrão ou ajuste um jogo. No perfil personalizado, resolução, proporção, quadros, bitrate e adaptação à conexão têm controles próprios.
 - Escolha entre as regiões oferecidas à conta.
 - **Bypass de região experimental**, opcional e desativado por padrão, disponível antes do login e em **Rede › Rede avançada**. Oferece Brasil, Estados Unidos, Japão, Coreia do Sul e Polônia como referência no login do xCloud. O acesso depende da resposta do Xbox.

@@ -145,27 +145,76 @@ class QuickSettingsNavigationTest {
         assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta" })
         click(latest(), "Renderizador Nativo")
         assertEquals(original, store.read())
-        click(latest(), "Ajustes avançados")
-        click(latest(), "Testes de desempenho")
-        assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.text.toString().contains("Saída direta") })
+        val rows = all(latest().body).filterIsInstance<TextView>()
+        assertTrue(rows.any { it.text.startsWith("Decoder H.264 alternativo:") })
+        assertTrue(rows.any { it.text.startsWith("Sincronização por fence:") })
+        assertFalse(rows.any { it.text.toString().contains("Saída direta") })
     }
 
-    @Test fun controlsAndPerformanceTestsShareTheIdleGamepadCadencePreference() {
+    @Test fun eachPerformanceOptionHasOneHomeAndChangesOnlyItsPreference() {
         val store = PlaybackSettingsStore(activity)
         val original = store.read()
         val panel = PlaybackSettingsPanel(activity, store, {}, {}, {}, {})
-        val label = "Cadência reduzida no controle neutro"
-
-        click(panel.showControls(), "$label: Desativado")
-        assertEquals(original.copy(tryIdleGamepadCadence = true), store.read())
+        val cadence = "Cadência reduzida no controle neutro"
+        val decoder = "Decoder H.264 alternativo"
+        val fence = "Sincronização por fence"
+        val audio = "Pular análise de áudio"
+        val video = panel.showVideo()
+        fun labels() = all(latest().body).filterIsInstance<TextView>().filter { it.isClickable }.map { it.text.toString() }
+        assertTrue(labels().none { it.startsWith(cadence) || it.startsWith(audio) || "avançado" in it })
+        click(video, decoder)
+        assertEquals(original.copy(tryAlternateDecoder = !original.tryAlternateDecoder), store.read())
+        click(latest(), decoder)
+        click(latest(), fence)
+        assertEquals(original.copy(tryMotionFence = !original.tryMotionFence), store.read())
+        click(latest(), fence)
+        latest().panel.findViewWithTag<TextView>("settings-section-controls").performClick()
+        click(latest(), cadence)
+        assertEquals(original.copy(tryIdleGamepadCadence = !original.tryIdleGamepadCadence), store.read())
         assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-controls").isSelected)
-        assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "$label: Ativado" })
-
-        click(panel.showVideo(), "Ajustes avançados")
-        click(latest(), "Testes de desempenho")
-        click(latest(), "$label: Ativado")
+        click(latest(), cadence)
+        latest().panel.findViewWithTag<TextView>("settings-section-audio").performClick()
+        assertTrue(labels().none { it.startsWith(cadence) || it.startsWith(fence) || it.startsWith(decoder) })
+        click(latest(), audio)
+        assertEquals(original.copy(trySkipAudioSamples = !original.trySkipAudioSamples), store.read())
+        assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-audio").isSelected)
+        click(latest(), audio)
         assertEquals(original, store.read())
-        assertTrue(all(panel.showControls().body).filterIsInstance<TextView>().any { it.text == "$label: Desativado" })
+    }
+
+    @Test fun imageTabOpensLabFiltersAndMethodDirectlyAndReturnsToTheRightList() {
+        val store = PlaybackSettingsStore(activity)
+        val before = store.read()
+        val panel = PlaybackSettingsPanel(activity,store,{},{},{},{})
+        val dialog = panel.show()
+        capture(dialog,"settings-home")
+        fun assertImage() {
+            assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-image").isSelected)
+            assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.text.contains("avançado", true) })
+        }
+        dialog.panel.findViewWithTag<TextView>("settings-section-image").performClick()
+        assertSame(dialog,latest())
+        assertImage()
+        capture(dialog,"settings-image")
+        for (field in listOf("Perfil de imagem:", "Cores da imagem", "Comparação:", "Upscaling nativo:",
+                "Método:", "Filtros adicionais:", "Laboratório de imagem:", "Proteção de desempenho:")) {
+            click(latest(), field)
+            latest().cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertImage()
+            assertEquals(before, store.read())
+        }
+        click(latest(), "Método:")
+        click(latest(), "AMD FSR 1.0.2")
+        assertImage()
+        val labels = all(latest().body).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue(labels.any { it.startsWith("Saída do escalador:") })
+        assertTrue(labels.none { it.startsWith("Upscaling nativo:") || it.startsWith("Nitidez:") })
+        assertEquals(1,labels.count { it.startsWith("Intensidade:") })
+        click(latest(), "Qualidade do processamento:")
+        latest().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertImage()
     }
 
     @Test fun settingsTabsStayFixedDuringScrollAndRowsDoNotTakeTouchFocus() {
@@ -174,7 +223,7 @@ class QuickSettingsNavigationTest {
         layout(settings.panel,820,360)
         val video=settings.panel.findViewWithTag<TextView>("settings-section-video")
         val tabs=all(settings.panel).filterIsInstance<TextView>().filter { it.tag?.toString()?.startsWith("settings-section-")==true }
-        assertEquals(5,tabs.size)
+        assertEquals(6,tabs.size)
         assertTrue(tabs.all { it.compoundDrawablesRelative[1] != null && it.height >= it.compoundPaddingTop + it.lineHeight })
         val scroll=settings.body.parent as ScrollView
         val tabY=IntArray(2).apply(video::getLocationInWindow)[1]
@@ -230,7 +279,7 @@ class QuickSettingsNavigationTest {
         click(latest(), "Novo teste")
         assertNull(test)
     }
-    @Test fun advancedAppearanceAndSessionOptionsHaveIconsOnTheirRowsAndChoices() {
+    @Test fun imageAppearanceAndSessionOptionsHaveIconsOnTheirRowsAndChoices() {
         val session = SessionOptionsStore(activity,"settings-icons")
         val scoped = SessionOptionsPanel(activity,session,emptyList(),"game","Demo") {}
         val panel = PlaybackSettingsPanel(activity,PlaybackSettingsStore(activity),{},{},{},{},sessionPanel=scoped)
@@ -240,10 +289,11 @@ class QuickSettingsNavigationTest {
             assertTrue(rows.all { it.compoundDrawablesRelative[0] != null })
             capture(dialog,preview)
         }
-        click(panel.showVideo(),"Ajustes avançados")
-        check(latest(),"advanced-settings-icons")
+        check(panel.showImage(),"image-settings-icons")
+        click(latest(),"Laboratório de imagem:")
+        check(latest(),"image-lab-icons")
         click(latest(),"VOLTAR")
-        click(latest(),"Codec:")
+        click(panel.showVideo(),"Codec:")
         check(latest(),"codec-settings-icons")
         click(panel.showAppearance(),"Tema do aplicativo:")
         check(latest(),"theme-settings-icons")
@@ -276,15 +326,24 @@ class QuickSettingsNavigationTest {
         assertTrue(labels(image).any { it.startsWith("Proporção:") })
         assertTrue(labels(image).any { it=="Cores da imagem" })
         assertFalse(labels(image).any { it.startsWith("Modo de vídeo:") || it.startsWith("Resolução:") })
-        click(image,"Avançado — métodos e filtros")
+        assertFalse(labels(image).any { it.contains("avançado", true) })
         assertFalse(labels(latest()).any { it.startsWith("Upscaling nativo:") })
         click(latest(),"Laboratório de imagem:")
         assertFalse(labels(latest()).any { it.startsWith("Geração de quadros:") })
+        latest().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        for (option in listOf("Método:", "Cores da imagem", "Filtros adicionais:")) {
+            click(latest(), option)
+            latest().cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(labels(latest()).any { it.startsWith("Proporção:") })
+            assertNull(latest().panel.findViewWithTag<TextView>("settings-section-image"))
+        }
         latest().dismiss()
         val audio=panel.showAudio()
         assertTrue(labels(audio).any { it.startsWith("Ganho de áudio:") })
         assertTrue("Ativar microfone" in labels(audio))
-        assertFalse(labels(audio).any { it.startsWith("Perfil de áudio:") || it.startsWith("Microfone nas próximas partidas:") })
+        assertFalse(labels(audio).any { it.startsWith("Perfil de áudio:") || it.startsWith("Microfone nas próximas partidas:") || it.startsWith("Pular análise de áudio") })
         audio.dismiss()
         val catalogAudio=PlaybackSettingsPanel(activity,store,{},{},{},{}).showAudio()
         assertTrue(labels(catalogAudio).any { it.startsWith("Perfil de áudio:") })
