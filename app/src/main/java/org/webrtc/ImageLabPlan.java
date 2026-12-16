@@ -7,6 +7,21 @@ public final class ImageLabPlan {
   public final float scale;
   public final long bytes;
   private ImageLabPlan(int w,int h,float scale,long bytes){width=w;height=h;this.scale=scale;this.bytes=bytes;}
+  /** EGL-thread local. Invalidate on any geometry, capability or memory budget change. */
+  static final class Cache {
+    private int inputWidth,inputHeight,outputWidth,outputHeight,maxSize,copies;
+    private float scale;
+    private long reserved;
+    private ImageLabPlan plan;
+    ImageLabPlan get(int iw,int ih,int ow,int oh,float wanted,int limit,long bytes,int stages) {
+      if (plan!=null && inputWidth==iw && inputHeight==ih && outputWidth==ow && outputHeight==oh &&
+          scale==wanted && maxSize==limit && reserved==bytes && copies==stages) return plan;
+      inputWidth=iw;inputHeight=ih;outputWidth=ow;outputHeight=oh;
+      scale=wanted;maxSize=limit;reserved=bytes;copies=stages;
+      plan=choose(iw,ih,ow,oh,wanted,limit,bytes,stages);
+      return plan;
+    }
+  }
   public static ImageLabPlan choose(int iw,int ih,int ow,int oh,float wanted,int maxTexture,long otherBytes,int stageCopies){
     if(iw<=0||ih<=0||ow<=0||oh<=0||iw>maxTexture||ih>maxTexture||otherBytes<0||!Float.isFinite(wanted))return null;
     wanted=Math.max(1,Math.min(2,wanted));

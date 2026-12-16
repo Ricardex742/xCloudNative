@@ -11,14 +11,15 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         "uniform float contrast_adjust;\n" +
         "uniform vec2 step_x;\n" +
         "uniform vec2 step_y;\n" +
+        "/* LAB_DETAIL */\n" +
         "void main() {\n" +
         "  vec3 color = sample(tc).rgb;\n" +
         "  if (sharpness > 0.0) {\n" +
-        "    vec3 nearColor = (sample(clamp(tc + step_x, 0.0, 1.0)).rgb +\n" +
-        "      sample(clamp(tc - step_x, 0.0, 1.0)).rgb +\n" +
-        "      sample(clamp(tc + step_y, 0.0, 1.0)).rgb +\n" +
-        "      sample(clamp(tc - step_y, 0.0, 1.0)).rgb) * 0.25;\n" +
-        "    color = clamp(color + (color - nearColor) * sharpness, 0.0, 1.0);\n" +
+        "    vec3 w = sample(clamp(tc - step_x, 0.0, 1.0)).rgb;\n" +
+        "    vec3 e = sample(clamp(tc + step_x, 0.0, 1.0)).rgb;\n" +
+        "    vec3 n = sample(clamp(tc + step_y, 0.0, 1.0)).rgb;\n" +
+        "    vec3 s = sample(clamp(tc - step_y, 0.0, 1.0)).rgb;\n" +
+        "    color = clamp(color + labDetail(color,w,e,n,s,sharpness), 0.0, 1.0);\n" +
         "  }\n" +
         "  float luminance = dot(color, vec3(0.299, 0.587, 0.114));\n" +
         "  color = mix(vec3(luminance), color, saturation);\n" +
@@ -50,7 +51,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
     }
     private final Adjustments adjustments;
     public ImageAdjustmentDrawer() { this(new Adjustments()); }
-    private ImageAdjustmentDrawer(Adjustments adjustments) { super(FRAGMENT_SHADER,adjustments); this.adjustments=adjustments; }
+    private ImageAdjustmentDrawer(Adjustments adjustments) { super(LabDetailShader.expand(FRAGMENT_SHADER),adjustments); this.adjustments=adjustments; }
     @Override GlShader createShader(ShaderType type) {
         return ImageShaderPreparation.measure(() -> super.createShader(type));
     }

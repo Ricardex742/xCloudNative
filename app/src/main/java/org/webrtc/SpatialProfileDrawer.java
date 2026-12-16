@@ -152,7 +152,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
   private String shaderSource;
   private Kernel[] availableKernels;
   private final boolean television;
-  private boolean adaptiveOnly, tvKernelRejected, preferLightTvScaling;
+  private boolean adaptiveOnly, tvKernelRejected, preferLightTvScaling, sharedCross;
   private volatile boolean compactScaling;
   private int fragmentUniformVectors;
   private Kernel tvKernel;
@@ -263,7 +263,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     if (drawers != null && previousWidth == width && previousHeight == height
         && previousOutputWidth == outputWidth && previousOutputHeight == outputHeight) return;
     if (shaderSource == null) {
-      shaderSource = TreatmentShaderDrawer.asset(context, "spatial-profile.glsl");
+      shaderSource = LabDetailShader.expand(TreatmentShaderDrawer.asset(context, "spatial-profile.glsl"));
       int[] limit = new int[1];
       GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, limit, 0);
       fragmentUniformVectors = limit[0];
@@ -299,15 +299,19 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
         }
       }
     }
-    if (drawers == null || activeKernel != selected || tvMode != selectedTvMode) {
+    boolean share = !television && !adaptiveOnly && selectedTvMode == STANDARD && selected == null &&
+        width == outputWidth && height == outputHeight;
+    if (drawers == null || activeKernel != selected || tvMode != selectedTvMode || share != sharedCross) {
       release();
+      sharedCross = share;
       tvMode = selectedTvMode;
       activeKernel = selected;
       int period = selected == null ? 0 : selected.period;
       // Keep the compact path and the retry after a driver rejection on the simpler shader.
       boolean fineDetail = !television && !adaptiveOnly && tvMode == STANDARD && period == 0;
       String code = "#define PROFILE_PERIOD " + period + "\n#define TV_QHD_MODE " + tvMode + "\n"
-          + (fineDetail ? "#define PROFILE_FINE_DETAIL 1\n" : "") + shaderSource;
+          + (fineDetail ? "#define PROFILE_FINE_DETAIL 1\n" : "")
+          + (share ? "#define PROFILE_SHARED_CROSS 1\n" : "") + shaderSource;
       drawers = new TextureDrawers<>(() -> new Drawer(code, new Parameters(vivid, activeKernel)));
     }
     previousWidth = width;

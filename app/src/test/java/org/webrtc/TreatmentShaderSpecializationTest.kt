@@ -13,7 +13,7 @@ import java.io.File
 class TreatmentShaderSpecializationTest {
     @Test fun emittedRuntimeVariantsCanBeValidatedAgainstTheGenericShaderOnGles() {
         val c=RuntimeEnvironment.getApplication()
-        val source=TreatmentShaderDrawer.asset(c,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",TreatmentShaderDrawer.asset(c,"adaptive.glsl"))
+        val source=LabDetailShader.expand(TreatmentShaderDrawer.asset(c,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",TreatmentShaderDrawer.asset(c,"adaptive.glsl")))
         val folder=File("build/reports/treatment-shaders").apply { mkdirs() }
         val tone = TreatmentOptions(0,0,0,0,0,0,0,2,75,false)
         val tvMask = TreatmentShaderDrawer.featureMask(tone,true,true,0f)
@@ -41,6 +41,13 @@ class TreatmentShaderSpecializationTest {
                 assertEquals(mode!=0 && level==100 && !detail,mask and TreatmentShaderDrawer.FULL_SHARPNESS != 0)
                 val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask)
                 File(folder,"native-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(fragment)
+                if (level>0 && mode!=0) {
+                    val mobile=TreatmentShaderDrawer.specializedFragment(
+                        TreatmentShaderDrawer.specialize(source,mask),kind,mask,false)
+                    assertFalse(mobile.contains("#define TV_QUAD"))
+                    assertTrue(mobile.contains("#define TV_VERTEX_SCENE"))
+                    File(folder,"mobile-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(mobile)
+                }
             }
             val mask=TreatmentShaderDrawer.nativeMask(0,TreatmentOptions.OFF,true,false,1,.6f)
             assertEquals(TreatmentShaderDrawer.NATIVE,mask)

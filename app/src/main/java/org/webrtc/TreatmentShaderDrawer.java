@@ -25,7 +25,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   TreatmentShaderDrawer(Context context,boolean television) {
     this.television=television;
     values=new Parameters();
-    source=asset(context,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",asset(context,"adaptive.glsl"));
+    source=LabDetailShader.expand(asset(context,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",asset(context,"adaptive.glsl")));
   }
   static int featureMask(TreatmentOptions options) {
     return (options.cleanup>0?1:0)|(options.deband>0?2:0)|(options.chroma>0?4:0)|(options.antialias>0?8:0)
@@ -80,16 +80,22 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         """ + exposure + "}\n";
   }
   static String nativeFragment(String code, GlGenericDrawer.ShaderType type, int mask) {
+    return specializedFragment(code,type,mask,true);
+  }
+  static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
     if ((mask & FULL_SHARPNESS) != 0) prefix += "#define TV_FULL_SHARPNESS 1\n";
     if ((mask & 16) != 0)
       prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + ((mask >> TONE_SHIFT)-1) + ".0\n";
     String shader = prefix + fragment(code,type,(mask&64)!=0);
-    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader) : shader;
+    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad) : shader;
   }
   private GlGenericDrawer drawer(boolean nativeGrid) {
     int mask=featureMask(values.options,television,values.finish,values.sharpness);
-    int desired=nativeGrid ? nativeMask(mask,values.options,values.finish,values.dither,
+    // Phones can share the per-vertex scene key and fixed color curve even when
+    // the video is scaled. Always sample source neighbors explicitly in that case.
+    boolean simpleTone=!television && values.options.tone!=0 && values.sharpeningMode==0;
+    int desired=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
         values.sharpeningMode,values.sharpness) : mask;
     if(drawer==null || desired!=features) {
       if(drawer!=null) drawer.release();
@@ -98,7 +104,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         @Override GlShader createShader(ShaderType type) {
           if (desired != mask) {
             try {
-              return ImageShaderPreparation.compile(nativeVertex(desired),nativeFragment(code,type,desired));
+              return ImageShaderPreparation.compile(nativeVertex(desired),specializedFragment(code,type,desired,nativeGrid));
             } catch (RuntimeException unsupported) {
               // Cache the standard program for this variant if the driver rejects specialization.
             }

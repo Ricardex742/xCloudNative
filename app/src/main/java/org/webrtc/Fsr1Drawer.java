@@ -171,7 +171,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
 
   private static final class Sources {
     final String vertex,easu,rcas;
-    Sources(Context context) { vertex=read(context,"fullscreen.vert");easu=read(context,"easu.frag");rcas=read(context,"rcas.frag"); }
+    Sources(Context context) { vertex=read(context,"fullscreen.vert");easu=read(context,"easu.frag");rcas=LabDetailShader.expand(read(context,"rcas.frag")); }
     private static String read(Context context,String file) {
       try(InputStream in=context.getAssets().open("fsr1/"+file);ByteArrayOutputStream out=new ByteArrayOutputStream()) {
         byte[] buffer=new byte[4096];int n;
@@ -223,10 +223,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
     final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
     final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
-    Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false); }
-    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma) {
+    Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
+    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean reuseQuad) {
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      GlShader s=ImageShaderPreparation.compile(source.vertex,nativeLuma ? TvNativeShader.fragment(fragment) : fragment);
+      GlShader s=ImageShaderPreparation.compile(source.vertex,nativeLuma ? TvNativeShader.fragment(fragment,reuseQuad) : fragment);
       try {
         position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
         output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");
@@ -256,9 +256,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final int[] framebuffer=new int[1],viewport=new int[4],activeTexture=new int[1];
     private boolean scissor,blend,boundOes;
     private final float[] transform=new float[6];
-    private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],tvRcas=new Pass[2];
+    private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
-    private boolean tvRejected;
+    private boolean nativeRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
     private Pass easu,rcas;
@@ -362,14 +362,16 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
     }
     private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y) {
-      if (!tvRejected && finishingMode == 1 && adaptiveAmount > 0 &&
-          TvNativeShader.eligible(television,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight)) {
+      // rcasDirect only runs at 1:1. Phones keep explicit taps, including with
+      // a viewport offset. Only full-screen 1080p TV can reuse quad neighbors.
+      if (!nativeRejected && finishingMode == 1 && adaptiveAmount > 0 &&
+          (!television || TvNativeShader.eligible(true,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight))) {
         int index=kind.ordinal();
-        if (tvRcas[index]!=null) return tvRcas[index];
+        if (nativeLumaRcas[index]!=null) return nativeLumaRcas[index];
         try {
-          return tvRcas[index]=new Pass(sources(context),true,kind,true);
+          return nativeLumaRcas[index]=new Pass(sources(context),true,kind,true,television);
         } catch (RuntimeException unsupported) {
-          tvRejected=true;
+          nativeRejected=true;
         }
       }
       return directPass(kind,true);
@@ -386,7 +388,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
-      for(Pass[] cache:new Pass[][]{directEasu,directRcas,tvRcas}) for(int i=0;i<cache.length;i++) {
+      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas}) for(int i=0;i<cache.length;i++) {
         Pass pass=cache[i];cache[i]=null;
         try { if(pass!=null) pass.shader.release(); } catch(RuntimeException error) { if(failure==null) failure=error; }
       }

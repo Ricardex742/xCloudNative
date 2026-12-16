@@ -37,12 +37,18 @@ final class TvNativeShader {
       """;
 
   static String fragment(String source) {
+    return fragment(source,true);
+  }
+
+  static String fragment(String source,boolean reuseQuad) {
+    String program=source.replace("/* TV_CROSS */", CROSS);
+    if (!reuseQuad) return "#define TV_NATIVE 1\n" + program;
     return """
         #if defined(GL_OES_standard_derivatives) && defined(GL_FRAGMENT_PRECISION_HIGH)
         #extension GL_OES_standard_derivatives : enable
         #define TV_QUAD 1
         #endif
         #define TV_NATIVE 1
-        """ + source.replace("/* TV_CROSS */", CROSS);
+        """ + program;
   }
 }

@@ -4,6 +4,7 @@
 This test reads pixels only in the standalone software test, never in the Android render loop.
 Requires libegl1, libegl-mesa0 and libgl1-mesa-dri; no Python packages are needed.
 """
+from lab_detail import expand_detail
 import ctypes as C
 import ctypes.util
 import json
@@ -133,7 +134,7 @@ def program(fragment,vertex=None):
 
 
 app_easu=program((assets/"easu.frag").read_text())
-app_rcas=program((assets/"rcas.frag").read_text())
+app_rcas=program(expand_detail((assets/"rcas.frag").read_text()))
 reference_vertex="#version 310 es\nin vec2 in_pos; void main(){gl_Position=vec4(in_pos,0.,1.);}\n"
 
 
@@ -368,15 +369,16 @@ for kind in ("rgb","oes"):
     for stage in ("easu","rcas"):
         path=generated/f"fsr1-direct-{kind}-{stage}.frag"
         source=path.read_text()
-        assert source.endswith((assets/f"{stage}.frag").read_text()),f"Run FsrCopyShaderTest to refresh {path.name}"
+        assert source.endswith(expand_detail((assets/f"{stage}.frag").read_text())),f"Run FsrCopyShaderTest to refresh {path.name}"
         direct_programs[kind][stage]=program(source)
 # Native-grid luma RCAS must match the direct reference for all four samples
 # around each pixel, including when derivatives are absent or coarse.
 tv_programs={}
 for kind in ("rgb","oes"):
     code=(generated/f"fsr1-tv-{kind}.frag").read_text()
+    mobile=(generated/f"fsr1-mobile-{kind}.frag").read_text()
     tv_programs[kind]=[program(shader) for shader in
-        (code,code.replace("#define TV_QUAD 1",""),code.replace("dy.w == 2. * side.x","false"))]
+        (code,mobile,code.replace("#define TV_QUAD 1",""),code.replace("dy.w == 2. * side.x","false"))]
 direct_checks=[]
 identity=transforms[0][0]
 matrices=[(m,cw,ch) for m,cw,ch,_ in transforms]+[
@@ -491,6 +493,18 @@ for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
         assert row[64] < half[64] < 64 and row[192] > half[192] > 192
         checks += 1
 delete_textures(1,C.byref(source))
+# Profile strength and manual sharpness at maximum must not compound the
+# contrast of isolated compression noise in either native or prepared RCAS.
+for gray in (42,176):
+    pixels=[v for y in range(8) for x in range(8)
+            for v in (gray+(12 if (x,y)==(4,4) else 0),)*3+(255,)]
+    source=texture(8,8,pixels)
+    for variant in (app_rcas,direct_programs["rgb"]["rcas"],tv_programs["rgb"][0]):
+        out=draw(variant,source,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                 simple_sharpness=1.,profile_amount=1.,source_matrix=identity)
+        assert 0 < out[4*(4*8+4)]-out[0] <= 16, "FSR amplified an isolated error"
+        checks+=1
+    delete_textures(1,C.byref(source))
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]

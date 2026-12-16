@@ -46,6 +46,11 @@ void main(){
  // Keep its headroom across lab transitions, while retaining the HUD mask and bounds.
  float chromaLimit=.025;
  if(graded_sdr==1){limit=.11;chromaLimit=.095;}
- delta=vec3(clamp(dl,-limit,limit))+clamp(chroma,vec3(-chromaLimit),vec3(chromaLimit));
+ // Reuse the raw cross for a small luma correction. Suppress isolated errors
+ // and tiny codec steps even when restoration is neural. A ramp yields zero,
+ // and scene exposure, color and HUD protection remain independent.
+ float error=c-.25*(w+e+n+s);
+ float clean=error*(.15*(1.-smoothstep(5./255.,18./255.,range)));
+ delta=vec3(clamp(dl-clean,-limit,limit))+clamp(chroma,vec3(-chromaLimit),vec3(chromaLimit));
  gl_FragColor=vec4(clamp(base+delta*(1.-mask),0.,1.),1.);
 }

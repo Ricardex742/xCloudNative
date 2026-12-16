@@ -47,12 +47,13 @@ vec3 tvSample(vec2 p,vec2 offset){return loadPixel(p+offset);}
 #endif
 float luma(vec3 c) { return c.b*0.5+(c.r*0.5+c.g); }
 // Luma-only finishing with coring and a local overshoot bound. Original project code (MIT).
+/* LAB_DETAIL */
 float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  #ifndef TV_NATIVE
  if(amount<=0.)return e;
  #endif
- if(mode==0)return clamp(e+(e-(w+r+n+s)*.25)*amount,0.,1.);
+ if(mode==0)return clamp(e+labDetail(e,w,r,n,s,amount),0.,1.);
  float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
  float lo=min(y,min(min(yn,ys),min(yw,yr))),hi=max(y,max(max(yn,ys),max(yw,yr)));
  float range=hi-lo,delta;

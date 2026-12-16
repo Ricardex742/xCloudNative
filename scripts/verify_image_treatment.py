@@ -3,6 +3,7 @@
 
 Pixel readback is confined to this offline test; the Android render loop never reads pixels.
 """
+from lab_detail import expand_detail
 from gles_test_context import *
 import math
 import struct
@@ -36,7 +37,7 @@ def program(fragment, adapter=False, kind="RGB", vertex=VERTEX):
             sampler = "uniform samplerExternalOES oes_tex;vec4 sample(vec2 p){return texture2D(oes_tex,p);}"
         elif kind == "YUV":
             sampler = "uniform sampler2D y_tex,u_tex,v_tex;vec4 sample(vec2 p){float y=texture2D(y_tex,p).r,u=texture2D(u_tex,p).r-.5,v=texture2D(v_tex,p).r-.5;return vec4(y+1.4*v,y-.34*u-.71*v,y+1.77*u,1.);}"
-        fragment = prefix + sampler + fragment.replace("/* ADAPTIVE_SHARPEN */", (ASSETS / "adaptive.glsl").read_text())
+        fragment = prefix + sampler + fragment.replace("/* ADAPTIVE_SHARPEN */", expand_detail((ASSETS / "adaptive.glsl").read_text()))
     else:
         fragment = fragment.replace("varying vec2 tc;", "varying highp vec2 tc;")
     p = create_program()
@@ -275,6 +276,18 @@ def verify_native_tv():
             for amount,base in cases:
                 code=(folder/f"native-{kind}-{mode}-{amount}-{base}.frag").read_text()
                 reference={0:plain,16:grade_programs[0],48:grade_programs[1],80:grade_programs[4]}[base]
+                if mode and amount:
+                    # At fractional phone scaling, all taps must stay on the input
+                    # grid. Compare the actual optimized pair, including external OES.
+                    mobile=(folder/f"mobile-{kind}-{mode}-{amount}-{base}.frag").read_text()
+                    phone=program(mobile,vertex=vertex)
+                    for mat,key in zip((IDENTITY,flip),keys):
+                        params=dict(finish_image=1,use_scene=1,sharpen_mode=0,sharpness=amount/100.,
+                                    input_w=16,input_h=16,cinema=float(mode-1),tone_amount=1.)
+                        expected=draw(reference,{"rgb_tex":rgb,"scene_key":key},23,13,params,matrix=mat)
+                        actual=draw(phone,{"tex":source,"scene_key":key},23,13,params,matrix=mat)
+                        error=max(abs(a-b) for a,b in zip(actual,expected))
+                        verify(error<=1,f"Mobile {kind} {mode}/{base} at {amount}% differs by {error}")
                 versions=[code]
                 if amount==100 and base==16:
                     versions.extend([code.replace("#define TV_QUAD 1",""),
@@ -298,6 +311,34 @@ def verify_native_tv():
 
 
 verify_native_tv()
+
+# A lone codec error and a genuine thin line can have exactly the same center
+# value. Test their different neighborhoods at maximum profile/manual strength.
+def gray_fixture(value):
+    return texture([v for y in range(16) for x in range(16)
+                    for v in (value(x,y),)*3+(255,)],16,16)
+
+
+for value in (44,176):
+    dot=gray_fixture(lambda x,y: value+12 if x==8 and y==8 else value)
+    line=gray_fixture(lambda x,y: value+22 if x==8 else value)
+    blocks=gray_fixture(lambda x,y: value+6 if x>=8 else value)
+    for mode in (1,2,3):
+        vertex=(folder/f"native-{mode}.vert").read_text()
+        for mask in (16,48):
+            shader=program((folder/f"mobile-rgb-{mode}-100-{mask}.frag").read_text(),vertex=vertex)
+            def row(t):
+                return draw(shader,{"tex":t},16,16,dict(finish_image=1,sharpness=1.,
+                    tone_amount=1.,use_scene=0))[8*64:9*64:4]
+            spot,stroke,step=row(dot),row(line),row(blocks)
+            verify(0<spot[8]-spot[0]<=14,f"Isolated error amplified {mode}/{mask}: {spot}")
+            verify(stroke[8]-stroke[0]>=18,f"Thin line lost {mode}/{mask}: {stroke}")
+            verify(step[7]>=step[0]-1 and step[8]<=step[-1]+1,
+                   f"Block edge acquired a halo {mode}/{mask}: {step}")
+    for method in (1,2):
+        params=dict(finish_image=1,sharpen_mode=method,sharpness=1.,simple_sharpness=1.)
+        out=draw(program((folder/"spatial-0.glsl").read_text(),True),{"rgb_tex":dot},16,16,params)
+        verify(out[4*(8*16+8)]-out[0]<=14,"Adaptive and manual sharpness stacked on a speck")
 
 # All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"

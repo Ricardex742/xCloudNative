@@ -10,6 +10,7 @@ uniform float saturation;
 uniform float brightness;
 uniform float contrast;
 
+/* LAB_DETAIL */
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 vec3 atPixel(vec2 pixel, vec2 position) {
@@ -95,12 +96,20 @@ vec3 phaseColor(vec2 output_pixel, out float detail) {
 }
 #endif
 
-vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine) {
+vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine, out vec3 manual) {
+    manual = vec3(0.0);
 #ifdef PROFILE_FINE_DETAIL
+#ifdef PROFILE_SHARED_CROSS
+    // At 1:1, each 0.7 tap is the linear blend of center and the adjacent
+    // texel. Share the four full texels with the user's sharpness control.
+    float radius = simple_sharpness > 0.0 ? 1.0 : 0.7;
+#else
+    const float radius = 0.7;
+#endif
     // Clamp the cross once in source pixels. The unchanged axis also needs a
     // clamped center near the half-pixel border of a scaled or cropped frame.
-    vec2 low = max(-position, vec2(-0.7));
-    vec2 high = min(source_size - 1.0 - position, vec2(0.7));
+    vec2 low = max(-position, vec2(-radius));
+    vec2 high = min(source_size - 1.0 - position, vec2(radius));
     vec2 offset = clamp(vec2(0.0), low, high);
     vec2 row = tc - step_y * offset.y;
     vec2 column = tc + step_x * offset.x;
@@ -113,6 +122,12 @@ vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine) {
     vec3 b = atPixel(position + vec2( 0.7, 0.0),position);
     vec3 c = atPixel(position + vec2(0.0,-0.7),position);
     vec3 d = atPixel(position + vec2(0.0, 0.7),position);
+#endif
+#ifdef PROFILE_SHARED_CROSS
+    if (simple_sharpness > 0.0) {
+        manual = labDetail(base,a,b,c,d,simple_sharpness);
+        a=mix(base,a,.7); b=mix(base,b,.7); c=mix(base,c,.7); d=mix(base,d,.7);
+    }
 #endif
     vec3 residual = base - 0.25 * (a+b+c+d);
     detail = dot(residual, LUMA);
@@ -137,12 +152,14 @@ void main() {
     vec3 color;
 #if TV_QHD_MODE == 3
     vec3 center = sample(tc).rgb;
-    vec3 average = 0.25 * (atPixel(position + vec2(1.0,0.0),position)
-                          + atPixel(position - vec2(1.0,0.0),position)
-                          + atPixel(position + vec2(0.0,1.0),position)
-                          + atPixel(position - vec2(0.0,1.0),position));
-    vec3 residual = center - average;
-    detail = dot(residual, LUMA);
+    vec3 w = atPixel(position - vec2(1.0,0.0),position);
+    vec3 e = atPixel(position + vec2(1.0,0.0),position);
+    vec3 n = atPixel(position + vec2(0.0,1.0),position);
+    vec3 s = atPixel(position - vec2(0.0,1.0),position);
+    vec3 residual = center - .25*(w+e+n+s);
+    // Do not add the profile's own boost back onto an unsupported speck.
+    float support=max(labSpan(w,e,n,s),.31*abs(dot(residual,LUMA)));
+    detail = dot(residual, LUMA)*smoothstep(4./255.,16./255.,support);
     // Suppress quantization noise and limit overshoot on HUD text.
     float crisp = sign(detail) * max(abs(detail) - 1.5/255.0, 0.0);
     color = center + vec3(clamp(crisp * 0.38, -4.0/255.0, 4.0/255.0));
@@ -156,7 +173,8 @@ void main() {
     color = phaseColor(floor(uv*output_size), detail);
 #else
     vec3 center = sample(tc).rgb;
-    color = adaptiveColor(center, position, detail, fine);
+    vec3 manual;
+    color = adaptiveColor(center, position, detail, fine, manual);
 #endif
     if (vivid > 0.0) {
         float y = dot(color,LUMA);
@@ -175,24 +193,29 @@ void main() {
 #endif
     }
 #if TV_QHD_MODE == 3
-    color = mix(center, color, strength) + residual * simple_sharpness;
+    color = mix(center, color, strength);
+    if (simple_sharpness > 0.0) color += labDetail(center,w,e,n,s,simple_sharpness);
 #else
 #if TV_QHD_MODE == 0 && PROFILE_PERIOD == 0
     color = mix(center, color, strength);
 #elif TV_QHD_MODE != 2
     if (strength < 1.0) color = mix(sample(tc).rgb,color,strength);
 #endif
+#ifdef PROFILE_SHARED_CROSS
+    color = clamp(color + manual, 0.0, 1.0);
+#else
     if (simple_sharpness > 0.0) {
         // Add the decoded image's local contrast in the existing scaling pass.
 #if TV_QHD_MODE != 0 || PROFILE_PERIOD > 0
         vec3 center = sample(tc).rgb;
 #endif
-        vec3 average = (atPixel(position + vec2(1.0,0.0), position) +
-                        atPixel(position - vec2(1.0,0.0), position) +
-                        atPixel(position + vec2(0.0,1.0), position) +
-                        atPixel(position - vec2(0.0,1.0), position)) * 0.25;
-        color = clamp(color + (center - average) * simple_sharpness, 0.0, 1.0);
+        vec3 w = atPixel(position - vec2(1.0,0.0),position);
+        vec3 e = atPixel(position + vec2(1.0,0.0),position);
+        vec3 n = atPixel(position + vec2(0.0,1.0),position);
+        vec3 s = atPixel(position - vec2(0.0,1.0),position);
+        color = clamp(color + labDetail(center,w,e,n,s,simple_sharpness), 0.0, 1.0);
     }
+#endif
 #endif
     color = mix(vec3(dot(color,LUMA)),color,saturation);
     color = (color-0.5)*contrast + 0.5 + brightness;

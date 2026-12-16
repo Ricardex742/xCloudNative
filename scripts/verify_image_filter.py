@@ -4,6 +4,7 @@
 This test reads pixels only in the standalone software test, never in the Android render loop.
 Requires libegl1, libegl-mesa0 and libgl1-mesa-dri; no Python packages are needed.
 """
+from lab_detail import expand_detail
 import ctypes as C
 import ctypes.util
 import json
@@ -96,6 +97,7 @@ def compile_source(kind, text):
 source = (root / "app/src/main/java/org/webrtc/ImageAdjustmentDrawer.java").read_text()
 block = source.split("private static final String FRAGMENT_SHADER =", 1)[1].split("private static final class Adjustments", 1)[0]
 fragment = "".join(json.loads(literal) for literal in re.findall(r'"(?:\\.|[^"\\])*"', block))
+fragment = expand_detail(fragment)
 vertex = compile_source(0x8B31, "attribute vec2 pos; varying vec2 tc; void main(){ gl_Position=vec4(pos,0.,1.); tc=pos*.5+.5; }")
 programs = {}
 samplers = {
@@ -164,7 +166,13 @@ for brightness, contrast, expected in [(.1, 0., [226, 126, 76]), (-.2, 0., [149,
                                          (0., .5, [236, 86, 11]), (0., -.5, [164, 114, 89])]:
     actual = render(flat, 0., 1., brightness, contrast)[center:center + 3]
     assert all(abs(a - b) <= 2 for a, b in zip(actual, expected)), (brightness, contrast, actual, expected)
-report = f"{get_string(0x1F02).decode()}\nRGB/OES/YUV shaders compiled and linked.\n9 pixel-output checks passed.\n"
+for gray in (38,178):
+    field=[gray,gray,gray,255]*64
+    field[center:center+3]=[gray+12]*3
+    assert render(field,0,1)==field
+    filtered=render(field,1,1)
+    assert 0 < filtered[center]-gray < 12, filtered[center]
+report = f"{get_string(0x1F02).decode()}\nRGB/OES/YUV shaders compiled and linked.\n13 pixel-output checks passed.\n"
 print(report, end="")
 output = root / "app/build/reports/dashboard/image-filter-validation.txt"
 output.parent.mkdir(parents=True, exist_ok=True)

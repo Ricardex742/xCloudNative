@@ -1,0 +1,33 @@
+package org.webrtc;
+
+/** Single-pass detail protection shared by the lab, manual sharpening and the spatial presets. */
+final class LabDetailShader {
+  private LabDetailShader() {}
+
+  // No sampler or frame history. At 100%, raw unsharp masking would double isolated
+  // quantization errors. Measure support *without* the center, so a spike cannot
+  // vote for itself. A real line or edge has neighbors at different levels.
+  private static final String DETAIL = """
+      float labY(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
+      float labSpan(vec3 w,vec3 e,vec3 n,vec3 s) {
+        float a=labY(w),b=labY(e),c=labY(n),f=labY(s);
+        return max(max(a,b),max(c,f))-min(min(a,b),min(c,f));
+      }
+      vec3 labDetail(vec3 center,vec3 w,vec3 e,vec3 n,vec3 s,float amount) {
+        vec3 d=center-.25*(w+e+n+s);
+        float span=labSpan(w,e,n,s);
+        float peak=max(max(abs(d.r),abs(d.g)),abs(d.b));
+        // Cancel small codec steps, leave clean ramps alone. Strong chromatic
+        // details and small bright highlights must survive even at equal luma.
+        float support=max(span,.31*peak);
+        float gain=mix(-.35,1.,smoothstep(4./255.,16./255.,support));
+        // Tighten the overshoot bound around high-contrast HUD edges.
+        float limit=.175-.115*min(span,1.);
+        return clamp(d*(amount*gain),vec3(-limit),vec3(limit));
+      }
+      """;
+
+  static String expand(String shader) {
+    return shader.replace("/* LAB_DETAIL */", DETAIL);
+  }
+}

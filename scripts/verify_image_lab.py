@@ -78,6 +78,22 @@ verify(all(abs(protected[4*(y*w+x)+c]-flat[4*(y*w+x)+c])<=1 for y in range(3,15)
 _,sample=draw(signature,{'source':base},32,18,{'frame_size':(w,h)})
 verify(max(sample[::4])-min(sample[::4])<=1,'Luma signature not stable')
 
+# A small raw error should be reduced without canceling the grade across the
+# entire patch. A sharp line and the original half of a comparison stay intact.
+for level in (44,178):
+    raw=rgba([level+(12 if (x,y)==(48,32) else 0)+(44 if x==76 else 0)
+              for y in range(h) for x in range(w)])
+    processed=[v if i%4==3 else v+13 for i,v in enumerate(raw)]
+    src=texture(raw,w,h)
+    graded_tex=texture(processed,w,h)
+    dot=4*(32*w+48)
+    line=4*(32*w+76)
+    _,out=draw(composite,{'source':src,'processed':graded_tex},w,h,{'graded_sdr':1})
+    verify(out[0]==level+13 and out[dot]<processed[dot], 'Low-contrast speck survived lab cleanup')
+    verify(out[line]==processed[line], 'Cleanup blurred a coherent line')
+    _,out=draw(composite,{'source':src,'processed':graded_tex},w,h,{'graded_sdr':1,'comparison':2})
+    verify(out[dot]==raw[dot], 'Cleanup leaked into the unprocessed half')
+
 # Exact 2x resolve against a manually averaged high-resolution checker pattern.
 source=texture(rgba([100]*(32*24)),32,24)
 high=rgba([80 if (x+y)%2 else 120 for y in range(48) for x in range(64)])

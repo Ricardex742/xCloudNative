@@ -16,6 +16,13 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 O cliente usa XGPUWEB no login, na renovação e na consulta do catálogo. A opção experimental CLOUDGAMING foi retirada. Preferências antigas de oferta são ignoradas e os tokens de conta continuam válidos para tentar o login normal. O diagnóstico de conexão copia o estágio, o status HTTP e o código sanitizado do serviço. **Ajuda e diagnóstico › Testar conexão** consulta o país estimado pela Cloudflare e a autorização XGPUWEB sem abrir jogo.
 
+## Nitidez e Laboratório de imagem
+
+- Na 0.50.42, `LabDetailShader` expande o trecho de nitidez manual nos ajustes simples, no tratamento, no RCAS e nos perfis espaciais. A variação de luminância dos quatro vizinhos, sem incluir o centro, distingue ruído isolado de linhas. A diferença máxima por canal preserva detalhes coloridos. O acabamento limita halos e reutiliza as leituras existentes. O comparador original continua sem tratamento.
+- A composição do Laboratório usa a vizinhança já amostrada da fonte para atenuar pequenas variações de luminância em áreas uniformes antes da máscara do HUD. O plano de texturas acompanha mudanças de dimensões, escala, capacidade e orçamento. Os locais de atributos e uniformes são consultados na criação do programa.
+- Nos celulares, os perfis espaciais podem compartilhar a vizinhança em 1:1. O RCAS adaptativo direto e o tratamento de cor com nitidez simples podem usar programas especializados com amostras explícitas. O reaproveitamento de derivadas continua restrito à TV. Em caso de rejeição pelo driver, permanece a alternativa geral.
+- Testes locais em Mesa cobrem pontos isolados, linhas finas, gradientes, blocos, comparação dividida e entradas RGB e OES. Em aparelho físico ainda é preciso comparar nitidez e intensidade máximas, legibilidade do HUD, movimento, cadência sustentada e aquecimento com o Laboratório ligado e desligado.
+
 ## TV em Full HD com vídeo de origem a até 60 FPS
 
 - Na 0.50.41, a saída nativa de TV em tela cheia 16:9 com área de pelo menos 1920×1080, fonte 1920×1080, escalador em AUTO, apresentação automática ou 60 e sem interpolação pede Surface fixa de 1920×1080. Nesse caso, a cadência deixa de disparar os degraus de resolução e os cortes de nitidez e intensidade descritos nas versões anteriores. A saída do Laboratório automático continua sujeita à capacidade e à cadência. Mantêm-se as proteções de memória, temperatura e falha do driver. Se a Surface for recusada, vale o dimensionamento padrão nessa instância do renderer.

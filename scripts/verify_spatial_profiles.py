@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check the shipped single-pass image profiles on the software GLES renderer."""
+from lab_detail import expand_detail
 import math
 import random
 import statistics
@@ -9,7 +10,7 @@ from gles_test_context import *
 ASSET = root / 'app/src/main/assets/enhancement'
 TABLES = json.loads((ASSET / 'spatial-profile-weights.json').read_text())
 TV_TAPS = json.loads((ASSET / 'spatial-tv-qhd.json').read_text())
-SHADER = (ASSET / 'spatial-profile.glsl').read_text()
+SHADER = expand_detail((ASSET / 'spatial-profile.glsl').read_text())
 VERTEX = ('attribute vec2 pos; uniform mat4 tex_mat; varying highp vec2 tc; '
           'varying highp vec2 profile_uv; void main(){gl_Position=vec4(pos,0.,1.); '
           'profile_uv=vec2(pos*.5+.5);tc=(tex_mat*vec4(profile_uv,0.,1.)).xy;}')
@@ -29,7 +30,7 @@ delete_tex = gl('glDeleteTextures', None, integer, C.POINTER(uint))
 get_error = gl('glGetError', uint)
 
 
-def program(period, kind='RGB', tv_mode=0, fine_detail=False):
+def program(period, kind='RGB', tv_mode=0, fine_detail=False, shared=False):
     sampler = 'uniform sampler2D video; vec4 sample(vec2 uv){return texture2D(video,uv);}'
     extension = ''
     if kind == 'OES':
@@ -39,6 +40,8 @@ def program(period, kind='RGB', tv_mode=0, fine_detail=False):
         sampler = ('uniform sampler2D y_tex,u_tex,v_tex; vec4 sample(vec2 p){'
                    'float y=texture2D(y_tex,p).r,u=texture2D(u_tex,p).r-.5,v=texture2D(v_tex,p).r-.5;'
                    'return vec4(y+1.4*v,y-.34*u-.71*v,y+1.77*u,1.);}')
+    if shared:
+        extension += '#define PROFILE_SHARED_CROSS 1\n'
     if fine_detail:
         extension += '#define PROFILE_FINE_DETAIL 1\n'
     fragment = f'{extension}precision highp float; varying highp vec2 tc;\n#define PROFILE_PERIOD {period}\n#define TV_QHD_MODE {tv_mode}\n{sampler}\n{SHADER}'
@@ -314,4 +317,22 @@ if __name__ == '__main__':
             assert extra >= 7, (period,mode,vivid,extra)
             assert baseline[row:row+4] == sharpened[row:row+4]
             assert baseline[row+(test_w-1)*4:row+test_w*4] == sharpened[row+(test_w-1)*4:row+test_w*4]
+    # Native phone output uses five samples even with manual sharpness.
+    fine = program(0,fine_detail=True)
+    shared = program(0,fine_detail=True,shared=True)
+    program(0,'YUV',fine_detail=True,shared=True)
+    if oes_available:
+        program(0,'OES',fine_detail=True,shared=True)
+    point=(h//2*w+w//2)*4
+    speck=bytearray((176,176,176,255)*(w*h))
+    speck[point:point+3]=bytes([188]*3)
+    for vivid in (0,1):
+        for pixels in (edge,patch,bytes(speck)):
+            for level in (0.,.5,1.):
+                ref=draw(fine,pixels,w,h,w,h,vivid=vivid,simple_sharpness=level)
+                actual=draw(shared,pixels,w,h,w,h,vivid=vivid,simple_sharpness=level)
+                assert max(abs(a-b) for a,b in zip(actual,ref))<=1, (level,vivid)
+        for shader in (shared, native):
+            actual=draw(shader,bytes(speck),w,h,w,h,vivid=vivid,simple_sharpness=1.)
+            assert actual[point]-actual[0]<=13, "Manual control boosted an isolated speck"
     print('Spatial profiles: GPU kernel parity, RGB/YUV shaders and bounded color finishing passed.')

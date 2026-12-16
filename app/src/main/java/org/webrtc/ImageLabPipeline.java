@@ -12,6 +12,9 @@ public final class ImageLabPipeline {
   private final Context context;
   private GlTextureFrameBuffer base,stage;
   private GlShader shader;
+  private final ImageLabPlan.Cache plans=new ImageLabPlan.Cache();
+  private int maxTexture;
+  private int pos,frameSize,stageSize,outputSize,sat,light,contrastAdjust,graded,protect,compare;
   private boolean enabled,active,neural;
   private int restoration,protection,comparison,level=3,stageW,stageH;
   private float requestedScale=1,appliedScale=1;
@@ -28,9 +31,13 @@ public final class ImageLabPipeline {
   public boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies){
     active=false;
     if(!enabled()){releaseTargets();reason="off";return false;}
-    int[] max=new int[1];GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE,max,0);
+    if(maxTexture==0) {
+      int[] max=new int[1];
+      GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE,max,0);
+      maxTexture=max[0];
+    }
     float wanted=level>=3?requestedScale:1;
-    ImageLabPlan plan=ImageLabPlan.choose(iw,ih,ow,oh,wanted,max[0],otherBytes,stageCopies);
+    ImageLabPlan plan=plans.get(iw,ih,ow,oh,wanted,maxTexture,otherBytes,stageCopies);
     if(plan!=null){
       if(base==null)base=new GlTextureFrameBuffer(GLES20.GL_RGBA);
       if(stage==null)stage=new GlTextureFrameBuffer(GLES20.GL_RGBA);
@@ -49,21 +56,29 @@ public final class ImageLabPipeline {
   public boolean active(){return active;}
   public long bytes(){return base==null?0:4L*base.getWidth()*base.getHeight()+4L*stageW*stageH;}
   public void composite(int framebuffer,int x,int y,int width,int height,int iw,int ih,int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr){
-    if(shader==null)shader=ImageShaderPreparation.compile(VERTEX,TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
+    if(shader==null) {
+      shader=ImageShaderPreparation.compile(VERTEX,TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
+      pos=shader.getAttribLocation("pos");
+      frameSize=u("frame_size");stageSize=u("stage_size");outputSize=u("output_size");
+      sat=u("saturation");light=u("brightness");contrastAdjust=u("contrast_adjust");
+      graded=u("graded_sdr");protect=u("protection");compare=u("comparison");
+      shader.useProgram();
+      GLES20.glUniform1i(u("source"),0);GLES20.glUniform1i(u("processed"),1);
+    }
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer);GLES20.glViewport(x,y,width,height);shader.useProgram();
-    pair("frame_size",iw,ih);pair("stage_size",stageW,stageH);pair("output_size",width,height);
-    GLES20.glUniform1f(u("saturation"),saturation/100f);GLES20.glUniform1f(u("brightness"),brightness/100f);
-    GLES20.glUniform1f(u("contrast_adjust"),contrast/100f-1);
-    GLES20.glUniform1i(u("graded_sdr"),gradedSdr?1:0);
-    GLES20.glUniform1i(u("protection"),protection);GLES20.glUniform1i(u("comparison"),frameComparison);
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,base.getTextureId());GLES20.glUniform1i(u("source"),0);
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE1);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,stage.getTextureId());GLES20.glUniform1i(u("processed"),1);
-    int p=shader.getAttribLocation("pos");QUAD.position(0);GLES20.glEnableVertexAttribArray(p);GLES20.glVertexAttribPointer(p,2,GLES20.GL_FLOAT,false,0,QUAD);
+    GLES20.glUniform2f(frameSize,iw,ih);GLES20.glUniform2f(stageSize,stageW,stageH);
+    GLES20.glUniform2f(outputSize,width,height);
+    GLES20.glUniform1f(sat,saturation/100f);GLES20.glUniform1f(light,brightness/100f);
+    GLES20.glUniform1f(contrastAdjust,contrast/100f-1);
+    GLES20.glUniform1i(graded,gradedSdr?1:0);
+    GLES20.glUniform1i(protect,protection);GLES20.glUniform1i(compare,frameComparison);
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,base.getTextureId());
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE1);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,stage.getTextureId());
+    QUAD.position(0);GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,2,GLES20.GL_FLOAT,false,0,QUAD);
     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("image lab composite");
   }
   private int u(String name){return shader.getUniformLocation(name);}
-  private void pair(String name,float a,float b){GLES20.glUniform2f(u(name),a,b);}
   private void releaseTargets(){if(base!=null)base.release();if(stage!=null)stage.release();base=null;stage=null;active=false;}
   public String diagnostics(){return String.format(Locale.US,"Image lab: %s | level=%d | restoration=%d%% | protection=%d | supersampling requested/applied=%.2fx/%.2fx | stage=%dx%d | storage=%.1f MiB",reason,level,restoration,protection,requestedScale,appliedScale,stageW,stageH,bytes()/1048576.);}
-  public void release(){releaseTargets();if(shader!=null)shader.release();shader=null;}
+  public void release(){maxTexture=0;releaseTargets();if(shader!=null)shader.release();shader=null;}
 }
