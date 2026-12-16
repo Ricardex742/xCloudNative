@@ -1721,4 +1721,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Sem análise, aumentar o ganho acima de 100% exige reiniciar a partida."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Salvar ajustes em"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Este jogo usa uma cópia dos ajustes de imagem. Voltar ao padrão do aparelho remove a cópia deste jogo."</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"O WebRTC recusou H.265. Usando H.264 nesta partida."</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"O Xbox respondeu apenas com H.264 à oferta de H.265."</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"A Saída direta e o modo Compatibilidade usam H.264. Para tentar H.265, mudar para o Renderizador Nativo no modo Adaptativo?"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Backup e restauração"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet e tela externa"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Celular como controle"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Dispositivos, voz e equalizador"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Controlar TV"</string>
 </resources>

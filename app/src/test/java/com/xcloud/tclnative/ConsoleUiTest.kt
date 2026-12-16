@@ -372,4 +372,31 @@ class ConsoleUiTest {
         }
         view.close(); controller.pause().stop().destroy(); qr.recycle()
     }
+
+    @Test @Config(sdk=[29]) fun hevcConflictsRequireAnExplicitRendererChoice() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val store = PlaybackSettingsStore(activity)
+            val panel = PlaybackSettingsPanel(activity,store,{},{},{},{})
+            fun choose(label: String) {
+                val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
+                all(dialog.body).filterIsInstance<TextView>().single { it.isClickable && it.text.contains(label) }.performClick()
+            }
+            for (original in listOf(PlaybackSettings(tryDirectOutput=true),PlaybackSettings(videoMode=VideoMode.COMPATIBILITY))) {
+                store.save(original)
+                panel.chooseCodec()
+                choose("H.265/HEVC")
+                assertEquals(original,store.read())
+                choose("Cancelar")
+                assertEquals(original,store.read())
+                choose("H.265/HEVC")
+                choose("Confirmar")
+                val saved = PlaybackSettingsStore(activity).read()
+                assertEquals(original.copy(videoMode=VideoMode.ADAPTIVE,tryDirectOutput=false,videoCodec=VideoCodecMode.H265),saved)
+                assertEquals(VideoCodecMode.H265,saved.forSession().videoCodec)
+                ShadowDialog.getLatestDialog().dismiss()
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
 }

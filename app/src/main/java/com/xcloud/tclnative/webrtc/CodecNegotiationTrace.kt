@@ -44,6 +44,9 @@ class CodecNegotiationTrace(private val mode: VideoCodecMode) {
         }
     }
     @Synchronized fun offerPosted() { posted=true }
+    @Synchronized fun hevcRejected() {
+        intention = UiText.text("O WebRTC recusou H.265. Usando H.264 nesta partida.")
+    }
     @Synchronized fun preferencesRejected() { issue=UiText.text("o SDK recusou as preferências RTP") }
     @Synchronized fun remoteAnswer(sdp: String): VideoCodecAnswer {
         val formats=CodecPreference.videoFormats(sdp)
@@ -55,6 +58,10 @@ class CodecNegotiationTrace(private val mode: VideoCodecMode) {
         if(formats.any { !supported(it) || (!it.name.equals("H264",true) && offer?.none { offered -> offered.name.equals(it.name,true) }!=false) }) {
             issue=UiText.text("o serviço respondeu um formato fora dos codecs oferecidos")
             throw IOException("VIDEO_CODEC: $issue")
+        }
+        if (mode == VideoCodecMode.H265 && offer?.any { it.name.equals("H265", true) } == true &&
+            formats.all { it.name.equals("H264", true) }) {
+            intention = UiText.text("O Xbox respondeu apenas com H.264 à oferta de H.265.")
         }
         return formats.first()
     }

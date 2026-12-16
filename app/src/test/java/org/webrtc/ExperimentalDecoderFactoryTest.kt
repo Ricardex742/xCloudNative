@@ -41,4 +41,18 @@ class ExperimentalDecoderFactoryTest {
         assertEquals("640c2a",HardwareCodecSupport.highParameters(42,true)["profile-level-id"])
         assertEquals("4d002a",H264MainSupport.parameters(42)["profile-level-id"])
     }
+
+    @Test fun hevcUsesTheHardwareLevelAndKeepsAnyMoreRestrictiveSdkLimit() {
+        val info=VideoCodecInfo("H265",emptyMap(),emptyList())
+        val level=HardwareCodecSupport.hevcLevelId(android.media.MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41)
+        assertEquals(123,level)
+        assertEquals(153,HardwareCodecSupport.hevcLevelId(android.media.MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel51))
+        assertEquals(mapOf("profile-id" to "1","tier-flag" to "0","level-id" to "123","tx-mode" to "SRST"),
+            HardwareCodecSupport.hevcMain(info,level).params)
+        assertTrue(info.params.isEmpty())
+        val limited=VideoCodecInfo("H265",mapOf("level-id" to "120"),emptyList())
+        assertEquals("120",HardwareCodecSupport.hevcMain(limited,level).params["level-id"])
+        assertNull(HardwareCodecSupport.hevcMain(info,0))
+        assertNull(HardwareCodecSupport.hevcMain(VideoCodecInfo("H265",mapOf("profile-id" to "2"),emptyList()),level))
+    }
 }

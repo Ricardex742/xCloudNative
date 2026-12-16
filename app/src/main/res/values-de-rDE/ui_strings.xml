@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Ohne Analyse ist für eine Verstärkung über 100 % ein Neustart der Sitzung nötig."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Einstellungen speichern für"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Dieses Spiel verwendet eine Kopie der Bildeinstellungen. Wenn du zum Gerätestandard zurückkehrst, wird diese Kopie gelöscht."</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC hat H.265 abgelehnt. Diese Sitzung nutzt H.264."</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox hat auf das H.265-Angebot nur mit H.264 geantwortet."</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"Direktausgabe und Kompatibilitätsmodus nutzen H.264. Zum Testen von H.265 zum nativen Renderer im adaptiven Modus wechseln?"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Sichern und wiederherstellen"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet und externer Bildschirm"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Handy als Controller"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Geräte, Sprache und Equalizer"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"TV steuern"</string>
 </resources>

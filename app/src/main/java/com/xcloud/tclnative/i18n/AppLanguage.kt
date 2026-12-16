@@ -17,6 +17,17 @@ enum class AppLanguage(val tag: String,val nativeName: String) {
 
 class AppLanguageStore(context: Context) {
     private val prefs=context.getSharedPreferences("app_language",Context.MODE_PRIVATE)
-    fun read()=AppLanguage.entries.firstOrNull { it.tag==prefs.getString("language",null) } ?: AppLanguage.PORTUGUESE
-    fun save(language: AppLanguage) { prefs.edit().putString("language",language.tag).apply() }
+    fun read(): AppLanguage {
+        val saved = prefs.getString("language", null)?.trim() ?: return AppLanguage.PORTUGUESE
+        val tag = saved.replace('_', '-')
+        val locale = Locale.forLanguageTag(tag)
+        return AppLanguage.entries.firstOrNull { it.tag.equals(tag, true) || it.name.equals(saved, true) }
+            ?: AppLanguage.entries.firstOrNull { it.locale.language.equals(locale.language, true) }
+            ?: AppLanguage.PORTUGUESE
+    }
+
+    // One tiny preference, written only on an explicit language selection. Finish it before returning
+    // to a screen that can launch another app (e.g. the Microsoft approval page).
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun save(language: AppLanguage) { prefs.edit().putString("language", language.tag).commit() }
 }

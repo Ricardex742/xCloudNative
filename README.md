@@ -158,11 +158,11 @@ Pesquisa e configurações acompanham a identidade de cada console:
 ## Idiomas do aplicativo
 
 - **Português (Brasil)** como padrão, com 15 opções de idioma e região disponíveis sem baixar pacotes.
-- Troca em **Configurações › Aparência e temas › Idioma do aplicativo**, na tela de login ou no menu da partida.
+- Troca em **Configurações › Geral › Aparência e temas › Idioma do aplicativo**, na tela de login ou no menu da partida.
 - Aplicação imediata e preferência salva no aparelho, sem reiniciar o app ou desconectar a partida.
 - Chinês simplificado para China continental e Singapura; chinês tradicional para Taiwan, Hong Kong e Macau.
 - Nomes dos idiomas exibidos em sua forma nativa, para facilitar a volta ao idioma desejado.
-- O idioma dos menus é independente do idioma solicitado aos jogos nas opções da sessão.
+- O app solicita títulos e descrições do catálogo no idioma dos menus. O conteúdo disponível depende da loja. Para mudar o idioma da partida, use **Rede › Idioma do jogo** e confira se está editando **Este jogo** ou **Padrão das partidas**.
 
 | País ou região | Idioma |
 |---|---|
@@ -197,7 +197,8 @@ Pesquisa e configurações acompanham a identidade de cada console:
 - Modos **Menor atraso**, **Adaptativo** e **Compatibilidade — TVs mais fracas**.
 - Opção **H.264 leve — Baseline (720p)**.
 - **H.264 Main experimental**, oferecido quando o decoder de hardware declara suporte ao perfil e à resolução solicitada a 60 FPS. Baseline permanece disponível na negociação; o diagnóstico informa o perfil realmente recebido.
-- **Experimentos de codec:** H.264 High, H.265/HEVC Main, VP9 e AV1, oferecidos somente quando há decoder de hardware compatível com a resolução solicitada a 60 FPS. H.264 Main/Baseline continuam como alternativas. O diagnóstico separa capacidade local, oferta e resposta do serviço; selecionar uma preferência não garante recebê-la.
+- Em **Vídeo › Codec**, H.264 High, H.265/HEVC Main, VP9 e AV1 são experimentais. O app só oferece esses formatos se o decoder de hardware aceitar a resolução solicitada a 60 FPS. O Xbox escolhe o formato recebido.
+- Ao escolher **H.265** com a Saída direta ou o modo Compatibilidade, confirme a mudança para o Renderizador Nativo em modo Adaptativo. Se o WebRTC recusar H.265 ou o Xbox responder apenas com H.264, o diagnóstico indica o motivo. O app preserva a preferência para a próxima partida.
 - **Fluidez da apresentação opcional** em Adaptativo, com fila de um quadro pendente e descarte de quadros substituídos. Pode acrescentar atraso; Menor atraso e Compatibilidade usam apresentação imediata.
 - Fila com arte do jogo, estimativa do serviço, tempo aguardado e cancelamento. Os seis dashboards Xbox têm telas de espera próprias, acompanhando o visual do tema escolhido.
 - Recuperação de vídeo por solicitação de quadro-chave, decoder e superfície de exibição. O diagnóstico preserva o estado de input anterior à substituição da transmissão e identifica o canal encerrado.

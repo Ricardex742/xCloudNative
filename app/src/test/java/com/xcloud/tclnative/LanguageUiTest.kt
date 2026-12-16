@@ -221,4 +221,33 @@ class LanguageUiTest {
             }
         } finally { view.close();controller.pause().stop().destroy() }
     }
+
+    @Test fun savedEnglishTagsAndCatalogMetadataDoNotRevertToBrazilianPortuguese() {
+        val app=RuntimeEnvironment.getApplication()
+        val file=File(app.cacheDir,"language-art.json")
+        val game=GameTitle("demo","Fallback","ABCDEFGHIJKL")
+        val cache=CatalogCache(file)
+        cache.save(listOf(game.copy(name="Título",englishName="English title",posterUrl="https://example.org/art")))
+        for (tag in listOf("en_US", "en", "en-GB", "ENGLISH", "en-US")) {
+            app.getSharedPreferences("app_language",0).edit().putString("language",tag).commit()
+            UiText.install(app)
+            assertEquals(AppLanguage.ENGLISH,UiText.language)
+            assertEquals("Settings",UiText.text("Configurações"))
+            assertEquals("English title",cache.restore(listOf(game)).single().name)
+        }
+        file.delete()
+        val server=okhttp3.mockwebserver.MockWebServer().apply { start() }
+        try {
+            val body="""{"Products":[{"ProductId":"ABCDEFGHIJKL","LocalizedProperties":[
+                {"Language":"pt-BR","ProductDescription":"Descrição em português"},
+                {"Language":"en-US","ProductDescription":"English description"}]}]}"""
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(body))
+            val catalog=CatalogService(client=okhttp3.OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY).build(),
+                baseUrl=server.url("/").toString().trimEnd('/'))
+            assertEquals("English description",kotlinx.coroutines.runBlocking { catalog.gameDetails("ABCDEFGHIJKL") }?.description)
+            val request=checkNotNull(server.takeRequest(2,java.util.concurrent.TimeUnit.SECONDS)?.requestUrl)
+            assertEquals("en-us",request.queryParameter("languages"))
+            assertEquals("BR",request.queryParameter("market"))
+        } finally { server.shutdown() }
+    }
 }

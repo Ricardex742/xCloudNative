@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"關閉分析後，必須重新開始遊戲工作階段才能將增益調至 100% 以上。"</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定儲存位置"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"此遊戲使用獨立的影像設定副本。還原裝置預設值會刪除此副本。"</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC 拒絕了 H.265。本次連線將使用 H.264。"</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox 僅以 H.264 回應 H.265 提議。"</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"直接輸出和相容模式使用 H.264。是否切換至自適應模式的原生轉譯器以嘗試 H.265？"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"備份與還原"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"平板電腦與外接螢幕"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"將手機當作控制器"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"裝置、語音與等化器"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"控制電視"</string>
 </resources>

@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Idioma, retorno do login e H.265
+
+- `AppLanguageStore` mantém a preferência da interface em `app_language`. Use a tag salva para o catálogo, os detalhes da loja e o cabeçalho do perfil. O cache de arte indica o idioma dos títulos e continua lendo o formato anterior. O mercado da loja e o idioma da sessão continuam separados.
+- `MainActivity.restoreAccountScreen` recupera a tela após a aprovação externa e reaproveita o código pendente da Activity. Na restauração de conta, há uma transição visível mesmo se a conexão for repetida após fechar o painel de reprodução remota. Não persistir códigos de login, tokens ou dados de contas na interface.
+- `HardwareCodecSupport` compara o decoder escolhido pelo WebRTC às capacidades Android. A fábrica Android do SDK 137.7151.05 fornece parâmetros vazios de HEVC. Anunciar Main 8 bits com nível declarado pelo decoder e manter H.264 disponível. A confirmação de troca de renderizador só ocorre ao escolher H.265 em um modo exclusivo de H.264. O diagnóstico distingue recusa local e resposta do serviço. Confirmar o codec recebido pelas estatísticas de uma partida real.
+- A validação local da 0.50.45 incluiu 160 testes de idioma, catálogo, telas de conta, negociação, navegação e preferências. Lint sem erros ou avisos acima da referência. O retorno da página da Microsoft foi simulado, sem conta real. Confirmar a retomada no aparelho afetado e a negociação do serviço com um decoder HEVC compatível.
+
 ## Navegação das configurações
 
 - `PlaybackSettingsPanel.appendImage` monta a aba Imagem no catálogo e o painel Imagem e tela na partida. O retorno dos seletores depende da origem. Na partida, **Salvar ajustes em** usa o editor de imagem do jogo ou o do aparelho. Só troque ao selecionar outro destino, pois desativar a cópia do jogo remove os ajustes desse título. Manter a comparação e o estado ao vivo. A Saída direta e o modo Compatibilidade informam por que o tratamento fica inativo.

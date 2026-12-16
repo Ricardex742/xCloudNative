@@ -105,8 +105,12 @@ object StoreMetadata {
         data.optJSONObject(key)?.text("URL") ?: data.text(key))
     private fun localized(data: JSONObject): JSONObject? {
         val list = data.optJSONArray("LocalizedProperties") ?: return null
-        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-            .firstOrNull { it.optString("Language").equals("pt-BR", true) } ?: list.optJSONObject(0)
+        val entries = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+        val locale = UiText.locale
+        return entries.firstOrNull { it.optString("Language").equals(locale.toLanguageTag(), true) }
+            ?: entries.firstOrNull { it.optString("Language").substringBefore('-').equals(locale.language, true) }
+            ?: entries.firstOrNull { it.optString("Language").equals("en-US", true) }
+            ?: entries.firstOrNull()
     }
     private fun englishName(data: JSONObject): String? {
         val list = data.optJSONArray("LocalizedProperties")
@@ -183,7 +187,7 @@ class CatalogCache(
     private val readText: (File) -> String = { it.readText() }
 ) {
     private data class Revision(val modified: Long, val bytes: Long)
-    private class ArtIndex(products: List<JSONObject>) {
+    private class ArtIndex(products: List<JSONObject>, private val language: String) {
         private val byProduct = HashMap<String, GameTitle>()
         private val byTitle = HashMap<String, GameTitle>()
 
@@ -201,7 +205,11 @@ class CatalogCache(
             // Only public presentation fields are cached. Launchability comes from the live title.
             return game.copy(
                 productId = art.productId ?: game.productId,
-                name = art.name.ifBlank { game.name },
+                name = when (UiText.language.tag) {
+                    language -> art.name.ifBlank { game.name }
+                    "en-US" -> art.englishName ?: game.englishName ?: game.name
+                    else -> game.name
+                },
                 englishName = art.englishName ?: game.englishName,
                 posterUrl = art.posterUrl ?: game.posterUrl,
                 tileUrl = art.tileUrl ?: game.tileUrl,
@@ -218,7 +226,8 @@ class CatalogCache(
         val current = Revision(file.lastModified(), file.length())
         if (revision == current) return artwork
         artwork = if (current.bytes in 1..MAX_BYTES) try {
-            ArtIndex(StoreMetadata.products(JSONObject(readText(file))))
+            val data = JSONObject(readText(file))
+            ArtIndex(StoreMetadata.products(data), data.optString("Language", "pt-BR"))
         } catch (_: Exception) {
             null
         } else null
@@ -250,9 +259,12 @@ class CatalogCache(
             val directory = file.absoluteFile.parentFile ?: return
             directory.mkdirs()
             next = File.createTempFile("catalog-art-", ".tmp", directory)
-            next.bufferedWriter().use { it.write(JSONObject().put("Products", products).toString()) }
+            val language = UiText.language.tag
+            next.bufferedWriter().use {
+                it.write(JSONObject().put("Language", language).put("Products", products).toString())
+            }
             if (next.length() <= MAX_BYTES && next.renameTo(file)) {
-                artwork = ArtIndex((0 until products.length()).map(products::getJSONObject))
+                artwork = ArtIndex((0 until products.length()).map(products::getJSONObject), language)
                 revision = Revision(file.lastModified(), file.length())
             }
         } catch (_: Exception) {

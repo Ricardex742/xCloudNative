@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.catalog
 
+import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.net.readResponse
 import com.xcloud.tclnative.net.checkedBody
 import com.xcloud.tclnative.signaling.GameTitle
@@ -30,6 +31,10 @@ class CatalogService(
     private val cache: CatalogCache? = null,
     private val beforeRequest: suspend () -> Unit = {}
 ) {
+    // Keep the catalog market and game language independent of the interface language.
+    private val storeLanguages: String get() =
+        listOf(UiText.language.tag.lowercase(), "en-us").distinct().joinToString(",")
+
     data class Progress(val covers: Int, val total: Int, val finished: Boolean, val failed: Boolean)
     suspend fun hydrate(games: List<GameTitle>, onProgress: suspend (Progress) -> Unit = {},
                         onBatch: suspend (List<GameTitle>) -> Unit) = withContext(Dispatchers.IO) {
@@ -61,7 +66,7 @@ class CatalogService(
                     beforeRequest()
                     var enriched = batch
                     try {
-                        val data = storeProducts(batch.mapNotNull { it.productId }.distinct(), "pt-br,en-us")
+                        val data = storeProducts(batch.mapNotNull { it.productId }.distinct(), storeLanguages)
                         enriched = merge(enriched, data)
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { /* Retry missing art using the older Game Pass provider. */ }
@@ -71,7 +76,7 @@ class CatalogService(
                         publishBatch(enriched, finished = false)
                         beforeRequest()
                         val url = "$baseUrl/v3/products".toHttpUrl().newBuilder().addQueryParameter("market", "BR")
-                            .addQueryParameter("language", "pt-BR").addQueryParameter("hydration", "RemoteHighSapphire0").build()
+                            .addQueryParameter("language", UiText.language.tag).addQueryParameter("hydration", "RemoteHighSapphire0").build()
                         val body = JSONObject().put("Products", JSONArray(missing.mapNotNull { it.productId })).toString()
                             .toRequestBody("application/json".toMediaType())
                         val request = Request.Builder().url(url).header("calling-app-name", "Xbox Cloud Gaming Web")
@@ -94,7 +99,7 @@ class CatalogService(
                     try {
                         val url = "$storeBaseUrl/v7.0/products/lookup".toHttpUrl().newBuilder()
                             .addQueryParameter("alternateId", "XboxTitleId").addQueryParameter("value", game.xboxTitleId)
-                            .addQueryParameter("market", "BR").addQueryParameter("languages", "pt-br,en-us")
+                            .addQueryParameter("market", "BR").addQueryParameter("languages", storeLanguages)
                             .addQueryParameter("fieldsTemplate", "details").addQueryParameter("top", "1").build()
                         val data = client.newCall(Request.Builder().url(url).build()).readResponse {
                             JSONObject(it.checkedBody("STORE_LOOKUP"))
@@ -120,7 +125,7 @@ class CatalogService(
         beforeRequest()
         try {
             val url = "$baseUrl/sigls/v2".toHttpUrl().newBuilder().addQueryParameter("id", id)
-                .addQueryParameter("market", "BR").addQueryParameter("language", "pt-BR").build()
+                .addQueryParameter("market", "BR").addQueryParameter("language", UiText.language.tag).build()
             client.newCall(Request.Builder().url(url).build()).readResponse {
                 galleryIds(JSONArray(it.checkedBody("CATALOG_GALLERY", maxBytes = 16L * 1024 * 1024)))
             }
@@ -131,7 +136,7 @@ class CatalogService(
     suspend fun officialGallery(kind: OfficialGalleryKind, offering: CloudOffering = CloudOffering.XGPUWEB): OfficialGallery = withContext(Dispatchers.IO) {
         beforeRequest()
         val url = "$baseUrl/sigls/v3".toHttpUrl().newBuilder().addQueryParameter("id", kind.id)
-            .addQueryParameter("market", "BR").addQueryParameter("language", "pt-BR")
+            .addQueryParameter("market", "BR").addQueryParameter("language", UiText.language.tag)
             .addQueryParameter("subscriptionContext", "none").addQueryParameter("platformContext", offering.platformContext).build()
         client.newCall(Request.Builder().url(url).build()).readResponse {
             OfficialGallery.parse(kind, JSONArray(it.checkedBody("OFFICIAL_GALLERY", maxBytes = 16L * 1024 * 1024)))
@@ -151,7 +156,7 @@ class CatalogService(
         if (!productId.matches(Regex("[A-Za-z0-9]{12}"))) return@withContext null
         beforeRequest()
         try {
-            StoreMetadata.products(storeProducts(listOf(productId), "pt-br,en-us"))
+            StoreMetadata.products(storeProducts(listOf(productId), storeLanguages))
                 .firstOrNull { it.optString("ProductId", it.optString("StoreId")).equals(productId, true) }
                 ?.let(StoreMetadata::gameDetails)
         } catch (cancelled: CancellationException) {
@@ -174,7 +179,7 @@ class CatalogService(
             beforeRequest()
             try {
                 val url = "$baseUrl/v3/products".toHttpUrl().newBuilder()
-                    .addQueryParameter("market", "BR").addQueryParameter("language", "pt-BR")
+                    .addQueryParameter("market", "BR").addQueryParameter("language", UiText.language.tag)
                     .addQueryParameter("hydration", "RemoteLowJade0").build()
                 val uuid=UUID.randomUUID()
                 val cv=ByteBuffer.allocate(16).putLong(uuid.mostSignificantBits).putLong(uuid.leastSignificantBits)

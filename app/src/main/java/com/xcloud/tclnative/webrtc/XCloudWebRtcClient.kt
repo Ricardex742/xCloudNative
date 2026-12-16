@@ -439,7 +439,15 @@ class XCloudWebRtcClient(
         // Select supported codecs before creating/setLocalDescription. Never forge profile-level-id.
         val selection=CodecPreference.select(capabilities,effectiveCodec,compatibility || streamResolution==StreamResolution.HD_720,compatibility)
         codecTrace.selected(selection)
-        val result=video.setCodecPreferences(selection.codecs)
+        var result=video.setCodecPreferences(selection.codecs)
+        if (result.isError && effectiveCodec == VideoCodecMode.H265 &&
+            selection.codecs.any { it.name.equals("H265", true) }) {
+            // Some SDKs list HEVC in capabilities but reject it on the transceiver.
+            // Retry before the offer is created, keeping the user's saved preference.
+            val fallback = CodecPreference.select(capabilities, VideoCodecMode.H264_MAIN, false, false)
+            result = video.setCodecPreferences(fallback.codecs)
+            codecTrace.hevcRejected()
+        }
         if(result.isError) {
             codecTrace.preferencesRejected()
             throw IOException("SDP: preferências de codec rejeitadas pelo WebRTC")

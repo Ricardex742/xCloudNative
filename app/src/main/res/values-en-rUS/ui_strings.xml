@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"If analysis is off, restart the session to raise gain above 100%."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Save settings to"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"This game uses its own copy of the image settings. Returning to device defaults removes that copy."</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC rejected H.265. Using H.264 for this session."</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox only returned H.264 in response to the H.265 offer."</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"Direct output and Compatibility mode use H.264. Switch to the native renderer in Adaptive mode to try H.265?"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Backup and restore"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet and external display"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Phone as controller"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Devices, voice and equalizer"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Control TV"</string>
 </resources>

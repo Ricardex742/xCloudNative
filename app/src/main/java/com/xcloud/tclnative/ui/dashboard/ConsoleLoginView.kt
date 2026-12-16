@@ -79,7 +79,7 @@ class ConsoleLoginView(context: Context, private val signIn: () -> Unit, private
         if(!connecting) { if(preferBrowser) signIn() else browserSignIn?.invoke() }
     }
     private val secondary = DashboardTheme.button(context,UiText.text("VOLTAR")) { back() }
-    private val phonePad = DashboardTheme.button(context, "Controlar TV") {
+    private val phonePad = DashboardTheme.button(context, UiText.text("Controlar TV")) {
         context.startActivity(android.content.Intent(context, com.xcloud.tclnative.ui.PhonePadActivity::class.java))
     }
     private val accountPicker = DashboardTheme.button(context, UiText.text("Contas salvas")) { savedAccounts?.invoke() }

@@ -154,7 +154,7 @@ class PlaybackSettingsPanel(
                         }
                     }
                     addSetting(UiText.text("Conta e amigos"),UiText.text("Contas Xbox, tempo de jogo e catálogo."),ConsoleGlyph.ACCOUNT) { showAccount() }
-                    backup?.let { addMenuItem(ConsoleGlyph.SETTINGS, "Backup e restauração", it) }
+                    backup?.let { addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("Backup e restauração"), it) }
                     recentHomeChannel?.let { addMenuItem(ConsoleGlyph.RECENT, UiText.text("Jogados recentemente na TV"), it) }
                     addSetting(UiText.text("Ajuda e diagnóstico"),UiText.text("Estatísticas e informações para resolver problemas."),ConsoleGlyph.DIAGNOSTICS) { showDiagnostics() }
                 }
@@ -193,7 +193,7 @@ class PlaybackSettingsPanel(
         val directSelected = directOutput(value)
         addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("{0}: {1}",
             UiText.nested(UiText.text("Renderizadores")), UiText.nested(rendererLabel(directSelected)))) { chooseRenderer() }
-        addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(value.videoCodec.label))) { chooseCodec() }
+        addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Codec: {0}",UiText.nested(sessionCodec(value).label))) { chooseCodec() }
         addMenuItem(ConsoleGlyph.SPEED,UiText.text("Fluidez: {0}",UiText.nested(value.presentationPacing.label))) { choosePacing() }
         addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Ajuste automático da tela: {0}", UiText.nested(
             if(value.matchDisplayMode) UiText.text("Ativado") else UiText.text("Desativado")))) {
@@ -205,7 +205,7 @@ class PlaybackSettingsPanel(
             UiText.text("Padrão do aparelho"), ConsoleGlyph.DISPLAY) { chooseResolution() }
         if (screenOptions != null || sessionPanel == null) {
             addSection(UiText.text("Imagem e tela"), body, ConsoleGlyph.DISPLAY)
-            screenOptions?.let { addMenuItem(ConsoleGlyph.DISPLAY, "Tablet e tela externa", it) }
+            screenOptions?.let { addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Tablet e tela externa"), it) }
             if (sessionPanel == null) addMenuItem(ConsoleGlyph.DISPLAY,
                 UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         }
@@ -659,14 +659,26 @@ class PlaybackSettingsPanel(
         "H.264 por hardware · 60 FPS declarados · $sizes\nA partida na nuvem confirma a Saída direta. Remote Play exige o Renderizador Nativo."
     }.getOrDefault("O Android não informou os recursos do decoder.")
 
+    private fun sessionCodec(value: PlaybackSettings): VideoCodecMode = when {
+        directOutput(value) -> value.forSession().videoCodec
+        compatibility(value) -> VideoCodecMode.H264_BASELINE
+        else -> value.videoCodec
+    }
+
     fun chooseCodec(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
         val current=store.read()
         return choices(UiText.text("Codec de vídeo"),UiText.join(UiText.text("Padrão mantém a negociação H.264 habitual. Leve oferece somente Baseline, solicita 720p e até 6 Mbps no Automático. O teto manual da partida pode substituir esse orçamento. É um perfil do H.264, sem garantia de ganho se o jogo já usava Baseline. A resolução e o bitrate recebidos dependem do serviço. Compatibilidade também usa Baseline. Aplica-se à próxima partida."),"\n\n",
             UiText.text("Experimentos: High, HEVC, VP9 e AV1 exigem decoder de hardware e suporte do serviço. Se indisponíveis, usamos H.264. Confira o codec recebido no diagnóstico."),"\n\n",UiText.text("Para comparar codecs, use Restaurar imagem original em Upscaling e tratamento. Mais compressão não garante imagem melhor.")),
-            VideoCodecMode.entries.map { it.label to (it==current.videoCodec) }) {
+            VideoCodecMode.entries.map { it.label to (it==sessionCodec(current)) }) {
             val selected=current.copy(videoCodec=VideoCodecMode.entries[it])
-            save(current,if(selected.videoCodec==VideoCodecMode.H264_BASELINE) selected.copy(resolution=StreamResolution.HD_720) else selected)
+            if (selected.videoCodec == VideoCodecMode.H265 && (directOutput(current) || compatibility(current))) {
+                choices(selected.videoCodec.label, UiText.text("A Saída direta e o modo Compatibilidade usam H.264. Para tentar H.265, mudar para o Renderizador Nativo no modo Adaptativo?"),
+                    listOf(UiText.text("Cancelar") to true, UiText.text("Confirmar") to false), { chooseCodec() }) { choice ->
+                    if (choice == 0) chooseCodec()
+                    else save(current, selected.copy(tryDirectOutput = false, videoMode = VideoMode.ADAPTIVE))
+                }
+            } else save(current,if(selected.videoCodec==VideoCodecMode.H264_BASELINE) selected.copy(resolution=StreamResolution.HD_720) else selected)
         }
     }
     fun choosePacing(): ConsoleDialog {
@@ -806,7 +818,7 @@ class PlaybackSettingsPanel(
         addMenuItem(ConsoleGlyph.GYROSCOPE,UiText.text("Giroscópio: {0}",UiText.nested(value.gyroMode.label))) { showGyro() }
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Vibração do controle e celular")) { showRumble() }
         addSection(UiText.text("Outras formas de jogar"), body, ConsoleGlyph.KEYBOARD)
-        phonePad?.let { addMenuItem(ConsoleGlyph.CONTROLLER, "Celular como controle", it) }
+        phonePad?.let { addMenuItem(ConsoleGlyph.CONTROLLER, UiText.text("Celular como controle"), it) }
         addMenuItem(ConsoleGlyph.KEYBOARD,UiText.text("Mouse e teclado")) { showMouse() }
         Unit
     }
@@ -1024,7 +1036,7 @@ class PlaybackSettingsPanel(
                     audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,values[it],0);onReturn()
                 }
             },
-            soundOptions?.let { open -> settingAction(ConsoleGlyph.AUDIO, "Dispositivos, voz e equalizador") { open(onReturn) } },
+            soundOptions?.let { open -> settingAction(ConsoleGlyph.AUDIO, UiText.text("Dispositivos, voz e equalizador")) { open(onReturn) } },
             microphone?.let { settingAction(ConsoleGlyph.MICROPHONE,microphoneLabel(),it) },
             if(liveVideoMode!=null) null else ConsoleAction(UiText.text("Perfil de áudio: {0}", UiText.nested(current.audioMode.label))) {
                 choices(UiText.text("Perfil de áudio"), UiText.text("Solicita saída de áudio de baixa latência no Android 8 ou superior. O sistema pode ignorar o pedido. Padrão mantém o comportamento atual. Vale na próxima partida; volte ao padrão se houver estalos ou cortes."),

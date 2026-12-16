@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"解析がオフの場合、ゲインを 100% より上げるにはセッションを再開してください。"</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定の保存先"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"このゲームでは画質設定のコピーを使用します。端末の既定値に戻すと、このゲームのコピーは削除されます。"</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC が H.265 を拒否しました。このセッションでは H.264 を使用します。"</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"H.265 の提案に対し、Xbox は H.264 のみを返しました。"</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"直接出力と互換モードでは H.264 を使用します。H.265 を試すために、適応モードのネイティブレンダラーに切り替えますか？"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"バックアップと復元"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"タブレットと外部ディスプレイ"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"スマホをコントローラーにする"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"デバイス、音声、イコライザー"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"テレビを操作"</string>
 </resources>

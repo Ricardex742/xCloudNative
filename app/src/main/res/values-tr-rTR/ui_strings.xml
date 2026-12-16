@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Analiz kapalıysa kazancı %100’ün üstüne çıkarmak için oturumu yeniden başlatın."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Ayarların kaydedileceği yer"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Bu oyun görüntü ayarlarının bir kopyasını kullanır. Cihaz varsayılanlarına dönersen bu kopya silinir."</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC H.265’i reddetti. Bu oturumda H.264 kullanılıyor."</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox, H.265 teklifine yalnızca H.264 ile yanıt verdi."</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"Doğrudan çıkış ve Uyumluluk modu H.264 kullanır. H.265’i denemek için Uyarlanabilir modda yerel işleyiciye geçilsin mi?"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Yedekleme ve geri yükleme"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet ve harici ekran"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Telefonu kumanda olarak kullan"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Cihazlar, ses ve ekolayzır"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"TV’yi kontrol et"</string>
 </resources>

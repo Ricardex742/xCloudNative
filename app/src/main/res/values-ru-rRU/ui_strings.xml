@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Без анализа для усиления выше 100% нужно перезапустить сеанс."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Сохранить настройки для"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Для этой игры используется копия настроек изображения. При возврате к настройкам устройства эта копия удаляется."</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC отклонил H.265. В этом сеансе используется H.264."</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"В ответ на предложение H.265 Xbox вернул только H.264."</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"Прямой вывод и режим совместимости используют H.264. Перейти на встроенный рендерер в адаптивном режиме, чтобы попробовать H.265?"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Резервное копирование и восстановление"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Планшет и внешний дисплей"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Телефон как геймпад"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Устройства, голос и эквалайзер"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Управление ТВ"</string>
 </resources>

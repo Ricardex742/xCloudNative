@@ -1067,6 +1067,7 @@ open class MainActivity : Activity() {
     private fun connectToXboxCloud() {
         accountJob?.cancel()
         val view = loginView
+        if (view == null && transitionPanel.visibility != View.VISIBLE) renderSessionRestore()
         val request = ++accountConnectionGeneration
         val credentialGeneration = authenticator.credentialGeneration()
         fun current() = request == accountConnectionGeneration && loginView === view
@@ -1168,7 +1169,7 @@ open class MainActivity : Activity() {
                         testNetwork={ region, back -> showNetworkAnalysis(session, region, back) },
                         compareRegions={ title, back -> showRegionComparison(session, title, back) }) {}.show()
                 },
-                onStoreProduct={ id -> openAccountPage("https://www.xbox.com/pt-BR/games/store/game/$id") },
+                onStoreProduct={ id -> openAccountPage("https://www.xbox.com/${UiText.language.tag}/games/store/game/$id") },
                 onLoadFriends={ loadXboxFriends(session) },
                 onSwitchAccount={ showAccountSwitcher { dashboard?.restoreFocus(refreshCatalog=false) } },
                 localControllerPresent=::localControllerPresent,
@@ -1231,7 +1232,8 @@ open class MainActivity : Activity() {
     private fun showRemotePlay(selectedId: String? = null, onBack: (() -> Unit)? = null) {
         if (!activityVisible || activeGame != null || isFinishing || isDestroyed) return
         remotePlayPanel?.dialog?.dismiss()
-        transitionPanel.dismiss()
+        // A connection retry can open this dialog before either login or the catalog is visible.
+        if (controlPanel.visibility == View.VISIBLE) transitionPanel.dismiss()
         val panel = RemotePlayPanel(this, ::openAccountPage)
         remotePlayPanel = panel
         var discover: Job? = null
@@ -4784,9 +4786,41 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Reuse the pending device code after the browser returns. Never start a second poll here. */
+    private fun restoreAccountScreen() {
+        if (activeGame != null || isInPictureInPictureMode || isFinishing || isDestroyed) return
+        if (transitionPanel.visibility == View.VISIBLE) return
+        val login = loginView
+        if (login != null) {
+            if (login.parent == null && controlPanel.childCount == 0) {
+                controlPanel.addView(login, LinearLayout.LayoutParams(-1, -1))
+            }
+            if (login.parent === controlPanel) {
+                login.visibility = View.VISIBLE
+                controlPanel.visibility = View.VISIBLE
+                login.requestApplyInsets()
+                login.requestLayout()
+                login.invalidate()
+            }
+        } else if (controlPanel.visibility != View.VISIBLE || controlPanel.childCount == 0) {
+            when {
+                accountSwitchJob?.isActive == true -> renderSessionRestore()
+                dashboard?.parent === controlPanel -> controlPanel.visibility = View.VISIBLE
+                accountJob?.isActive == true || currentSession != null -> renderSessionRestore()
+                else -> renderLoginMenu()
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        val savedLanguage = com.xcloud.tclnative.i18n.AppLanguageStore(this).read()
+        if (UiText.language != savedLanguage) {
+            UiText.apply(this, savedLanguage)
+            UiText.refresh(rootLayout)
+        }
+        restoreAccountScreen()
         updateTalkButton()
         syncGameplayNotificationCondition()
         offerCaptureDocument()

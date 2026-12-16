@@ -463,7 +463,7 @@ class XalAuthenticator(
             ?.optString("uhs")?.takeIf { it.isNotBlank() } ?: hash
         val request = Request.Builder().url(endpoints.profileUrl)
             .header("Authorization", "XBL3.0 x=$webHash;${web.getString("Token")}")
-            .header("x-xbl-contract-version", "2").header("Accept-Language", "pt-BR")
+            .header("x-xbl-contract-version", "2").header("Accept-Language", UiText.language.tag)
             .header("Accept", "application/json").build()
         httpClient.newCall(request).readResponse { XboxProfile.parse(JSONObject(it.checkedBody("PROFILE"))) }
             .also { requireCurrent(profile) }

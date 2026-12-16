@@ -87,6 +87,15 @@ class MobileLoginUiTest {
                 val approval = shadowOf(activity).nextStartedActivity
                 assertEquals(Intent.ACTION_VIEW, approval.action)
                 assertEquals("https://www.microsoft.com/link", approval.dataString)
+                // Simulate the account layer being hidden while the external browser owns the window.
+                lifecycle.pause().stop()
+                (view.parent as View).visibility = View.GONE
+                view.visibility = View.INVISIBLE
+                lifecycle.restart().start().resume().visible()
+                looper.idle()
+                assertTrue(view.isShown)
+                assertTrue(view.isQr)
+                assertEquals(1,server.requestCount)
                 view.showApprovalConnection(interrupted = true)
                 val labels = all(view).filterIsInstance<TextView>()
                 assertTrue(labels.any { it.isShown && it.text.contains("Tentando novamente com o mesmo código") })
@@ -100,6 +109,39 @@ class MobileLoginUiTest {
                 lifecycle.pause().stop().destroy()
                 TestShortcutActivity.server = null
             }
+        }
+    }
+
+    @Test fun englishSurvivesColdLoginAndReturningFromAnExternalActivity() {
+        val app = RuntimeEnvironment.getApplication()
+        PreferencesTokenStore(app).clear()
+        val server = MockWebServer().apply { start() }
+        TestShortcutActivity.server = server
+        try {
+            val first = Robolectric.buildActivity(TestShortcutActivity::class.java).setup()
+            val menu = LanguageMenu.show(first.get()) {}
+            all(menu.body).filterIsInstance<TextView>().single { it.isClickable && it.text.contains("English") }.performClick()
+            assertEquals(AppLanguage.ENGLISH,AppLanguageStore(app).read())
+            first.pause().stop().destroy()
+            UiText.apply(app, AppLanguage.PORTUGUESE)
+            val next = Robolectric.buildActivity(TestShortcutActivity::class.java).setup()
+            try {
+                val root = next.get().findViewById<View>(android.R.id.content)
+                val login = all(root).filterIsInstance<ConsoleLoginView>().single()
+                assertEquals(AppLanguage.ENGLISH,UiText.language)
+                assertTrue(all(login).filterIsInstance<TextView>().any { it.text.toString()=="Control TV" })
+                next.pause().stop()
+                UiText.apply(app, AppLanguage.PORTUGUESE)
+                next.restart().start().resume().visible()
+                assertEquals(AppLanguage.ENGLISH,UiText.language)
+                assertTrue(login.isShown)
+                assertEquals(0,server.requestCount)
+            } finally { next.pause().stop().destroy() }
+        } finally {
+            AppLanguageStore(app).save(AppLanguage.PORTUGUESE)
+            UiText.install(app)
+            TestShortcutActivity.server=null
+            server.shutdown()
         }
     }
 }

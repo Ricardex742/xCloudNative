@@ -73,4 +73,18 @@ class CodecNegotiationTraceTest {
         assertEquals(listOf("H264 High (640c1f)"),CodecPreference.videoFormats(sdp.replace(
             "m=video 0 UDP/TLS/RTP/SAVPF 96\r\n","m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=inactive\r\n")).map { it.label })
     }
+
+    @Test fun hevcDistinguishesSdkRejectionFromAnAvcOnlyAnswer() {
+        val trace=CodecNegotiationTrace(VideoCodecMode.H265)
+        val both=hevc.replace(" 96 97\r\n"," 96 97 98\r\n")+
+            "a=rtpmap:98 H264/90000\r\na=fmtp:98 profile-level-id=42e01f\r\n"
+        trace.localOffer(both)
+        trace.remoteAnswer(baseline.replace("96","98"))
+        assertTrue(trace.diagnostics().contains("Xbox respondeu apenas com H.264"))
+        val fallback=CodecNegotiationTrace(VideoCodecMode.H265)
+        fallback.hevcRejected()
+        fallback.localOffer(baseline)
+        fallback.remoteAnswer(baseline)
+        assertTrue(fallback.diagnostics().contains("WebRTC recusou H.265"))
+    }
 }

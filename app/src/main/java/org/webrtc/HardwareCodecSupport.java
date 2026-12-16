@@ -1,6 +1,7 @@
 package org.webrtc;
 
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecInfo.CodecProfileLevel;
 import android.media.MediaCodecList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -43,6 +44,40 @@ public final class HardwareCodecSupport {
       return missing("H264 absent from hardware factory");
     } catch(RuntimeException unavailable) { return missing("hardware capability probe unavailable"); }
   }
+  // Android reports bit masks, RFC 7798 uses general_level_idc. A High tier decoder
+  // can receive Main tier at the same level. Never advertise Main 10 or invent a level.
+  static int hevcLevelId(int level) {
+    switch (level) {
+      case CodecProfileLevel.HEVCMainTierLevel31: return 93;
+      case CodecProfileLevel.HEVCMainTierLevel4: case CodecProfileLevel.HEVCHighTierLevel4: return 120;
+      case CodecProfileLevel.HEVCMainTierLevel41: case CodecProfileLevel.HEVCHighTierLevel41: return 123;
+      case CodecProfileLevel.HEVCMainTierLevel5: case CodecProfileLevel.HEVCHighTierLevel5: return 150;
+      case CodecProfileLevel.HEVCMainTierLevel51: case CodecProfileLevel.HEVCHighTierLevel51: return 153;
+      case CodecProfileLevel.HEVCMainTierLevel52: case CodecProfileLevel.HEVCHighTierLevel52: return 156;
+      case CodecProfileLevel.HEVCMainTierLevel6: case CodecProfileLevel.HEVCHighTierLevel6: return 180;
+      case CodecProfileLevel.HEVCMainTierLevel61: case CodecProfileLevel.HEVCHighTierLevel61: return 183;
+      case CodecProfileLevel.HEVCMainTierLevel62: case CodecProfileLevel.HEVCHighTierLevel62: return 186;
+      default: return 0;
+    }
+  }
+
+  static VideoCodecInfo hevcMain(VideoCodecInfo candidate, int levelId) {
+    if (levelId == 0 || !candidate.name.equalsIgnoreCase("H265") || !basicProfile(candidate)) return null;
+    Map<String, String> params = new HashMap<>(candidate.params);
+    params.put("profile-id", "1");
+    params.put("tier-flag", "0");
+    params.put("tx-mode", "SRST");
+    // The pinned Android factory returns empty format parameters. Respect a more
+    // restrictive receiver level if a future factory explicitly declares one.
+    String limit = params.get("level-id");
+    if (limit != null) {
+      if (!limit.matches("[1-9][0-9]{0,2}")) return null;
+      levelId = Math.min(levelId, Integer.parseInt(limit));
+    }
+    params.put("level-id", Integer.toString(levelId));
+    return new VideoCodecInfo("H265", params, Collections.emptyList());
+  }
+
   public static Probe alternative(EglBase.Context context,String name,int width,int height,int fps) {
     if(width<=0 || height<=0 || fps<=0) return missing("invalid dimensions");
     try {
@@ -71,10 +106,20 @@ public final class HardwareCodecSupport {
       if(!MediaCodecUtils.isHardwareAccelerated(info) || MediaCodecUtils.isSoftwareOnly(info)) return missing("software decoder excluded");
       MediaCodecInfo.CodecCapabilities caps=info.getCapabilitiesForType(mime);
       boolean declared=false;
-      for(MediaCodecInfo.CodecProfileLevel p:caps.profileLevels) if(p.profile==profile && p.level>=level) declared=true;
+      int hevcLevel = 0;
+      for (CodecProfileLevel p : caps.profileLevels) {
+        if (p.profile != profile || p.level < level) continue;
+        declared = true;
+        if (mime.equals("video/hevc")) hevcLevel = Math.max(hevcLevel, hevcLevelId(p.level));
+      }
       if(!declared) return new Probe(null,selected,"profile/level not declared");
       if(caps.getVideoCapabilities()==null || !caps.getVideoCapabilities().areSizeAndRateSupported(width,height,fps))
         return new Probe(null,selected,"requested size/rate not declared");
+      if (mime.equals("video/hevc")) {
+        VideoCodecInfo main = hevcMain(candidate, hevcLevel);
+        if (main == null) return new Probe(null, selected, "HEVC Main level not declared");
+        return new Probe(main, selected, "HEVC Main hardware, level-id=" + main.params.get("level-id"));
+      }
       return new Probe(candidate,selected,"hardware profile and size/rate declared");
     }
     return missing("selected hardware implementation not found");

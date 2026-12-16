@@ -1719,4 +1719,12 @@
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"关闭分析后，需重新开始游戏会话才能将增益调至 100% 以上。"</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"设置保存位置"</string>
     <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"本游戏使用单独的图像设置副本。恢复设备默认设置会删除此副本。"</string>
+    <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC 拒绝了 H.265。本次会话将使用 H.264。"</string>
+    <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox 仅以 H.264 响应 H.265 提议。"</string>
+    <string name="ui_1037032719704280" formatted="false" tools:ignore="UnusedResources">"直接输出和兼容模式使用 H.264。是否切换到自适应模式的原生渲染器以尝试 H.265？"</string>
+    <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"备份与恢复"</string>
+    <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"平板电脑和外接显示器"</string>
+    <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"将手机用作控制器"</string>
+    <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"设备、语音和均衡器"</string>
+    <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"控制电视"</string>
 </resources>
