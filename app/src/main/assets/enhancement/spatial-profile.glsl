@@ -141,6 +141,7 @@ vec3 adaptiveColor(vec3 base, vec2 position, out float detail, out float fine, o
     float band = min(abs(detail) - 4.0/255.0, 24.0/255.0 - 3.5 * dot(residual,residual));
     fine = clamp((band - 0.5 * edge) * (255.0/6.0), 0.0, 1.0);
 #endif
+    base = autoFinish(base,base,a,b,c,d);
     return base + vec3(clamp(detail,-12.0/255.0,12.0/255.0) * (0.2 * amount + 0.20 * fine));
 }
 
@@ -193,7 +194,7 @@ void main() {
 #endif
     }
 #if TV_QHD_MODE == 3
-    color = mix(center, color, strength);
+    color = autoFinish(mix(center,color,strength),center,w,e,n,s);
     if (simple_sharpness > 0.0) color += labDetail(center,w,e,n,s,simple_sharpness);
 #else
 #if TV_QHD_MODE == 0 && PROFILE_PERIOD == 0
@@ -213,6 +214,9 @@ void main() {
         vec3 e = atPixel(position + vec2(1.0,0.0),position);
         vec3 n = atPixel(position + vec2(0.0,1.0),position);
         vec3 s = atPixel(position - vec2(0.0,1.0),position);
+#if TV_QHD_MODE != 0 || PROFILE_PERIOD > 0
+        color = autoFinish(color,center,w,e,n,s);
+#endif
         color = clamp(color + labDetail(center,w,e,n,s,simple_sharpness), 0.0, 1.0);
     }
 #endif

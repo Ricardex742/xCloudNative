@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Telefono come controller"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Dispositivi, voce ed equalizzatore"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Controlla TV"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Nitidezza: {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"La modalità automatica adatta la nitidezza nativa al dispositivo. La nitidezza semplice del profilo ha la priorità. L’immagine originale resta senza filtri."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"La modalità automatica sceglie i livelli iniziali per il dispositivo e sospende gli extra se le prestazioni calano. I filtri temporali e neurali sono manuali. Modificando un livello si attiva la modalità personalizzata."</string>
 </resources>

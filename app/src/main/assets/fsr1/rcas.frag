@@ -90,7 +90,7 @@ void main() {
     tvCross(p,e,d,f,b,h);
     vec3 lumaColor=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
     vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);
-    vec3 color=mix(lumaColor,simple,manual_weight);
+    vec3 color=autoFinish(mix(lumaColor,simple,manual_weight),e,d,f,h,b);
 #else
     vec3 e=loadPixel(p);
     vec3 color=e;
@@ -121,6 +121,7 @@ void main() {
             float manual=simple_sharpness/(adaptive_amount+simple_sharpness);
             color=mix(color,simple,manual*(1.-.48*profile_amount));
         }
+        color=autoFinish(color,e,d,f,h,b);
     }
 #endif
     // App preset only. Separate broad surfaces even at a 1:1 pixel ratio. Keep

@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Handy als Controller"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Geräte, Sprache und Equalizer"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"TV steuern"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Schärfe: {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Die Automatik passt die native Schärfe an dein Gerät an. Die einfache Schärfe des Profils hat Vorrang. Das Originalbild bleibt ungefiltert."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Die Automatik wählt zum Gerät passende Anfangswerte und pausiert Extras bei Leistungseinbußen. Temporale und neuronale Filter sind manuell. Eine Änderung aktiviert den benutzerdefinierten Modus."</string>
 </resources>

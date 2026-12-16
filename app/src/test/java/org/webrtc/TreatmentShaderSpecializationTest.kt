@@ -41,6 +41,15 @@ class TreatmentShaderSpecializationTest {
                 assertEquals(mode!=0 && level==100 && !detail,mask and TreatmentShaderDrawer.FULL_SHARPNESS != 0)
                 val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask)
                 File(folder,"native-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(fragment)
+                val compact = TreatmentShaderDrawer.economyMask(mask, true)
+                assertEquals(mask,TreatmentShaderDrawer.economyMask(mask,false))
+                if (base==16 && level>0) {
+                    assertNotEquals(compact,mask)
+                    val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,compact)
+                    assertTrue(fast.contains("#define TV_ECONOMY"))
+                    assertFalse(fast.contains("#define TV_QUAD"))
+                    File(folder,"economy-${kind.name.lowercase()}-$mode-$level.frag").writeText(fast)
+                } else assertEquals(mask,compact)
                 if (level>0 && mode!=0) {
                     val mobile=TreatmentShaderDrawer.specializedFragment(
                         TreatmentShaderDrawer.specialize(source,mask),kind,mask,false)

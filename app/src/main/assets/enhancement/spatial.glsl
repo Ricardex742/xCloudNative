@@ -182,13 +182,16 @@ vec3 tvSample(vec2 p,vec2 offset){return at(offset);}
 #endif
 void main(){
  #ifdef TV_NATIVE
- vec3 c=at(vec2(0.)),west,east,south,north;
+ vec3 c=sample(tc).rgb,west,east,south,north;
  tvCross(vec2(0.),c,west,east,south,north);
  vec3 result=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
  if(simple_sharpness>0.){
   vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
   result=mix(result,simple,simple_sharpness/(sharpness+simple_sharpness));
  }
+ #ifndef TV_ECONOMY
+ result=autoFinish(result,c,west,east,north,south);
+ #endif
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);
  #endif
@@ -333,6 +336,7 @@ void main(){
    result+=(sharpened-c)*untouched;
   }
  }
+ if(finish_image)result=autoFinish(result,c,west,east,north,south);
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);
  #endif

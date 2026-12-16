@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Téléphone comme manette"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Appareils, voix et égaliseur"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Contrôler la TV"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Netteté : {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Le mode automatique adapte la netteté native à l’appareil. La netteté simple du profil est prioritaire. L’image d’origine reste sans filtre."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Le mode automatique adapte les niveaux de départ à l’appareil et suspend les filtres si les performances baissent. Les filtres temporel et neuronal sont manuels. Modifier un niveau active le mode personnalisé."</string>
 </resources>

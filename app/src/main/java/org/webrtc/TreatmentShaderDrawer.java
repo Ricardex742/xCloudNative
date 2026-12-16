@@ -20,7 +20,16 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private GlGenericDrawer drawer;
   private int features=-1;
   static final int NATIVE=128, SIMPLE=256, FULL_SHARPNESS=512, TONE_SHIFT=10;
+  private static final int ECONOMY = 1 << 12;
   private final boolean television;
+  private boolean economyFinish;
+  void setEconomyFinish(boolean enabled) { economyFinish=enabled; }
+
+  static int economyMask(int mask, boolean enabled) {
+    // Only native-grid single-pass curves with simple sharpening. Never replace
+    // a manual operation, a wide detail pass, or the no-sharpness single read.
+    return enabled && (mask & (NATIVE|SIMPLE|48)) == (NATIVE|SIMPLE|16) ? mask|ECONOMY : mask;
+  }
   public TreatmentShaderDrawer(Context context) { this(context,false); }
   TreatmentShaderDrawer(Context context,boolean television) {
     this.television=television;
@@ -63,7 +72,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
     if ((mask & 16) == 0) return Fsr1Drawer.copyVertexShader();
-    String exposure = (mask >> TONE_SHIFT) == TreatmentOptions.TONE_HDR ? "" :
+    String exposure = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR ? "" :
         "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
     return """
         varying highp vec2 tc;
@@ -84,19 +93,23 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   }
   static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
+    if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n";
     if ((mask & FULL_SHARPNESS) != 0) prefix += "#define TV_FULL_SHARPNESS 1\n";
     if ((mask & 16) != 0)
-      prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + ((mask >> TONE_SHIFT)-1) + ".0\n";
+      prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + (((mask >> TONE_SHIFT)&3)-1) + ".0\n";
     String shader = prefix + fragment(code,type,(mask&64)!=0);
-    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad) : shader;
+    // Keep explicit symmetric taps for the simple finish. This avoids dynamic
+    // derivative branches, including the fallback reads on coarse-derivative GPUs.
+    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&SIMPLE)==0) : shader;
   }
   private GlGenericDrawer drawer(boolean nativeGrid) {
     int mask=featureMask(values.options,television,values.finish,values.sharpness);
     // Phones can share the per-vertex scene key and fixed color curve even when
     // the video is scaled. Always sample source neighbors explicitly in that case.
     boolean simpleTone=!television && values.options.tone!=0 && values.sharpeningMode==0;
-    int desired=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
+    int specialized=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
         values.sharpeningMode,values.sharpness) : mask;
+    int desired=economyMask(specialized,nativeGrid && economyFinish);
     if(drawer==null || desired!=features) {
       if(drawer!=null) drawer.release();
       features=desired;final String code=specialize(source,desired);
@@ -128,6 +141,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     values.saturation=saturation/100f;
     values.brightness=brightness/100f;values.contrast=contrast/100f-1f;values.finish=finish;values.dither=options.deband>0;
   }
+  void setAutomaticFilter(int percent) { values.automatic=percent/100f; }
   void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
   @Override public void drawOes(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
@@ -142,7 +156,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   @Override public void release() { if(drawer!=null) drawer.release();drawer=null;features=-1; }
   private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     TreatmentOptions options=TreatmentOptions.OFF;
-    float sharpness,simpleSharpness,saturation=1,brightness,contrast;
+    float automatic,sharpness,simpleSharpness,saturation=1,brightness,contrast;
     int sharpeningMode;
     boolean finish,dither,sceneActive;
     GlShader shader;
@@ -158,6 +172,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       if(this.shader!=shader) { this.shader=shader;uniforms.clear(); }
       GLES20.glUniform2f(u("step_x"),m[0]/fw,m[1]/fw);
       GLES20.glUniform2f(u("step_y"),m[4]/fh,m[5]/fh);
+      f("auto_filter",automatic);
       f("sharpness",sharpness);f("simple_sharpness",simpleSharpness);
       f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
       if(options.tone!=0) {

@@ -70,7 +70,7 @@ def framebuffer(t):
 def draw(p, textures, w, h, params=None, target=0, matrix=IDENTITY, origin=(0,0), read=True):
     params=params or {};bind_fbo(0x8D40,target);use_program(p);viewport(origin[0],origin[1],w,h)
     uniform_matrix(uniform_location(p,b"tex_mat"),1,0,(C.c_float*16)(*matrix))
-    defaults={"use_scene":0,"sharpness":0.,"simple_sharpness":0.,"saturation":1.,"brightness":0.,"contrast_adjust":0.,"deband":0.,"cleanup":0.,"chroma":0.,"antialias":0.,"detail":0.,"debandTaps":4.,"strength":0.}
+    defaults={"auto_filter":0.,"use_scene":0,"sharpness":0.,"simple_sharpness":0.,"saturation":1.,"brightness":0.,"contrast_adjust":0.,"deband":0.,"cleanup":0.,"chroma":0.,"antialias":0.,"detail":0.,"debandTaps":4.,"strength":0.}
     for name,value in (defaults|params).items():
         if isinstance(value,(bool,int)):uniform1i(uniform_location(p,name.encode()),value)
         else:uniform1f(uniform_location(p,name.encode()),value)
@@ -144,6 +144,15 @@ verify(plain==pattern,"Zero treatment must preserve all pixels")
 flip=[-1.,0.,0.,0.,0.,1.,0.,0.,0.,0.,1.,0.,1.,0.,0.,1.]
 out=draw(spatial,{"rgb_tex":edge_tex},16,16,{"finish_image":1,"quantize":0},matrix=flip)
 verify(all(abs(out[(y*16+x)*4]-pattern[(y*16+15-x)*4])<=1 for y in range(16) for x in range(16)),"Spatial treatment must honor the decoder transform")
+
+# The fused corrections must affect a weak codec step, but neither a flat field nor a HUD edge.
+step_data = [c for y in range(16) for x in range(16) for c in ([120 if x<8 else 130]*3+[255])]
+step_tex = texture(step_data,16,16)
+def fused_filter(tex,level):
+    return draw(spatial,{"rgb_tex":tex},16,16,{"finish_image":1,"auto_filter":level})
+verify(fused_filter(flat_tex,.4)==fused_filter(flat_tex,0.),"Automatic cleanup changed flat pixels")
+verify(fused_filter(edge_tex,.4)==fused_filter(edge_tex,0.),"Automatic cleanup smeared a sharp edge")
+verify(fused_filter(step_tex,.4)!=fused_filter(step_tex,0.),"Automatic cleanup skipped compression steps")
 
 # Validate the exact shader variants exported by the Java runtime's unit test.
 # Disabled effects must preserve output while disappearing from the compiled variant.
@@ -289,9 +298,8 @@ def verify_native_tv():
                         error=max(abs(a-b) for a,b in zip(actual,expected))
                         verify(error<=1,f"Mobile {kind} {mode}/{base} at {amount}% differs by {error}")
                 versions=[code]
-                if amount==100 and base==16:
-                    versions.extend([code.replace("#define TV_QUAD 1",""),
-                                     code.replace("dx.w == 2. * side.y","false")])
+                if base==16:
+                    versions.append((folder/f"economy-{kind}-{mode}-{amount}.frag").read_text())
                 for version in versions:
                     shader=program(version,vertex=vertex)
                     for mat,key in zip((IDENTITY,flip),keys):
@@ -301,6 +309,12 @@ def verify_native_tv():
                         actual=draw(shader,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         error=max(abs(a-b) for a,b in zip(actual,expected))
                         verify(error<=1,f"TV {kind} tone {mode}/{base} sharpness {amount} changed by {error}")
+                        if base==16 and version==code:
+                            live=params|{"auto_filter":.3}
+                            automatic=draw(shader,{"tex":source,"scene_key":key},16,16,live,matrix=mat)
+                            corrected=draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,live,matrix=mat)
+                            verify(max(abs(a-b) for a,b in zip(automatic,corrected))<=1,
+                                   f"Automatic finish mismatch for {kind} tone {mode}")
         adaptive=program((folder/f"native-{kind}-adaptive.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         for method in (1,2):
             params=dict(finish_image=1,sharpness=.6,sharpen_mode=method,simple_sharpness=.75)

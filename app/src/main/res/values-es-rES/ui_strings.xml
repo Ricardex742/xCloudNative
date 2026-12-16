@@ -1728,4 +1728,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Móvil como mando"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Dispositivos, voz y ecualizador"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Controlar TV"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Nitidez: {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Automático adapta la nitidez nativa al dispositivo. La nitidez simple del perfil tiene prioridad. La imagen original se mantiene sin filtros."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Automático parte de niveles adecuados para el dispositivo y pausa los extras si baja el rendimiento. Los filtros temporal y neuronal son manuales. Cambiar un nivel activa el modo personalizado."</string>
 </resources>

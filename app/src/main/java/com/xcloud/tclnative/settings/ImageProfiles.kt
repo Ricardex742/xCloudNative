@@ -20,7 +20,13 @@ object ImageProfiles {
         else profile.label
     }
 
-    fun selected(value: PlaybackSettings): ImageProfile {
+    // While Auto is selected, manual stages remain stored for a reversible switch back.
+    private fun activeSettings(value: PlaybackSettings): PlaybackSettings =
+        if (value.autoFilters && value.imageTreatment.hasAdditionalFilters)
+            value.copy(imageTreatment=value.imageTreatment.withoutAdditionalFilters()) else value
+
+    fun selected(settings: PlaybackSettings): ImageProfile {
+        val value = activeSettings(settings)
         if(value.imageTreatment.tone != SdrTone.OFF) return toneProfile(value.imageTreatment.tone)
         if(value.imageLab.hasImageEffects)return ImageProfile.CUSTOM
         val filters=value.imageTreatment
@@ -116,7 +122,10 @@ object ImageProfiles {
                 imageTreatment = value.imageTreatment.copy(simpleSharpness = 0))
         else value
 
-    internal fun forRendering(value: PlaybackSettings, directOutput: Boolean = false): PlaybackSettings = when {
+    internal fun forRendering(value: PlaybackSettings, directOutput: Boolean = false): PlaybackSettings =
+        render(activeSettings(value), directOutput)
+
+    private fun render(value: PlaybackSettings, directOutput: Boolean): PlaybackSettings = when {
         directOutput -> value.copy(fsr = FsrMode.OFF, sharpness = 0, saturation = 100, brightness = 0, contrast = 100,
             imageTreatment = ImageTreatmentSettings(), reconstruction = ReconstructionSettings(),
             imageLab = ImageLabSettings(), imageComparison = ImageComparison.PROCESSED)

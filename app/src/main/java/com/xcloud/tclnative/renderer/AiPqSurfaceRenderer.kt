@@ -18,6 +18,8 @@ import org.webrtc.DirectSurfaceVideoDecoder
 import org.webrtc.DirectVideoTarget
 import android.widget.FrameLayout
 import com.xcloud.tclnative.settings.VideoAspect
+import com.xcloud.tclnative.settings.AutomaticImageFilters
+import com.xcloud.tclnative.settings.PlaybackSettings
 import com.xcloud.tclnative.settings.DevicePerformancePolicy
 import com.xcloud.tclnative.settings.DevicePlatform
 import com.xcloud.tclnative.settings.FsrOutput
@@ -360,11 +362,15 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val toneLab = ToneLabController()
     private val temporalUpscale = TemporalUpscaleController()
     private val tvFilterBudget = TvFilterBudget()
+    private var autoFilters = AutomaticImageFilters.OFF
+    private val filterCadence = ImageCadenceWindow()
+    private var economyFinish = false
+    private var powerLimitedFilters = false
     private var fixedTv1080 = false
     private var fixedTvRejected = false
     private val tvFiltersActive get() = platform.television && !directOutputOnly && !compatibility &&
         imageComparison == ImageComparison.PROCESSED && requestedTreatment.autoProtect &&
-        (fsrEnabled || sharpness > 0 || saturation != 100 || brightness != 0 || contrast != 100 ||
+        (fsrEnabled || sharpness > 0 || autoFilters.nativeSharpness > 0 || saturation != 100 || brightness != 0 || contrast != 100 ||
             (treatmentFailure == null && (treatmentBudget.image.spatial || treatmentBudget.image.toneActive ||
                 treatmentBudget.image.simpleSharpness > 0 || treatmentBudget.image.temporal > 0 ||
                 treatmentBudget.image.neural > 0 || imageLab.hasImageEffects && imageLabLevel > 0)))
@@ -391,7 +397,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val output = requestedBuffer
         val outputPixels = if (output != null) output.width.toLong() * output.height else width.toLong() * height
         return toneLab.constrain(toneCapacity.ceiling(treatmentBudget.image, videoWidth.toLong() * videoHeight,
-            outputPixels, fsrEnabled, devicePolicy.compactVideo || !treatmentBudget.toneDetail || tvFilterBudget.shortEdge != null,
+            outputPixels, fsrEnabled, economyFinish || devicePolicy.compactVideo || !treatmentBudget.toneDetail || tvFilterBudget.shortEdge != null,
             interpolationSession, tonePowerLimited || constrainOptionalEffects))
     }
 
@@ -399,6 +405,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun setImageComparison(value: ImageComparison) {
         if(imageComparison==value)return
         imageComparison=value;aspectDrawer?.globalImageComparison=value.ordinal;fsrPerformance.reset()
+        filterCadence.reset()
+        applyAutomaticFilters()
         temporalUpscale.pause()
         aspectDrawer?.temporalUpscale=false
         toneLab.resetCadence()
@@ -482,6 +490,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         reconstructionController.reset(reconstructionSettings.quality, constrainOptionalEffects || devicePolicy.compactVideo)
     }
     private fun resetTreatmentBudget() {
+        economyFinish = false
+        filterCadence.reset()
         temporalUpscale.reset()
         tvFilterBudget.reset()
         toneLab.reset()
@@ -499,7 +509,27 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         resetReconstructionController()
         fsrPerformance.reset();applyTreatmentBudget()
     }
+    internal fun setAutomaticFilters(settings: PlaybackSettings) {
+        val plan = AutomaticImageFilters.plan(settings, devicePolicy, platform.television)
+        if (plan == autoFilters) return
+        autoFilters = plan
+        filterCadence.reset()
+        applyAutomaticFilters()
+    }
+
+    private fun applyAutomaticFilters() {
+        val drawer = aspectDrawer ?: return
+        val bypass = compatibility || directOutputOnly || treatmentFailure != null ||
+            imageComparison == ImageComparison.ORIGINAL
+        val limited = economyFinish || powerLimitedFilters || systemMemoryPressure
+        val plan = if (bypass || limited) AutomaticImageFilters.OFF else autoFilters
+        drawer.automaticFilter = plan.strength
+        drawer.sharpness = if (sharpness > 0) sharpness else plan.nativeSharpness
+        drawer.economyFinish = !bypass && fixedTv1080 && requestedTreatment.autoProtect && limited
+    }
+
     private fun applyTreatmentBudget() {
+        applyAutomaticFilters()
         aspectDrawer?.let { drawer ->
             val effective=if(compatibility || treatmentFailure!=null) ImageTreatmentSettings() else treatmentBudget.image
             // Never accumulate generated pictures as new temporal source evidence.
@@ -534,7 +564,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val wasFiltered = tvFiltersActive
         this.brightness=brightness.coerceIn(-50,50);this.contrast=contrast.coerceIn(50,150)
         this.sharpness=sharpness.coerceIn(0,100); this.saturation=saturation.coerceIn(0,200)
-        aspectDrawer?.sharpness=this.sharpness; aspectDrawer?.saturation=this.saturation
+        applyAutomaticFilters()
+        aspectDrawer?.saturation=this.saturation
         aspectDrawer?.brightness=this.brightness;aspectDrawer?.contrast=this.contrast
         if (wasFiltered != tvFiltersActive) {
             tvFilterBudget.reset()
@@ -793,6 +824,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             viewport.width >= 1920 && viewport.height >= 1080 && viewport.width * 9 == viewport.height * 16
         if (fixed != fixedTv1080) {
             fixedTv1080 = fixed
+            filterCadence.reset()
+            applyAutomaticFilters()
             tvFilterBudget.reset()
             automaticImageQuality.reset()
             fsrPerformance.reset()
@@ -942,9 +975,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !devicePolicy.compactVideo && !constrainOptionalEffects && !compatibility && treatmentFailure==null &&
             !interpolationSession && !requestedTreatment.spatial && requestedTreatment.temporal==0 &&
             requestedTreatment.neural==0 && imageComparison==ImageComparison.PROCESSED &&
-            !manualLab && tvFilterBudget.shortEdge==null
-        val limited = (automatic || checkTone || automaticScaling || canResolve) &&
+            !manualLab && !economyFinish && tvFilterBudget.shortEdge==null
+        val limited = (automatic || checkTone || automaticScaling || canResolve || autoFilters != AutomaticImageFilters.OFF) &&
             (power?.isPowerSaveMode == true || thermalLimitReached(thermalStatus(power)))
+        if (powerLimitedFilters != limited) {
+            powerLimitedFilters = limited
+            applyAutomaticFilters()
+        }
         if ((automatic || canResolve) && (lastToneMemoryCheck == 0L || now - lastToneMemoryCheck >= 5_000))
             refreshToneCapacity(now)
         val wasResolving = temporalUpscale.active
@@ -997,8 +1034,25 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
             if (changed) updateOutputBuffer()
         }
-        // Automatic lab extras can still back off above. Slow samples alone must never
-        // rescale native Full HD, weaken the selected profile or remove manual sharpening.
+        // Compare actual submissions with input. A slow game, a 30 Hz cap, missing
+        // samples or packet loss alone must not downgrade a healthy local pass.
+        val submitted = eglSubmissions.get()
+        val eligible = !economyFinish && !limited && !interpolationSession && !compatibility &&
+            !directOutputOnly && treatmentFailure == null && requestedTreatment.autoProtect &&
+            imageComparison == ImageComparison.PROCESSED && foreground && fresh && submitted > 0 &&
+            (autoFilters != AutomaticImageFilters.OFF || fixedTv1080 && tvFiltersActive)
+        val panel = display?.refreshRate?.takeIf { it.isFinite() && it >= 24f }?.let { kotlin.math.round(it).toInt() }
+        filterCadence.sample(sampledAtMs, submitted, metrics, eligible, minOf(targetFps, panel ?: targetFps))
+        if (filterCadence.slowMs >= 3_000) {
+            economyFinish = true
+            temporalUpscale.pause()
+            treatmentCuts.add(if (fixedTv1080) "TV 1080p lightweight finish" else "automatic filters paused")
+            applyTreatmentBudget()
+            fsrPerformance.reset()
+            tvFilterBudget.resetCadence()
+            return
+        }
+        // Preserve the Full HD surface, manual sharpness and profile strength.
         if (fixedTv1080) {
             fsrPerformance.observe(now, draws, metrics, foreground && fresh, targetFps, measureOnly = true)
             return
@@ -1068,6 +1122,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun resetPerformanceCadence(videoStreamId: String? = null) {
         performanceVideoStreamId = videoStreamId
+        filterCadence.reset()
         temporalUpscale.pause()
         aspectDrawer?.temporalUpscale=false
         tvFilterBudget.resetCadence()
@@ -1285,6 +1340,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     "hud=${lab?.protection} scale=${lab?.supersampling} powerLimit=$tonePowerLimited " +
                     "headroomMiB=${toneCapacity.freeAboveThresholdMiB} GLES3=${toneCapacity.gles3} ${toneLab.reason}\n"
             } else "",
+            "AUTO_FILTERS/requested=${autoFilters.strength}% applied=${aspectDrawer?.automaticFilter ?: 0}% " +
+                "native=${autoFilters.nativeSharpness}% sharpness=${aspectDrawer?.sharpness ?: 0}% " +
+                "economy=${aspectDrawer?.economyFinish == true} powerLimit=$powerLimitedFilters\n",
             "Cuts: ${treatmentCuts.joinToString()}${treatmentFailure?.let { "; $it" } ?: ""}\n",
             if(automaticScaling) "VIDEO_AUTO_QUALITY/tier=${automaticImageQuality.output}; ceiling=${automaticImageQuality.ceiling}; ${automaticImageQuality.decision}\n" else "",
             aspectDrawer?.treatmentDiagnostics() ?: "Treatment: off","\n",
@@ -1313,7 +1371,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val expected=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
         val minimalSupport=if(android.os.Build.VERSION.SDK_INT>=30) runCatching { display?.isMinimalPostProcessingSupported }.getOrNull() else null
         val minimalLabel=when(minimalSupport) { true -> UiText.text("sim");false -> UiText.text("não");null -> "n/d" }
-        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(surfaceHintFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(frameInterpolation?.targetFps ?: nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics() + "\nVIDEO_RENDERER/${directOutputState()}\n" + directCadence.diagnostics()
+        return UiText.join(UiText.text("Surface {0} → janela {1}x{2} | Saída Android: {3}\n",UiText.nested(size),UiText.nested(width),UiText.nested(height),UiText.nested(output)),UiText.text("Layout do vídeo: {0} | Área calculada: {1}x{2} | Quadro do renderer: {3}x{4}\n",UiText.nested(layout),UiText.nested(expected.width),UiText.nested(expected.height),UiText.nested(videoWidth),UiText.nested(videoHeight)),UiText.text("Escala da Surface: {0}; imagem ajustada à janela | Conteúdo {1} FPS sinalizado à Surface: {2} | Pós-processamento mínimo: {3}; suporte Android declarado: {4}\n",UiText.nested(if(fsrEnabled) UiText.text("renderer na resolução de saída do escalador") else if (nativeUpscaling) "HW solicitada" else "HW desativada"),UiText.nested(surfaceHintFps),UiText.nested(if (frameRateHintRequested) UiText.text("sim") else UiText.text("não confirmado")),UiText.nested(if (minimalPostProcessingRequested) "solicitado" else UiText.text("padrão")),UiText.nested(minimalLabel)),UiText.text("Proporção: {0} | Nitidez padrão: {1}% | Saturação: {2}% | Brilho: {3}% | Contraste: {4}% | Apresentação: até {5} FPS | AiPQ: não verificável pelo app\n",UiText.nested(aspect.label),UiText.nested(aspectDrawer?.sharpness ?: sharpness),UiText.nested(saturation),UiText.nested(brightness),UiText.nested(contrast),UiText.nested(frameInterpolation?.targetFps ?: nominalPresentationFps)),(if(fsrRequested) UiText.text("Saída do escalador solicitada: {0} | buffer solicitado: {1}\n",UiText.nested(fsrOutput.label),UiText.nested(requestedBuffer?.let { "${it.width}x${it.height}" } ?: UiText.text("escala padrão"))) else ""),(if(fsrEnabled) UiText.text("Cadência local do renderer: {0} (não mede GPU nem FPS do jogo/tela)\n",UiText.nested(fsrPerformance.lastRate?.let { String.format(java.util.Locale.US,"%.1f desenhos/s",it) } ?: UiText.text("aguardando amostras"))) else ""),(if(fsrFailure!=null) UiText.text("Escalador: retorno à escala padrão — {0}",UiText.nested(fsrFailure)) else if(fsrRequested && compatibility) UiText.text("AMD FSR 1.0.2: inativo no modo Compatibilidade") else aspectDrawer?.fsrDiagnostics() ?: UiText.text("AMD FSR 1.0.2: desligado"))) + "\n" + imageDiagnostics() + "\nVIDEO_RENDERER/${directOutputState()}\n" + directCadence.diagnostics()
     }
 
     fun liveImageStatus(): String {

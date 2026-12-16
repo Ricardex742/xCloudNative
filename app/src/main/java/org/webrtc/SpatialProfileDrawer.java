@@ -58,7 +58,8 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     final Kernel kernel;
     int width, height;
     float strength = 1, simpleSharpness, saturation = 1, brightness, contrast = 1;
-    private int sizeLocation, outputLocation, xLocation, yLocation, weightsLocation;
+    float automatic;
+    private int automaticLocation, sizeLocation, outputLocation, xLocation, yLocation, weightsLocation;
     private int strengthLocation, simpleSharpnessLocation, vividLocation, saturationLocation, brightnessLocation, contrastLocation;
     private int lastWidth, lastHeight, lastOutputWidth, lastOutputHeight;
     private float lastXX, lastXY, lastYX, lastYY;
@@ -71,6 +72,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     }
 
     @Override public void onNewShader(GlShader shader) {
+      automaticLocation = shader.getUniformLocation("auto_filter");
       sizeLocation = shader.getUniformLocation("source_size");
       xLocation = shader.getUniformLocation("step_x");
       yLocation = shader.getUniformLocation("step_y");
@@ -88,6 +90,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     }
 
     @Override public void onPrepareShader(GlShader shader, float[] matrix, int fw, int fh, int vw, int vh) {
+      GLES20.glUniform1f(automaticLocation, automatic);
       // Uniforms belong to the linked program and persist between draws, including texture rebinds.
       if (checkDraw || width != lastWidth || height != lastHeight || matrix[0] != lastXX
           || matrix[1] != lastXY || matrix[4] != lastYX || matrix[5] != lastYY) {
@@ -180,6 +183,8 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
 
   public boolean isCalibratedTvQhd() { return drawnTvMode == TV_CALIBRATED; }
 
+  private float automatic;
+  @Override public void setAutomaticFilter(int percent) { automatic = percent / 100f; }
   @Override public void configure(int width, int height, int sharpness, int saturation) {
     this.width = width;
     this.height = height;
@@ -241,6 +246,7 @@ public final class SpatialProfileDrawer implements FsrUpscaler {
     prepareDrawer(w, h);
     Drawer drawer = drawers.get(kind == ImageTreatmentPipeline.Input.RGB);
     Parameters parameters = drawer.parameters;
+    parameters.automatic = automatic;
     parameters.width = width;
     parameters.height = height;
     parameters.strength = sharpness / 100f;

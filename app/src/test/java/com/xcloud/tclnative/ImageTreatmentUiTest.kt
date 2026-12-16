@@ -131,6 +131,38 @@ class ImageTreatmentUiTest {
             compatibility.dismiss()
         } finally { c.pause().stop().destroy() }
     }
+    @Test fun autoFiltersAndNativeSharpnessSwitchIndependentlyAndRestoreManualLevels() {
+        val c=Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val store=PlaybackSettingsStore(c.get())
+            val preset=ImageProfiles.apply(PlaybackSettings(),ImageProfile.CINEMA_BRIGHT)
+            store.save(preset)
+            val panel=PlaybackSettingsPanel(c.get(),store,{},{},{},{})
+            fun latest()=ShadowDialog.getLatestDialog() as ConsoleDialog
+            click(panel.showUpscaling(),"Nitidez: Automático")
+            click(latest()," 0%")
+            assertFalse(store.read().autoNativeSharpness)
+            click(latest(),"Filtros adicionais: Automático")
+            click(latest(),"Limpeza de compressão:")
+            click(latest(),"50%")
+            assertFalse(store.read().autoFilters)
+            assertEquals(50,store.read().imageTreatment.cleanup)
+            click(latest(),"Modo:")
+            click(latest(),"Automático")
+            assertTrue(store.read().autoFilters)
+            assertEquals(0,ImageProfiles.forRendering(store.read()).imageTreatment.cleanup)
+            click(latest(),"Modo:")
+            click(latest(),"Personalizado")
+            assertEquals(50,ImageProfiles.forRendering(store.read()).imageTreatment.cleanup)
+            latest().dismiss()
+            click(panel.showUpscaling(),"Nitidez: 0%")
+            click(latest(),"Automático")
+            assertTrue(store.read().autoNativeSharpness)
+            assertFalse(store.read().autoFilters)
+            latest().dismiss()
+        } finally { c.pause().stop().destroy() }
+    }
+
     @Test fun advancedFiltersHaveNoDuplicateProfilesAndAdjustOnlyTheSelectedStage() {
         val c=Robolectric.buildActivity(Activity::class.java).setup()
         try {

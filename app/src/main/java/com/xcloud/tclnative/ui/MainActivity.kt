@@ -2065,8 +2065,10 @@ open class MainActivity : Activity() {
         } ?: settings)
     }
     private fun applyImageProcessing(settings: PlaybackSettings) {
-        val image = ImageProfiles.forRendering(settings, directOutput = sessionSettings?.tryDirectOutput ?: settings.tryDirectOutput)
+        val direct = sessionSettings?.tryDirectOutput ?: settings.tryDirectOutput
+        val image = ImageProfiles.forRendering(settings, directOutput = direct)
         surfaceRenderer.setImageAdjustments(image.sharpness,image.saturation,image.brightness,image.contrast)
+        surfaceRenderer.setAutomaticFilters(settings.copy(tryDirectOutput = direct))
         surfaceRenderer.setImageTreatment(image.imageTreatment)
         surfaceRenderer.setReconstruction(image.reconstruction)
         surfaceRenderer.setImageLab(image.imageLab)

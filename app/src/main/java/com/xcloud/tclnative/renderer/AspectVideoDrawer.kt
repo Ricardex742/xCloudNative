@@ -44,6 +44,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var layoutAspect = 16f/9
     @Volatile var sourceWidth=1920
     @Volatile var sourceHeight=1080
+    @Volatile var economyFinish=false
+    @Volatile var automaticFilter=0
     @Volatile var sharpness=0
     @Volatile var saturation=100
     @Volatile var brightness=0
@@ -99,6 +101,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
             // The selected SDR curve already owns contrast when combined with an upscaler.
             it.setProfileContrast(!treatment.toneActive && treatment.sharpening == ImageSharpening.RCAS_LUMA)
+            it.setAutomaticFilter(automaticFilter)
             it.setSimpleSharpness(treatment.simpleSharpness)
             it.setColorAdjustments(brightness,contrast)
             it.setTreatmentFinishing(treatment.sharpening.ordinal,treatment.deband>0)
@@ -121,6 +124,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             treatmentOptions=value.glOptions(detail)
         }
         engine.configure(treatmentOptions,sharpness,saturation,brightness,contrast,value.simpleSharpness)
+        engine.configureAutomaticFilter(automaticFilter,economyFinish)
         engine.configureFsrDetails(fsrDetailLevel,fsrDetailStrength)
         engine.configureComparison(globalImageComparison)
         engine.configureMotionHistory(motionTemporalAllowed)
@@ -137,6 +141,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         val appliedSharpness = treatment.simpleSharpness.takeIf { it > 0 } ?: sharpness
         if(appliedSharpness==0 && saturation==100 && brightness==0 && contrast==100) return delegate ?: plain.get(rgb)
         return adjusted.get(rgb).also {
+            it.setAutomaticFilter(automaticFilter)
             it.configure(appliedSharpness,saturation,if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,brightness,contrast)
         }
     }

@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"将手机用作控制器"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"设备、语音和均衡器"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"控制电视"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"锐度：{0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"自动模式根据设备调整原生锐度。配置中的简单锐化优先。原始画面不使用滤镜。"</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"自动模式根据设备设置初始强度，性能下降时暂停额外效果。时域和神经网络滤镜需手动启用。调整任一强度将切换到自定义模式。"</string>
 </resources>

@@ -4,6 +4,7 @@ package org.webrtc;
 public interface FsrUpscaler {
   void configure(int inputWidth, int inputHeight, int sharpness, int saturation);
   default void setProfileContrast(boolean enabled) {}
+  default void setAutomaticFilter(int percent) {}
   default void setSimpleSharpness(int amount) {}
   default void setColorAdjustments(int brightness, int contrast) {}
   default void setTreatmentFinishing(int mode, boolean dither) {}

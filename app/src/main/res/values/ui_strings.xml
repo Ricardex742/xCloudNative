@@ -1729,4 +1729,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Celular como controle"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Dispositivos, voz e equalizador"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Controlar TV"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Nitidez: {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Automático ajusta a nitidez nativa ao aparelho. A nitidez simples do perfil tem prioridade. A imagem original fica sem filtros."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Automático usa os níveis iniciais do aparelho e pausa os extras se faltar desempenho. Temporal e neural são manuais. Alterar um nível ativa o modo personalizado."</string>
 </resources>

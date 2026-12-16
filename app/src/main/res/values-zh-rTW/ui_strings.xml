@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"將手機當作控制器"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"裝置、語音與等化器"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"控制電視"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"銳利度：{0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"自動模式會依裝置調整原生銳利度。設定檔的簡易銳化優先。原始畫面不套用濾鏡。"</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"自動模式會依裝置選擇初始強度，效能下降時暫停額外效果。時間和神經網路濾鏡需手動啟用。變更任何強度會切換到自訂模式。"</string>
 </resources>

@@ -90,7 +90,9 @@ data class PlaybackSettings(
     val tryDirectOutput: Boolean = false,
     // The spatial profiles share the render parameter fsrSharpness, not the FSR preset preference.
     val savedFsrIntensity: Int = 50,
-    val neutralOriginal: Boolean = false
+    val neutralOriginal: Boolean = false,
+    val autoFilters: Boolean = !imageTreatment.hasAdditionalFilters,
+    val autoNativeSharpness: Boolean = sharpness == 0
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -171,6 +173,13 @@ class PlaybackSettingsStore(context: Context,
                     .putInt("image_temporal",migrated.imageTreatment.temporal)
                 editor.apply()
             }
+            // Migrate once, after the legacy FSR preset. Do not shadow a manual chain on upgrade.
+            if (!prefs.contains("image_auto_filters") && prefs.all.keys.any { it.startsWith("image_") || it=="sharpness" }) {
+                val previousSettings = read()
+                prefs.edit().putBoolean("image_auto_filters", !previousSettings.imageTreatment.hasAdditionalFilters)
+                    .putBoolean("image_auto_native_sharpness", previousSettings.sharpness == 0 ||
+                        ImageProfiles.selected(previousSettings) == ImageProfile.LIGHT).apply()
+            }
         }
     }
     override fun read(): PlaybackSettings {
@@ -225,7 +234,9 @@ class PlaybackSettingsStore(context: Context,
             gyroInvertX=prefs.getBoolean("gyro_invert_x",false),
             portraitPlayback=prefs.getBoolean("portrait_playback", false),
             savedFsrIntensity=prefs.getInt("image_fsr_intensity",50).coerceIn(0,100),
-            neutralOriginal=prefs.getBoolean("image_neutral_original",false))
+            neutralOriginal=prefs.getBoolean("image_neutral_original",false),
+            autoFilters=prefs.getBoolean("image_auto_filters", true),
+            autoNativeSharpness=prefs.getBoolean("image_auto_native_sharpness",true))
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
@@ -299,6 +310,8 @@ class PlaybackSettingsStore(context: Context,
         "image_temporal" to settings.imageTreatment.temporal.coerceIn(0,50),
         "image_neural" to settings.imageTreatment.neural.coerceIn(0,100),
         "image_auto_protect" to settings.imageTreatment.autoProtect,
+        "image_auto_filters" to settings.autoFilters,
+        "image_auto_native_sharpness" to settings.autoNativeSharpness,
         "image_simple_sharpness" to settings.imageTreatment.simpleSharpness.coerceIn(0,100),
         "image_neutral_original" to settings.neutralOriginal,
         "image_fsr_intensity" to settings.savedFsrIntensity.coerceIn(0,100),

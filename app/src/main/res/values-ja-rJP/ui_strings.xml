@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"スマホをコントローラーにする"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"デバイス、音声、イコライザー"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"テレビを操作"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"シャープネス：{0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"自動ではデバイスに合わせて標準のシャープネスを調整します。プロファイルの簡易シャープネスが優先されます。元の画像にはフィルターを適用しません。"</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"自動ではデバイスに応じて初期値を選び、性能が低下すると追加効果を一時停止します。時間フィルターとニューラルフィルターは手動です。値を変更するとカスタムに切り替わります。"</string>
 </resources>

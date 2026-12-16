@@ -20,6 +20,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     void easuDirect(Input kind,int texture,float[] matrix,Fsr1Plan plan,int x,int y);
     void rcasDirect(Input kind,int texture,float[] matrix,Fsr1Plan plan,int x,int y,float strength,float saturation);
     void discardDirect();
+    default void automaticFilter(float amount) {}
     default void profileContrast(float amount) {}
     default void colors(int brightness,int contrast) {}
     default void finishing(int mode,boolean dither,int percent,int simplePercent) {}
@@ -54,6 +55,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     sourceWidth=width;sourceHeight=height;
     this.sharpness=Math.max(0,Math.min(100,sharpness));this.saturation=Math.max(0,Math.min(200,saturation));
   }
+  @Override public void setAutomaticFilter(int percent) { backend.automaticFilter(percent/100f); }
   @Override public void setProfileContrast(boolean enabled) { profileContrast=enabled; }
   @Override public void setSimpleSharpness(int amount) {
     simpleSharpness=Math.max(0,Math.min(100,amount));
@@ -221,7 +223,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private static final class Pass {
     final GlShader shader;
     final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
-    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
+    final int automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
     Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean reuseQuad) {
@@ -233,6 +235,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
         finishingMode=rcas && !nativeLuma?s.getUniformLocation("sharpening_mode"):-1;
+        automaticFilter=rcas?s.getUniformLocation("auto_filter"):-1;
         profileAmount=rcas?s.getUniformLocation("profile_amount"):-1;
         manualWeight=nativeLuma?s.getUniformLocation("manual_weight"):-1;
         adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
@@ -246,6 +249,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private static final class GlesBackend implements Backend {
     private float brightness,contrast;
     private int finishingMode;private float adaptiveAmount,simpleAmount,profileAmount;private boolean dither;
+    private float automatic;
+    @Override public void automaticFilter(float amount) { automatic=amount; }
     @Override public void profileContrast(float amount) { profileAmount=amount; }
     @Override public void finishing(int mode,boolean dither,int percent,int simplePercent) {
       finishingMode=mode;this.dither=dither;adaptiveAmount=percent/100f;simpleAmount=simplePercent/100f;
@@ -383,6 +388,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       else GLES20.glUniform1i(pass.finishingMode,finishingMode);
       GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
       GLES20.glUniform1f(pass.profileAmount,profileAmount);
+      GLES20.glUniform1f(pass.automaticFilter,automatic);
       GLES20.glUniform1f(pass.simpleAmount,simpleAmount);
       GLES20.glUniform1i(pass.dither,dither?1:0);
     }

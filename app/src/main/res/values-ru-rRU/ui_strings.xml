@@ -1727,4 +1727,7 @@
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Телефон как геймпад"</string>
     <string name="ui_82cc8b88320d048f" formatted="false" tools:ignore="UnusedResources">"Устройства, голос и эквалайзер"</string>
     <string name="ui_94cab49c31c70c15" formatted="false" tools:ignore="UnusedResources">"Управление ТВ"</string>
+    <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Резкость: {0}"</string>
+    <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Автоматический режим подбирает базовую резкость для устройства. Приоритет имеет простая резкость профиля. Исходное изображение остаётся без фильтров."</string>
+    <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Автоматический режим подбирает начальные значения и при снижении производительности приостанавливает дополнительные эффекты. Временной и нейронный фильтры включаются вручную. Изменение уровня включает пользовательский режим."</string>
 </resources>

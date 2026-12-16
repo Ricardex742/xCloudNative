@@ -385,6 +385,10 @@ class PlaybackSettingsPanel(
             UiText.text("Linha Clara prioriza a fidelidade. Pulso de Cor realça detalhes, contraste e saturação."), "\n", toneHelp()),
             profiles.map {it.label to (it==ImageProfiles.selected(value))},onReturn) { save(value,ImageProfiles.apply(value,profiles[it]),onReturn) }
     }
+    private val imagePolicy by lazy { DevicePerformancePolicy.read(context) }
+    private val television by lazy { DevicePlatform.read(context).television }
+    private fun filterPlan(value: PlaybackSettings) = AutomaticImageFilters.plan(value, imagePolicy, television)
+
     private fun ConsoleDialog.addSimpleSharpness(value: PlaybackSettings, onReturn: () -> Unit) {
         addMenuItem(ConsoleGlyph.SLIDERS, UiText.text("Nitidez simples: {0}%", UiText.nested(ImageProfiles.manualAdjustments(value).imageTreatment.simpleSharpness))) {
             val current = store.read()
@@ -456,7 +460,13 @@ class PlaybackSettingsPanel(
             // Light and FSR expose this exact value as the profile intensity above.
             if (profile != ImageProfile.LIGHT && profile != ImageProfile.FSR) {
                 val amount=if(mode==FsrMode.OFF) value.sharpness else value.fsrSharpness
-                addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Nitidez: {0}%",UiText.nested(amount))) { chooseSharpeningStrength() }
+                val sharpLabel = if (mode == FsrMode.OFF && value.autoNativeSharpness) {
+                    val automatic = filterPlan(value).nativeSharpness
+                    val status = if (automatic > 0) UiText.text("Automático • {0}", UiText.nested("$automatic%"))
+                        else UiText.text("Automático")
+                    UiText.text("Nitidez: {0}", UiText.nested(status))
+                } else UiText.text("Nitidez: {0}%",UiText.nested(amount))
+                addMenuItem(ConsoleGlyph.SLIDERS, sharpLabel) { chooseSharpeningStrength() }
             }
             addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
         }
@@ -480,12 +490,16 @@ class PlaybackSettingsPanel(
             addMenuItem(ConsoleGlyph.IMAGE, labTitle) { lab.show() }
             if (!live) lab.addGeneration(this, value, ::returnToImage)
         }
-        val filters=value.imageTreatment.spatial || value.imageTreatment.temporal>0 || value.imageTreatment.neural>0
-        addMenuItem(ConsoleGlyph.FILTER,UiText.text("Filtros adicionais: {0}",UiText.nested(if(filters) UiText.text("Ativados") else UiText.text("Desativados")))) { showTreatment() }
+        val filters = when {
+            value.autoFilters -> UiText.text("Automático")
+            value.imageTreatment.hasAdditionalFilters -> UiText.text("Ativados")
+            else -> UiText.text("Desativados")
+        }
+        addMenuItem(ConsoleGlyph.FILTER,UiText.text("Filtros adicionais: {0}",UiText.nested(filters))) { showTreatment() }
         addMenuItem(ConsoleGlyph.SPEED,UiText.text("Proteção de desempenho: {0}",UiText.nested(if(value.imageTreatment.autoProtect) UiText.text("Ativada") else UiText.text("Desativada")))) { choosePerformanceProtection() }
         addMenuItem(ConsoleGlyph.REFRESH,UiText.text("Restaurar imagem original")) {
             val original = ImageProfiles.apply(value,ImageProfile.ORIGINAL)
-            save(value, original.copy(neutralOriginal=false, savedFsrIntensity=50, imageTreatment=ImageTreatmentSettings(),
+            save(value, original.copy(neutralOriginal=false, autoFilters=true, autoNativeSharpness=true, savedFsrIntensity=50, imageTreatment=ImageTreatmentSettings(),
                 nativeUpscaling=!live || value.nativeUpscaling, saturation=100, brightness=0, contrast=100,
                 imageLab=resetImageLab(value)), ::returnToImage)
         }
@@ -498,9 +512,18 @@ class PlaybackSettingsPanel(
     private fun chooseSharpeningStrength(): ConsoleDialog {
         enter(imagePage);val value=store.read();val levels=listOf(0,25,50,75,100)
         val amount=if(value.fsr==FsrMode.OFF) value.sharpness else value.fsrSharpness
-        return choices(UiText.text("{0} — Nitidez",UiText.nested(methodName(value.fsr))),UiText.text("0% desativa somente a nitidez deste método. A ampliação e os filtros adicionais continuam independentes. Comece com 25%."),
-            levels.map { "$it%" to (it==amount) }) {
-            save(value,if(value.fsr==FsrMode.OFF) value.copy(sharpness=levels[it]) else value.copy(fsrSharpness=levels[it]))
+        val native = value.fsr == FsrMode.OFF
+        val auto = native && value.autoNativeSharpness
+        val entries = levels.map { "$it%" to (!auto && it==amount) }.toMutableList()
+        if (native) entries.add(0, UiText.text("Automático") to auto)
+        val help = if (native) UiText.text("Automático ajusta a nitidez nativa ao aparelho. A nitidez simples do perfil tem prioridade. A imagem original fica sem filtros.")
+            else UiText.text("0% desativa somente a nitidez deste método. A ampliação e os filtros adicionais continuam independentes. Comece com 25%.")
+        return choices(UiText.text("{0} — Nitidez",UiText.nested(methodName(value.fsr))),help,entries) { index ->
+            save(value, when {
+                !native -> value.copy(fsrSharpness=levels[index])
+                index == 0 -> value.copy(sharpness=0, autoNativeSharpness=true)
+                else -> value.copy(sharpness=levels[index-1], autoNativeSharpness=false)
+            })
         }
     }
     private fun chooseSharpeningMethod(): ConsoleDialog {
@@ -787,17 +810,30 @@ class PlaybackSettingsPanel(
     fun showTreatment(): ConsoleDialog {
         if (store.read().let { compatibility(it) || directOutput(it) }) return open(imagePage)
         enter(SettingsPage.TREATMENT)
-        val value=store.read();val image=value.imageTreatment
+        val value=store.read()
+        val plan=filterPlan(value)
+        val image=if (value.autoFilters) value.imageTreatment.copy(deband=plan.deband, cleanup=plan.cleanup,
+            chroma=plan.chroma, antialias=plan.antialias, temporal=0, neural=0) else value.imageTreatment
+        val help=UiText.text("Automático usa os níveis iniciais do aparelho e pausa os extras se faltar desempenho. Temporal e neural são manuais. Alterar um nível ativa o modo personalizado.")
         fun level(title: String,current: Int,max: Int=100,change: (ImageTreatmentSettings,Int)->ImageTreatmentSettings) {
             val levels=listOf(0,25,50,75,100).filter { it<=max }
             choices(title,UiText.text("Filtros opcionais. Use intensidades baixas e compare com a imagem original. Temporal pode deixar rastros. A rede neural exige renderização half-float e fonte de até 1080p; o diagnóstico informa quando não há suporte. Compatibilidade desativa o tratamento."),
-                levels.map { "$it%" to (it==current) },{ showTreatment() }) { index ->
-                val now=store.read();save(now,now.copy(imageTreatment=change(now.imageTreatment,levels[index])))
+                levels.map { "$it%" to (!value.autoFilters && it==current) },{ showTreatment() }) { index ->
+                val now=store.read()
+                save(now,now.copy(autoFilters=false,imageTreatment=change(now.imageTreatment,levels[index])))
             }
         }
         return settingsDialog(UiText.text("Filtros adicionais — compartilhados")).apply {
             body.addView(text(UiText.text("Método: {0}",UiText.nested(methodName(value.fsr))),20,color=DashboardTheme.muted))
-            body.addView(text(UiText.text("Filtros opcionais. Use intensidades baixas e compare com a imagem original. Temporal pode deixar rastros. A rede neural exige renderização half-float e fonte de até 1080p; o diagnóstico informa quando não há suporte. Compatibilidade desativa o tratamento."),20,color=DashboardTheme.muted))
+            val modes = listOf(UiText.text("Automático"), UiText.text("Personalizado"), UiText.text("Desativados"))
+            val selected = if (value.autoFilters) 0 else if (image.hasAdditionalFilters) 1 else 2
+            addSetting(UiText.text("Modo: {0}", UiText.nested(modes[selected])), help, ConsoleGlyph.FILTER) {
+                choices(UiText.text("Filtros adicionais — compartilhados"), help,
+                    modes.mapIndexed { index,label -> label to (index == selected) }, { showTreatment() }) { index ->
+                    save(value,value.copy(autoFilters=index==0, imageTreatment=if (index==2)
+                        value.imageTreatment.withoutAdditionalFilters() else value.imageTreatment))
+                }
+            }
             addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Degradês: {0}%",UiText.nested(image.deband))) { level(UiText.text("Degradês"),image.deband) { s,n -> s.copy(deband=n) } }
             addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Limpeza de compressão: {0}%",UiText.nested(image.cleanup))) { level(UiText.text("Limpeza de compressão"),image.cleanup) { s,n -> s.copy(cleanup=n) } }
             addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cor nas bordas: {0}%",UiText.nested(image.chroma))) { level(UiText.text("Cor nas bordas"),image.chroma) { s,n -> s.copy(chroma=n) } }

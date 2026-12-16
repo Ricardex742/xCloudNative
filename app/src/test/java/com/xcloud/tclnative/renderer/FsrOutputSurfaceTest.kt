@@ -112,6 +112,55 @@ class FsrOutputSurfaceTest {
         }
     }
 
+    @Test fun sustainedLocalDeficitPausesExtrasButKeepsFullHdAndManualStrength() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(activity.get(),DevicePlatform(true,false,false))
+        val drawer = AspectVideoDrawer(false)
+        val input = StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,
+            receivedFrames=60,decodedFrames=60,decodeMs=7.0,jitterMs=1.0)
+        val submitted = ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
+        fun sample(rate: Long, metrics: StreamMetrics = input) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            submitted.addAndGet(rate)
+            owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),metrics,true)
+        }
+        try {
+            owner.layout(0,0,1920,1080)
+            ReflectionHelpers.setField(owner,"renderer",OutputSurfaceViewRenderer(activity.get()))
+            ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
+            ReflectionHelpers.setField(owner,"devicePolicy",DevicePerformancePolicy(false))
+            owner.nativeUpscaling=true
+            val preset = ImageProfiles.apply(PlaybackSettings(),ImageProfile.CINEMA_DARK)
+            val full = preset.copy(imageTreatment=preset.imageTreatment.copy(simpleSharpness=100,toneIntensity=100))
+            owner.setAutomaticFilters(full)
+            owner.setImageTreatment(full.imageTreatment)
+            repeat(7) { sample(37,input.copy(receivedFrames=37,decodedFrames=37)) }
+            repeat(6) { sample(36,input.copy(packetLossPercent=4.0)) }
+            sample(38)
+            sample(36)
+            assertTrue(drawer.automaticFilter>0)
+            assertFalse(drawer.economyFinish)
+            repeat(4) { sample(if (it%2==0) 34 else 39) }
+            assertEquals(0,drawer.automaticFilter)
+            assertTrue(drawer.economyFinish)
+            assertEquals(100,drawer.treatment.simpleSharpness)
+            assertEquals(100,drawer.treatment.toneIntensity)
+            assertTrue(checkNotNull(owner.imageFilterSample).fixed1080p)
+            repeat(12) { sample(60) }
+            assertFalse(drawer.temporalUpscale)
+            assertFalse(drawer.toneDetail)
+            owner.setImageTreatment(preset.imageTreatment.copy(autoProtect=false))
+            owner.setAutomaticFilters(preset)
+            repeat(8) { sample(35) }
+            assertTrue(drawer.automaticFilter>0)
+            assertTrue(drawer.sharpness>0)
+            assertFalse(drawer.economyFinish)
+        } finally {
+            runBlocking { owner.release() }
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun toneSelectionReachesTheNativeDrawerAndReportsTheActualComparison() {
         val c = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(c.get())

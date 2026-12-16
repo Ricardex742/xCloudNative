@@ -19,7 +19,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         "    vec3 e = sample(clamp(tc + step_x, 0.0, 1.0)).rgb;\n" +
         "    vec3 n = sample(clamp(tc + step_y, 0.0, 1.0)).rgb;\n" +
         "    vec3 s = sample(clamp(tc - step_y, 0.0, 1.0)).rgb;\n" +
-        "    color = clamp(color + labDetail(color,w,e,n,s,sharpness), 0.0, 1.0);\n" +
+        "    color = autoFinish(clamp(color + labDetail(color,w,e,n,s,sharpness), 0.0, 1.0),color,w,e,n,s);\n" +
         "  }\n" +
         "  float luminance = dot(color, vec3(0.299, 0.587, 0.114));\n" +
         "  color = mix(vec3(luminance), color, saturation);\n" +
@@ -28,6 +28,8 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         "}\n";
 
     private static final class Adjustments implements ShaderCallbacks {
+        float automatic;
+        int automaticLocation;
         volatile float sharpness = 0;
         volatile float saturation = 1;
         volatile float brightness = 0, contrast = 0;
@@ -35,6 +37,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         volatile int height = 1080;
         private int sharpnessLocation, saturationLocation, stepXLocation, stepYLocation, brightnessLocation, contrastLocation;
         public void onNewShader(GlShader shader) {
+            automaticLocation=shader.getUniformLocation("auto_filter");
             sharpnessLocation=shader.getUniformLocation("sharpness");
             saturationLocation=shader.getUniformLocation("saturation");
             brightnessLocation=shader.getUniformLocation("brightness");contrastLocation=shader.getUniformLocation("contrast_adjust");
@@ -42,6 +45,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
             stepYLocation=shader.getUniformLocation("step_y");
         }
         public void onPrepareShader(GlShader shader, float[] matrix, int frameWidth, int frameHeight, int viewportWidth, int viewportHeight) {
+            GLES20.glUniform1f(automaticLocation,automatic);
             GLES20.glUniform1f(sharpnessLocation,sharpness);
             GLES20.glUniform1f(saturationLocation,saturation);
             GLES20.glUniform1f(brightnessLocation,brightness);GLES20.glUniform1f(contrastLocation,contrast);
@@ -55,6 +59,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
     @Override GlShader createShader(ShaderType type) {
         return ImageShaderPreparation.measure(() -> super.createShader(type));
     }
+    public void setAutomaticFilter(int percent) { adjustments.automatic = percent/100f; }
     public void configure(int sharpness, int saturation, int width, int height) { configure(sharpness,saturation,width,height,0,100); }
     public void configure(int sharpness, int saturation, int width, int height, int brightness, int contrast) {
         adjustments.brightness=Math.max(-50,Math.min(50,brightness))/100f;

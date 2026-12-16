@@ -15,6 +15,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class PlaybackSettingsTest {
+    @Test fun automaticImageDefaultsRespectExistingManualSettingsAndGameScope() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("stream_preferences",Context.MODE_PRIVATE)
+        prefs.edit().clear().putInt("image_cleanup",25).putInt("sharpness",50).commit()
+        val store = PlaybackSettingsStore(app)
+        val old = store.read()
+        assertFalse(old.autoFilters)
+        assertFalse(old.autoNativeSharpness)
+        assertEquals(25, ImageProfiles.forRendering(old).imageTreatment.cleanup)
+        val game = GameImageSettings(app,"filters","game",store)
+        game.useGame(true)
+        game.update(old,old.copy(autoFilters=true,autoNativeSharpness=true,sharpness=0))
+        val local = GameImageSettings(app,"filters","game",store).read()
+        assertTrue(local.autoFilters)
+        assertTrue(local.autoNativeSharpness)
+        assertEquals(25,local.imageTreatment.cleanup)
+        assertEquals(old,store.read())
+        game.useGame(false)
+        prefs.edit().clear().putInt("sharpness",0).putInt("image_cleanup",0).commit()
+        val defaults = PlaybackSettingsStore(app).read()
+        assertTrue(defaults.autoFilters && defaults.autoNativeSharpness)
+    }
+
     @Test fun gameImageOverridesSurviveRestartAndInheritAgainWithoutChangingOtherGames() {
         val app = RuntimeEnvironment.getApplication()
         val global = PlaybackSettingsStore(app)

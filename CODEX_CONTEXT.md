@@ -2,6 +2,14 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Filtros automáticos e TV Full HD
+
+- A 0.50.47 separa `autoFilters` de `autoNativeSharpness` em `PlaybackSettingsStore` e `GameImageSettings`. Os controles entram em automático por padrão. Na migração, manter os níveis manuais existentes. A intensidade do Perfil leve compartilha `sharpness`. Preservar o desvio da Imagem original, da comparação original, da Saída direta e da Compatibilidade.
+- `AutomaticImageFilters.plan` fornece a prévia de intensidades e o pedido do renderer conforme memória, tipo de aparelho e geração de quadros. Com nitidez simples explícita, o automático não adiciona outra nitidez. `LabDetailShader.autoFinish` reaproveita a vizinhança do acabamento atual. Não forçar passagens, histórico temporal ou rede neural quando não houver amostras disponíveis.
+- `ImageCadenceWindow` compara os envios ao EGL com a entrada e o limite de apresentação. Após três segundos de déficit sustentado com proteção ativa, suspender os extras automáticos nessa cadeia. O acabamento simples de TV em 1:1 usa vizinhos explícitos e a variante econômica retira o cálculo adicional. As curvas de cor e os níveis manuais permanecem. Verificar `AUTO_FILTERS/`, `FIXED_TV_1080P` e apresentação local no diagnóstico.
+- A validação local em Mesa cobriu as variantes RGB e OES em grade nativa, os níveis automáticos, o acabamento econômico, os degraus de compressão, áreas uniformes e bordas fortes. A simulação do renderer em Robolectric verificou a proteção Full HD com queda local sustentada e a manutenção dos filtros quando a taxa de entrada é menor.
+- Validar em hardware a fluidez, o atraso dos comandos, a estabilidade térmica e o comportamento do driver OES em cenas com movimento. Testes de shader em Mesa e simulações de cadência não medem FPS físicos nem latência de ponta a ponta.
+
 ## Idioma, retorno do login e H.265
 
 - `AppLanguageStore` mantém a preferência da interface em `app_language`. Use a tag salva para o catálogo, os detalhes da loja e o cabeçalho do perfil. O cache de arte indica o idioma dos títulos e continua lendo o formato anterior. O mercado da loja e o idioma da sessão continuam separados.

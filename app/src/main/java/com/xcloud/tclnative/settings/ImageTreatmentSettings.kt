@@ -40,6 +40,9 @@ data class ImageTreatmentSettings(
     val tone: SdrTone = SdrTone.OFF,
     val toneIntensity: Int = 75
 ) {
+    val hasAdditionalFilters get() = spatial || temporal > 0 || neural > 0
+    fun withoutAdditionalFilters() = if (hasAdditionalFilters)
+        copy(deband=0, cleanup=0, chroma=0, antialias=0, temporal=0, neural=0) else this
     val toneActive get() = tone != SdrTone.OFF && toneIntensity > 0
     val active: Boolean get() = sharpening != ImageSharpening.LEGACY || spatial || temporal > 0 || neural > 0 || toneActive
     val spatial: Boolean get() = deband > 0 || cleanup > 0 || chroma > 0 || antialias > 0

@@ -66,6 +66,12 @@ public final class ImageTreatmentPipeline {
     if(reconstructionLevel!=level || reconstructionStrength!=strength) historyValid=false;
     reconstructionLevel=Math.max(0,Math.min(3,level));reconstructionStrength=Math.max(0,Math.min(100,strength));
   }
+  private int automaticFilter;
+  private boolean economyFinish;
+  public void configureAutomaticFilter(int percent,boolean economy) {
+    automaticFilter=percent;
+    economyFinish=economy;
+  }
   public void configureComparison(int value) {
     value=Math.max(0,Math.min(2,value));if(globalComparison!=value)historyValid=false;globalComparison=value;
   }
@@ -230,6 +236,8 @@ public final class ImageTreatmentPipeline {
         // Common 1080p case: selective cleanup + colors + sharpening in the existing input pass.
         original();
         TreatmentShaderDrawer filter=spatial.get(kind==Input.RGB);
+        filter.setAutomaticFilter(automaticFilter);
+        filter.setEconomyFinish(economyFinish);
         filter.configure(options,sharpness,saturation,brightness,contrast,true,simpleSharpness);
         filter.setSceneActive(sceneActive);
         input(filter,kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
@@ -335,6 +343,7 @@ public final class ImageTreatmentPipeline {
           passes+=fsr.lastPassCount();usedScaling=true;
         } else {
           if(finishing==null) finishing=new TreatmentShaderDrawer(context);
+          finishing.setAutomaticFilter(fsr==null ? automaticFilter : 0);
           finishing.configure(fsr==null ? finishWithTone : finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
           finishing.setSceneActive(sceneActive);
           finishing.setFinalDither(options.deband>0);
