@@ -359,6 +359,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var imageLabLevel=0
     private val toneLab = ToneLabController()
     private val tvFilterBudget = TvFilterBudget()
+    private var fixedTv1080 = false
+    private var fixedTvRejected = false
     private val tvFiltersActive get() = platform.television && !directOutputOnly && !compatibility &&
         imageComparison == ImageComparison.PROCESSED && requestedTreatment.autoProtect &&
         (fsrEnabled || sharpness > 0 || saturation != 100 || brightness != 0 || contrast != 100 ||
@@ -446,7 +448,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var totalRamMiB: Long? = null
     private var bufferVerification: Runnable?=null
     private val fsrEnabled get()=fsrRequested && treatmentBudget.scaling && !compatibility && fsrFailure==null
-    private val automaticScaling get() = fsrEnabled && fsrOutput == FsrOutput.AUTO && requestedTreatment.autoProtect
+    private val automaticScaling get() = !fixedTv1080 && fsrEnabled && fsrOutput == FsrOutput.AUTO && requestedTreatment.autoProtect
     private val fsrDetailLevel get()=if(fsrMode==FsrMode.FSR1 && fsrEnabled && treatmentFailure==null && !constrainOptionalEffects && !devicePolicy.compactVideo &&
         reconstructionSettings.strength>0 && videoWidth.toLong()*videoHeight<=1920L*1080) reconstructionController.level else 0
     var compatibility = false
@@ -593,6 +595,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     private fun createRenderer() {
         cancelBufferVerification();requestedBuffer=null
+        fixedTv1080=false
+        fixedTvRejected=false
         generation++
         fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         frameRateHintRequested = false
@@ -774,7 +778,20 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             return bounded
         }
 
+        // Keep real Full HD source pixels on a fullscreen TV, including a 4K panel with
+        // a 1080p UI. Explicit scaling, windowed playback and interpolation keep their policies.
+        val fixed = tv && nativeUpscaling && fullScreen && !directOutputOnly && !compatibility &&
+            !interpolationSession && !fixedTvRejected && nominalPresentationFps == 60 &&
+            videoWidth == 1920 && videoHeight == 1080 && fsrOutput == FsrOutput.AUTO &&
+            viewport.width >= 1920 && viewport.height >= 1080 && viewport.width * 9 == viewport.height * 16
+        if (fixed != fixedTv1080) {
+            fixedTv1080 = fixed
+            tvFilterBudget.reset()
+            automaticImageQuality.reset()
+            fsrPerformance.reset()
+        }
         val upscaleTarget = when {
+            fixed -> VideoViewport(1920,1080)
             !fsrEnabled -> null
             !automaticScaling -> targetFor(treatmentBudget.output)
             else -> {
@@ -811,8 +828,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
         }
         val baseTarget = upscaleTarget ?: viewport.takeIf { constrainedTvSurface }?.let(SurfaceMemoryBudget::cap)
-        val target = if (tvFiltersActive && tvFilterBudget.shortEdge != null)
-            tvFilterBudget.cap(baseTarget ?: viewport) else baseTarget
+        val target = when {
+            !fixed && tvFiltersActive && tvFilterBudget.shortEdge != null -> tvFilterBudget.cap(baseTarget ?: viewport)
+            fixedTvRejected && baseTarget?.width == 1920 && baseTarget.height == 1080 -> null
+            else -> baseTarget
+        }
         if(target!=requestedBuffer) {
             tvFilterBudget.resetCadence()
             toneLab.resetCadence()
@@ -843,7 +863,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }.also { postDelayed(it,2000) }
     }
     private fun handleOutputBufferFailure(reason: String) {
-        if (tvFiltersActive && tvFilterBudget.shortEdge != null) {
+        if (fixedTv1080) {
+            // A rejected fixed size must not cause a resize loop or turn off the filter.
+            fixedTvRejected = true
+            treatmentCuts.add("TV Surface rejected 1920x1080")
+            updateOutputBuffer()
+        } else if (tvFiltersActive && tvFilterBudget.shortEdge != null) {
             tvFilterBudget.rejectSize()
             treatmentCuts.add("TV Surface rejected reduced size")
             updateOutputBuffer()
@@ -879,7 +904,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             else -> sharpness
         }
         return ImageFilterSample(platform.television, profile, intensity, scale, image.simpleSharpness,
-            drawer.imageLabLevel, frame.width(), frame.height(), tvFiltersActive && tvFilterBudget.shortEdge != null)
+            drawer.imageLabLevel, frame.width(), frame.height(), tvFiltersActive && tvFilterBudget.shortEdge != null,
+            fixedTv1080 && frame.width() == 1920 && frame.height() == 1080)
     }
 
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
@@ -935,6 +961,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     foreground && fresh && validSurface, automaticFps)
             }
             if (changed) updateOutputBuffer()
+        }
+        // Automatic lab extras can still back off above. Slow samples alone must never
+        // rescale native Full HD, weaken the selected profile or remove manual sharpening.
+        if (fixedTv1080) {
+            fsrPerformance.observe(now, draws, metrics, foreground && fresh, targetFps, measureOnly = true)
+            return
         }
         // Give optional passes and output above the base tier their existing rollback first.
         // For the remaining native filters, lower local fill cost before dropping the effect.
@@ -1231,7 +1263,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             "VIDEO_MEMORY/LARGE_MOBILE_SURFACE=$largeMobileSurface; CONSTRAINED_TV_SURFACE=$constrainedTvSurface; " +
             "SYSTEM_PRESSURE=$systemMemoryPressure; " +
             "HARDWARE_SCALER=${(nativeUpscaling || largeMobileSurface || constrainedTvSurface) && !fsrEnabled}; " +
-            "BUFFER_REQUEST=${requestedBuffer?.let { "${it.width}x${it.height}" } ?: "AUTO"}"
+            "FIXED_TV_1080P=$fixedTv1080 | BUFFER_REQUEST=${requestedBuffer?.let { "${it.width}x${it.height}" } ?: "AUTO"}"
 
     /** Android exposes surface/display geometry, but no public API reports TCL AiPQ activation. */
     fun diagnostics(): String {

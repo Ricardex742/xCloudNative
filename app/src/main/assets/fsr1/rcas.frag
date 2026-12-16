@@ -18,15 +18,19 @@ uniform vec2 input_size;
 uniform vec2 viewport_origin;
 uniform float rcas_strength;
 uniform float saturation;
+#ifdef TV_NATIVE
+const int sharpening_mode=1;
+uniform float manual_weight;
+#else
 uniform int sharpening_mode;
+#endif
 uniform float adaptive_amount;
 uniform float profile_amount;
 uniform float simple_sharpness;
 uniform bool finish_dither;
 uniform float brightness;
 uniform float contrast_adjust;
-vec3 loadPixel(vec2 p) {
-    p=clamp(p,vec2(0.0),input_size-1.0);
+vec3 sampleInput(vec2 p) {
 #ifdef FSR_DIRECT_INPUT
     vec2 uv=source_origin+p.x*source_step_x+p.y*source_step_y;
 #else
@@ -34,11 +38,20 @@ vec3 loadPixel(vec2 p) {
 #endif
     return clamp(texture2D(source_tex,uv).rgb,0.0,1.0);
 }
+vec3 loadPixel(vec2 p) {
+    return sampleInput(clamp(p,vec2(0.0),input_size-1.0));
+}
+#ifdef TV_NATIVE
+vec3 tvSample(vec2 p,vec2 offset){return loadPixel(p+offset);}
+/* TV_CROSS */
+#endif
 float luma(vec3 c) { return c.b*0.5+(c.r*0.5+c.g); }
 // Luma-only finishing with coring and a local overshoot bound. Original project code (MIT).
 float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
+ #ifndef TV_NATIVE
  if(amount<=0.)return e;
+ #endif
  if(mode==0)return clamp(e+(e-(w+r+n+s)*.25)*amount,0.,1.);
  float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
  float lo=min(y,min(min(yn,ys),min(yw,yr))),hi=max(y,max(max(yn,ys),max(yw,yr)));
@@ -69,6 +82,14 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
 
 void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
+#ifdef TV_NATIVE
+    // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
+    vec3 e=sampleInput(p),b,d,f,h;
+    tvCross(p,e,d,f,b,h);
+    vec3 lumaColor=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
+    vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);
+    vec3 color=mix(lumaColor,simple,manual_weight);
+#else
     vec3 e=loadPixel(p);
     vec3 color=e;
     if(rcas_strength>0.0 || simple_sharpness>0.0) {
@@ -99,6 +120,7 @@ void main() {
             color=mix(color,simple,manual*(1.-.48*profile_amount));
         }
     }
+#endif
     // App preset only. Separate broad surfaces even at a 1:1 pixel ratio. Keep
     // neutral hues, endpoints and HUD strokes. The AMD reference path stays neutral.
     if(profile_amount>0.) {
@@ -107,8 +129,10 @@ void main() {
         float room=delta>0.?1.-max(max(color.r,color.g),color.b):min(min(color.r,color.g),color.b);
         color+=vec3(delta*clamp(6.*room,0.,1.));
     }
-    float luminance=dot(color,vec3(0.299,0.587,0.114));
-    color=mix(vec3(luminance),color,saturation);
+    if(saturation!=1.0) {
+        float luminance=dot(color,vec3(0.299,0.587,0.114));
+        color=mix(vec3(luminance),color,saturation);
+    }
     if(brightness!=0.0 || contrast_adjust!=0.0) color=(color-0.5)*(1.0+contrast_adjust)+0.5+brightness;
     if(finish_dither)color+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
     gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);

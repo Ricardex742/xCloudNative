@@ -211,6 +211,9 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform1f(uniform_location(p,b"adaptive_amount"),adaptive_amount if adaptive else 0.)
     uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
     uniform1f(uniform_location(p,b"profile_amount"),profile_amount)
+    if adaptive and adaptive_amount>0:
+        manual=simple_sharpness/(adaptive_amount+simple_sharpness)
+        uniform1f(uniform_location(p,b"manual_weight"),manual*(1.-.48*profile_amount))
     uniform1f(uniform_location(p,b"saturation"),saturation)
     uniform1f(uniform_location(p,b"brightness"),brightness)
     uniform1f(uniform_location(p,b"contrast_adjust"),contrast)
@@ -367,6 +370,13 @@ for kind in ("rgb","oes"):
         source=path.read_text()
         assert source.endswith((assets/f"{stage}.frag").read_text()),f"Run FsrCopyShaderTest to refresh {path.name}"
         direct_programs[kind][stage]=program(source)
+# Native-grid luma RCAS must match the direct reference for all four samples
+# around each pixel, including when derivatives are absent or coarse.
+tv_programs={}
+for kind in ("rgb","oes"):
+    code=(generated/f"fsr1-tv-{kind}.frag").read_text()
+    tv_programs[kind]=[program(shader) for shader in
+        (code,code.replace("#define TV_QUAD 1",""),code.replace("dy.w == 2. * side.x","false"))]
 direct_checks=[]
 identity=transforms[0][0]
 matrices=[(m,cw,ch) for m,cw,ch,_ in transforms]+[
@@ -378,6 +388,16 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
           else ([0,0,0,255] if pattern=="flat-black" else [255,255,255,255])*48)
     rgb=texture(8,6,data,linear=True);oes,image=external_texture(rgb)
     for kind,source,target in [("rgb",rgb,0x0DE1),("oes",oes,0x8D65)]:
+        for amount,manual in ((.01,0.),(.5,.35),(1.,1.)):
+            for matrix,cw,ch in matrices:
+                args=dict(strength=2**(-2*(1-amount)),adaptive=True,adaptive_amount=amount,
+                          simple_sharpness=manual,profile_amount=amount,source_target=target,source_matrix=matrix)
+                ref=draw(direct_programs[kind]["rcas"],source,cw,ch,cw,ch,**args)
+                for shader in tv_programs[kind]:
+                    actual=draw(shader,source,cw,ch,cw,ch,**args)
+                    error=max(abs(a-b) for a,b in zip(actual,ref))
+                    assert error<=1,(kind,pattern,amount,manual,matrix,error)
+                    checks+=1
         for matrix,cw,ch in matrices:
             error=compare_direct(kind,source,target,data,8,6,cw,ch,matrix)
             direct_checks.append(dict(kind=kind,pattern=pattern,prepared=[cw,ch],max_error=error))

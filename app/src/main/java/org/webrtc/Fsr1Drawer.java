@@ -32,6 +32,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile boolean directRejected;
   private int sourceWidth,sourceHeight,lastWidth=-1,lastHeight=-1,lastOutputWidth,lastOutputHeight;
   private boolean lastDirect,lastNative;
+  private int statusMode=-1;
   private final boolean allowReducedRcas;
   private int[] caps;
   private volatile int sharpness=50,saturation=100,brightness=0,contrast=100;
@@ -42,7 +43,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile long frames,totalNs,maxNs;
   public Fsr1Drawer(Context context) { this(context, false); }
   public Fsr1Drawer(Context context,boolean allowReducedRcas) {
-    this(new GlesBackend(context.getApplicationContext()),allowReducedRcas);
+    this(new GlesBackend(context.getApplicationContext(),allowReducedRcas),allowReducedRcas);
   }
   Fsr1Drawer(Backend backend) { this(backend,false); }
   Fsr1Drawer(Backend backend,boolean allowReducedRcas) {
@@ -107,8 +108,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
         if(!plan.active()) { status=plan.bypass;backend.release();return false; }
         render(kind,texture,textures,matrix,fw,fh,x,y);
       }
-      status=plan.easuOnly?"ativo EASU (sem nitidez)":finishingMode==0 && simpleSharpness==0?(plan.nativeRcas?"ativo RCAS nativo (sem EASU)":"ativo EASU + RCAS (denoise)"):
-          (plan.nativeRcas?"ativo "+finishingLabel()+" nativo (sem EASU)":"ativo EASU + "+finishingLabel());
+      int mode=finishingMode*2+(simpleSharpness>0?1:0);
+      if (changed || statusMode!=mode) {
+        statusMode=mode;
+        status=plan.easuOnly?"ativo EASU (sem nitidez)":mode==0?(plan.nativeRcas?"ativo RCAS nativo (sem EASU)":"ativo EASU + RCAS (denoise)"):
+            (plan.nativeRcas?"ativo "+finishingLabel()+" nativo (sem EASU)":"ativo EASU + "+finishingLabel());
+      }
       long elapsed=System.nanoTime()-start;
       totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
       return true;
@@ -199,6 +204,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     @Override GlShader createShader(ShaderType type) { return ImageShaderPreparation.compile(copyVertexShader(),copyFragmentShader(type)); }
   }
+  // Constant across the frame. Only evaluated for a nonzero adaptive amount.
+  static float manualWeight(float adaptive,float simple,float profile) {
+    return simple/(adaptive+simple)*(1f-.48f*profile);
+  }
   static String directShader(String source,Input kind) {
     if(kind==null) return source;
     if(kind==Input.YUV) throw new IllegalArgumentException("YUV requires RGB preparation");
@@ -212,17 +221,20 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private static final class Pass {
     final GlShader shader;
     final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
-    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,dither;
+    final int sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
-    Pass(Sources source,boolean rcas,Input direct) {
-      GlShader s=ImageShaderPreparation.compile(source.vertex,directShader(rcas?source.rcas:source.easu,direct));
+    Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false); }
+    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma) {
+      String fragment=directShader(rcas?source.rcas:source.easu,direct);
+      GlShader s=ImageShaderPreparation.compile(source.vertex,nativeLuma ? TvNativeShader.fragment(fragment) : fragment);
       try {
         position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
         output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
-        finishingMode=rcas?s.getUniformLocation("sharpening_mode"):-1;
+        finishingMode=rcas && !nativeLuma?s.getUniformLocation("sharpening_mode"):-1;
         profileAmount=rcas?s.getUniformLocation("profile_amount"):-1;
+        manualWeight=nativeLuma?s.getUniformLocation("manual_weight"):-1;
         adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
         simpleAmount=rcas?s.getUniformLocation("simple_sharpness"):-1;dither=rcas?s.getUniformLocation("finish_dither"):-1;
         sourceOrigin=direct==null?-1:s.getUniformLocation("source_origin");
@@ -244,11 +256,13 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final int[] framebuffer=new int[1],viewport=new int[4],activeTexture=new int[1];
     private boolean scissor,blend,boundOes;
     private final float[] transform=new float[6];
-    private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2];
+    private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],tvRcas=new Pass[2];
+    private final boolean television;
+    private boolean tvRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
     private Pass easu,rcas;
-    GlesBackend(Context context) { this.context=context; }
+    GlesBackend(Context context,boolean television) { this.context=context;this.television=television; }
     @Override public void begin() {
       GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
       GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
@@ -343,20 +357,36 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void rcasDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
-      Pass pass=directPass(kind,true);startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
+      Pass pass=rcasPass(kind,p,x,y);
+      startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
+    }
+    private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y) {
+      if (!tvRejected && finishingMode == 1 && adaptiveAmount > 0 &&
+          TvNativeShader.eligible(television,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight)) {
+        int index=kind.ordinal();
+        if (tvRcas[index]!=null) return tvRcas[index];
+        try {
+          return tvRcas[index]=new Pass(sources(context),true,kind,true);
+        } catch (RuntimeException unsupported) {
+          tvRejected=true;
+        }
+      }
+      return directPass(kind,true);
     }
     private void setRcas(Pass pass,int x,int y,float strength,float saturation) {
       GLES20.glUniform2f(pass.origin,x,y);GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
       GLES20.glUniform1f(pass.brightness,brightness);GLES20.glUniform1f(pass.contrast,contrast);
-      GLES20.glUniform1i(pass.finishingMode,finishingMode);GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
+      if(pass.manualWeight>=0) GLES20.glUniform1f(pass.manualWeight,manualWeight(adaptiveAmount,simpleAmount,profileAmount));
+      else GLES20.glUniform1i(pass.finishingMode,finishingMode);
+      GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
       GLES20.glUniform1f(pass.profileAmount,profileAmount);
       GLES20.glUniform1f(pass.simpleAmount,simpleAmount);
       GLES20.glUniform1i(pass.dither,dither?1:0);
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
-      for(Pass[] cache:new Pass[][]{directEasu,directRcas}) for(int i=0;i<cache.length;i++) {
+      for(Pass[] cache:new Pass[][]{directEasu,directRcas,tvRcas}) for(int i=0;i<cache.length;i++) {
         Pass pass=cache[i];cache[i]=null;
         try { if(pass!=null) pass.shader.release(); } catch(RuntimeException error) { if(failure==null) failure=error; }
       }

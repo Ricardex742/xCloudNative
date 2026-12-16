@@ -63,7 +63,12 @@ class SessionReportTest {
         assertNull(points.first().imageFilter)
         assertEquals(sample, points.last().imageFilter)
         assertEquals(58.5, points.last().displayedFps!!, 0.01)
-        health.getJSONArray("samples").getJSONObject(1).getJSONObject("imageFilter").put("profile","unknown")
+        val saved = health.getJSONArray("samples").getJSONObject(1).getJSONObject("imageFilter")
+        saved.remove("fixed1080p")
+        assertEquals(sample,SessionHealth.read(health).points.last().imageFilter)
+        val native = sample.copy(width=1920,height=1080,reduced=false,fixed1080p=true)
+        assertEquals(native,ImageFilterSample.read(native.json()))
+        saved.put("profile","unknown")
         assertNull(SessionHealth.read(health).points.last().imageFilter)
     }
 

@@ -29,8 +29,14 @@ precision SPATIAL_PRECISION float;
 precision highp sampler2D;
 uniform vec2 step_x,step_y;
 uniform bool finish_image,finish_dither;
+#ifdef TV_SIMPLE
+const int sharpen_mode=0;
+const float simple_sharpness=0.;
+#else
 uniform int sharpen_mode;
-uniform float sharpness,simple_sharpness,saturation,brightness,contrast_adjust;
+uniform float simple_sharpness;
+#endif
+uniform float sharpness,saturation,brightness,contrast_adjust;
 uniform float cleanup, deband, chroma, detail, antialias;
 #ifdef SPATIAL_FIXED
 const float debandTaps=SPATIAL_TAPS;
@@ -49,9 +55,18 @@ vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
 // cinema is uniform for the draw: 0 = HDR, 1 = bright room, 2 = dark room.
 // All grades preserve black and white. Metering is optional on older GPUs.
-uniform float tone_amount,cinema;
+uniform float tone_amount;
+#ifdef TV_CINEMA
+const float cinema=TV_CINEMA;
+#else
+uniform float cinema;
+#endif
+#ifdef TV_VERTEX_SCENE
+varying highp vec3 scene_params;
+#else
 uniform sampler2D scene_key;
 uniform bool use_scene;
+#endif
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
  float y=lum(rgb);
@@ -68,13 +83,21 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float hud=smoothstep(.18,.45,span)*smoothstep(.12,.35,thin);
  #endif
  float envelope=y*(1.-y);
+ #ifdef TV_VERTEX_SCENE
+ vec3 scene=scene_params;
+ #else
  vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
+ #endif
  float film=min(cinema,1.);
  float night=max(cinema-1.,0.);
  float curve;
  if(cinema>0.){
+  #ifdef TV_VERTEX_SCENE
+  float dark=scene.r,bright=scene.g;
+  #else
   float dark=1.-smoothstep(.10,.43,scene.r);
   float bright=smoothstep(.47,.83,scene.r);
+  #endif
   // Lift near-black detail in daylight. In a dark room keep the midtones
   // deeper, while still adapting to dimly lit shots and bright skies.
   float toe=1.-smoothstep(0.,.46,y);
@@ -93,7 +116,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  }
  float change=envelope*curve;
 
- #ifndef TV_SINGLE_SAMPLE
+ #if !defined(TV_SINGLE_SAMPLE) && !defined(TV_FULL_SHARPNESS)
  // Fine detail with noise coring. Avoid doubling a manually selected sharpening pass.
  float fine=mid-.25*(l+r+u+d);
  float detail=sign(fine)*max(abs(fine)-.008,0.)*mix(.48,.26,film)*(1.-sharpness);
@@ -150,8 +173,23 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  return mix(rgb,graded,tone_amount*(1.-hud));
 }
 #endif
+#ifdef TV_NATIVE
+vec3 tvSample(vec2 p,vec2 offset){return at(offset);}
+/* TV_CROSS */
+#endif
 void main(){
- #ifdef TV_SINGLE_SAMPLE
+ #ifdef TV_NATIVE
+ vec3 c=at(vec2(0.)),west,east,south,north;
+ tvCross(vec2(0.),c,west,east,south,north);
+ vec3 result=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
+ if(simple_sharpness>0.){
+  vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
+  result=mix(result,simple,simple_sharpness/(sharpness+simple_sharpness));
+ }
+ #if SDR_TONE
+ result=gradeSdr(result,c,west,east,north,south);
+ #endif
+ #elif defined(TV_SINGLE_SAMPLE)
  vec3 c=sample(tc).rgb;
  vec3 result=gradeSdr(c,c,c,c,c,c);
  #else

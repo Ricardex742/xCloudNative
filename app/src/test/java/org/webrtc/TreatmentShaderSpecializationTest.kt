@@ -21,6 +21,32 @@ class TreatmentShaderSpecializationTest {
         assertEquals(16,TreatmentShaderDrawer.featureMask(tone,false,true,0f))
         assertEquals(16,TreatmentShaderDrawer.featureMask(tone,true,true,.01f))
         assertEquals(16,TreatmentShaderDrawer.featureMask(tone,true,false,0f))
+        assertTrue(TvNativeShader.eligible(true,1920,1080,0,0,1920,1080))
+        assertFalse(TvNativeShader.eligible(false,1920,1080,0,0,1920,1080))
+        assertFalse(TvNativeShader.eligible(true,1920,1080,1,0,1920,1080))
+        assertFalse(TvNativeShader.eligible(true,1920,1080,0,0,1600,900))
+        assertFalse(TvNativeShader.eligible(true,1280,720,0,0,1920,1080))
+        assertEquals(16,TreatmentShaderDrawer.nativeMask(16,tone,false,false,0,1f))
+        assertEquals(16,TreatmentShaderDrawer.nativeMask(16,tone,true,true,0,1f))
+        assertEquals(17,TreatmentShaderDrawer.nativeMask(17,tone,true,false,0,1f))
+        assertEquals(80 or (tone.tone shl TreatmentShaderDrawer.TONE_SHIFT),TreatmentShaderDrawer.nativeMask(80,tone,true,false,0,0f))
+        for (kind in listOf(GlGenericDrawer.ShaderType.RGB,GlGenericDrawer.ShaderType.OES)) {
+            for (mode in 0..3) for (level in listOf(0,50,100)) for (detail in listOf(false,true)) {
+                if (mode==0 && (detail || level==0) || detail && level==0) continue
+                val options=TreatmentOptions(0,0,0,0,0,0,0,mode,99,detail)
+                val base=TreatmentShaderDrawer.featureMask(options,true,true,level/100f)
+                val mask=TreatmentShaderDrawer.nativeMask(base,options,true,false,0,level/100f)
+                assertEquals(level!=0,mask and TreatmentShaderDrawer.NATIVE != 0)
+                File(folder,"native-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(mask))
+                assertEquals(mode!=0 && level==100 && !detail,mask and TreatmentShaderDrawer.FULL_SHARPNESS != 0)
+                val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask)
+                File(folder,"native-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(fragment)
+            }
+            val mask=TreatmentShaderDrawer.nativeMask(0,TreatmentOptions.OFF,true,false,1,.6f)
+            assertEquals(TreatmentShaderDrawer.NATIVE,mask)
+            File(folder,"native-${kind.name.lowercase()}-adaptive.frag").writeText(
+                TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask))
+        }
         val tv = TreatmentShaderDrawer.specialize(source,tvMask)
         val meter = TreatmentShaderDrawer.asset(c,"scene-meter.glsl")
         for (type in GlGenericDrawer.ShaderType.values()) {

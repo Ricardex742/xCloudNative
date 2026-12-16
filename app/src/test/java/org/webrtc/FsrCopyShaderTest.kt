@@ -22,6 +22,12 @@ class FsrCopyShaderTest {
             File(directory,"fsr1-copy-${type.name.lowercase()}.frag").writeText(source)
         }
     }
+    @Test fun manualWeightMatchesTheDirectShaderAtFullAndPartialStrength() {
+        assertEquals(0f,Fsr1Drawer.manualWeight(.3f,0f,.3f),0f)
+        assertEquals(.26f,Fsr1Drawer.manualWeight(1f,1f,1f),.000001f)
+        assertEquals(.57f,Fsr1Drawer.manualWeight(.25f,.75f,.5f),.000001f)
+        assertEquals(.75f,Fsr1Drawer.manualWeight(.25f,.75f,0f),.000001f)
+    }
     @Test fun actualDirectVariantsAreExportedForOesAndRgbPixelTests() {
         val directory=File("build/reports/dashboard").apply { mkdirs() }
         for(kind in listOf(Fsr1Drawer.Input.OES,Fsr1Drawer.Input.RGB)) for(stage in listOf("easu","rcas")) {
@@ -30,6 +36,8 @@ class FsrCopyShaderTest {
             assertTrue(source.startsWith("#define FSR_DIRECT_INPUT 1"))
             assertEquals(kind==Fsr1Drawer.Input.OES,source.contains("#define FSR_SOURCE_OES 1"))
             File(directory,"fsr1-direct-${kind.name.lowercase()}-$stage.frag").writeText(source)
+            if (stage=="rcas") File(directory,"fsr1-tv-${kind.name.lowercase()}.frag")
+                .writeText(TvNativeShader.fragment(source))
         }
     }
 }

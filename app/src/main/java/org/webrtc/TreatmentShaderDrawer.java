@@ -19,6 +19,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private final String source;
   private GlGenericDrawer drawer;
   private int features=-1;
+  static final int NATIVE=128, SIMPLE=256, FULL_SHARPNESS=512, TONE_SHIFT=10;
   private final boolean television;
   public TreatmentShaderDrawer(Context context) { this(context,false); }
   TreatmentShaderDrawer(Context context,boolean television) {
@@ -49,13 +50,59 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       "\n#define SPATIAL_CHROMA "+((mask&4)!=0?1:0)+"\n#define SPATIAL_ANTIALIAS "+((mask&8)!=0?1:0)+
       "\n#define SDR_TONE "+((mask&16)!=0?1:0)+"\n#define SDR_DETAIL "+((mask&32)!=0?1:0)+"\n"+source;
   }
-  private GlGenericDrawer drawer() {
-    int desired=featureMask(values.options,television,values.finish,values.sharpness);
+  static int nativeMask(int mask, TreatmentOptions options, boolean finish, boolean dither,
+                        int sharpeningMode, float sharpness) {
+    if (!finish || dither) return mask;
+    if (mask == 80) return mask | (options.tone << TONE_SHIFT);
+    if (sharpness <= 0 || (mask & ~48) != 0) return mask;
+    // The fine-detail term is exactly zero at 100% without wide detail taps.
+    int full = sharpness == 1f && mask == 16 ? FULL_SHARPNESS : 0;
+    return mask | NATIVE | full | (sharpeningMode == 0 ? SIMPLE : 0) | (options.tone << TONE_SHIFT);
+  }
+  // The 1x1 meter and its exposure terms are uniform across the entire frame.
+  // Fetch them at the four vertices instead of at every Full HD fragment.
+  static String nativeVertex(int mask) {
+    if ((mask & 16) == 0) return Fsr1Drawer.copyVertexShader();
+    String exposure = (mask >> TONE_SHIFT) == TreatmentOptions.TONE_HDR ? "" :
+        "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
+    return """
+        varying highp vec2 tc;
+        varying highp vec3 scene_params;
+        attribute vec4 in_pos, in_tc;
+        uniform mat4 tex_mat;
+        uniform highp sampler2D scene_key;
+        uniform bool use_scene;
+        void main(){
+          gl_Position=in_pos;
+          tc=(tex_mat*in_tc).xy;
+          vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
+          scene_params=scene;
+        """ + exposure + "}\n";
+  }
+  static String nativeFragment(String code, GlGenericDrawer.ShaderType type, int mask) {
+    String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
+    if ((mask & FULL_SHARPNESS) != 0) prefix += "#define TV_FULL_SHARPNESS 1\n";
+    if ((mask & 16) != 0)
+      prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + ((mask >> TONE_SHIFT)-1) + ".0\n";
+    String shader = prefix + fragment(code,type,(mask&64)!=0);
+    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader) : shader;
+  }
+  private GlGenericDrawer drawer(boolean nativeGrid) {
+    int mask=featureMask(values.options,television,values.finish,values.sharpness);
+    int desired=nativeGrid ? nativeMask(mask,values.options,values.finish,values.dither,
+        values.sharpeningMode,values.sharpness) : mask;
     if(drawer==null || desired!=features) {
       if(drawer!=null) drawer.release();
       features=desired;final String code=specialize(source,desired);
       drawer=new GlGenericDrawer(Fsr1Drawer.copyVertexShader(),code,values) {
         @Override GlShader createShader(ShaderType type) {
+          if (desired != mask) {
+            try {
+              return ImageShaderPreparation.compile(nativeVertex(desired),nativeFragment(code,type,desired));
+            } catch (RuntimeException unsupported) {
+              // Cache the standard program for this variant if the driver rejects specialization.
+            }
+          }
           String fragment=TreatmentShaderDrawer.fragment(code,type,(desired&64)!=0);
           return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment);
         }
@@ -78,13 +125,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
   @Override public void drawOes(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer().drawOes(texture,matrix,fw,fh,x,y,w,h);
+    drawer(TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawOes(texture,matrix,fw,fh,x,y,w,h);
   }
   @Override public void drawRgb(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer().drawRgb(texture,matrix,fw,fh,x,y,w,h);
+    drawer(TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawRgb(texture,matrix,fw,fh,x,y,w,h);
   }
   @Override public void drawYuv(int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer().drawYuv(textures,matrix,fw,fh,x,y,w,h);
+    drawer(false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
   }
   @Override public void release() { if(drawer!=null) drawer.release();drawer=null;features=-1; }
   private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
@@ -98,8 +145,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       Integer old=uniforms.get(name);if(old!=null)return old;
       int value;try { value=shader.getUniformLocation(name); } catch(RuntimeException optimizedOut) { value=-1; } uniforms.put(name,value);return value;
     }
-    private void f(String name,float v) { GLES20.glUniform1f(u(name),v); }
-    private void i(String name,int v) { GLES20.glUniform1i(u(name),v); }
+    private void f(String name,float v) { int loc=u(name);if(loc>=0) GLES20.glUniform1f(loc,v); }
+    private void i(String name,int v) { int loc=u(name);if(loc>=0) GLES20.glUniform1i(loc,v); }
     @Override public void onNewShader(GlShader shader) { this.shader=shader;uniforms.clear(); }
     @Override public void onPrepareShader(GlShader shader,float[] m,int fw,int fh,int vw,int vh) {
       if(this.shader!=shader) { this.shader=shader;uniforms.clear(); }

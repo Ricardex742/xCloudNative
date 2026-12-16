@@ -29,7 +29,10 @@ import org.robolectric.annotation.Implementation
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],shadows=[RecordingSurfaceShadow::class])
 class FsrOutputSurfaceTest {
-    @Test fun tvKeepsEachFilterAndItsIntensityWhenReducingOnlyTheVideoSurface() {
+    @Test fun tvRendererScalingCanStillReduceOnlyTheVideoSurface() = checkProfiles(false)
+    @Test fun nativeTvRetainsFullHdAndManualSharpnessAcrossSlowWindows() = checkProfiles(true)
+
+    private fun checkProfiles(native: Boolean) {
         val c = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(c.get(), DevicePlatform(true,false,false))
         val drawer = AspectVideoDrawer(false)
@@ -37,6 +40,7 @@ class FsrOutputSurfaceTest {
         owner.layout(0,0,1920,1080)
         ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
         ReflectionHelpers.setField(owner,"renderer",view)
+        owner.nativeUpscaling = native
         val draws = ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
         val submitted = ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
         val source = StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,
@@ -58,15 +62,19 @@ class FsrOutputSurfaceTest {
             val dimensions = owner.displayDimensions()
             for (profile in ImageProfile.entries.filter { it.adjustable }) {
                 val selected = ImageProfiles.apply(PlaybackSettings(), profile)
-                apply(ImageProfiles.withIntensity(selected,1))
-                sample(43,5)
+                val intensity = if (native) 100 else 1
+                val adjusted = ImageProfiles.withIntensity(selected,intensity)
+                apply(if (native) adjusted.copy(imageTreatment=adjusted.imageTreatment.copy(simpleSharpness=100)) else adjusted)
+                sample(43,if (native) 22 else 5)
                 sample(60,3)
                 val filter = checkNotNull(owner.imageFilterSample)
                 assertEquals(profile, filter.profile)
-                assertEquals(1,filter.intensity)
-                assertTrue(filter.reduced)
-                assertEquals(1600,filter.width)
-                assertEquals(900,filter.height)
+                assertEquals(intensity,filter.intensity)
+                assertEquals(native,filter.fixed1080p)
+                assertEquals(!native,filter.reduced)
+                if (native) assertEquals(100,filter.simpleSharpness)
+                assertEquals(if (native) 1920 else 1600,filter.width)
+                assertEquals(if (native) 1080 else 900,filter.height)
                 assertEquals(dimensions,owner.displayDimensions())
                 assertEquals(.25f to .5f,owner.touchCoordinates(480f,540f))
                 apply(ImageProfiles.withIntensity(selected,0))
@@ -77,10 +85,27 @@ class FsrOutputSurfaceTest {
             apply(PlaybackSettings(imageTreatment=ImageTreatmentSettings(simpleSharpness=80)))
             sample(43,6)
             assertEquals(80,owner.imageFilterSample?.simpleSharpness)
-            assertEquals(900,owner.imageFilterSample?.height)
+            assertEquals(if (native) 1080 else 900,owner.imageFilterSample?.height)
             apply(PlaybackSettings(imageTreatment=ImageTreatmentSettings(autoProtect=false,simpleSharpness=80)))
             sample(43,10)
             assertEquals(1080,owner.imageFilterSample?.height)
+            if (native) {
+                owner.layout(0,0,3840,2160)
+                sample(60,2)
+                assertTrue(checkNotNull(owner.imageFilterSample).fixed1080p)
+                assertEquals(1920,owner.imageFilterSample?.width)
+                owner.setFsr(true,80,FsrOutput.QHD_1440)
+                sample(60,1)
+                assertFalse(checkNotNull(owner.imageFilterSample).fixed1080p)
+                owner.setFsr(true,80,FsrOutput.AUTO)
+                sample(60,1)
+                assertTrue(checkNotNull(owner.imageFilterSample).fixed1080p)
+                ReflectionHelpers.callInstanceMethod<Unit>(owner,"handleOutputBufferFailure",
+                    ReflectionHelpers.ClassParameter.from(String::class.java,"rejected"))
+                sample(60,1)
+                assertFalse(checkNotNull(owner.imageFilterSample).fixed1080p)
+                assertTrue(drawer.fsrEnabled)
+            }
         } finally {
             runBlocking { owner.release() }
             c.pause().stop().destroy()

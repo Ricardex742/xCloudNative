@@ -24,7 +24,10 @@ vertices = (C.c_float * 8)(-1,-1,1,-1,-1,1,1,1)
 checks = 0
 
 
-def program(fragment, adapter=False, kind="RGB"):
+coords = (C.c_float * 8)(0,0,1,0,0,1,1,1)
+
+
+def program(fragment, adapter=False, kind="RGB", vertex=VERTEX):
     if adapter:
         sampler = SAMPLER
         prefix = "precision highp float;varying highp vec2 tc;\n"
@@ -37,8 +40,10 @@ def program(fragment, adapter=False, kind="RGB"):
     else:
         fragment = fragment.replace("varying vec2 tc;", "varying highp vec2 tc;")
     p = create_program()
-    attach_shader(p, compile_source(0x8B31, VERTEX));attach_shader(p, compile_source(0x8B30, fragment))
-    bind_attribute(p, 0, b"pos");link_program(p)
+    attach_shader(p, compile_source(0x8B31, vertex));attach_shader(p, compile_source(0x8B30, fragment))
+    bind_attribute(p, 0, b"pos" if vertex==VERTEX else b"in_pos")
+    bind_attribute(p, 1, b"in_tc")
+    link_program(p)
     status = integer();program_status(p, 0x8B82, C.byref(status))
     if not status.value:
         log = C.create_string_buffer(8192);program_log(p, len(log), None, log)
@@ -82,7 +87,9 @@ def draw(p, textures, w, h, params=None, target=0, matrix=IDENTITY, origin=(0,0)
               matrix[13]+max(0,matrix[1])+max(0,matrix[5])-half_y)
     for unit,(name,t) in enumerate(textures.items()):
         if name in ("scene_key","previous_scene"): unit=3
-        active_texture(0x84C0+unit);bind_texture(0x0DE1,t);uniform1i(uniform_location(p,name.encode()),unit)
+        target_type,handle=t if isinstance(t,tuple) else (0x0DE1,t)
+        active_texture(0x84C0+unit);bind_texture(target_type,handle);uniform1i(uniform_location(p,name.encode()),unit)
+    vertex_pointer(1,2,0x1406,0,0,coords);enable_attribute(1)
     vertex_pointer(0,2,0x1406,0,0,vertices);enable_attribute(0);draw_arrays(5,0,4)
     error=get_error();assert error==0,hex(error)
     if not read:
@@ -245,6 +252,53 @@ for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
                    f"Profiles collapsed at {color}: {vivid} and {film}")
             verify(all(0 < c < 255 for c in film+dim), "Film profile clipped a saturated channel")
             verify(max(abs(a-b) for a,b in zip(film,dim))>=6,"Room modes collapsed on a saturated color")
+# Compare the exact TV program pair against the original five samples, including
+# the scene meter, irregular high-frequency features, borders and the decoder flip.
+def verify_native_tv():
+    create_image=gl("eglCreateImageKHR",ptr,ptr,ptr,uint,ptr,C.POINTER(integer))
+    destroy_image=gl("eglDestroyImageKHR",boolean,ptr,ptr)
+    image_target=gl("glEGLImageTargetTexture2DOES",None,uint,ptr)
+    rng=random.Random(3717)
+    pixels=[rng.randrange(256) if i%4!=3 else 255 for i in range(16*16*4)]
+    pixels[16*8*4:16*9*4]=[255,255,255,255]*16
+    rgb=texture(pixels,16,16)
+    image=create_image(display,context,0x30B1,ptr(rgb),(integer*3)(0x30BC,0,0x3038))
+    assert image
+    oes=uint();gen_textures(1,C.byref(oes));bind_texture(0x8D65,oes);image_target(0x8D65,image)
+    for k,v in [(0x2801,0x2601),(0x2800,0x2601),(0x2802,0x812F),(0x2803,0x812F)]:tex_parameter(0x8D65,k,v)
+    keys=[texture(data,1,1) for data in ([40,171,19,255],[192,9,148,255])]
+    plain=program((folder/"spatial-0.glsl").read_text(),True)
+    for kind,source in (("rgb",rgb),("oes",(0x8D65,oes))):
+        for mode in range(4):
+            vertex=(folder/f"native-{mode}.vert").read_text()
+            cases=[(50,16),(100,16),(50,48),(100,48),(0,80)] if mode else [(50,0),(100,0)]
+            for amount,base in cases:
+                code=(folder/f"native-{kind}-{mode}-{amount}-{base}.frag").read_text()
+                reference={0:plain,16:grade_programs[0],48:grade_programs[1],80:grade_programs[4]}[base]
+                versions=[code]
+                if amount==100 and base==16:
+                    versions.extend([code.replace("#define TV_QUAD 1",""),
+                                     code.replace("dx.w == 2. * side.y","false")])
+                for version in versions:
+                    shader=program(version,vertex=vertex)
+                    for mat,key in zip((IDENTITY,flip),keys):
+                        params=dict(finish_image=1,use_scene=1,sharpen_mode=0,sharpness=amount/100.,tone_amount=.91,
+                                    cinema=float(mode-1),saturation=1.12,brightness=.03,contrast_adjust=-.07)
+                        expected=draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
+                        actual=draw(shader,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                        error=max(abs(a-b) for a,b in zip(actual,expected))
+                        verify(error<=1,f"TV {kind} tone {mode}/{base} sharpness {amount} changed by {error}")
+        adaptive=program((folder/f"native-{kind}-adaptive.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        for method in (1,2):
+            params=dict(finish_image=1,sharpness=.6,sharpen_mode=method,simple_sharpness=.75)
+            expected=draw(plain,{"rgb_tex":rgb},16,16,params)
+            actual=draw(adaptive,{"tex":source},16,16,params)
+            verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,"TV adaptive sharpness changed")
+    assert destroy_image(display,image)
+
+
+verify_native_tv()
+
 # All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"
 meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}

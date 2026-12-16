@@ -16,6 +16,17 @@ class FsrPerformanceGuardTest {
             assertNull(guard.observe(7000,8L*rate,good,true))
         }
     }
+    @Test fun fixedResolutionReportsRealCadenceThroughoutSlowAndRecoveredWindows() {
+        val guard = FsrPerformanceGuard()
+        val source = good.copy(receivedFrames=60)
+        var frames = 0L
+        repeat(24) { second ->
+            val rate = if (second < 16) 41 else 59
+            frames += rate
+            assertNull(guard.observe(second * 1000L,frames,source,true,measureOnly=true))
+            if (second > 0) assertEquals(rate.toDouble(),guard.lastRate!!,.001)
+        }
+    }
     @Test fun stableThirtyAndSixtyFramesAndShortSlowBurstsDoNotTrip() {
         for(rate in listOf(30,60)) {
             val guard=FsrPerformanceGuard()
