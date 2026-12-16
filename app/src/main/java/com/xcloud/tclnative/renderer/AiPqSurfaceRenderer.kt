@@ -358,6 +358,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var imageLab=ImageLabSettings()
     private var imageLabLevel=0
     private val toneLab = ToneLabController()
+    private val temporalUpscale = TemporalUpscaleController()
     private val tvFilterBudget = TvFilterBudget()
     private var fixedTv1080 = false
     private var fixedTvRejected = false
@@ -398,6 +399,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun setImageComparison(value: ImageComparison) {
         if(imageComparison==value)return
         imageComparison=value;aspectDrawer?.globalImageComparison=value.ordinal;fsrPerformance.reset()
+        temporalUpscale.pause()
+        aspectDrawer?.temporalUpscale=false
         toneLab.resetCadence()
         automaticImageQuality.resetCadence()
         tvFilterBudget.resetCadence()
@@ -479,6 +482,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         reconstructionController.reset(reconstructionSettings.quality, constrainOptionalEffects || devicePolicy.compactVideo)
     }
     private fun resetTreatmentBudget() {
+        temporalUpscale.reset()
         tvFilterBudget.reset()
         toneLab.reset()
         imageLabLevel=requestedLabLevel(imageLab)
@@ -504,6 +508,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (automatic) constrainToneLab()
             drawer.toneDetail=treatmentBudget.toneDetail && (!automatic || toneLab.tier != ToneLabController.Tier.COMPACT)
             drawer.motionTemporalAllowed=!constrainOptionalEffects
+            drawer.temporalUpscale=temporalUpscale.active && !interpolationSession && !constrainOptionalEffects &&
+                !devicePolicy.compactVideo && !compatibility && treatmentFailure==null &&
+                (automatic && toneLab.tier >= ToneLabController.Tier.RESTORE || fsrEnabled && !effective.toneActive)
             drawer.preferLightTvScaling = preferLightTvScaling
             drawer.compactSpatialProfile = devicePolicy.compactVideo || systemMemoryPressure
             drawer.fsrMode=fsrMode
@@ -834,6 +841,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             else -> baseTarget
         }
         if(target!=requestedBuffer) {
+            temporalUpscale.pause()
+            aspectDrawer?.temporalUpscale=false
             tvFilterBudget.resetCadence()
             toneLab.resetCadence()
             cancelBufferVerification()
@@ -927,12 +936,38 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         frameInterpolation?.observePresentation(draws, now, foreground && fresh)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         val automatic = autoToneLab
+        val manualLab = !automatic && imageLabLevel > 0
         val checkTone = treatmentBudget.toneDetail && requestedTreatment.autoProtect
-        val limited = (automatic || checkTone || automaticScaling) &&
+        val canResolve = (automatic || fsrEnabled && !requestedTreatment.toneActive && requestedTreatment.autoProtect) &&
+            !devicePolicy.compactVideo && !constrainOptionalEffects && !compatibility && treatmentFailure==null &&
+            !interpolationSession && !requestedTreatment.spatial && requestedTreatment.temporal==0 &&
+            requestedTreatment.neural==0 && imageComparison==ImageComparison.PROCESSED &&
+            !manualLab && tvFilterBudget.shortEdge==null
+        val limited = (automatic || checkTone || automaticScaling || canResolve) &&
             (power?.isPowerSaveMode == true || thermalLimitReached(thermalStatus(power)))
+        if ((automatic || canResolve) && (lastToneMemoryCheck == 0L || now - lastToneMemoryCheck >= 5_000))
+            refreshToneCapacity(now)
+        val wasResolving = temporalUpscale.active
+        if (canResolve) {
+            val surface = renderer?.holder?.surfaceFrame
+            val output = (surface?.width() ?: 0).toLong() * (surface?.height() ?: 0)
+            val allowed = TemporalUpscaleController.supported(toneCapacity,devicePolicy.compactVideo,
+                limited || constrainOptionalEffects,interpolationSession,videoWidth.toLong()*videoHeight,output,
+                automatic && toneLab.tier>=ToneLabController.Tier.RESTORE,fsrEnabled)
+            val panel = display?.refreshRate?.takeIf { it.isFinite() && it>=24f }?.let { kotlin.math.round(it).toInt() }
+            temporalUpscale.observe(sampledAtMs,eglSubmissions.get(),metrics,
+                allowed && foreground && fresh && eglSubmissions.get()>0,minOf(targetFps,panel ?: targetFps))
+        } else temporalUpscale.pause()
+        if (temporalUpscale.active != wasResolving) {
+            applyTreatmentBudget()
+            fsrPerformance.reset()
+            if (wasResolving) {
+                toneLab.resetCadence()
+                automaticImageQuality.resetCadence()
+            }
+        }
         if (automatic) {
             tonePowerLimited = limited
-            if (lastToneMemoryCheck == 0L || now - lastToneMemoryCheck >= 5_000) refreshToneCapacity(now)
             val eligible = foreground && fresh && imageComparison == ImageComparison.PROCESSED &&
                 !interpolationSession && !limited && eglSubmissions.get() > 0
             val panelFps = display?.refreshRate?.takeIf { it.isFinite() && it >= 24f }?.let { kotlin.math.round(it).toInt() }
@@ -990,7 +1025,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
         }
         val hasImageTreatment = treatmentBudget.image.active || treatmentBudget.image.simpleSharpness > 0
-        val manualLab = !automatic && imageLabLevel > 0
         if(imageComparison!=ImageComparison.PROCESSED || compatibility || (!requestedTreatment.autoProtect && !manualLab) ||
             (!hasImageTreatment && !manualLab && (!fsrEnabled || fsrDetailLevel==0 && aspectDrawer?.isFsrBypassed()==true))) { fsrPerformance.reset();return }
         val slow=fsrPerformance.observe(now,draws,metrics,foreground && fresh,targetFps) ?: return
@@ -1034,6 +1068,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun resetPerformanceCadence(videoStreamId: String? = null) {
         performanceVideoStreamId = videoStreamId
+        temporalUpscale.pause()
+        aspectDrawer?.temporalUpscale=false
         tvFilterBudget.resetCadence()
         toneLab.resetCadence()
         fsrPerformance.reset()

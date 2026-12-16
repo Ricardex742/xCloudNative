@@ -32,11 +32,12 @@ public final class ImageTreatmentPipeline {
   private TreatmentOptions filtersOnly=TreatmentOptions.OFF,finishWithTone=TreatmentOptions.OFF;
   private int sharpness,simpleSharpness,saturation=100,brightness,contrast=100,lastW,lastH;
   private long lastFrameNs;
+  private Input lastInput;
   private final float[] lastTransform=new float[16];
   private boolean transformKnown;
   private GlTextureFrameBuffer a,b,history,motion;
   private Pass motionPass;
-  private boolean motionAllowed=true,motionRejected;
+  private boolean motionAllowed=true,motionRejected,resolveRequested,resetResolve=true;
   private volatile boolean usedMotion,mergedRestoration;
   private volatile String motionStatus="off";
   private HalfTarget featureA,featureB;
@@ -57,7 +58,9 @@ public final class ImageTreatmentPipeline {
     spatial = new TextureDrawers<>(() -> new TreatmentShaderDrawer(this.context,television));
   }
   public void configureLab(boolean enabled,int restoration,int protection,float scale,int comparison,int level,boolean neural) {
-    if(lab.configure(enabled,restoration,protection,scale,comparison,level,neural))historyValid=false;
+    if(lab.configure(enabled,restoration,protection,scale,comparison,level,neural)){
+      historyValid=false;resetResolve=true;
+    }
   }
   public void configureFsrDetails(int level,int strength) {
     if(reconstructionLevel!=level || reconstructionStrength!=strength) historyValid=false;
@@ -66,11 +69,16 @@ public final class ImageTreatmentPipeline {
   public void configureComparison(int value) {
     value=Math.max(0,Math.min(2,value));if(globalComparison!=value)historyValid=false;globalComparison=value;
   }
+  public void configureTemporalResolve(boolean enabled) {
+    if(resolveRequested!=enabled)resetResolve=true;
+    resolveRequested=enabled;
+  }
   public void configureMotionHistory(boolean allowed) {
     if(motionAllowed!=allowed)historyValid=false;motionAllowed=allowed;
   }
   public void configure(TreatmentOptions requested,int sharpness,int saturation,int brightness,int contrast,int simpleSharpness) {
     if(options!=requested) {
+      resetResolve=true;
       if (options.tone!=requested.tone && meter!=null) meter.reset();
       historyValid=false;finishingOptions=new TreatmentOptions(requested.sharpening,0,0,0,0,0,0);
       filtersOnly=requested.tone==0 ? requested : new TreatmentOptions(requested.sharpening,
@@ -157,13 +165,15 @@ public final class ImageTreatmentPipeline {
           reference().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
           reference().setFinalDither(false);input(reference(),kind,texture,textures,matrix,fw,fh,x,y,width,height);
         }
-        passes=1;historyValid=false;return true;
+        passes=1;historyValid=false;lab.invalidate();return true;
       }
       long pixels=(long)iw*ih;
       if(pixels>3840L*2160 || pixels*12>MAX_BYTES) throw new IllegalStateException("source exceeds treatment memory limit");
       boolean restoreFsr=fsr!=null && reconstructionLevel>0 && reconstructionStrength>0 && pixels<=NEURAL_PIXELS;
       boolean changed=iw!=lastW || ih!=lastH;
       boolean transformChanged=!transformKnown || !java.util.Arrays.equals(matrix,lastTransform);
+      boolean resetPair=resetResolve || rawKind!=lastInput || started-lastFrameNs>TemporalResolvePlan.MAX_GAP_NS;
+      resetResolve=false;lastInput=rawKind;
       boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
       if(restart) historyValid=false;
       if(transformChanged) {
@@ -176,7 +186,16 @@ public final class ImageTreatmentPipeline {
       boolean labNeural=lab.neural();
       long motionReserve=wantsHistory&&motionAllowed&&pixels<=NEURAL_PIXELS?64L*36*4:0;
       long reserve=pixels*(8+(wantsHistory?4:0)+((options.neural>0||labNeural)?16:0)+(fsr!=null?4:0))+motionReserve;
-      boolean labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1);
+      boolean resolve=resolveRequested && motionAllowed && comparison==0 && !options.history() && !labNeural
+          && (lab.enabled() || fsr!=null && !options.spatial());
+      // Direct scaler-only output needs no spatial scratch pair. Reserve one input
+      // for the RGB fallback, and one additional source target if restoration is active.
+      if(resolve && !lab.enabled()){
+        if(a!=null && !restoreFsr){a.release();a=null;}
+        if(b!=null){b.release();b=null;}
+        reserve=pixels*(restoreFsr?8:4);
+      }
+      boolean labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1,resolve,restart||resetPair);
       if(!labActive && labNeural) {
         labNeural=false;reserve=pixels*(8+(wantsHistory?4:0)+(options.neural>0?16:0)+(fsr!=null?4:0))+motionReserve;
         labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1);
@@ -194,6 +213,7 @@ public final class ImageTreatmentPipeline {
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,lab.baseFramebuffer());
         input(copy.get(kind==Input.RGB),kind,texture,textures,matrix,fw,fh,0,0,iw,ih);passes++;
+        lab.estimateMotion(iw,ih);if(lab.aligned())passes++;
         kind=Input.RGB;texture=lab.baseTexture();textures=null;matrix=IDENTITY;fw=iw;fh=ih;
       }
       if(!wantsHistory && history!=null) { history.release();history=null;historyValid=false; }

@@ -5,6 +5,7 @@ uniform sampler2D source,processed;
 uniform vec2 frame_size,stage_size,output_size;
 uniform float saturation,brightness,contrast_adjust;
 uniform int protection,comparison,graded_sdr;
+uniform bool scaler_only;
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 at(vec2 p){return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;}
 float box(vec2 p,vec2 lo,vec2 hi){
@@ -14,6 +15,53 @@ float box(vec2 p,vec2 lo,vec2 hi){
 vec3 linearLight(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
 vec3 encodedLight(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
 vec3 colors(vec3 c){float l=y(c);c=mix(vec3(l),c,saturation);return clamp((c-.5)*(1.+contrast_adjust)+.5+brightness,0.,1.);}
+#ifdef LAB_TEMPORAL
+uniform sampler2D history_tex,flow_tex;
+// Resolve at the actual output sample location. The previous source grid
+// may provide a closer sample than the two interpolated current pixels.
+// Only carry a bounded change in luminance across the SDR color transform.
+float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
+ vec4 motion=texture2D(flow_tex,tc);
+ vec2 offset=(motion.xy*255.-128.)/16.;
+ vec2 uv=tc+offset/frame_size;
+ vec2 border=.5/frame_size;
+ if(motion.z<=0. || any(lessThan(uv,border)) || any(greaterThan(uv,1.-border)))return 0.;
+ vec3 old=texture2D(history_tex,uv).rgb;
+ vec3 diff=abs(old-raw);
+ float range=hi-lo;
+ float variance=max(0.,128.*motion.w-dot(offset,offset));
+ float trust=motion.z*(1.-smoothstep(.26,1.35,variance))*(1.-smoothstep(.026,.075,max(diff.r,max(diff.g,diff.b))));
+ // Suppress ghosts on moving silhouettes, HUD and newly exposed surfaces.
+ trust*=1.-smoothstep(.070,.18,range);
+ if(trust<=0.)return 0.;
+ float correction=clamp(y(old),lo,hi)-c;
+ // At native size, stabilize only fluctuations which oppose the current
+ // high-frequency residual. Never carry a uniform exposure change forward.
+ float noise=(1.-smoothstep(.024,.079,range))*smoothstep(.001,.012,abs(residual));
+ float stable=clamp(correction,min(0.,-residual),max(0.,-residual))*noise;
+ if(any(greaterThan(output_size,frame_size))){
+  // Interleave the two source grids along the axis with the most useful
+  // fractional displacement. Even at 2x two interpolated samples can have
+  // identical phases, so fetch the two real bracketing texels instead.
+  vec2 a=.5-fract(tc*frame_size),b=.5-fract(uv*frame_size);
+  vec2 gap=abs(a-b);
+  vec2 valid=step(a*b,vec2(.00001))*step(frame_size+.5,output_size);
+  vec2 quality=valid*smoothstep(.06,.25,gap)*(1.-smoothstep(.70,.98,gap));
+  vec2 axis=quality.x>=quality.y?vec2(1.,0.):vec2(0.,1.);
+  float coverage=max(quality.x,quality.y);
+  if(coverage>0.){
+   float left=y(texture2D(source,tc+a*axis/frame_size).rgb);
+   float right=y(texture2D(history_tex,uv+b*axis/frame_size).rgb);
+   float t=abs(dot(a,axis))/max(.001,dot(gap,axis));
+   float detail=clamp(mix(left,right,t),lo,hi)-c;
+   // Newly visible texture must not be inferred from a poor directional match.
+   coverage*=1.-smoothstep(.012,.032,abs(correction));
+   return trust*mix(.40*stable,.65*clamp(detail,-.018,.018),coverage);
+  }
+ }
+ return trust*.40*stable;
+}
+#endif
 void main(){
  vec3 raw=at(tc),base=colors(raw);
  if(comparison==1||(comparison==2&&tc.x<.5)){gl_FragColor=vec4(base,1.);return;}
@@ -25,9 +73,14 @@ void main(){
   enhanced=encodedLight((linearLight(texture2D(processed,tc+vec2(-d.x,-d.y)).rgb)+linearLight(texture2D(processed,tc+vec2(d.x,-d.y)).rgb)+
             linearLight(texture2D(processed,tc+vec2(-d.x,d.y)).rgb)+linearLight(texture2D(processed,tc+d).rgb))*.25);
  else enhanced=texture2D(processed,tc).rgb;
+ #ifndef LAB_TEMPORAL
+ if(scaler_only){gl_FragColor=vec4(enhanced,1.);return;}
+ #endif
  vec2 px=1./frame_size;
  float c=y(raw),w=y(at(tc-vec2(px.x,0))),e=y(at(tc+vec2(px.x,0))),n=y(at(tc+vec2(0,px.y))),s=y(at(tc-vec2(0,px.y)));
- float range=max(c,max(max(w,e),max(n,s)))-min(c,min(min(w,e),min(n,s)));
+ float upper=max(max(w,e),max(n,s)),lower=min(min(w,e),min(n,s));
+ float hi=max(c,upper),lo=min(c,lower);
+ float range=hi-lo;
  float mask=0.;
  if(protection==1){
   // Conservative thin-feature heuristic, not OCR or semantic HUD detection.
@@ -50,7 +103,18 @@ void main(){
  // and tiny codec steps even when restoration is neural. A ramp yields zero,
  // and scene exposure, color and HUD protection remain independent.
  float error=c-.25*(w+e+n+s);
- float clean=error*(.15*(1.-smoothstep(5./255.,18./255.,range)));
+ // Permit slightly larger residuals only if all four neighbors agree.
+ // A stroke running through the center has a much broader neighborhood.
+ float evidence=max(upper-lower,.62*range);
+ float clean=error*(.24*(1.-smoothstep(6./255.,21./255.,evidence)));
+ #ifdef LAB_TEMPORAL
+ float temporal=reconstruct(raw,c,lo,hi,error);
+ if(scaler_only){
+  gl_FragColor=vec4(clamp(enhanced+vec3(temporal*(1.-mask)),0.,1.),1.);
+  return;
+ }
+ clean-=temporal;
+ #endif
  delta=vec3(clamp(dl-clean,-limit,limit))+clamp(chroma,vec3(-chromaLimit),vec3(chromaLimit));
  gl_FragColor=vec4(clamp(base+delta*(1.-mask),0.,1.),1.);
 }

@@ -76,7 +76,8 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float hud=smoothstep(.18,.45,max(abs(dFdx(y)),abs(dFdy(y))));
  #else
  float mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
- float hi=max(mid,max(max(l,r),max(u,d))),lo=min(mid,min(min(l,r),min(u,d)));
+ float upper=max(max(l,r),max(u,d)),lower=min(min(l,r),min(u,d));
+ float hi=max(mid,upper),lo=min(mid,lower);
  float span=hi-lo;
  // The lab's thin-feature mask keeps bright text, reticles and HUD outlines legible.
  float thin=max(abs(l+r-2.*mid),abs(u+d-2.*mid));
@@ -128,7 +129,9 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  vec4 weights=1.-smoothstep(vec4(.055),vec4(.24),abs(delta));
  detail+=dot(delta,weights)*mix(.085,.055,film);
  #endif
- float textureWeight=smoothstep(.012,.045,span)*(1.-smoothstep(.18,.40,span));
+ // Do not put back a speck suppressed by manual sharpening. A real
+ // stroke has supporting samples even when its center is excluded.
+ float textureWeight=smoothstep(.018,.055,upper-lower)*(1.-smoothstep(.18,.40,span));
  float limit=min(.024,span*.14);
  change+=clamp(detail,-limit,limit)*textureWeight*min(1.,envelope*8.);
 

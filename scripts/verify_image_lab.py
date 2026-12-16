@@ -22,8 +22,8 @@ def verify(ok,message):
     global checks
     assert ok,message
     checks+=1
-def program(name):
-    p=create_program();attach_shader(p,compile_source(0x8B31,vertex));attach_shader(p,compile_source(0x8B30,(assets/name).read_text()))
+def program(name,prefix=""):
+    p=create_program();attach_shader(p,compile_source(0x8B31,vertex));attach_shader(p,compile_source(0x8B30,prefix+(assets/name).read_text()))
     bind_attribute(p,0,b'pos');link_program(p);ok=integer();program_status(p,0x8B82,C.byref(ok))
     if not ok.value:
         log=C.create_string_buffer(8192);program_log(p,len(log),None,log);raise AssertionError(log.value.decode())
@@ -93,6 +93,71 @@ for level in (44,178):
     verify(out[line]==processed[line], 'Cleanup blurred a coherent line')
     _,out=draw(composite,{'source':src,'processed':graded_tex},w,h,{'graded_sdr':1,'comparison':2})
     verify(out[dot]==raw[dot], 'Cleanup leaked into the unprocessed half')
+
+# Actual output-grid reconstruction. Use two independently sampled grids,
+# not a resized copy of the previous output, as input to the motion shader.
+motion_grid=program('lab-flow.frag')
+resolve=program('lab-composite.frag','#define LAB_TEMPORAL 1\n')
+checks+=2
+def temporal_pair(before,now,treated,iw,ih,ow,oh,extra=None):
+    field,motion=draw(motion_grid,{'source':now,'history_tex':before},64,36,{'frame_size':(iw,ih)})
+    args={'source':now,'processed':treated,'history_tex':before,'flow_tex':field}
+    _,out=draw(resolve,args,ow,oh,{'frame_size':(iw,ih),'stage_size':(ow,oh),
+                                  'protection':1,'scaler_only':1}|(extra or {}))
+    return out,motion
+tw,th=128,72
+def plane(v):return texture(rgba([v]*(tw*th)),tw,th)
+white,black=plane(224),plane(32)
+_,cutfield=draw(motion_grid,{'source':white,'history_tex':black},64,36,{'frame_size':(tw,th)})
+verify(max(cutfield[2::4])==0,'Motion confidence on a cut')
+cut,_=temporal_pair(black,white,white,tw,th,tw,th)
+verify(cut==rgba([224]*(tw*th)),'Previous frame leaked across a cut')
+flat=rgba([176]*(tw*th))
+stationary=texture(flat,tw,th)
+shifted,_=temporal_pair(plane(182),stationary,stationary,tw,th,tw,th)
+verify(shifted==flat,'Uniform exposure change dragged the old scene into the output')
+noise=flat[:]
+for x,y in ((43,30),(79,38),(23,9)):
+    index=4*(tw*y+x)
+    noise[index:index+3]=[186]*3
+noisy=texture(noise,tw,th)
+noiseless,_=temporal_pair(stationary,noisy,noisy,tw,th,tw,th)
+verify(mse(noiseless,flat,3,tw,th)<mse(noise,flat,3,tw,th)*.85,'No reduction of intermittent bright specks')
+# Adjacent motions of +4 and -4 cancel in the mean. Their second moment
+# still marks the boundary as unsafe, even for a close match in brightness.
+divergent=texture([128,128,255,32]*(64*36),64,36)
+_,untrusted=draw(resolve,{'source':noisy,'processed':noisy,'history_tex':stationary,'flow_tex':divergent},
+                 tw,th,{'scaler_only':1})
+verify(untrusted==noise,'Blended vectors leaked history across opposing motion')
+reveal,_=temporal_pair(noisy,stationary,stationary,tw,th,tw,th)
+verify(reveal==flat,'A vanished speck left a trail')
+split,_=temporal_pair(stationary,noisy,white,tw,th,tw,th,{'scaler_only':0,'comparison':2,'graded_sdr':1})
+verify(all(split[4*(y*tw+x)]==noise[4*(y*tw+x)] for y in range(th) for x in range(tw//2)),
+       'Temporal resolve reached original side of split')
+# Current pixel centers and history differ by half a texel. Real output points
+# between current samples should recover detail from the reprojected phase.
+def pattern(x,y):
+    return round(158+10*math.sin(1.10*x)+4*math.sin(.153*x)+6*math.sin(.28*y))
+def field(shift,scale=1):
+    return rgba([pattern((x+.5)/scale+shift,(y+.5)/scale)
+                 for y in range(th*scale) for x in range(tw*scale)])
+now=texture(field(0),tw,th);before=texture(field(.5),tw,th)
+ow,oh=tw*2,th*2
+up,standard=draw(composite,{'source':now,'processed':now},ow,oh,
+                 {'frame_size':(tw,th),'scaler_only':1})
+resolved,vectors=temporal_pair(before,now,up,tw,th,ow,oh)
+truth=field(0,2)
+aligned=sum(1 for v in vectors[::4] if abs(v-120)<=5)
+verify(aligned>64*36*.40,f'Wrong subpixel motion sign or magnitude: {aligned}')
+verify(mse(resolved,truth,6,ow,oh)<mse(standard,truth,6,ow,oh),'Output phase did not improve the subpixel pan')
+# Reusing a real motion field must never damage a stationary reticle.
+hud=field(0)
+for y in range(12,56):
+    for x in (48,49):hud[4*(tw*y+x):4*(tw*y+x)+3]=[252,250,248]
+src=texture(hud,tw,th)
+actual,_=temporal_pair(before,src,src,tw,th,tw,th)
+verify(all(actual[4*(tw*y+48):4*(tw*y+50)]==hud[4*(tw*y+48):4*(tw*y+50)]
+           for y in range(12,56)), 'History changed thin HUD edges')
 
 # Exact 2x resolve against a manually averaged high-resolution checker pattern.
 source=texture(rgba([100]*(32*24)),32,24)

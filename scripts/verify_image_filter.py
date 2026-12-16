@@ -172,7 +172,14 @@ for gray in (38,178):
     assert render(field,0,1)==field
     filtered=render(field,1,1)
     assert 0 < filtered[center]-gray < 12, filtered[center]
-report = f"{get_string(0x1F02).decode()}\nRGB/OES/YUV shaders compiled and linked.\n13 pixel-output checks passed.\n"
+    for step in (-24,24):
+        field[center:center+3]=[gray+step]*3
+        filtered=render(field,1,1)
+        assert abs(filtered[center]-gray)<15, filtered[center]
+    for y in range(8):
+        field[4*(y*8+4):4*(y*8+4)+3]=[gray+24]*3
+    assert render(field,1,1)[center]>=gray+24, 'Real stroke lost contrast'
+report = f"{get_string(0x1F02).decode()}\nRGB/OES/YUV shaders compiled and linked.\n19 pixel-output checks passed.\n"
 print(report, end="")
 output = root / "app/build/reports/dashboard/image-filter-validation.txt"
 output.parent.mkdir(parents=True, exist_ok=True)

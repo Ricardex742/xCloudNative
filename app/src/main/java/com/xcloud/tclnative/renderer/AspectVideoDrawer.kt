@@ -58,6 +58,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var fsrDetailStrength=50
     @Volatile var globalImageComparison=0
     @Volatile var motionTemporalAllowed=true
+    @Volatile var temporalUpscale=false
     @Volatile var treatment=ImageTreatmentSettings()
     @Volatile var toneDetail=false
     @Volatile var imageLab=ImageLabSettings()
@@ -109,7 +110,10 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         val restoreDetail=upscaler!=null && fsrDetailLevel>0 && fsrDetailStrength>0
         val hasTreatment = value.toneActive || value.spatial || value.temporal > 0 || value.neural > 0 ||
             (sharpness > 0 && value.sharpening != ImageSharpening.LEGACY)
-        if(!hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
+        val resolve = temporalUpscale && motionTemporalAllowed && globalImageComparison==0 &&
+            value.temporal==0 && value.neural==0 && !value.spatial && !imageLab.neural &&
+            (value.toneActive && imageLab.hasImageEffects || upscaler!=null && !value.toneActive)
+        if(!resolve && !hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
         val engine=pipeline ?: treatmentFactory?.invoke()?.also { pipeline=it } ?: return false
         val detail = toneDetail && value.toneActive
         if(lastTreatment!=value || treatmentOptions.toneDetail!=detail) {
@@ -120,6 +124,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         engine.configureFsrDetails(fsrDetailLevel,fsrDetailStrength)
         engine.configureComparison(globalImageComparison)
         engine.configureMotionHistory(motionTemporalAllowed)
+        engine.configureTemporalResolve(resolve)
         engine.configureLab(imageLab.hasImageEffects,imageLab.restoration,imageLab.protection.ordinal,imageLab.supersampling.scale,imageLab.comparison.ordinal,imageLabLevel,imageLab.neural)
         val drawn=engine.draw(kind,texture,textures,matrix,fw,fh,if(stretch) sourceWidth else fw,
             if(stretch) sourceHeight else fh,x,y,w,h,upscaler)

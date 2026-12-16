@@ -138,6 +138,47 @@ class FsrOutputSurfaceTest {
         }
     }
 
+    @Test fun automaticResolveProtectsFullStrengthCinemaAndBacksOffBeforeTheGrade() {
+        val activity=Robolectric.buildActivity(Activity::class.java).setup()
+        val owner=AiPqSurfaceRenderer(activity.get(),DevicePlatform(false,false,false))
+        val drawer=AspectVideoDrawer(false)
+        val draws=ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
+        val submits=ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
+        val good=StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,
+            receivedFrames=60,decodedFrames=60,decodeMs=7.0)
+        fun sample(n:Int,rate:Long)=repeat(n) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            val now=android.os.SystemClock.elapsedRealtime()
+            ReflectionHelpers.setField(owner,"lastToneMemoryCheck",now)
+            ReflectionHelpers.setField(owner,"toneCapacity",ToneLabController.Capacity(512,true))
+            draws.addAndGet(rate)
+            submits.addAndGet(rate)
+            owner.observeFsrPerformance(now,good,true)
+        }
+        try {
+            owner.layout(0,0,1920,1080)
+            ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
+            ReflectionHelpers.setField(owner,"renderer",OutputSurfaceViewRenderer(activity.get()))
+            ReflectionHelpers.setField(owner,"devicePolicy",DevicePerformancePolicy(false))
+            owner.setImageTreatment(ImageTreatmentSettings(tone=SdrTone.CINEMA_BRIGHT,
+                toneIntensity=100,simpleSharpness=100))
+            sample(17,60)
+            assertFalse(drawer.temporalUpscale)
+            sample(10,60)
+            assertTrue(drawer.temporalUpscale)
+            sample(2,40)
+            assertFalse(drawer.temporalUpscale)
+            assertEquals(100,drawer.treatment.toneIntensity)
+            assertEquals(100,drawer.treatment.simpleSharpness)
+            assertTrue(drawer.imageLab.hasImageEffects)
+            sample(15,60)
+            assertFalse(drawer.temporalUpscale)
+        } finally {
+            runBlocking { owner.release() }
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun automaticLabChangesTheNativeDrawerAndRestoresSavedOptions() {
         val c = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(c.get())

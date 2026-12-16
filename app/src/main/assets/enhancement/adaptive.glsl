@@ -5,7 +5,8 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  if(amount<=0.)return e;
  if(mode==0)return clamp(e+labDetail(e,w,r,n,s,amount),0.,1.);
  float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
- float lo=min(y,min(min(yn,ys),min(yw,yr))),hi=max(y,max(max(yn,ys),max(yw,yr)));
+ float lowTap=min(min(yn,ys),min(yw,yr)),highTap=max(max(yn,ys),max(yw,yr));
+ float lo=min(y,lowTap),hi=max(y,highTap);
  float range=hi-lo,delta;
  if(mode==2){float d=y-(yn+ys+yw+yr)*.25;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
  else{
@@ -17,7 +18,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   float lobe=max(-.1875,min(max(max(hit.r,hit.g),hit.b),0.))*pow(2.,-2.*(1.-amount))*noise;
   delta=Y((lobe*(n+s+w+r)+e)/(4.*lobe+1.))-y;
  }
- delta*=smoothstep(4./255.,8./255.,range);
+ delta*=smoothstep(4./255.,9./255.,highTap-lowTap);
  float margin=(2.+4.*amount)/255.;
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.

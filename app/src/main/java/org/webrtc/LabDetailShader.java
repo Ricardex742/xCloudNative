@@ -19,8 +19,10 @@ final class LabDetailShader {
         float peak=max(max(abs(d.r),abs(d.g)),abs(d.b));
         // Cancel small codec steps, leave clean ramps alone. Strong chromatic
         // details and small bright highlights must survive even at equal luma.
-        float support=max(span,.31*peak);
-        float gain=mix(-.35,1.,smoothstep(4./255.,16./255.,support));
+        // Isolated, medium-strength block errors are common in bright gradients.
+        // Keep the response to supported strokes independent of their brightness.
+        float support=max(span,.48*peak-8./255.);
+        float gain=mix(-.48,1.,smoothstep(5./255.,16./255.,support));
         // Tighten the overshoot bound around high-contrast HUD edges.
         float limit=.175-.115*min(span,1.);
         return clamp(d*(amount*gain),vec3(-limit),vec3(limit));
