@@ -47,7 +47,10 @@ class ImageLabUiTest {
             assertEquals(ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Geração de quadros:");click("60 → até 120")
             assertEquals(ExperimentalFrameGeneration.TRIAL_60_TO_120, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
-            click("Geração de quadros:");click("60 → limite da tela")
+            click("Geração de quadros:")
+            val help = all(latest().body).filterIsInstance<TextView>().joinToString(" ") { it.text }
+            assertTrue(help.contains("40 a 60 FPS") && help.contains("alerta térmico moderado"))
+            click("60 → limite da tela")
             assertEquals(ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Reconstrução neural:");assertTrue(store.read().imageLab.neural)
             val d=latest();val v=d.window!!.decorView

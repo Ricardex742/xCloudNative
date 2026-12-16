@@ -301,7 +301,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         val ready = windowVisibility == VISIBLE && (mode.sourceFps != 60 || highRateWindow())
         return GenerationTarget.select(mode, activeDisplayHz, ready, power?.isPowerSaveMode == true,
-            thermalLimitReached(generationThermalStatus))
+            generationThermalStatus)
     }
 
     private fun refreshGenerationRate() {
@@ -1123,7 +1123,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate)},scheduler,
                 sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = initial.fps,
                 initialPause = initial.pause ?: FrameGenerationPhase.WAITING_DISPLAY,
-                suspendOnPerformance = lab.frameGeneration.suspendOnPerformance)
+                suspendOnPerformance = lab.frameGeneration.suspendOnPerformance,
+                adaptiveCadence = lab.frameGeneration == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
         }else null
         // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
         // the original if a generated frame finished a few milliseconds late.

@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"Güncelleme denetlenemedi."</string>
     <string name="ui_04d525de7d464099" formatted="false">"APK bağlantısı kopyalandı."</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → en fazla 120 FPS — deneme"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"Kararlı 60 FPS içerik bekleniyor"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"Ara kare üretmek için farklı kareler bekleniyor"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"Sonraki oyunda uygulanır. 30 → 60 modu, 60 FPS yayınlardaki yinelenen kareler dâhil olmak üzere 30 FPS içeriği destekler. 60 → 120 denemesi farklı 60 FPS kareler, en az 120 Hz’de çalışan ekran ve otomatik sunum gerektirir. İkisi de GLES 3 gerektirir ve kare başına 2,5 MP’ye kadar destekler. Kare üretimi gecikme ve görüntü bozulmaları ekleyebilir."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Şu anda oynuyor"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Şu anda oynayan arkadaşlar: {1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Otomatik görüntü laboratuvarı: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Metni korur ve ayrıntıları kare hızına, belleğe ve sıcaklığa göre ayarlar. Kayıtlı ayarlarınızı kullanmak için otomatik modu kapatın."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → ekran sınırı"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Ekran sınırı için otomatik sunum ve 60 FPS video gerekir. 60 Hz üzerindeki etkin yenileme hızı izlenir ve en fazla 120 FPS hedeflenir. 90 Hz için hedef 90 FPS olur."</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"60 → ekran sınırı için ekran FPS değerini Otomatik olarak ayarlayın ve 60 Hz üzeri bir ekran kullanın. Kare üretimi 40 ile 60 FPS arasındaki değişimlere uyum sağlar ve giriş hızını 120 FPS sınırına kadar ikiye katlayabilir. Android orta düzeyde sıcaklık uyarısı verirse daha az kare üretilir. Ciddi uyarıda seviye düşene kadar üretim duraklatılır."</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Bu TV’de oyun oynayın ve son oynanan oyunlar olduğunda kanalı tekrar isteyin."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Güç tasarrufu nedeniyle duraklatıldı"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Isınma nedeniyle duraklatıldı"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"Android sıcaklık sınırı nedeniyle duraklatıldı"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Uyumlu ekran yenileme hızı bekleniyor"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Dijital tetikler"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 veya R2 yanıt vermiyorsa etkinleştirin. Uygulama, aynı tetiğin ekseninde basınç algılayana kadar düğmeyi kullanır. Analog oyun kumandalarında kapalı bırakın."</string>

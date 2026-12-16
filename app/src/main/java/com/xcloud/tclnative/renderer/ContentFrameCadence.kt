@@ -1,8 +1,9 @@
 package com.xcloud.tclnative.renderer
 
 /** Content rate is separate from RTP/decoder FPS. Ambiguity always keeps the real frame. */
-class ContentFrameCadence(private val sourceFps: Int = 30) {
-    enum class Action { PASS, DUPLICATE, INTERPOLATE, RESET }
+class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = false) {
+    enum class Action { PASS, PRESERVE, DUPLICATE, INTERPOLATE, RESET }
+    private val displayCadence = if (adaptive && sourceFps == 60) DisplayLimitCadence() else null
     data class Decision(val action: Action,val intervalNs: Long=0,val difference: Double=0.0,
                         val uniqueFastFrame: Boolean=false)
     private var previous: ByteArray?=null
@@ -17,15 +18,36 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
     fun reset(){previous=null;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
     fun observe(timestampNs: Long,signature: ByteArray, arrivalTimed: Boolean = false): Decision {
         val old=previous;val delta=timestampNs-previousTimestamp
-        previous=signature.clone();previousTimestamp=timestampNs
-        if(old==null||old.size!=signature.size||delta !in 10_000_000L..70_000_000L){
+        previousTimestamp = timestampNs
+        val intervalRange = if (displayCadence != null) DisplayLimitCadence.HISTORY_RANGE else 10_000_000L..70_000_000L
+        if (old == null || old.size != signature.size || signature.isEmpty() || delta !in intervalRange) {
+            previous = signature.clone()
             contentTimestamp=timestampNs;alternations=0;resetNativeCadence();duplicateCadence=false;previousDuplicate=null
             return Decision(Action.RESET)
         }
-        val difference=old.indices.sumOf { kotlin.math.abs((old[it].toInt() and 255)-(signature[it].toInt() and 255)).toLong() }.toDouble()/old.size
+        // The backend reuses its signature. Update our private history while comparing it.
+        var sum = 0L
+        var changed = 0
+        for (i in old.indices) {
+            val change = kotlin.math.abs((old[i].toInt() and 255) - (signature[i].toInt() and 255))
+            sum += change
+            if (change >= 3) changed++
+            old[i] = signature[i]
+        }
+        val difference = sum.toDouble() / old.size
         if(difference>45){
             contentTimestamp=timestampNs;alternations=0;resetNativeCadence();duplicateCadence=false;previousDuplicate=null
             return Decision(Action.RESET,difference=difference)
+        }
+        displayCadence?.let {
+            // Several moving edges can have a low mean contrast in a dark scene.
+            val moving = difference > 3.0 || (difference >= .55 && changed * 12 >= old.size)
+            val ready = it.observe(delta, moving)
+            return Decision(when {
+                !moving -> Action.PRESERVE
+                ready -> Action.INTERPOLATE
+                else -> Action.PASS
+            }, delta, difference)
         }
         if (sourceFps == 60) {
             // Without WebRTC timestamps, a late callback is frequently followed by an early
@@ -65,11 +87,54 @@ class ContentFrameCadence(private val sourceFps: Int = 30) {
     }
     private fun resetNativeCadence() {
         nativeRun = 0
+        displayCadence?.reset()
         nativeThirty.reset()
     }
 
     companion object {
         internal val FAST_INTERVAL_NS = 13_000_000L..20_000_000L
+    }
+}
+
+/**
+ * The display-limit mode follows a variable source. An isolated repeat or late callback
+ * skips that pair without throwing away the timing evidence from the surrounding frames.
+ */
+private class DisplayLimitCadence {
+    private val intervals = LongArray(8)
+    private val motion = BooleanArray(intervals.size)
+    private var next = 0
+    private var count = 0
+    private var totalNs = 0L
+    private var movingCount = 0
+
+    fun reset() {
+        next = 0
+        count = 0
+        totalNs = 0
+        movingCount = 0
+    }
+
+    fun observe(intervalNs: Long, moving: Boolean): Boolean {
+        if (count == intervals.size) {
+            totalNs -= intervals[next]
+            if (motion[next]) movingCount--
+        } else count++
+        intervals[next] = intervalNs
+        motion[next] = moving
+        totalNs += intervalNs
+        if (moving) movingCount++
+        next = (next + 1) % intervals.size
+
+        // Accept about 40–60 fps with timing jitter. Never synthesize a catch-up pair,
+        // bridge a missing frame, or mistake alternating repeats for high-rate motion.
+        return count >= 5 && movingCount * 3 >= count * 2 &&
+            totalNs in 13_000_000L * count..25_500_000L * count &&
+            intervalNs in 10_000_000L..27_000_000L
+    }
+
+    companion object {
+        val HISTORY_RANGE = 5_000_000L..42_000_000L
     }
 }
 

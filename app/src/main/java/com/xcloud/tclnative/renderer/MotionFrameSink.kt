@@ -44,7 +44,8 @@ internal class ImageLabGlScheduler: FramePacingScheduler {
 class MotionFrameSink(private val target: VideoSink,private val backendFactory: () -> MotionInterpolationBackend,
     private val scheduler: FramePacingScheduler, private val eligible: Boolean = true, private val sourceFps: Int = 30,
     private val suspendOnPerformance: Boolean = true, initialTargetFps: Int = sourceFps * 2,
-    initialPause: FrameGenerationPhase = FrameGenerationPhase.WAITING_DISPLAY): VideoSink,AutoCloseable {
+    initialPause: FrameGenerationPhase = FrameGenerationPhase.WAITING_DISPLAY,
+    adaptiveCadence: Boolean = false): VideoSink,AutoCloseable {
     @Volatile internal var targetFps = initialTargetFps.coerceIn(sourceFps, sourceFps * 2)
         private set
     private var requestedTarget = targetFps
@@ -63,7 +64,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private var protectionOverride: Int?=null
     private var retiring=0
     private var schedulerClosed=false
-    private val cadence=ContentFrameCadence(sourceFps)
+    private val cadence = ContentFrameCadence(sourceFps, adaptiveCadence)
     private val nativeThirtyCadence = NativeThirtyCadence()
     private var timingTimestampNs = 0L
     private var nativeThirtyPath = false
@@ -303,7 +304,22 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 cadence.observe(frame.timestampNs, engine.prepare(frame), arrivalTimed = useArrival)
             }
             when(decision.action){
-                ContentFrameCadence.Action.RESET -> {flushHeld(sourceFps==60);lastTimestamp=Long.MIN_VALUE;engine.commit();deliver(frame,false);phase=waiting;reason="history reset/cut"}
+                ContentFrameCadence.Action.RESET -> {
+                    flushHeld(sourceFps == 60)
+                    extraCredit = 0
+                    lastTimestamp = Long.MIN_VALUE
+                    engine.commit()
+                    deliver(frame, false)
+                    phase = waiting
+                    reason = "history reset/cut"
+                }
+                ContentFrameCadence.Action.PRESERVE -> {
+                    engine.commit()
+                    preservedOriginals++
+                    deliver(frame, false)
+                    phase = FrameGenerationPhase.ORIGINAL
+                    reason = "still or repeated image; original frame preserved"
+                }
                 ContentFrameCadence.Action.PASS -> {
                     flushHeld(true)
                     engine.commit()
@@ -311,7 +327,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     if (nativeCatchUp) reason = "irregular arrival; original frame preserved"
                     else {
                         phase = waiting
-                        reason = "source not confirmed as moving $sourceFps fps"
+                        reason = "waiting for distinct frames in the $sourceFps fps mode"
                     }
                 }
                 ContentFrameCadence.Action.DUPLICATE -> {duplicates++;reason="alternating duplicate pattern; estimated 30 fps content"}

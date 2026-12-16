@@ -1646,7 +1646,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false" tools:ignore="UnusedResources">"Não foi possível verificar a atualização."</string>
     <string name="ui_04d525de7d464099" formatted="false" tools:ignore="UnusedResources">"Link do APK copiado."</string>
     <string name="ui_fb8493d341e7ece4" formatted="false" tools:ignore="UnusedResources">"60 → até 120 FPS — teste"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false" tools:ignore="UnusedResources">"Aguardando conteúdo estável a 60 FPS"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"Aguardando quadros distintos para interpolar"</string>
     <string name="ui_a07668990c9326a1" formatted="false" tools:ignore="UnusedResources">"Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."</string>
     <string name="ui_175923a9a6556d68" formatted="false" tools:ignore="UnusedResources">"Jogando agora"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false" tools:ignore="UnusedResources">"{0} · Amigos jogando agora: {1}"</string>
@@ -1707,10 +1707,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Laboratório automático: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protege textos e ajusta os detalhes conforme a fluidez, a memória e o aquecimento. Desative o automático para usar seus ajustes salvos."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → limite da tela"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"No modo Limite da tela, use apresentação automática e vídeo a 60 FPS. A meta acompanha a tela acima de 60 Hz, até 120 FPS. Em 90 Hz, a meta é 90 FPS."</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Com alerta térmico moderado do Android, gera menos quadros. Com alerta grave, pausa até o nível baixar."</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Jogue nesta TV e solicite o canal novamente quando houver jogos recentes."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Pausada pela economia de energia"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Pausada por aquecimento"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"Pausada por limite térmico do Android"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Aguardando taxa de atualização compatível"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gatilhos digitais"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Ative se L2 ou R2 não responder. O app usa o botão até detectar pressão no eixo do mesmo gatilho. Para controles analógicos, deixe desativado."</string>

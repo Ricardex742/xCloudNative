@@ -1,5 +1,6 @@
 package com.xcloud.tclnative
 
+import android.os.PowerManager
 import com.xcloud.tclnative.renderer.*
 import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import org.junit.Assert.*
@@ -177,6 +178,131 @@ class MotionFrameSinkTest {
         clock.flush()
     }
 
+    @Test fun displayLimitFollowsVariableInputOnEitherClockAndKeepsEveryOriginal() {
+        for (arrival in listOf(false, true)) for (rate in listOf(40, 45, 50, 55, 59, 60)) {
+            for (target in listOf(90, 120)) {
+                val clock = Clock()
+                val backend = Backend(clock).apply { costNs = 2_000_000L }
+                val output = mutableListOf<Long>()
+                val originals = mutableListOf<Long>()
+                val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+                    sourceFps = 60, initialTargetFps = target, suspendOnPerformance = false, adaptiveCadence = true)
+                repeat(5 + 2 * rate) { i ->
+                    backend.signature = 30 + i % 2 * 12
+                    originals += clock.now
+                    val buffer = push(sink, if (arrival) 0L else clock.now)
+                    clock.advance(1_000_000_000L / rate)
+                    assertEquals(0, buffer.refs)
+                }
+                assertEquals("arrival=$arrival input=$rate target=$target",
+                    2L * minOf(rate, target - rate), sink.snapshot().generated)
+                assertTrue(output.containsAll(originals))
+                assertTrue(output.zipWithNext().all { (a, b) -> a < b })
+                sink.close()
+                clock.flush()
+                assertTrue(backend.buffers.all { it.refs == 0 })
+            }
+        }
+    }
+
+    @Test fun displayLimitSkipsOnlyUnsafePairsWhenAnOtherwiseMovingStreamStutters() {
+        for (arrival in listOf(false, true)) {
+            val clock = Clock()
+            val backend = Backend(clock)
+            val output = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+                sourceFps = 60, initialTargetFps = 120, suspendOnPerformance = false, adaptiveCadence = true)
+            val intervalsMs = listOf(17, 12, 22, 14, 19, 18, 21, 15)
+            val originals = mutableListOf<Long>()
+            fun feed(deltaMs: Int, moving: Boolean = true, cut: Boolean = false): Long {
+                val before = sink.snapshot().generated
+                clock.advance(deltaMs * 1_000_000L)
+                if (moving) backend.signature = if (cut) 180 else if (backend.signature == 32) 44 else 32
+                originals += clock.now
+                push(sink, if (arrival) -1L else clock.now)
+                clock.flush()
+                return sink.snapshot().generated - before
+            }
+            repeat(165) { i ->
+                val duplicate = i % 5 == 0
+                val generated = feed(intervalsMs[i % intervalsMs.size], !duplicate)
+                if (duplicate) assertEquals(0L, generated)
+            }
+            assertTrue(sink.snapshot().generated >= 120)
+            assertEquals(0L, feed(34))
+            assertEquals(1L, feed(17))
+            assertEquals(0L, feed(7))
+            assertEquals(1L, feed(18))
+            assertEquals(0L, feed(17, cut = true))
+            assertEquals(0L, feed(17))
+            repeat(8) { feed(17) }
+            assertEquals(0L, feed(70))
+            repeat(4) { assertEquals(0L, feed(17)) }
+            assertEquals(1L, feed(17))
+            clock.advance(20_000_000L)
+            assertTrue(output.containsAll(originals))
+            assertTrue(output.zipWithNext().all { (a, b) -> a < b })
+            sink.close()
+            clock.flush()
+        }
+    }
+
+    @Test fun adaptiveDetectorAcceptsSlowPansButRejectsNoiseRepeatsAndThirtyFps() {
+        val cadence = ContentFrameCadence(60, adaptive = true)
+        val signature = ByteArray(576)
+        var timestamp = 1_000_000_000L
+        fun exercise(step: Long, motion: (Int) -> Unit): Int {
+            cadence.reset()
+            signature.fill(32)
+            return (0..100).count {
+                motion(it)
+                timestamp += step
+                cadence.observe(timestamp, signature).action == ContentFrameCadence.Action.INTERPOLATE
+            }
+        }
+        assertEquals(96, exercise(20_000_000L) { signature.fill((32 + it % 2 * 6).toByte(), 0, 72) })
+        assertEquals(0, exercise(16_666_667L) { signature.fill((32 + it % 2).toByte()) })
+        assertEquals(0, exercise(16_666_667L) { signature.fill((32 + it % 2 * 9).toByte(), 0, 8) })
+        assertEquals(0, exercise(16_666_667L) { signature.fill((32 + it / 2 % 2 * 12).toByte()) })
+        assertEquals(0, exercise(33_333_333L) { signature.fill((32 + it % 2 * 12).toByte()) })
+        assertEquals(0, exercise(16_666_667L) { signature.fill((32 + it % 2 * 80).toByte()) })
+        assertEquals(0, exercise(16_666_667L) {})
+    }
+
+    @Test fun moderateThermalPressureKeepsGeneratingAndSeverePausesUntilRecovery() {
+        val mode = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        val clock = Clock()
+        val backend = Backend(clock)
+        val sink = MotionFrameSink(VideoSink {}, { backend }, clock, sourceFps = 60,
+            initialTargetFps = 120, suspendOnPerformance = false, adaptiveCadence = true)
+        var index = 0
+        fun runAt(status: Int): Long {
+            val target = GenerationTarget.select(mode, 120f, true, false, status)
+            sink.updateDisplayTarget(target.fps, target.pause ?: FrameGenerationPhase.WAITING_DISPLAY)
+            val before = sink.snapshot().generated
+            repeat(65) {
+                backend.signature = 30 + index++ % 2 * 12
+                push(sink, clock.now)
+                clock.advance(16_666_667L)
+            }
+            assertTrue(sink.acceptingGeneration)
+            return sink.snapshot().generated - before
+        }
+        assertEquals(60L, runAt(PowerManager.THERMAL_STATUS_NONE))
+        assertEquals(30L, runAt(PowerManager.THERMAL_STATUS_MODERATE))
+        assertEquals(FrameGenerationPhase.ACTIVE, sink.snapshot().phase)
+        val previousWork = backend.prepared
+        for (status in PowerManager.THERMAL_STATUS_SEVERE..PowerManager.THERMAL_STATUS_SHUTDOWN) {
+            assertEquals(0L, runAt(status))
+            assertEquals(FrameGenerationPhase.THERMAL, sink.snapshot().phase)
+            assertEquals(previousWork, backend.prepared)
+        }
+        assertEquals(30L, runAt(PowerManager.THERMAL_STATUS_MODERATE))
+        assertEquals(60L, runAt(PowerManager.THERMAL_STATUS_LIGHT))
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun nominalSixtyTracksThePanelWithoutSynthesizingAcrossGaps() {
         for (rate in 59..61) for (arrival in listOf(false, true)) {
             val clock = Clock()
@@ -217,7 +343,7 @@ class MotionFrameSinkTest {
             val backend = Backend(clock)
             val fps = mode.sourceFps
             val hz = if (mode == ExperimentalFrameGeneration.TRIAL_60_TO_120) 120f else 90f
-            val initial = GenerationTarget.select(mode, hz, true, false, true)
+            val initial = GenerationTarget.select(mode, hz, true, false, PowerManager.THERMAL_STATUS_SEVERE)
             val sink = MotionFrameSink(VideoSink {}, { backend }, clock, sourceFps = fps,
                 initialTargetFps = initial.fps, initialPause = checkNotNull(initial.pause))
             fun feed(count: Int) = repeat(count) {
@@ -234,7 +360,7 @@ class MotionFrameSinkTest {
             feed(10)
             assertEquals(FrameGenerationPhase.POWER_SAVE, sink.snapshot().phase)
             assertEquals(0, backend.prepared)
-            val recovered = GenerationTarget.select(mode, hz, true, false, false)
+            val recovered = GenerationTarget.select(mode, hz, true, false, null)
             sink.updateDisplayTarget(recovered.fps)
             feed(4)
             assertEquals(if (fps == 60) FrameGenerationPhase.WAITING_60 else FrameGenerationPhase.WAITING,
@@ -264,7 +390,7 @@ class MotionFrameSinkTest {
         val originals = mutableListOf<Long>()
         val sink = MotionFrameSink(VideoSink { seen += it.timestampNs }, { backend }, clock,
             sourceFps = mode.sourceFps, initialTargetFps = mode.targetFps(90f),
-            suspendOnPerformance = mode.suspendOnPerformance)
+            suspendOnPerformance = mode.suspendOnPerformance, adaptiveCadence = true)
         fun feed(count: Int, moving: Boolean) {
             repeat(count) {
                 if (moving) backend.signature = 32 + originals.size % 2 * 12

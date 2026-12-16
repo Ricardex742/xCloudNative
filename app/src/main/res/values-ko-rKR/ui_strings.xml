@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"업데이트를 확인할 수 없습니다."</string>
     <string name="ui_04d525de7d464099" formatted="false">"APK 링크를 복사했습니다."</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → 최대 120 FPS — 시험"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"안정적인 60 FPS 콘텐츠 대기 중"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"보간할 서로 다른 프레임 대기 중"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"다음 세션부터 적용됩니다. 30 → 60 모드는 60 FPS 스트림 속 중복 프레임을 포함한 30 FPS 콘텐츠를 지원합니다. 60 → 120 시험에는 서로 다른 60 FPS 프레임, 120 Hz 이상으로 작동하는 화면, 자동 표시가 필요합니다. 두 모드 모두 GLES 3이 필요하며 프레임당 최대 250만 픽셀을 지원합니다. 프레임 생성으로 지연과 화면 왜곡이 생길 수 있습니다."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"플레이 중"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · 플레이 중인 친구: {1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"자동 이미지 실험실: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"텍스트를 보호하고 프레임 속도, 메모리 및 온도에 따라 세부 묘사를 조정합니다. 저장한 설정을 사용하려면 자동 모드를 끄세요."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 화면 한도"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"화면 한도 모드는 자동 표시와 60 FPS 영상이 필요합니다. 60 Hz를 넘는 현재 주사율에 맞추며 최대 120 FPS까지 지원합니다. 90 Hz에서는 90 FPS를 목표로 합니다."</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"60 → 화면 한도 모드에서는 표시 FPS를 자동으로 설정하고 60 Hz를 초과하는 화면을 사용하세요. 40~60 FPS의 변동에 맞춰 입력의 최대 2배(최대 120 FPS)까지 생성합니다. Android 온도 경고가 보통이면 생성량을 줄이고 심각하면 경고 수준이 낮아질 때까지 일시 중지합니다."</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"이 TV에서 게임을 플레이하고 최근 게임이 표시되면 채널을 다시 요청하세요."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"절전 모드로 일시 중지됨"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"발열로 일시 중지됨"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"Android 온도 제한으로 일시 중지됨"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"호환되는 화면 주사율을 기다리는 중"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"디지털 트리거"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 또는 R2가 반응하지 않으면 켜세요. 해당 트리거 축에서 압력이 감지될 때까지 버튼 입력을 사용합니다. 아날로그 컨트롤러에서는 꺼 두세요."</string>

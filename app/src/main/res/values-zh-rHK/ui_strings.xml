@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"無法檢查更新。"</string>
     <string name="ui_04d525de7d464099" formatted="false">"已複製 APK 連結。"</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → 最高 120 FPS · 測試"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"正在等待穩定的 60 FPS 內容"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"正在等候不同的畫面以進行補幀"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"下次開始遊戲時生效。30 → 60 模式支援 30 FPS 內容，包括 60 FPS 串流中的重複影格。60 → 120 測試需要 60 FPS 的不同影格、以至少 120 Hz 運作的螢幕與自動呈現。兩種模式都需要 GLES 3，支援每個影格最多 250 萬像素。生成影格可能增加延遲並產生畫面瑕疵。"</string>
     <string name="ui_175923a9a6556d68" formatted="false">"正在玩"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · 正在玩這款遊戲的好友：{1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自動影像實驗室：{0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"保護文字並根據流暢度、記憶體及溫度調整細節。關閉自動模式即可使用已儲存的設定。"</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 螢幕上限"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"螢幕上限模式需要自動呈現和 60 FPS 影片。目標會跟隨目前高於 60 Hz 的更新率，最高為 120 FPS。在 90 Hz 下，目標為 90 FPS。"</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"使用「60 → 屏幕上限」時，請將顯示幀率設為自動，並使用更新率高於 60 Hz 的屏幕。補幀可配合 40 至 60 FPS 的波動，最高可將輸入幀率加倍，上限為 120 FPS。Android 發出中度溫度警告時會減少補幀，發出嚴重警告時會暫停，直至警告級別降低。"</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"在這部電視上玩遊戲，待有最近玩過的遊戲後，再次申請頻道。"</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"已因省電模式暫停"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"已因裝置發熱暫停"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"因 Android 溫度限制而暫停"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"正在等待相容的更新率"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"數碼扳機鍵"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"如 L2 或 R2 沒有反應，請開啟此選項。應用程式會使用按鍵輸入，直至在同一扳機軸上偵測到壓力。使用模擬手掣時請保持關閉。"</string>

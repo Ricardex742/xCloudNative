@@ -58,8 +58,12 @@ class PlaybackDisplayPreferenceTest {
             ReflectionHelpers.setField(renderer, "interpolationMode", mode)
             ReflectionHelpers.setField(renderer, "frameInterpolation", sink)
             windowVisibility(View.VISIBLE)
-            assertEquals(FrameGenerationPhase.THERMAL, renderer.generationSample()?.phase)
+            assertEquals(FrameGenerationPhase.WAITING_DISPLAY, renderer.generationSample()?.phase)
             assertEquals(2, renderer.generationSample()?.thermalStatus)
+            power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE)
+            windowVisibility(View.VISIBLE)
+            assertEquals(FrameGenerationPhase.THERMAL, renderer.generationSample()?.phase)
+            assertEquals(3, renderer.generationSample()?.thermalStatus)
             power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_LIGHT)
             windowVisibility(View.VISIBLE)
             assertEquals(FrameGenerationPhase.WAITING_DISPLAY, renderer.generationSample()?.phase)
@@ -74,10 +78,26 @@ class PlaybackDisplayPreferenceTest {
         }
     }
 
+    @Test fun moderateThermalStatusOnlyReducesExtraFramesInDisplayLimitMode() {
+        val auto = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        val moderate = PowerManager.THERMAL_STATUS_MODERATE
+        fun target(hz: Float, status: Int?) = GenerationTarget.select(auto, hz, true, false, status)
+        assertEquals(GenerationTarget(75), target(90f, moderate))
+        assertEquals(GenerationTarget(90), target(120f, moderate))
+        assertEquals(GenerationTarget(90), target(144f, moderate))
+        assertEquals(GenerationTarget(120), target(120f, null))
+        assertEquals(GenerationTarget(120), target(120f, PowerManager.THERMAL_STATUS_LIGHT))
+        assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(60f, moderate).pause)
+        assertEquals(FrameGenerationPhase.POWER_SAVE, GenerationTarget.select(auto, 120f, true, true, moderate).pause)
+        for (mode in ExperimentalFrameGeneration.entries - auto - ExperimentalFrameGeneration.OFF) {
+            assertEquals(FrameGenerationPhase.THERMAL, GenerationTarget.select(mode, 120f, true, false, moderate).pause)
+        }
+    }
+
     @Test fun synthesisUsesBothAppAndPanelLimitsWhileTheModeRequestIsPending() {
         val auto = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
         fun target(app: Float, panel: Float) = GenerationTarget.select(auto,
-            GenerationTarget.effectiveHz(app, panel), true, false, false)
+            GenerationTarget.effectiveHz(app, panel), true, false, null)
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(60f, 120f).pause)
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(90f, 60f).pause)
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(Float.NaN, 90f).pause)
@@ -85,11 +105,11 @@ class PlaybackDisplayPreferenceTest {
         assertEquals(90, target(120f, 89.95f).fps)
         assertEquals(120, target(144f, 144f).fps)
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, GenerationTarget.select(
-            ExperimentalFrameGeneration.TRIAL_60_TO_120, 90f, true, false, false).pause)
+            ExperimentalFrameGeneration.TRIAL_60_TO_120, 90f, true, false, null).pause)
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, GenerationTarget.select(
-            ExperimentalFrameGeneration.AUTO_30_TO_60, 50f, true, false, false).pause)
+            ExperimentalFrameGeneration.AUTO_30_TO_60, 50f, true, false, null).pause)
         assertEquals(60, GenerationTarget.select(
-            ExperimentalFrameGeneration.AUTO_30_TO_60, 59.94f, true, false, false).fps)
+            ExperimentalFrameGeneration.AUTO_30_TO_60, 59.94f, true, false, null).fps)
     }
 
     @Test fun displayGenerationRequestsTheHighestUsefulRateAtTheCurrentResolution() {

@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"Impossible de rechercher une mise à jour."</string>
     <string name="ui_04d525de7d464099" formatted="false">"Lien de l’APK copié."</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → jusqu’à 120 i/s — test"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"En attente de contenu stable à 60 i/s"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"En attente d’images distinctes à interpoler"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"S’applique à la prochaine partie. Le mode 30 → 60 accepte le contenu à 30 i/s, y compris les images dupliquées dans un flux à 60 i/s. Le test 60 → 120 exige des images distinctes à 60 i/s, un écran fonctionnant à 120 Hz ou plus et une présentation automatique. Les deux modes requièrent GLES 3 et acceptent jusqu’à 2,5 Mpx par image. La génération peut ajouter du retard et des artefacts."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"En train de jouer"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Amis en train de jouer : {1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Laboratoire automatique : {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protège le texte et adapte les détails selon la fluidité, la mémoire et la température. Désactivez le mode automatique pour utiliser vos réglages enregistrés."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → limite de l’écran"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"La limite de l’écran exige une présentation automatique et une vidéo à 60 FPS. Elle suit la fréquence active au-dessus de 60 Hz, jusqu’à 120 FPS. À 90 Hz, la cible est de 90 FPS."</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"Pour 60 → limite de l’écran, choisissez la fréquence automatique et un écran de plus de 60 Hz. La génération suit les variations de 40 à 60 FPS et peut doubler la cadence, jusqu’à 120 FPS. Une alerte thermique Android modérée réduit la génération. Une alerte grave la suspend jusqu’à ce que le niveau baisse."</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Jouez sur ce téléviseur, puis redemandez la chaîne une fois que des jeux récents sont disponibles."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"En pause pour économiser la batterie"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"En pause en raison de la température"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"En pause en raison de la limite thermique Android"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"En attente d’une fréquence de rafraîchissement compatible"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Gâchettes numériques"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Activez cette option si L2 ou R2 ne répond pas. L’application utilise le bouton jusqu’à détecter une pression sur l’axe de la même gâchette. Laissez cette option désactivée pour les manettes analogiques."</string>

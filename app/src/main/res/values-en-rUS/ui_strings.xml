@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"Could not check for an update."</string>
     <string name="ui_04d525de7d464099" formatted="false">"APK link copied."</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → up to 120 FPS — trial"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"Waiting for stable 60 FPS content"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"Waiting for distinct frames to interpolate"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"Applies to the next session. The 30 → 60 mode accepts 30 FPS content, including duplicate frames in 60 FPS streams. The 60 → 120 trial requires distinct frames at 60 FPS, a display running at 120 Hz or higher, and automatic presentation. Both require GLES 3 and support frames up to 2.5 MP. Frame generation can add latency and artifacts."</string>
     <string name="ui_175923a9a6556d68" formatted="false">"Playing now"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · Friends playing now: {1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"Automatic image lab: {0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"Protects text and adjusts detail based on frame rate, memory and temperature. Turn off automatic mode to use your saved settings."</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → display limit"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"Display limit requires automatic presentation and 60 FPS video. It follows the active refresh rate above 60 Hz, up to 120 FPS. At 90 Hz the target is 90 FPS."</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"For 60 → display limit, set display FPS to Auto and use a screen above 60 Hz. Generation adapts to input between 40 and 60 FPS and can double it up to 120 FPS. A moderate Android thermal alert reduces generation. A severe alert pauses it until the level drops."</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"Play on this TV and request the channel again once there are recent games."</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"Paused for battery saver"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"Paused to cool down"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"Paused due to Android thermal limits"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"Waiting for a compatible refresh rate"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"Digital triggers"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"Enable if L2 or R2 does not respond. The app uses the button until it detects pressure on that trigger’s axis. Leave off for analog controllers."</string>

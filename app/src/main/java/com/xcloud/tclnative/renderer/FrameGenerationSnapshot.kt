@@ -1,15 +1,16 @@
 package com.xcloud.tclnative.renderer
 
+import android.os.PowerManager
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import java.util.Locale
 
 enum class FrameGenerationPhase(private val source: String) {
     OFF("Desativada"), WAITING("Aguardando conteúdo estável a 30 FPS"),
-    WAITING_60("Aguardando conteúdo estável a 60 FPS"), ACTIVE("Ativa"), ORIGINAL("Imagem original"),
+    WAITING_60("Aguardando quadros distintos para interpolar"), ACTIVE("Ativa"), ORIGINAL("Imagem original"),
     WAITING_DISPLAY("Aguardando taxa de atualização compatível"),
     UNSUPPORTED("Indisponível neste aparelho ou modo"), NEXT_SESSION("Aplica na próxima partida"),
-    POWER_SAVE("Pausada pela economia de energia"), THERMAL("Pausada por aquecimento"),
+    POWER_SAVE("Pausada pela economia de energia"), THERMAL("Pausada por limite térmico do Android"),
     PROTECTED("Suspensa pela proteção de desempenho"), LATE("Quadros gerados fora do prazo"),
     ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
     val label get()=UiText.text(source)
@@ -24,13 +25,21 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
         }
 
         fun select(mode: ExperimentalFrameGeneration, hz: Float?, windowReady: Boolean,
-                   powerSave: Boolean, thermalLimited: Boolean): GenerationTarget {
+                   powerSave: Boolean, thermalStatus: Int?): GenerationTarget {
+            val adaptive = mode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
             val target = mode.targetFps(hz ?: 0f)
             val pause = when {
                 !windowReady -> FrameGenerationPhase.WAITING_DISPLAY
                 powerSave -> FrameGenerationPhase.POWER_SAVE
-                thermalLimited -> FrameGenerationPhase.THERMAL
+                thermalStatus != null && thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ->
+                    FrameGenerationPhase.THERMAL
+                !adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
+                    FrameGenerationPhase.THERMAL
                 hz == null || hz < 59f || target <= mode.sourceFps -> FrameGenerationPhase.WAITING_DISPLAY
+                // Halve only the extra slots at moderate pressure. Keep the display request
+                // and all real frames so generation can recover without restarting playback.
+                adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
+                    return GenerationTarget(mode.sourceFps + (target - mode.sourceFps + 1) / 2)
                 else -> return GenerationTarget(target)
             }
             return GenerationTarget(mode.sourceFps, pause)

@@ -1644,7 +1644,7 @@
     <string name="ui_55bb7c71655bff4f" formatted="false">"アップデートを確認できませんでした。"</string>
     <string name="ui_04d525de7d464099" formatted="false">"APKのリンクをコピーしました。"</string>
     <string name="ui_fb8493d341e7ece4" formatted="false">"60 → 最大120 FPS（試験）"</string>
-    <string name="ui_ea1456e8fe6da085" formatted="false">"安定した60 FPSの映像を待っています"</string>
+    <string name="ui_16c6d5114d545030" formatted="false" tools:ignore="UnusedResources">"補間できる異なるフレームを待機中"</string>
     <string name="ui_a07668990c9326a1" formatted="false">"次回のプレイから適用されます。30 → 60は30 FPSの映像に対応し、60 FPS配信内の重複フレームも扱えます。60 → 120の試験には、異なるフレームを含む60 FPS映像、120 Hz以上で動作する画面、自動画面表示が必要です。どちらもGLES 3が必要で、1フレームあたり最大250万画素に対応します。フレーム生成により遅延や映像の乱れが生じる場合があります。"</string>
     <string name="ui_175923a9a6556d68" formatted="false">"プレイ中"</string>
     <string name="ui_8dfa0387202e3ab6" formatted="false">"{0} · プレイ中のフレンド：{1}"</string>
@@ -1705,10 +1705,10 @@
     <string name="ui_01018f7189c4abf4" formatted="false" tools:ignore="UnusedResources">"自動画質ラボ：{0}"</string>
     <string name="ui_9ec6a7b1b7a425dc" formatted="false" tools:ignore="UnusedResources">"文字を保護し、フレームレート、メモリ、温度に合わせて細部を調整します。保存した設定を使うには自動モードをオフにしてください。"</string>
     <string name="ui_c1acf6b2b1c9cdb0" formatted="false" tools:ignore="UnusedResources">"60 → 画面の上限"</string>
-    <string name="ui_bb00ba33c63f7b0b" formatted="false" tools:ignore="UnusedResources">"画面の上限には自動表示と 60 FPS の映像が必要です。60 Hz を超える現在のリフレッシュレートに合わせ、最大 120 FPS を目指します。90 Hz なら目標は 90 FPS です。"</string>
+    <string name="ui_bdc430a4d256e3be" formatted="false" tools:ignore="UnusedResources">"「60 → 画面の上限」では表示 FPS を自動に設定し、60 Hz を超える画面を使用してください。40～60 FPS の変動に合わせて、入力の最大 2 倍（上限 120 FPS）まで補間します。Android の温度警告が中程度なら生成数を減らし、深刻な場合は警告レベルが下がるまで一時停止します。"</string>
     <string name="ui_59c7eac530c54cc8" formatted="false" tools:ignore="UnusedResources">"このテレビでゲームをプレイし、最近プレイしたゲームが表示されてから再度チャンネルをリクエストしてください。"</string>
     <string name="ui_02ed9db2749d91c0" formatted="false" tools:ignore="UnusedResources">"省電力モードのため一時停止中"</string>
-    <string name="ui_bfc3162d445f84e3" formatted="false" tools:ignore="UnusedResources">"発熱のため一時停止中"</string>
+    <string name="ui_1b8bf4492b34d217" formatted="false" tools:ignore="UnusedResources">"Android の温度制限により一時停止中"</string>
     <string name="ui_b90994ec2807e5f4" formatted="false" tools:ignore="UnusedResources">"対応するリフレッシュレートを待っています"</string>
     <string name="ui_a3788ac18f535085" formatted="false" tools:ignore="UnusedResources">"デジタルトリガー"</string>
     <string name="ui_edca022d016abc7b" formatted="false" tools:ignore="UnusedResources">"L2 または R2 が反応しない場合にオンにします。そのトリガーの軸で押し込みを検出するまで、ボタン入力を使用します。アナログコントローラーではオフのままにしてください。"</string>
