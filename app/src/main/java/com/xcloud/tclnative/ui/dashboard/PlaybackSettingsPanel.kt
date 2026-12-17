@@ -43,7 +43,7 @@ private val SettingsPage.icon: ConsoleGlyph get() = when (this) {
 /** Explicit single-choice menus: opening a row does not change the selected value. */
 class PlaybackSettingsPanel(
     private val context: Context,
-    private val store: PlaybackSettingsEditor,
+    private val primaryStore: PlaybackSettingsEditor,
     private val changed: (PlaybackSettings) -> Unit,
     private val subscription: () -> Unit,
     private val refresh: () -> Unit,
@@ -84,9 +84,17 @@ class PlaybackSettingsPanel(
     private val screenOptions: (() -> Unit)? = null,
     private val phonePad: (() -> Unit)? = null,
     private val backup: (() -> Unit)? = null,
-    private val toggleOriginal: (() -> Unit)? = null
+    private val toggleOriginal: (() -> Unit)? = null,
+    private val remoteImageStore: PlaybackSettingsEditor? = null
 ) {
     private var currentPage=SettingsPage.ROOT
+    private var editingRemote = false
+    private val store: PlaybackSettingsEditor
+        get() = when (currentPage) {
+            SettingsPage.IMAGE, SettingsPage.UPSCALING, SettingsPage.TREATMENT ->
+                if (editingRemote && remoteImageStore != null) remoteImageStore else primaryStore
+            else -> primaryStore
+        }
     private var upscalingBack: () -> Unit = { showImage() }
     // Image controls are shared by the catalog tab and the in-game panel.
     private var imagePage = SettingsPage.IMAGE
@@ -323,6 +331,21 @@ class PlaybackSettingsPanel(
         }
     }
     fun showImage(): ConsoleDialog = showSettings(SettingsPage.IMAGE)
+    private fun serviceDefault(remote: Boolean) =
+        UiText.text("Padrão do {0}", UiText.nested(if (remote) "Remote Play" else "xCloud"))
+
+    private fun scopeLabel(target: String) =
+        UiText.text("{0}: {1}", UiText.nested(UiText.text("Salvar ajustes em")), UiText.nested(target))
+
+    private fun chooseImageService() {
+        choices(UiText.text("Salvar ajustes em"),
+            UiText.text("O xCloud e o Remote Play têm ajustes de imagem independentes. Os jogos do xCloud com ajustes próprios continuam usando esses ajustes."),
+            listOf(serviceDefault(false) to !editingRemote, serviceDefault(true) to editingRemote),
+            ::returnToImage) { index ->
+            editingRemote = index == 1
+            returnToImage()
+        }
+    }
     private fun methodName(mode: FsrMode): String = when(mode) {
         FsrMode.OFF -> UiText.text("Padrão do aparelho")
         else -> mode.label
@@ -358,15 +381,17 @@ class PlaybackSettingsPanel(
                 val perGame = gameImageScope.invoke()
                 val scope = UiText.text("Salvar ajustes em")
                 val game = UiText.text("Este jogo")
-                val device = UiText.text("Padrão do aparelho")
-                addMenuItem(ConsoleGlyph.SETTINGS, UiText.text("{0}: {1}", UiText.nested(scope),
-                    UiText.nested(if (perGame) game else device))) {
-                    choices(scope, UiText.text("Este jogo usa uma cópia dos ajustes de imagem. Voltar ao padrão do aparelho remove a cópia deste jogo."),
-                        listOf(game to perGame, device to !perGame), { showUpscaling() }) { index ->
+                val cloud = serviceDefault(false)
+                addMenuItem(ConsoleGlyph.SETTINGS, scopeLabel(if (perGame) game else cloud)) {
+                    choices(scope, UiText.text("Este jogo começa com uma cópia do padrão do xCloud. Voltar ao padrão remove os ajustes exclusivos deste jogo."),
+                        listOf(game to perGame, cloud to !perGame), { showUpscaling() }) { index ->
                         if ((index == 0) != gameImageScope.invoke()) switchImageScope.invoke()
                         showUpscaling()
                     }
                 }
+            }
+            if (live && primaryStore is RemoteImageSettings) {
+                body.addView(text(scopeLabel(serviceDefault(true)), 18, color = DashboardTheme.muted))
             }
             if (!direct && !compatible && toggleOriginal != null) {
                 val target = if (originalPreview?.invoke() == true) ImageProfiles.label(value) else ImageProfile.ORIGINAL.label
@@ -425,6 +450,12 @@ class PlaybackSettingsPanel(
         imagePage = currentPage
         val live = liveVideoMode != null
         val direct = directOutput(value)
+        if (!live && remoteImageStore != null) {
+            addMenuItem(ConsoleGlyph.SETTINGS, scopeLabel(serviceDefault(editingRemote)), ::chooseImageService)
+            addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Proporção: {0}", UiText.nested(value.aspect.label))) {
+                chooseAspect(::returnToImage)
+            }
+        }
         if (direct || compatibility(value)) {
             val notice = if (direct) directNotice() else UiText.text("Compatibilidade está ativa e desativa os métodos e filtros experimentais. Mude o modo em Vídeo e transmissão para usá-los.")
             body.addView(text(notice, 18, color=DashboardTheme.muted))
@@ -748,7 +779,7 @@ class PlaybackSettingsPanel(
             FsrOutput.entries.map { it.label to (it==current.fsrOutput) }) { save(current,current.copy(fsrOutput=FsrOutput.entries[it])) }
     }
     fun chooseAspect(onBack: () -> Unit = { showVideo() }): ConsoleDialog {
-        enter(if (currentPage == SettingsPage.UPSCALING) SettingsPage.UPSCALING else SettingsPage.VIDEO)
+        if (currentPage != SettingsPage.UPSCALING && currentPage != SettingsPage.IMAGE) enter(SettingsPage.VIDEO)
         val current=store.read()
         return choices(UiText.text("Proporção da imagem"),UiText.text("Original preserva o formato recebido e usa o maior tamanho que cabe na janela. Um vídeo 16:9 pode deixar barras laterais no celular; alguns jogos com toque nativo oferecem vídeo mais largo. Esticar preenche sem cortar, mas deforma a imagem. Zoom preenche sem deformar, cortando as bordas. Proporções fixas também podem deformar. Use ↑/↓ ou deslize para ver todas as opções. A mudança é imediata durante a partida e fica salva para os próximos jogos."),
             VideoAspect.entries.map { it.label to (it==current.aspect) },onBack=onBack) {
@@ -823,12 +854,12 @@ class PlaybackSettingsPanel(
                 save(now,now.copy(autoFilters=false,imageTreatment=change(now.imageTreatment,levels[index])))
             }
         }
-        return settingsDialog(UiText.text("Filtros adicionais — compartilhados")).apply {
+        return settingsDialog(UiText.text("Filtros adicionais")).apply {
             body.addView(text(UiText.text("Método: {0}",UiText.nested(methodName(value.fsr))),20,color=DashboardTheme.muted))
             val modes = listOf(UiText.text("Automático"), UiText.text("Personalizado"), UiText.text("Desativados"))
             val selected = if (value.autoFilters) 0 else if (image.hasAdditionalFilters) 1 else 2
             addSetting(UiText.text("Modo: {0}", UiText.nested(modes[selected])), help, ConsoleGlyph.FILTER) {
-                choices(UiText.text("Filtros adicionais — compartilhados"), help,
+                choices(UiText.text("Filtros adicionais"), help,
                     modes.mapIndexed { index,label -> label to (index == selected) }, { showTreatment() }) { index ->
                     save(value,value.copy(autoFilters=index==0, imageTreatment=if (index==2)
                         value.imageTreatment.withoutAdditionalFilters() else value.imageTreatment))

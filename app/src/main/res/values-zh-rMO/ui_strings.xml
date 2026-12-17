@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"此設定屬於所選方式。自適應 RCAS 和 USM 處理亮度，以限制噪點和光暈。"</string>
     <string name="ui_c559eea667737d74" formatted="false">"選擇圖像處理方式"</string>
     <string name="ui_604124660b08c782" formatted="false">"亮度、對比度和飽和度是共用的顏色設定。鋭化位於縮放與圖像處理中，與所選方式放在一起。"</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"附加濾鏡 — 共用"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0% 僅關閉此方式的鋭化。放大和附加濾鏡仍然獨立。建議從 25% 開始。"</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"動態背景：{0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"動態背景"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"啟用實驗室即可設定幀生成。"</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"關閉分析後，必須重新開始遊戲連線才能將增益調至 100% 以上。"</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定儲存位置"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"此遊戲使用獨立的圖像設定副本。還原裝置預設值會刪除此副本。"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC 拒絕了 H.265。此連線將使用 H.264。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox 僅以 H.264 回應 H.265 提議。"</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud 目前不支援 H.265。是否儲存此實驗性偏好設定並切換至自適應模式的原生渲染器？"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"銳利度：{0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"自動模式會按裝置調整原生銳利度。設定檔的簡易銳化優先。原始畫面不套用濾鏡。"</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"自動模式會按裝置選擇初始強度，效能下降時暫停額外效果。時間及神經網絡濾鏡需手動啟用。調整任何強度會切換至自訂模式。"</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"{0} 預設值"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud 和 Remote Play 的畫面設定各自獨立。已個別設定的 xCloud 遊戲會繼續使用各自的設定。"</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"此遊戲最初會複製 xCloud 的預設值。還原預設值會刪除此遊戲的專屬設定。"</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"額外濾鏡"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"無法使用中間影格"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"目標 {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"受溫度限制，目標為 {0} FPS"</string>
 </resources>

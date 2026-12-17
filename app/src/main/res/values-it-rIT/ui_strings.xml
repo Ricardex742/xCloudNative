@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"Questa impostazione appartiene al metodo selezionato. RCAS adattivo e USM agiscono sulla luminanza per limitare rumore e aloni."</string>
     <string name="ui_c559eea667737d74" formatted="false">"Scegli metodo immagine"</string>
     <string name="ui_604124660b08c782" formatted="false">"Luminosità, contrasto e saturazione sono impostazioni di colore condivise. La nitidezza è in Upscaling e trattamento, accanto al metodo scelto."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"Filtri aggiuntivi — condivisi"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"Lo 0% disattiva solo la nitidezza di questo metodo. Ingrandimento e filtri aggiuntivi restano indipendenti. Inizia dal 25%."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"Sfondo dinamico: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"Sfondo dinamico"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Attiva il laboratorio per configurare la generazione di fotogrammi."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Senza analisi, riavvia la partita per aumentare il guadagno oltre il 100%."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Salva impostazioni per"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Questo gioco usa una copia delle impostazioni immagine. Tornando alle impostazioni predefinite del dispositivo, la copia viene eliminata."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC ha rifiutato H.265. Questa sessione usa H.264."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox ha risposto solo con H.264 alla proposta di H.265."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud al momento non supporta H.265. Salvare questa preferenza sperimentale e passare al renderer nativo in modalità Adattiva?"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Nitidezza: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"La modalità automatica adatta la nitidezza nativa al dispositivo. La nitidezza semplice del profilo ha la priorità. L’immagine originale resta senza filtri."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"La modalità automatica sceglie i livelli iniziali per il dispositivo e sospende gli extra se le prestazioni calano. I filtri temporali e neurali sono manuali. Modificando un livello si attiva la modalità personalizzata."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"Impostazioni predefinite di {0}"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud e Remote Play hanno impostazioni immagine separate. I giochi su xCloud mantengono le proprie impostazioni personalizzate."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"Il gioco parte da una copia delle impostazioni predefinite di xCloud. Tornando ai valori predefiniti, le impostazioni personalizzate di questo gioco vengono eliminate."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"Filtri aggiuntivi"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Fotogramma intermedio non disponibile"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Obiettivo di {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Limite termico · obiettivo di {0} FPS"</string>
 </resources>

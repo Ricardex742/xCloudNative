@@ -240,6 +240,12 @@ class PlaybackSettingsStore(context: Context,
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
+    internal fun seedImage(source: PlaybackSettingsStore, includeAspect: Boolean) = synchronized(writes) {
+        if (!prefs.contains("fsr_mode")) {
+            write(values(source.read()).filterKeys { isImageKey(it) || (includeAspect && it == "aspect") })
+        }
+    }
+
     /** Apply the fields changed by this editor, even if other screens updated the saved settings. */
     override fun update(base: PlaybackSettings, edited: PlaybackSettings): PlaybackSettings = synchronized(writes) {
         val before = values(base)

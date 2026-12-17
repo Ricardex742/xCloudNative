@@ -25,7 +25,8 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
 
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
-    private var protection: Int, useFence: Boolean = false, highRate: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
+    private var protection: Int, useFence: Boolean = false, highRate: Boolean = false,
+    private val adaptive: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
     private var egl: EglBase?=null
     private val frameDrawer=VideoFrameDrawer()
     private val copy=GlRectDrawer()
@@ -59,6 +60,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var closeCallback: (() -> Unit)?=null
     private data class Slot(var target: GlTextureFrameBuffer?=null,var busy: Boolean=false)
     private val slots=Array(2){Slot()}
+    private var staged: Slot? = null
+    private var fastSearch = false
     init {
         val created=EglBase.create(shared,EglBase.configBuilder().setOpenGlesVersion(3).setSupportsPixelBuffer(true).createConfigAttributes())
         try {
@@ -66,9 +69,19 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             copyTimer=LabGpuTimer();flowTimer=LabGpuTimer()
         }catch(error: Exception){runCatching {created.release()};throw error}
     }
-    override fun prepare(frame: VideoFrame): ByteArray {
+    override fun prepare(frame: VideoFrame) = prepare(frame, false)
+    override fun prepareExpectedPair(frame: VideoFrame) = prepare(frame, true)
+
+    private fun prepare(frame: VideoFrame, expectedPair: Boolean): ByteArray {
         gpuCadence = false
         prepareTextures(frame)
+        // Queue the expected midpoint before the synchronous signature read. The GPU can
+        // continue through flow and warp while the CPU checks the latest 32x18 thumbnail.
+        // A speculative texture stays private until interpolate() verifies the handoff.
+        if (expectedPair && adaptive && valid) {
+            staged = drawMidpoint()
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, signature!!.frameBufferId)
+        }
         pixels.clear()
         GLES20.glReadPixels(0, 0, 32, 18, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
         pendingSourceRead = false
@@ -110,34 +123,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     }
     override fun interpolate(timestampNs: Long): MotionFrameResult {
         if (!valid || closing) return MotionFrameResult.Unavailable
-        val slot = slots.firstOrNull { !it.busy } ?: return MotionFrameResult.Unavailable
-        if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        val slot = staged ?: drawMidpoint() ?: return MotionFrameResult.Unavailable
         val (workWidth, workHeight) = workingSize
-        slot.target!!.setSize(workWidth, workHeight)
-        if(forward==null)forward=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        forward!!.setSize(quality.flow.width, quality.flow.height)
-        backward!!.setSize(quality.flow.width, quality.flow.height)
-        if(flow==null)flow=LabGlPass(assets,"fg-flow.frag")
-        if(midpoint==null)midpoint=LabGlPass(assets,"fg-interpolate.frag")
-        flowTimer?.begin()
-        try {
-            val gateTextures = if (gpuCadence) {
-                if (motionGate == null) motionGate = GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(1, 1) }
-                if (sceneCheck == null) sceneCheck = LabGlPass(assets, "fg-motion-gate.frag")
-                val gate = checkNotNull(motionGate)
-                sceneCheck!!.draw(gate, width, height, mapOf(
-                    "source" to signature!!.textureId, "history_tex" to previousSignature!!.textureId))
-                mapOf("scene_mask" to gate.textureId)
-            } else emptyMap()
-            val before = previous!!.textureId
-            val now = current!!.textureId
-            // Keep vector search and reconstruction in source pixels at every quality.
-            flow!!.draw(forward!!, width, height, mapOf("history_tex" to before, "source" to now) + gateTextures)
-            flow!!.draw(backward!!, width, height, mapOf("history_tex" to now, "source" to before) + gateTextures)
-            midpoint!!.draw(slot.target!!, width, height, mapOf("source" to now, "history_tex" to before,
-                "flow_forward" to forward!!.textureId, "flow_backward" to backward!!.textureId) + gateTextures, protection)
-        }finally{flowTimer?.end()}
         if (!producerReady()) return MotionFrameResult.Unavailable
         pendingSourceRead = false
         if (gpuCadence && !sceneHasMotion(checkNotNull(motionGate))) {
@@ -160,6 +147,38 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             buffer.release()
         }
         return MotionFrameResult.Generated(frame)
+    }
+
+    private fun drawMidpoint(): Slot? {
+        val slot = slots.firstOrNull { !it.busy } ?: return null
+        if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        val (workWidth, workHeight) = workingSize
+        slot.target!!.setSize(workWidth, workHeight)
+        if(forward==null)forward=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        forward!!.setSize(quality.flow.width, quality.flow.height)
+        backward!!.setSize(quality.flow.width, quality.flow.height)
+        if(flow==null)flow=LabGlPass(assets,"fg-flow.frag", if (fastSearch) "#define FG_FAST_SEARCH 1\n" else "")
+        if(midpoint==null)midpoint=LabGlPass(assets,"fg-interpolate.frag")
+        flowTimer?.begin()
+        try {
+            val gateTextures = if (gpuCadence) {
+                if (motionGate == null) motionGate = GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(1, 1) }
+                if (sceneCheck == null) sceneCheck = LabGlPass(assets, "fg-motion-gate.frag")
+                val gate = checkNotNull(motionGate)
+                sceneCheck!!.draw(gate, width, height, mapOf(
+                    "source" to signature!!.textureId, "history_tex" to previousSignature!!.textureId))
+                mapOf("scene_mask" to gate.textureId)
+            } else emptyMap()
+            val before = previous!!.textureId
+            val now = current!!.textureId
+            // Keep vector search and reconstruction in source pixels at every quality.
+            flow!!.draw(forward!!, width, height, mapOf("history_tex" to before, "source" to now) + gateTextures)
+            flow!!.draw(backward!!, width, height, mapOf("history_tex" to now, "source" to before) + gateTextures)
+            midpoint!!.draw(slot.target!!, width, height, mapOf("source" to now, "history_tex" to before,
+                "flow_forward" to forward!!.textureId, "flow_backward" to backward!!.textureId) + gateTextures, protection)
+        }finally{flowTimer?.end()}
+        return slot
     }
 
     private fun sceneHasMotion(gate: GlTextureFrameBuffer): Boolean {
@@ -206,6 +225,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     }
 
     override fun commit() {
+        staged = null
         finishSourceRead()
         val old = previous
         previous = current
@@ -216,17 +236,24 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         valid = true
     }
     override fun updateProtection(value: Int){protection=value}
-    override fun reset(){valid=false}
+    override fun reset(){valid=false;staged=null}
 
     override fun reduceWorkload(): Boolean {
-        quality = MotionQuality.entries.getOrNull(quality.ordinal + 1) ?: return false
+        val smaller = MotionQuality.entries.getOrNull(quality.ordinal + 1)
+        if (smaller != null) quality = smaller
+        else if (adaptive && !fastSearch) {
+            // At the texture floor, trim the search instead of shrinking the image further.
+            fastSearch = true
+            flow?.release()
+            flow = null
+        } else return false
         reset()
         return true
     }
 
     override fun diagnostics()=String.format(Locale.US,
-        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
-        width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
+        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional fastSearch=%s | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
+        width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,fastSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else "readback 32x18",
         if (fenceEnabled) "FENCE" else if (fenceFallback) "FINISH_FALLBACK" else "FINISH", fenceTimeouts)
@@ -252,8 +279,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
 }
 
 /** Shader pass with stable sampler bindings. All assets are original xCloudNative GLES code. */
-internal class LabGlPass(context: Context,asset: String){
-    private val shader=GlShader("attribute vec2 pos;varying vec2 tc;void main(){gl_Position=vec4(pos,0.,1.);tc=pos*.5+.5;}",TreatmentShaderDrawer.asset(context,asset))
+internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
+    private val shader=GlShader("attribute vec2 pos;varying vec2 tc;void main(){gl_Position=vec4(pos,0.,1.);tc=pos*.5+.5;}",prefix + TreatmentShaderDrawer.asset(context,asset))
     private val quad=GlUtil.createFloatBuffer(floatArrayOf(-1f,-1f,1f,-1f,-1f,1f,1f,1f))
     private val uniforms=HashMap<String,Int>()
     private fun u(name: String)=uniforms.getOrPut(name){runCatching {shader.getUniformLocation(name)}.getOrDefault(-1)}

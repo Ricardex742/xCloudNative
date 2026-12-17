@@ -12,7 +12,7 @@ enum class FrameGenerationPhase(private val source: String) {
     UNSUPPORTED("Indisponível neste aparelho ou modo"), NEXT_SESSION("Aplica na próxima partida"),
     POWER_SAVE("Pausada pela economia de energia"), THERMAL("Pausada por limite térmico do Android"),
     PROTECTED("Suspensa pela proteção de desempenho"), LATE("Quadros gerados fora do prazo"),
-    ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
+    UNAVAILABLE("Quadro intermediário indisponível"), ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
     val label get()=UiText.text(source)
 }
 
@@ -50,7 +50,13 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
 /** Rates describe our renderer pipeline, never the game's or the physical display's FPS. */
 data class FrameGenerationSnapshot(val phase: FrameGenerationPhase,val generated: Long=0,
     val submittedPerSecond: Double?=null,val drawsPerSecond: Double?=null,val generatedPerSecond: Double?=null) {
-    fun text()=UiText.text("Geração: {0} | gerados {1} | enviados/s {2} | desenhos/s {3}",
-        UiText.nested(phase.label),UiText.nested(generated),UiText.nested(rate(submittedPerSecond)),UiText.nested(rate(drawsPerSecond)))
+    fun text(targetFps: Int? = null, thermalLimit: Boolean = false): String {
+        val status = UiText.text("Geração: {0} | gerados {1} | enviados/s {2} | desenhos/s {3}",
+            UiText.nested(phase.label), UiText.nested(generated), UiText.nested(rate(submittedPerSecond)), UiText.nested(rate(drawsPerSecond)))
+        if (targetFps == null) return status
+        val target = if (thermalLimit) UiText.text("Meta de {0} FPS por limite térmico", UiText.nested(targetFps))
+            else UiText.text("Meta de {0} FPS", UiText.nested(targetFps))
+        return UiText.join(status, " | ", target)
+    }
     private fun rate(value: Double?)=value?.let { String.format(Locale.US,"%.1f",it) } ?: "n/d"
 }

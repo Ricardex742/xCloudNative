@@ -16,10 +16,15 @@ void main(){
  }
  vec4 f=texture2D(flow_forward,tc),b=texture2D(flow_backward,tc);
  vec2 forward=decode(f.xy),backward=decode(b.xy);
+ vec3 base=current(tc);
+ float confidence=min(f.z,b.z)*(1.-smoothstep(1.5,5.,length(forward+backward)));
+ // Later tests can only reduce confidence. Unreliable vectors cannot change this pixel.
+ if(confidence<.45){gl_FragColor=vec4(base,1.);return;}
  vec2 uvA=clamp(tc-.5*forward/frame_size,.5/frame_size,1.-.5/frame_size);
  vec2 uvB=clamp(tc-.5*backward/frame_size,.5/frame_size,1.-.5/frame_size);
- vec3 aColor=texture2D(history_tex,uvA).rgb,bColor=current(uvB),base=current(tc);
- float confidence=min(f.z,b.z)*(1.-smoothstep(1.5,5.,length(forward+backward)))*(1.-smoothstep(.04,.12,abs(y(aColor)-y(bColor))));
+ vec3 aColor=texture2D(history_tex,uvA).rgb,bColor=current(uvB);
+ confidence*=1.-smoothstep(.04,.12,abs(y(aColor)-y(bColor)));
+ if(confidence<.45){gl_FragColor=vec4(base,1.);return;}
  float mask=0.;vec2 px=1./frame_size;
  if(protection==1){
   float c=y(base),w=y(current(tc-vec2(px.x,0))),e=y(current(tc+vec2(px.x,0))),n=y(current(tc+vec2(0,px.y))),s=y(current(tc-vec2(0,px.y)));
@@ -30,6 +35,6 @@ void main(){
            max(box(tc,vec2(0),vec2(.35,.25)),box(tc,vec2(.65,0),vec2(1,.25))));
  }
  // Uncertain/occluded pixels keep the latest source; no blind full-frame blend.
- vec3 result=confidence>=.45?mix(aColor,bColor,.5):base;
+ vec3 result=mix(aColor,bColor,.5);
  gl_FragColor=vec4(mix(result,base,mask),1.);
 }

@@ -1175,11 +1175,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val initial = generationTarget(lab.frameGeneration)
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
-            MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate)},scheduler,
+            val adaptive = lab.frameGeneration == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+            MotionFrameSink(delivery,{GlesMotionInterpolator(context,eglBase.eglBaseContext,scheduler.handler,(drawer?.imageLab ?: lab).protection.ordinal,useFence=useFence,highRate=highRate,adaptive=adaptive)},scheduler,
                 sourceFps = lab.frameGeneration.sourceFps, initialTargetFps = initial.fps,
                 initialPause = initial.pause ?: FrameGenerationPhase.WAITING_DISPLAY,
                 suspendOnPerformance = lab.frameGeneration.suspendOnPerformance,
-                adaptiveCadence = lab.frameGeneration == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+                adaptiveCadence = adaptive)
         }else null
         // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
         // the original if a generated frame finished a few milliseconds late.
@@ -1312,7 +1313,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val state=it.snapshot()
             val requested=imageLab.enabled && imageLab.frameGeneration!=com.xcloud.tclnative.settings.ExperimentalFrameGeneration.OFF
             val resumedComparison=state.phase==FrameGenerationPhase.COMPARISON && imageComparison==ImageComparison.PROCESSED && imageLab.comparison==ImageComparison.PROCESSED
-            return (if(requested && (state.phase==FrameGenerationPhase.OFF || resumedComparison)) state.copy(phase=FrameGenerationPhase.NEXT_SESSION) else state).text()
+            if (requested && (state.phase == FrameGenerationPhase.OFF || resumedComparison))
+                return state.copy(phase = FrameGenerationPhase.NEXT_SESSION).text()
+            val target = it.targetFps.takeIf { fps -> it.acceptingGeneration && fps > interpolationMode.sourceFps }
+            val thermalLimit = Build.VERSION.SDK_INT >= 29 && interpolationMode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY &&
+                generationThermalStatus == PowerManager.THERMAL_STATUS_MODERATE
+            return state.text(target, thermalLimit)
         }
         if(!imageLab.enabled || imageLab.frameGeneration==ExperimentalFrameGeneration.OFF) return null
         val gl=(context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0

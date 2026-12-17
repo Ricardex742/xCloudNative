@@ -378,6 +378,111 @@ class MotionFrameSinkTest {
         }
     }
 
+    @Test fun highRateQueuesOnlyScheduledPairsAndRejectsStagedCutsAndRepeats() {
+        val clock = Clock()
+        val scheduled = mutableListOf<Long>()
+        val backend = object : Backend(clock) {
+            override fun prepareExpectedPair(frame: VideoFrame): ByteArray {
+                scheduled += frame.timestampNs
+                return prepare(frame)
+            }
+        }
+        val output = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+            sourceFps = 60, initialTargetFps = 90, suspendOnPerformance = false, adaptiveCadence = true)
+        fun pushLevel(level: Int) {
+            backend.signature = level
+            originals += clock.now
+            push(sink, clock.now)
+            clock.advance(16_666_667L)
+        }
+        repeat(65) { pushLevel(40 + it % 2 * 10) }
+        assertEquals(30L, sink.snapshot().generated)
+        assertEquals(30, scheduled.size)
+        assertEquals(originals.filterIndexed { i, _ -> i >= 6 && i % 2 == 0 }, scheduled)
+        pushLevel(50)
+        pushLevel(50) // Scheduled, but identical to the last frame.
+        assertEquals(originals.last(), scheduled.last())
+        assertEquals(30L, sink.snapshot().generated)
+        pushLevel(40) // The repeat did not consume the available presentation slot.
+        assertEquals(31L, sink.snapshot().generated)
+        pushLevel(50)
+        pushLevel(190) // Scheduled, but a cut.
+        assertEquals(originals.last(), scheduled.last())
+        assertEquals(31L, sink.snapshot().generated)
+        assertTrue(output.containsAll(originals))
+        assertEquals(0, backend.leases)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun repeatedMissesReduceWorkAndKeepEveryRealFrameAtNinetyAndSeventyFive() {
+        for (target in listOf(90, 75)) {
+            val clock = Clock()
+            val backend = object : Backend(clock) {
+                var attempts = 0
+                var elapsed = 16_000_000L
+                override fun interpolate(timestampNs: Long): MotionFrameResult {
+                    attempts++
+                    if (attempts == 1) return MotionFrameResult.Unavailable
+                    clock.now += elapsed
+                    return super.interpolate(timestampNs)
+                }
+            }
+            var reductions = 0
+            backend.onReduce = {
+                if (++reductions == 2) backend.elapsed = 3_000_000L
+                reductions <= 2
+            }
+            val originals = mutableListOf<Long>()
+            val output = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+                sourceFps = 60, initialTargetFps = target, suspendOnPerformance = false, adaptiveCadence = true)
+            repeat(140) { i ->
+                backend.signature = 40 + i % 2 * 10
+                originals += clock.now
+                push(sink, clock.now)
+                clock.advance(16_666_667L)
+            }
+            val sample = sink.sample(90f)
+            assertEquals(2, sample.workloadReductions)
+            assertEquals(8L, sample.missed)
+            assertEquals(7L, sample.late)
+            assertEquals(1L, sample.unavailable)
+            assertEquals(0L, sample.lateDuringPrepare)
+            assertTrue(sample.generated >= 22)
+            assertTrue(output.containsAll(originals))
+            assertTrue(output.zipWithNext().all { (a,b) -> a < b })
+            assertTrue(backend.buffers.all { it.refs == 0 })
+            sink.close()
+            clock.flush()
+        }
+    }
+
+    @Test fun exhaustedPreparationBudgetSkipsTheHandoffWithoutExtendingTheDeadline() {
+        val clock = Clock()
+        val backend = Backend(clock).apply { costNs = 13_000_000L }
+        val originals = mutableListOf<Long>()
+        val output = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+            sourceFps = 60, initialTargetFps = 75, suspendOnPerformance = false, adaptiveCadence = true)
+        repeat(45) { i ->
+            backend.signature = 40 + i % 2 * 10
+            originals += clock.now
+            push(sink, clock.now)
+            clock.advance(16_666_667L)
+        }
+        val sample = sink.sample(90f)
+        assertEquals(10L, sample.lateDuringPrepare)
+        assertEquals(sample.late, sample.lateDuringPrepare)
+        assertEquals(0L, sample.unavailable)
+        assertTrue(backend.buffers.isEmpty())
+        assertEquals(originals, output)
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun displayLimitSurvivesSlowWarmupAndRecoversAfterTemperatureAndPowerLimits() {
         val mode = com.xcloud.tclnative.settings.ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
         assertFalse(mode.suspendOnPerformance)

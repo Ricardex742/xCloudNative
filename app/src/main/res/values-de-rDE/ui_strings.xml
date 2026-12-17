@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"Diese Einstellung gehört zur ausgewählten Methode. Adaptives RCAS und USM bearbeiten die Helligkeit, um Rauschen und Halos zu begrenzen."</string>
     <string name="ui_c559eea667737d74" formatted="false">"Bildmethode auswählen"</string>
     <string name="ui_604124660b08c782" formatted="false">"Helligkeit, Kontrast und Sättigung sind gemeinsame Farbeinstellungen. Die Schärfung befindet sich unter Skalierung und Bildverarbeitung bei der gewählten Methode."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"Zusätzliche Filter — gemeinsam"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0% deaktiviert nur die Schärfung dieser Methode. Vergrößerung und zusätzliche Filter bleiben unabhängig. Beginnen Sie mit 25%."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"Dynamischer Hintergrund: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"Dynamischer Hintergrund"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Aktiviere das Labor, um die Frame-Generierung einzurichten."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Ohne Analyse ist für eine Verstärkung über 100 % ein Neustart der Sitzung nötig."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Einstellungen speichern für"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Dieses Spiel verwendet eine Kopie der Bildeinstellungen. Wenn du zum Gerätestandard zurückkehrst, wird diese Kopie gelöscht."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC hat H.265 abgelehnt. Diese Sitzung nutzt H.264."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox hat auf das H.265-Angebot nur mit H.264 geantwortet."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud unterstützt H.265 derzeit nicht. Diese experimentelle Einstellung speichern und zum nativen Renderer im adaptiven Modus wechseln?"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Schärfe: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Die Automatik passt die native Schärfe an dein Gerät an. Die einfache Schärfe des Profils hat Vorrang. Das Originalbild bleibt ungefiltert."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Die Automatik wählt zum Gerät passende Anfangswerte und pausiert Extras bei Leistungseinbußen. Temporale und neuronale Filter sind manuell. Eine Änderung aktiviert den benutzerdefinierten Modus."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"{0}-Standard"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud und Remote Play haben getrennte Bildeinstellungen. Individuelle Einstellungen für xCloud-Spiele bleiben erhalten."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"Dieses Spiel übernimmt zunächst die Standardeinstellungen von xCloud. Bei der Rückkehr zum Standard werden die individuellen Einstellungen dieses Spiels gelöscht."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"Zusätzliche Filter"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Zwischenbild nicht verfügbar"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Zielwert {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Temperaturlimit · Zielwert {0} FPS"</string>
 </resources>

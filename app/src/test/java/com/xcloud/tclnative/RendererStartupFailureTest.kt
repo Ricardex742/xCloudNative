@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.xcloud.tclnative.auth.XCloudSession
+import com.xcloud.tclnative.diagnostics.PlaybackOrigin
+import com.xcloud.tclnative.signaling.RemoteConsole
 import com.xcloud.tclnative.renderer.AiPqSurfaceRenderer
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.signaling.GameTitle
@@ -197,6 +199,53 @@ class RendererStartupFailureTest {
                 (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss()
                 controller.pause().stop().destroy()
             }
+        }
+    }
+
+    @Test fun rendererReceivesRemoteGameAndCloudDefaultsOnConsecutiveLaunches() {
+        val server = MockWebServer().apply { start() }
+        val controller = Robolectric.buildActivity(RejectingRendererActivity::class.java).setup()
+        val activity = controller.get()
+        val session = XCloudSession("test-token", server.url("/").toString(), "demo")
+        val signaling = XCloudSignalingClient(session)
+        val cloud = PlaybackSettingsStore(activity)
+        val remote = RemoteImageSettings(activity, cloud)
+        val game = GameImageSettings(activity, session.libraryAccountId, "demo", cloud)
+        val console = RemoteConsole.parse("""{"results":[{"serverId":"console","powerState":"On"}]}""").single()
+        val launchSession = MainActivity::class.java.getDeclaredMethod("launchPlayback",
+            XCloudSignalingClient::class.java, GameTitle::class.java, PlaybackOrigin::class.java, TouchMode::class.java,
+            RemoteConsole::class.java, RemotePlayProfileStore::class.java).apply { isAccessible = true }
+        fun attempt(id: String, target: RemoteConsole? = null) {
+            (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss()
+            val origin = if (target == null) PlaybackOrigin.CATALOG else PlaybackOrigin.REMOTE_PLAY
+            ReflectionHelpers.setField(activity, "currentSession", session)
+            launchSession.invoke(activity, signaling, GameTitle(id, id), origin, TouchMode.OFF, target, null)
+            // The launch plan is resolved. Do not start a catalog refresh after the injected failure.
+            ReflectionHelpers.setField(activity, "currentSession", null)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            do {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            } while (playback(activity).job?.isCompleted == false && System.nanoTime() < deadline)
+            assertTrue(playback(activity).job?.isCompleted == true)
+        }
+        try {
+            cloud.save(PlaybackSettings(fsr = FsrMode.FSR1))
+            ReflectionHelpers.setField(activity, "playbackSettings", cloud.read())
+            game.useGame(true)
+            game.update(game.read(), game.read().copy(fsr = FsrMode.LINHA_CLARA))
+            remote.update(remote.read(), remote.read().copy(fsr = FsrMode.PULSO_DE_COR))
+            attempt("remote-play", console)
+            attempt("demo")
+            attempt("other")
+            attempt("remote-play", console)
+            assertEquals(listOf(FsrMode.PULSO_DE_COR, FsrMode.LINHA_CLARA, FsrMode.FSR1, FsrMode.PULSO_DE_COR),
+                activity.attempted)
+            assertEquals(0, server.requestCount)
+        } finally {
+            (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss()
+            controller.pause().stop().destroy()
+            server.shutdown()
         }
     }
 

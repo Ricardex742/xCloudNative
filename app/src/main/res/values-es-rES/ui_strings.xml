@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"Este ajuste pertenece al método seleccionado. RCAS adaptativo y USM actúan sobre la luminancia para limitar ruido y halos."</string>
     <string name="ui_c559eea667737d74" formatted="false">"Elegir método de imagen"</string>
     <string name="ui_604124660b08c782" formatted="false">"Brillo, contraste y saturación son ajustes de color compartidos. La nitidez está en Escalado y tratamiento, junto al método elegido."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"Filtros adicionales — compartidos"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"El 0% desactiva solo la nitidez de este método. La ampliación y los filtros adicionales son independientes. Empieza con el 25%."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"Fondo dinámico: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"Fondo dinámico"</string>
@@ -1719,7 +1718,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Activa el laboratorio para configurar la generación de fotogramas."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Sin análisis, debes reiniciar la partida para subir la ganancia por encima del 100%."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Guardar ajustes en"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Este juego usa una copia de los ajustes de imagen. Volver a los valores del dispositivo elimina esa copia."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC rechazó H.265. Se usará H.264 en esta sesión."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox solo respondió con H.264 a la oferta de H.265."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud aún no admite H.265. ¿Guardar esta preferencia experimental y cambiar al renderizador nativo en modo Adaptativo?"</string>
@@ -1731,4 +1729,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Nitidez: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Automático adapta la nitidez nativa al dispositivo. La nitidez simple del perfil tiene prioridad. La imagen original se mantiene sin filtros."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Automático parte de niveles adecuados para el dispositivo y pausa los extras si baja el rendimiento. Los filtros temporal y neuronal son manuales. Cambiar un nivel activa el modo personalizado."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"Predeterminado de {0}"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud y Remote Play tienen ajustes de imagen independientes. Los juegos de xCloud con ajustes propios los conservan."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"Este juego comienza con una copia de los ajustes predeterminados de xCloud. Volver a los valores predeterminados elimina los ajustes propios del juego."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"Filtros adicionales"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Fotograma intermedio no disponible"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Objetivo de {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Objetivo de {0} FPS por límite térmico"</string>
 </resources>

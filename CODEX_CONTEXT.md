@@ -2,6 +2,19 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Ajustes de imagem do xCloud e do Remote Play
+
+- A 0.50.48 preserva o padrão do xCloud em `stream_preferences` e os ajustes individuais em `game_image_*` por conta e título. Na inicialização, `RemoteImageSettings` copia uma única vez os campos de imagem e a proporção para `remote_play_image`. O Remote Play usa um padrão por instalação. O identificador de exibição do console não identifica um jogo.
+- `MainActivity.playbackSettings` mantém a configuração global. `sessionImages` aplica o padrão remoto ou a personalização do título no lançamento, no menu e na retomada. O formato e a cor definidos nas opções de transmissão do xCloud ainda têm precedência na sessão. Rede, áudio, controles e escolha do renderizador mantêm os escopos anteriores.
+- Em `PortablePreferences`, o grupo Imagem inclui `image`, `remoteImage` e `games`. Restaurar arquivos anteriores sem `remoteImage` preserva a configuração remota. A proporção antiga em `stream` continua aceita.
+- Validar em aparelho físico a alternância entre uma partida do xCloud com personalização, outra sem personalização e uma sessão do console, inclusive após retomar a sessão salva. Usar o Renderizador Nativo para testar os filtros.
+
+## Prazos da geração de quadros
+
+- Em `AUTO_60_TO_DISPLAY`, após confirmar movimento, `MotionFrameSink` antecipa a síntese apenas quando o intervalo e o saldo de apresentação permitem um quadro extra. O resultado continua privado até validar a assinatura atual, o prazo e a sincronização da GPU. Um corte ou repetição descarta a previsão. Manter o limite de retenção do original e as proteções térmicas.
+- Quatro falhas seguidas de síntese ou pressão de processamento permitem reduzir o trabalho. Após o nível compacto, o shader `FG_FAST_SEARCH` preserva a busca central e testa deslocamentos longos axiais e diagonais até 32 pixels. A decisão de confiança ainda conserva o pixel mais recente nas áreas incertas. A verificação em Mesa cobre panorâmicas, bordas, cenas paradas e cortes.
+- O diagnóstico conserva `missed` e distingue `late`, `lateDuringPrepare` (subconjunto) e `unavailable`. Contadores ausentes em relatórios antigos ficam desconhecidos. Conferir em Android físico os envios, desenhos, prazos, latência e comportamento térmico com movimento contínuo e diferentes perfis. A meta exibida não mede a taxa física do painel.
+
 ## Filtros automáticos e TV Full HD
 
 - A 0.50.47 separa `autoFilters` de `autoNativeSharpness` em `PlaybackSettingsStore` e `GameImageSettings`. Os controles entram em automático por padrão. Na migração, manter os níveis manuais existentes. A intensidade do Perfil leve compartilha `sharpness`. Preservar o desvio da Imagem original, da comparação original, da Saída direta e da Compatibilidade.

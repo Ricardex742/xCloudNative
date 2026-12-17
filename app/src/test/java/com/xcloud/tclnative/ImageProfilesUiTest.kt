@@ -7,6 +7,8 @@ import android.widget.TextView
 import com.xcloud.tclnative.i18n.AppLanguage
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.*
+import com.xcloud.tclnative.renderer.FrameGenerationPhase
+import com.xcloud.tclnative.renderer.FrameGenerationSnapshot
 import com.xcloud.tclnative.ui.dashboard.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -46,7 +48,7 @@ class ImageProfilesUiTest {
             val live=PlaybackSettingsPanel(activity,game,{},{},{},{},liveVideoMode=VideoMode.ADAPTIVE,liveDirectOutput=false,
                 gameImageScope={ game.enabled }, switchImageScope={ game.useGame(!game.enabled) })
             live.showUpscaling()
-            click("Salvar ajustes em: Padrão do aparelho")
+            click("Salvar ajustes em: Padrão do xCloud")
             assertFalse(game.enabled)
             click("Este jogo")
             assertTrue(game.enabled)
@@ -104,11 +106,81 @@ class ImageProfilesUiTest {
             live.showUpscaling()
             click("Salvar ajustes em: Este jogo")
             assertEquals(automatic,game.read())
-            click("Padrão do aparelho")
+            click("Padrão do xCloud")
             assertFalse(game.enabled)
             assertEquals(global,game.read())
             latest().dismiss()
         } finally { c.pause().stop().destroy() }
+    }
+
+    @Test fun generationSummaryDistinguishesThermalTargetAndActualSubmissions() {
+        UiText.apply(org.robolectric.RuntimeEnvironment.getApplication(), AppLanguage.PORTUGUESE)
+        val state = FrameGenerationSnapshot(FrameGenerationPhase.UNAVAILABLE, submittedPerSecond = 59.8)
+        assertTrue(state.text(75, true).contains("Meta de 75 FPS por limite térmico"))
+        assertTrue(state.text(75, true).contains("enviados/s 59.8"))
+        assertTrue(state.text(90).contains("Quadro intermediário indisponível"))
+        assertFalse(state.text(90).contains("térmico"))
+        assertFalse(state.text().contains("Meta"))
+    }
+
+    @Test fun catalogAndLiveMenuEditTheSameRemoteDefaultWithoutChangingCloud() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            UiText.apply(activity, AppLanguage.PORTUGUESE)
+            val cloud = PlaybackSettingsStore(activity)
+            val original = PlaybackSettings()
+            cloud.save(original)
+            val remote = RemoteImageSettings(activity, cloud)
+            val catalog = PlaybackSettingsPanel(activity, cloud, {}, {}, {}, {}, remoteImageStore = remote)
+            catalog.showImage()
+            click("Salvar ajustes em: Padrão do xCloud")
+            click("Padrão do Remote Play")
+            assertEquals(original, remote.read())
+            click("Proporção:")
+            click("Zoom")
+            click("Perfil de imagem:")
+            click("Dolby Vision Dark")
+            click("Intensidade:")
+            click("50%")
+            click("Nitidez simples:")
+            click("75%")
+            click("Filtros adicionais:")
+            click("Degradês:")
+            click("25%")
+            assertFalse(remote.read().autoFilters)
+            assertEquals(25, remote.read().imageTreatment.deband)
+            latest().dismiss()
+            catalog.showImage()
+            click("Laboratório de imagem: Automático")
+            click("Laboratório automático: Ativado")
+            assertFalse(remote.read().imageLab.autoToneLab)
+            latest().dismiss()
+            catalog.showImage()
+            click("Salvar ajustes em: Padrão do Remote Play")
+            click("Padrão do xCloud")
+            assertEquals(original, cloud.read())
+            click("Perfil de imagem:")
+            click("AMD FSR 1.0.2")
+            latest().dismiss()
+
+            val live = PlaybackSettingsPanel(activity, RemoteImageSettings(activity, cloud), {}, {}, {}, {},
+                liveVideoMode = VideoMode.ADAPTIVE, liveDirectOutput = false)
+            live.showUpscaling()
+            val targets = all(latest().body).filterIsInstance<TextView>().filter { it.text.contains("Salvar ajustes em") }
+            assertEquals("Salvar ajustes em: Padrão do Remote Play", targets.single().text.toString())
+            assertFalse(targets.single().isClickable)
+            assertEquals(VideoAspect.ZOOM, remote.read().aspect)
+            assertEquals(SdrTone.CINEMA_DARK, remote.read().imageTreatment.tone)
+            assertEquals(50, remote.read().imageTreatment.toneIntensity)
+            assertEquals(75, remote.read().imageTreatment.simpleSharpness)
+            click("Perfil de imagem:")
+            click("Dolby Vision Bright")
+            assertEquals(SdrTone.CINEMA_BRIGHT, remote.read().imageTreatment.tone)
+            assertEquals(ImageProfile.FSR, ImageProfiles.selected(cloud.read()))
+            assertEquals(VideoAspect.RATIO_16_9, cloud.read().aspect)
+            latest().dismiss()
+        } finally { controller.pause().stop().destroy() }
     }
 
     private fun all(v: View): List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()

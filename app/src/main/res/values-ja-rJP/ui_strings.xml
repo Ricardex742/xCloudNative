@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"選択した方式の設定です。適応型RCASとUSMは輝度を処理し、ノイズやハローを抑えます。"</string>
     <string name="ui_c559eea667737d74" formatted="false">"映像処理方式を選択"</string>
     <string name="ui_604124660b08c782" formatted="false">"明るさ、コントラスト、彩度は共通の色設定です。シャープネスは「拡大・映像処理」の選択した方式の項目にあります。"</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"追加フィルター — 共通"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0%はこの方式のシャープ処理だけを無効にします。拡大と追加フィルターは独立しています。まずは25%から試してください。"</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"動く背景: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"動く背景"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"ラボを有効にするとフレーム生成を設定できます。"</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"解析がオフの場合、ゲインを 100% より上げるにはセッションを再開してください。"</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定の保存先"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"このゲームでは画質設定のコピーを使用します。端末の既定値に戻すと、このゲームのコピーは削除されます。"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC が H.265 を拒否しました。このセッションでは H.264 を使用します。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"H.265 の提案に対し、Xbox は H.264 のみを返しました。"</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"現在、xCloud は H.265 に対応していません。この実験的な設定を保存して、適応モードのネイティブレンダラーに切り替えますか？"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"シャープネス：{0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"自動ではデバイスに合わせて標準のシャープネスを調整します。プロファイルの簡易シャープネスが優先されます。元の画像にはフィルターを適用しません。"</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"自動ではデバイスに応じて初期値を選び、性能が低下すると追加効果を一時停止します。時間フィルターとニューラルフィルターは手動です。値を変更するとカスタムに切り替わります。"</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"{0} の既定値"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud と Remote Play の映像設定は別々に保存されます。xCloud のゲームごとに設定した内容はそのまま使われます。"</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"最初に xCloud の既定値がこのゲームにコピーされます。既定値に戻すと、このゲーム専用の設定は削除されます。"</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"追加フィルター"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"中間フレームを利用できません"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"目標 {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"温度制限による目標 {0} FPS"</string>
 </resources>

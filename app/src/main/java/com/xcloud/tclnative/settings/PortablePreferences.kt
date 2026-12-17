@@ -22,11 +22,12 @@ internal class PortablePreferences(
     private val options = SessionOptionsStore(context, account).portablePreferences
     private val playback = PlaybackSettingsStore(context)
     private val types = playback.values(PlaybackSettings())
-    private val imageKeys = types.keys.filter { it.startsWith("image_") || it.startsWith("fsr_") ||
-        it.startsWith("reconstruction_") || it in setOf("contrast","sharpness","brightness","saturation","native_upscaling") }
+    private val remoteImage by lazy { RemoteImageSettings(context, playback) }
+    private val gameKeys = types.keys.filterTo(mutableSetOf(), ::isImageKey)
+    private val imageKeys = gameKeys + "aspect"
     private val controlKeys = types.keys.filter { it.startsWith("gyro_") || it in setOf("touch_mode","local_coop",
         "try_idle_gamepad_cadence","rumble","touch_rumble","desktop_input","mouse_sensitivity") }
-    private val streamKeys = types.keys - imageKeys.toSet() - controlKeys.toSet() - setOf("microphone", "session_report")
+    private val streamKeys = types.keys - imageKeys - controlKeys.toSet() - setOf("microphone", "session_report")
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val index = prefs(GameImageSettings.indexName(account))
     private val controller = prefs("controller_profiles")
@@ -47,8 +48,9 @@ internal class PortablePreferences(
         if (BackupGroup.FAVORITES in groups) result.put("owner", scope).put("favorites", JSONArray(library.favorites))
         if (BackupGroup.IMAGE in groups) {
             val games = JSONObject()
-            images().forEach { (id, store) -> games.put(id, JSONObject(store.all.filterKeys { it in imageKeys })) }
+            images().forEach { (id, store) -> games.put(id, JSONObject(store.all.filterKeys { it in gameKeys })) }
             result.put("image", JSONObject(globals.filterKeys { it in imageKeys })).put("games", games)
+            result.put("remoteImage", JSONObject(playback.values(remoteImage.read()).filterKeys { it in imageKeys }))
         }
         if (BackupGroup.STREAM in groups) {
             result.put("stream", JSONObject(globals.filterKeys { it in streamKeys }))
@@ -80,20 +82,26 @@ internal class PortablePreferences(
             repeat(list.length()) { require(validId(list.get(it) as String)) }
             counts[BackupGroup.FAVORITES] = list.length()
         }
+        require(!data.has("remoteImage") || data.has("image"))
         if (data.has("image")) {
             fields(data.getJSONObject("image"), imageKeys)
+            if (data.has("remoteImage")) {
+                val remote = data.getJSONObject("remoteImage")
+                require(remote.has("fsr_mode"))
+                fields(remote, imageKeys)
+            }
             val games = data.getJSONObject("games")
             require(games.length() <= 2000)
             for (key in games.keys()) {
                 require(validId(key))
                 val game = games.getJSONObject(key)
                 require(game.has("fsr_mode"))
-                fields(game, imageKeys)
+                fields(game, gameKeys)
             }
-            counts[BackupGroup.IMAGE] = 1 + games.length()
+            counts[BackupGroup.IMAGE] = games.length() + if (data.has("remoteImage")) 2 else 1
         }
         if (data.has("stream")) {
-            fields(data.getJSONObject("stream"), streamKeys)
+            fields(data.getJSONObject("stream"), streamKeys + "aspect") // Older backups kept the xCloud aspect here.
             val records = data.getJSONObject("options")
             val allowed = SessionOptionField.entries.map { it.key }
             for (key in records.keys()) {
@@ -146,14 +154,20 @@ internal class PortablePreferences(
         }
         val globals = prefs("stream_preferences")
         if (BackupGroup.IMAGE in selected) {
-            patch(globals, entries(data.getJSONObject("image"))) { it in imageKeys }
+            val cloud = entries(data.getJSONObject("image"))
+            patch(globals, cloud) { it in gameKeys || (it == "aspect" && it in cloud) }
+            // Version 1 backups may predate Remote Play image settings. Leave that default intact then.
+            if (data.has("remoteImage")) {
+                val remote = entries(data.getJSONObject("remoteImage")) + ("fsr_base_profile_migrated" to true)
+                patch(prefs(RemoteImageSettings.FILE), remote) { it in imageKeys }
+            }
             val games = data.getJSONObject("games")
             if (replace) images().forEach { (title, store) ->
-                if (!games.has(title)) patch(store, emptyMap()) { it in imageKeys }
+                if (!games.has(title)) patch(store, emptyMap()) { it in gameKeys }
             }
             for (id in games.keys()) {
                 val store = prefs(GameImageSettings.fileName(account,id))
-                patch(store, entries(games.getJSONObject(id)) + ("fsr_base_profile_migrated" to true)) { it in imageKeys }
+                patch(store, entries(games.getJSONObject(id)) + ("fsr_base_profile_migrated" to true)) { it in gameKeys }
             }
             patch(index, games.keys().asSequence().associateWith { true }) { true }
         }

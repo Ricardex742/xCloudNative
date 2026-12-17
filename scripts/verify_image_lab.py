@@ -234,6 +234,35 @@ for work_w,work_h,flow_w,flow_h in [(86,64,48,27),(64,48,32,18)]:
     _,shown=draw(composite,{'source':generated,'processed':generated},w,h,{'comparison':1})
     reduced_error=mse(shown,reference,20,w,h)
     verify(reduced_error<min(25,blend_error*.35),f'Reduced {work_w}x{work_h} motion tier lost the pan: {reduced_error}')
+# Exercise the display-limit fallback at the compact working size. Long pans
+# still need the extended candidates, and flat pixels must choose zero motion.
+fast_flow = program('fg-flow.frag', '#define FG_FAST_SEARCH 1\n')
+def compact_pan(search, source_tex):
+    params = {'frame_size': (w, h)}
+    fwd, _ = draw(search, {'history_tex': small_a, 'source': source_tex}, 32, 18, params)
+    rev, _ = draw(search, {'history_tex': source_tex, 'source': small_a}, 32, 18, params)
+    generated, _ = draw(interpolate, {'history_tex': small_a, 'source': source_tex,
+                                     'flow_forward': fwd, 'flow_backward': rev}, 64, 48, params)
+    _, shown = draw(composite, {'source': generated, 'processed': generated}, w, h, {'comparison': 1})
+    return shown
+
+for shift in (-24, -8, 8, 16, 24, 32):
+    expected = image(shift // 2)
+    source_tex = resample(texture(image(shift), w, h), 64, 48)
+    fast = compact_pan(fast_flow, source_tex)
+    full = compact_pan(flow, source_tex)
+    # Both reference crosses and the 4 px vector grid must stay inside the overlapping region.
+    margin = max(20, abs(shift) + 4)
+    error = mse(fast, expected, margin, w, h)
+    verify(error < 25, f'Fast search lost the {shift} px pan: {error}')
+    # The uncovered edge has no valid match. Compare to the full search there as well.
+    border = [4*(y*w+x) for y in range(h) for x in range(w) if x < margin or x >= w-margin]
+    def edge_error(pixels):
+        return sum((pixels[i]-expected[i])**2 for i in border)/len(border)
+    verify(edge_error(fast) <= 1.05*edge_error(full)+1, f'Edge regression on {shift} px pan')
+_, flat = draw(fast_flow, {'history_tex': ta, 'source': ta}, 32, 18, {'frame_size': (w, h)})
+verify(all(flat[i:i+3] == [128,128,255] for i in range(0,len(flat),4)),
+       'A repeated frame must select the zero vector with full confidence')
 # For native 30 fps the scene decision stays in a GPU texture. The same mask
 # skips flow work and makes the midpoint hold the previous frame across a cut.
 scene=program('fg-motion-gate.frag')

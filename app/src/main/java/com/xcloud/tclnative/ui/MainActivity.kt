@@ -376,7 +376,9 @@ open class MainActivity : Activity() {
         const val REQUEST_HUD_IMPORT=4105
         const val REQUEST_CAPTURE_EXPORT=4106
     }
-    private var gameImageSettings: GameImageSettings? = null
+    private lateinit var remoteImageSettings: RemoteImageSettings
+    private var sessionImages: ScopedImageSettings? = null
+    private fun sessionImage(base: PlaybackSettings) = sessionImages?.applyTo(base) ?: base
     private var previewComparison: ImageComparison? = null
     private var liveResolutionDialog: ConsoleDialog? = null
     private var gameMenuDialog: Dialog? = null
@@ -419,6 +421,7 @@ open class MainActivity : Activity() {
         ImmersiveWindow.apply(window,edgeToEdge=true)
         authenticator = createAuthenticator()
         settingsStore = PlaybackSettingsStore(this)
+        remoteImageSettings = RemoteImageSettings(this, settingsStore)
         playbackSettings = settingsStore.read()
         configureVideoOutput(playbackSettings)
 
@@ -722,7 +725,7 @@ open class MainActivity : Activity() {
     private fun refreshPlayingDisplay() {
         if (!sessionSaved && activeGame != null) {
             sessionSettings?.let { configureVideoOutput(it.copy(matchDisplayMode = playbackSettings.matchDisplayMode,
-                nativeUpscaling = surfaceRenderer.nativeUpscaling, fsr = playbackSettings.fsr), playing = true) }
+                nativeUpscaling = surfaceRenderer.nativeUpscaling, fsr = sessionImage(playbackSettings).fsr), playing = true) }
         }
     }
 
@@ -1389,7 +1392,8 @@ open class MainActivity : Activity() {
         val game=if (remotePlayReturn != null) null else activeGame ?: dashboard?.selectedGame
         fun back() { showSettings(session,returnPage,onBack) }
         return PlaybackSettingsPanel(this,settingsStore,
-            changed = ::applyPlaybackSettings,
+            changed = { applyPlaybackSettings(settingsStore.read()) },
+            remoteImageStore = remoteImageSettings,
             subscription = { openAccountPage("https://account.microsoft.com/services") },
             refresh = { renderGameDashboard(session) },
             soundOptions = ::showSound,
@@ -2029,7 +2033,7 @@ open class MainActivity : Activity() {
         val displayChanged = playbackSettings.matchDisplayMode != settings.matchDisplayMode
         val gainChanged = playbackSettings.audioGain != settings.audioGain
         playbackSettings=settings
-        val image = gameImageSettings?.applyTo(settings) ?: settings
+        val image = sessionImage(settings)
         applyLiveVideo(sessionOptionsSnapshot?.localImage(image) ?: image)
         if (displayChanged) refreshPlayingDisplay()
         if (gainChanged && webrtcClient?.setOutputGain(settings.audioGain) == false) {
@@ -2151,16 +2155,17 @@ open class MainActivity : Activity() {
         val touch=active && device.touchDevice && !screenOnly
         val client=webrtcClient
         val reload=reloadTransmission
-        val imageStore = gameImageSettings
+        val imageStore = sessionImages
+        val gameStore = imageStore as? GameImageSettings
         fun originalVisible() = (previewComparison ?: (imageStore ?: settingsStore).read().effectiveImageComparison()) == ImageComparison.ORIGINAL
-        val liveSettings=PlaybackSettingsPanel(this,imageStore ?: settingsStore,{ edited ->
+        val liveSettings=PlaybackSettingsPanel(this,imageStore ?: settingsStore,{
             if (generation == playbackGeneration) {
                 previewComparison = null
-                applyPlaybackSettings(if (imageStore?.enabled == true) settingsStore.read() else edited)
+                applyPlaybackSettings(settingsStore.read())
             }
         },{},{},{},
-            gameImageScope = imageStore?.let { store -> { store.enabled } },
-            switchImageScope = imageStore?.let { store -> {
+            gameImageScope = gameStore?.let { store -> { store.enabled } },
+            switchImageScope = gameStore?.let { store -> {
                 if (generation == playbackGeneration) {
                     previewComparison = null
                     store.useGame(!store.enabled)
@@ -3029,7 +3034,7 @@ open class MainActivity : Activity() {
         val phase = transmissionRecovery?.phase ?: return
         if (phase != TransmissionRecoveryState.Phase.ACTIVE && phase != TransmissionRecoveryState.Phase.WAITING_RETRY) return
         val configured = settingsStore.read()
-        val video = PlaybackLaunchPlan.resumedVideo(gameImageSettings?.applyTo(configured) ?: configured, settings, sessionOptionsSnapshot, remotePlayReturn != null)
+        val video = PlaybackLaunchPlan.resumedVideo(sessionImage(configured), settings, sessionOptionsSnapshot, remotePlayReturn != null)
         pendingResumeResolution = video.resolution.takeUnless { it == settings.resolution }
         controlPanel.visibility = View.GONE
         dashboard?.closeServiceMenu()
@@ -3314,10 +3319,10 @@ open class MainActivity : Activity() {
         gameControllerPrefix = currentSession?.takeUnless { remote }?.let { controllerProfiles.gamePrefix(it.libraryAccountId, titleId) }
         val consoleProfile = remoteConsole?.let { remoteProfiles?.read(it.serverId) } ?: RemotePlayProfile()
         previewComparison = null
-        gameImageSettings = currentSession?.takeUnless { remote }?.let {
+        sessionImages = if (remote) remoteImageSettings else currentSession?.let {
             GameImageSettings(this, it.libraryAccountId, titleId, settingsStore)
         }
-        val plan = PlaybackLaunchPlan.resolve(gameImageSettings?.applyTo(playbackBase) ?: playbackBase, storedOptions, game, inputDevice, remote,
+        val plan = PlaybackLaunchPlan.resolve(sessionImage(playbackBase), storedOptions, game, inputDevice, remote,
             touchChoice, savedTouchPreference, consoleProfile)
         screenOnly = remote && consoleProfile.screenOnly
         remoteTouchMode = if (inputDevice.touchDevice && playbackSettings.touchMode != TouchMode.OFF) TouchMode.VIRTUAL else TouchMode.OFF
@@ -4025,7 +4030,7 @@ open class MainActivity : Activity() {
                     gyro.stop();setDesktopCapture(false)
                     if(generation==playbackGeneration) {
                         sessionDesktopMode=DesktopInputMode.OFF;sessionSettings=null;sessionOptionsSnapshot=null
-                        gameImageSettings=null;previewComparison=null
+                        sessionImages=null;previewComparison=null
                     }
                     if (generation == playbackGeneration) {
                         if (!expiredWhileSaved) showCatalogReturn(game,pendingLoadingGame==null)

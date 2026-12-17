@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"선택한 방식의 설정입니다. 적응형 RCAS와 USM은 휘도를 처리하여 노이즈와 테두리 번짐을 제한합니다."</string>
     <string name="ui_c559eea667737d74" formatted="false">"영상 처리 방식 선택"</string>
     <string name="ui_604124660b08c782" formatted="false">"밝기, 대비, 채도는 공통 색상 설정입니다. 선명도는 확대 및 영상 처리에서 선택한 방식 옆에 있습니다."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"추가 필터 — 공통"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0%는 이 방식의 선명도만 끕니다. 확대와 추가 필터는 독립적으로 유지됩니다. 25%부터 시작하세요."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"동적 배경: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"동적 배경"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"실험실을 켜면 프레임 생성을 설정할 수 있습니다."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"분석이 꺼져 있으면 게인을 100% 넘게 높이려면 세션을 다시 시작해야 합니다."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"설정 저장 위치"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"이 게임은 화면 설정의 사본을 사용합니다. 기기 기본값으로 돌아가면 이 게임의 사본이 삭제됩니다."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC에서 H.265를 거부했습니다. 이번 세션에서 H.264를 사용합니다."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox가 H.265 제안에 H.264로만 응답했습니다."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"현재 xCloud는 H.265를 지원하지 않습니다. 이 실험 설정을 저장하고 적응형 모드의 기본 렌더러로 전환할까요?"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"선명도: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"자동 모드에서는 기기에 맞춰 기본 선명도를 조정합니다. 프로필의 단순 선명도가 우선합니다. 원본 이미지에는 필터를 적용하지 않습니다."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"자동 모드에서는 기기에 맞는 초기값을 선택하고 성능이 저하되면 추가 효과를 중지합니다. 시간 및 신경망 필터는 수동입니다. 값을 바꾸면 사용자 지정 모드로 전환됩니다."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"{0} 기본값"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud와 Remote Play의 화면 설정은 따로 저장됩니다. xCloud에서 게임별로 지정한 설정은 그대로 유지됩니다."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"이 게임은 xCloud 기본 설정의 복사본으로 시작합니다. 기본값으로 돌아가면 이 게임의 개별 설정이 삭제됩니다."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"추가 필터"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"중간 프레임을 사용할 수 없음"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"목표 {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"온도 제한으로 목표 {0} FPS"</string>
 </resources>

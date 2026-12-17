@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"This setting belongs to the selected method. Adaptive RCAS and USM work on luminance to limit noise and halos."</string>
     <string name="ui_c559eea667737d74" formatted="false">"Choose image method"</string>
     <string name="ui_604124660b08c782" formatted="false">"Brightness, contrast and saturation are shared color settings. Sharpening is in Upscaling and processing, alongside the selected method."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"Additional filters — shared"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0% disables only this method’s sharpening. Enlargement and additional filters remain independent. Start with 25%."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"Dynamic background: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"Dynamic background"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Enable the lab to configure frame generation."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"If analysis is off, restart the session to raise gain above 100%."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Save settings to"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"This game uses its own copy of the image settings. Returning to device defaults removes that copy."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC rejected H.265. Using H.264 for this session."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox only returned H.264 in response to the H.265 offer."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud does not currently support H.265. Save this experimental preference and switch to the native renderer in Adaptive mode?"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Sharpness: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Auto adapts native sharpness to your device. Simple sharpening in the profile takes priority. The original image stays unfiltered."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Auto starts with levels suited to your device and pauses extras if performance drops. Temporal and neural filters are manual. Changing a level switches to Custom."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"{0} default"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"xCloud and Remote Play have separate image settings. Games with custom xCloud settings keep using them."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"This game starts with a copy of the xCloud default. Switching back to the default removes the custom settings for this game."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"Additional filters"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Intermediate frame unavailable"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Target {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Thermal limit · target {0} FPS"</string>
 </resources>

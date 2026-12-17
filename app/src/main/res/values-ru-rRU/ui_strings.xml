@@ -882,7 +882,6 @@
     <string name="ui_8a16e0aa4971e729" formatted="false">"Эта настройка относится к выбранному методу. Адаптивный RCAS и USM обрабатывают яркость для ограничения шума и ореолов."</string>
     <string name="ui_c559eea667737d74" formatted="false">"Выбрать метод обработки"</string>
     <string name="ui_604124660b08c782" formatted="false">"Яркость, контраст и насыщенность — общие настройки цвета. Резкость находится в разделе «Масштабирование и обработка» рядом с выбранным методом."</string>
-    <string name="ui_2dc867123a3f77a9" formatted="false">"Дополнительные фильтры — общие"</string>
     <string name="ui_e823d8526c139e5f" formatted="false">"0% отключает только резкость этого метода. Увеличение и дополнительные фильтры независимы. Начните с 25%."</string>
     <string name="ui_75eb1f44a3b4507b" formatted="false">"Динамический фон: {0}"</string>
     <string name="ui_7e366ecca899c0da" formatted="false">"Динамический фон"</string>
@@ -1718,7 +1717,6 @@
     <string name="ui_8cc8266e524ca516" formatted="false" tools:ignore="UnusedResources">"Включите лабораторию для настройки генерации кадров."</string>
     <string name="ui_9d1f1488185c57f4" formatted="false" tools:ignore="UnusedResources">"Без анализа для усиления выше 100% нужно перезапустить сеанс."</string>
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Сохранить настройки для"</string>
-    <string name="ui_89cc6ad03f76efdd" formatted="false" tools:ignore="UnusedResources">"Для этой игры используется копия настроек изображения. При возврате к настройкам устройства эта копия удаляется."</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC отклонил H.265. В этом сеансе используется H.264."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"В ответ на предложение H.265 Xbox вернул только H.264."</string>
     <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"Сейчас xCloud не поддерживает H.265. Сохранить этот экспериментальный вариант и перейти на встроенный рендерер в адаптивном режиме?"</string>
@@ -1730,4 +1728,11 @@
     <string name="ui_39b94d1019d3bca9" formatted="false" tools:ignore="UnusedResources">"Резкость: {0}"</string>
     <string name="ui_ca08561b59f55c22" formatted="false" tools:ignore="UnusedResources">"Автоматический режим подбирает базовую резкость для устройства. Приоритет имеет простая резкость профиля. Исходное изображение остаётся без фильтров."</string>
     <string name="ui_fe87c4a897f3841f" formatted="false" tools:ignore="UnusedResources">"Автоматический режим подбирает начальные значения и при снижении производительности приостанавливает дополнительные эффекты. Временной и нейронный фильтры включаются вручную. Изменение уровня включает пользовательский режим."</string>
+    <string name="ui_0fd2468d8e94b9fc" formatted="false" tools:ignore="UnusedResources">"По умолчанию для {0}"</string>
+    <string name="ui_3cf8c6d3c6701a25" formatted="false" tools:ignore="UnusedResources">"Настройки изображения для xCloud и Remote Play хранятся отдельно. Игры xCloud сохраняют индивидуальные настройки."</string>
+    <string name="ui_b384de95a8b2076c" formatted="false" tools:ignore="UnusedResources">"Сначала для игры копируются стандартные настройки xCloud. При возврате к стандартным настройкам индивидуальные настройки этой игры удаляются."</string>
+    <string name="ui_ace748240b25ba3a" formatted="false" tools:ignore="UnusedResources">"Дополнительные фильтры"</string>
+    <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Промежуточный кадр недоступен"</string>
+    <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Цель {0} FPS"</string>
+    <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Ограничение по температуре · цель {0} FPS"</string>
 </resources>

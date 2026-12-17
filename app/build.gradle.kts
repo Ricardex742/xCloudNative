@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 215
-        versionName = "0.50.47-auto-filters"
+        versionCode = 216
+        versionName = "0.50.48-image-settings"
     }
 
     signingConfigs {
