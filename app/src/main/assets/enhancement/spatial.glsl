@@ -50,7 +50,6 @@ float peak(vec3 c){return max(max(abs(c.r),abs(c.g)),abs(c.b));}
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec2 trunc2(vec2 v){return sign(v)*floor(abs(v));}
 vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2(1.))).rgb;}
-/* ADAPTIVE_SHARPEN */
 #if SDR_TONE
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
 // cinema is uniform for the draw: 0 = HDR, 1 = bright room, 2 = dark room.
@@ -61,6 +60,9 @@ const float cinema=TV_CINEMA;
 #else
 uniform float cinema;
 #endif
+#endif
+/* ADAPTIVE_SHARPEN */
+#if SDR_TONE
 #ifdef TV_VERTEX_SCENE
 varying highp vec3 scene_params;
 #else

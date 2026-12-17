@@ -286,7 +286,8 @@ for value in (44,176):
 # All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"
 meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}
-checks+=len(meters)
+compact_meters={kind:program((meter_dir/f"meter-compact-{kind}.frag").read_text()) for kind in meters}
+checks+=len(meters)+len(compact_meters)
 def gray_patch(value):
     return texture([value,value,value,255]*256,16,16)
 def exposure(source, previous, response, matrix=IDENTITY):
@@ -294,6 +295,22 @@ def exposure(source, previous, response, matrix=IDENTITY):
     measured=draw(meters["rgb"],{"rgb_tex":source,"previous_scene":previous},1,1,
                   {"response":response},target=framebuffer(out),matrix=matrix)
     return out,measured[:3]
+# A 42-pixel repeating fence fits the metered width exactly seven times.
+# Brightness must remain stable as it moves past the camera. Exercise the
+# unsmoothed estimate so temporal damping cannot hide a sampling artifact.
+def verify_meter_pan(shader, tolerance):
+    target=framebuffer(texture(None,1,1))
+    previous=gray_patch(128)
+    levels=[]
+    for shift in range(42):
+        fence=texture([v for x in range(336) for v in
+                       ([28 if (x+shift)%42<14 else 185]*3+[255])],336,1)
+        levels.append(draw(shader,{"tex":fence,"previous_scene":previous},1,1,
+                           {"response":1.},target=target)[0])
+    verify(max(abs(v-133) for v in levels)<=tolerance, f"Exposure follows fence phase: {levels}")
+
+verify_meter_pan(meters["rgb"],4)
+verify_meter_pan(compact_meters["rgb"],4)
 black=gray_patch(0)
 dark,low=exposure(gray_patch(25),black,1.)
 bright,high=exposure(gray_patch(230),dark,1.)

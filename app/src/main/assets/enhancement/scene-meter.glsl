@@ -3,17 +3,29 @@
 uniform highp vec2 scene_x,scene_y;
 uniform sampler2D previous_scene;
 uniform float response;
+#ifdef METER_COMPACT
+const int count=34;
+const highp float stride=21.;
+#else
+const int count=144;
+const highp float stride=89.;
+#endif
 void main() {
     // R preserves the cinema key. G/B estimate shadow and highlight coverage
     // independently, so backlit shots differ from flat shots of the same mean.
     vec3 stats=vec3(0.);
-    for(int y=0;y<6;y++) for(int x=0;x<8;x++) {
-        highp vec2 offset=(vec2(float(x),float(y))+.5)/vec2(8.,6.)-.5;
-        vec3 rgb=sample(tc+.9*(scene_x*offset.x+scene_y*offset.y)).rgb;
+    // Fibonacci lattice: each axis covers all strata exactly once.
+    // Avoid sampling the same phase of passing fences or lane markings
+    // in every row. Positions stay fixed across frames on the 1x1 target.
+    for(int i=0;i<count;i++) {
+        highp float index=float(i);
+        highp vec2 offset=(vec2(index,mod(index*stride,float(count)))+.5)/float(count)-.5;
+        // Leave half a texel on each side even for an eight-texel crop.
+        vec3 rgb=sample(tc+.875*(scene_x*offset.x+scene_y*offset.y)).rgb;
         float luma=clamp(dot(rgb,vec3(.2126,.7152,.0722)),.04,.96);
         stats+=vec3(luma,1.-smoothstep(.07,.35,luma),smoothstep(.65,.93,luma));
     }
-    stats/=48.;
+    stats/=float(count);
     if(response<1.) {
         vec3 old=texture2D(previous_scene,vec2(.5)).rgb;
         // Ignore very small changes, then ease into a new scene without pumping on flashes.

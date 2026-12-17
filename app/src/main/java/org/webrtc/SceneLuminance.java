@@ -15,7 +15,13 @@ final class SceneLuminance {
     String code = TreatmentShaderDrawer.asset(context, "scene-meter.glsl");
     meters = new TextureDrawers<>(() -> new GlGenericDrawer(Fsr1Drawer.copyVertexShader(), code, new Params()) {
       @Override GlShader createShader(ShaderType type) {
-        return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(), fragment(code,type));
+        String vertex = Fsr1Drawer.copyVertexShader();
+        try {
+          return ImageShaderPreparation.compile(vertex, fragment(code, type));
+        } catch (RuntimeException unsupported) {
+          // Some GLES 2 compilers unroll the loop and exceed their instruction limit.
+          return ImageShaderPreparation.compile(vertex, compactFragment(code, type));
+        }
       }
     });
   }
@@ -24,6 +30,10 @@ final class SceneLuminance {
     return GlGenericDrawer.createFragmentShaderString(code, type)
         .replace("precision mediump float;", "precision highp float;")
         .replace("varying vec2 tc;", "varying highp vec2 tc;");
+  }
+
+  static String compactFragment(String code, GlGenericDrawer.ShaderType type) {
+    return fragment("#define METER_COMPACT 1\n" + code, type);
   }
 
   private final class Params implements GlGenericDrawer.ShaderCallbacks {

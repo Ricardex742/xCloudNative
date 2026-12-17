@@ -137,6 +137,39 @@ def motion_tests():
 
 
 
+def cinema_motion_tests():
+    # Independent luma detail with a small, nearly isoluminant 2x2 chroma
+    # error. Shift both through four phases so a fixed pixel mask cannot pass.
+    shader = program("\n#define SDR_TONE 1\n" + (ASSETS / "spatial.glsl").read_text(), True)
+    for cinema in (1., 2.):
+        def render(pixels):
+            return apply(shader, pixels, cinema=cinema, sharpness=1., tone_amount=1., auto_filter=.3)
+
+        for phase in range(4):
+            def surface(x, y):
+                return 122 + 19 * ((x + phase) // 3 % 2) + 13 * (y // 2 % 2)
+
+            def compressed(x, y):
+                sign = 1 if ((x + phase) // 2 + y // 2) % 2 else -1
+                value = surface(x, y)
+                return value + 7 * sign, value - 2 * sign, value - sign
+
+            clean = render(gray(surface))
+            result = render(image(compressed))
+            chroma_error = sum(abs((result[i] - result[i+1]) - (clean[i] - clean[i+1]))
+                               for i in range(0, len(clean), 4)) / (N*N)
+            assert chroma_error < 6, (cinema, phase, chroma_error)
+            assert max(clean[::4]) - min(clean[::4]) >= 32, "Lost supported surface detail"
+
+        line = render(gray(lambda x, y: 140 + 30 * (x == MID)))
+        assert line[INDEX] - line[0] >= 30, "Thin stroke lost contrast"
+        assert abs(line[INDEX-4] - line[0]) <= 4, "Dark rim next to a thin stroke"
+        star = render(gray(lambda x, y: 100 + 154 * (x == y == MID)))
+        assert star[INDEX] >= 250, "A bright point was mistaken for codec noise"
+        color = render(image(lambda x, y: (225, 32, 32) if x == MID else (29, 130, 226)))
+        assert color[INDEX] - color[INDEX+2] >= 175, "A saturated line bled into its background"
+
+
 def compression_tests():
     # The same 14-code difference can be a weak block step or a real line.
     # Move both through successive pixel phases. A grid-locked mask would
@@ -189,6 +222,7 @@ def compression_tests():
     print("Stable moving steps, thin strokes and mirrored temporal refinement passed")
 
 
+cinema_motion_tests()
 compression_tests()
 edge_tests()
 filter_tests()

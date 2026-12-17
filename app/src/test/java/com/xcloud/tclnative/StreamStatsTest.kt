@@ -66,6 +66,41 @@ class StreamStatsTest {
         RtcSample("pair1", "candidate-pair", video.timestampUs, mapOf("state" to "succeeded", "currentRoundTripTime" to 0.042)),
         RtcSample("pair2", "candidate-pair", video.timestampUs, mapOf("state" to "succeeded", "currentRoundTripTime" to 0.120)))
 
+    @Test fun quantizerUsesOnlyComparableH264Intervals() {
+        fun interval(sum: Long?, frames: Long = 660, mime: String = "video/H264",
+                     id: String = "h264", ssrc: Long = 5): Double? {
+            val collector = StreamStatsCollector()
+            val first = video(1_000_000.0)
+            val base = first.copy(values = first.values + mapOf("ssrc" to 5L, "qpSum" to 9000L))
+            assertNull(collector.collect(samples(base)).h264Qp)
+            val next = video(2_000_000.0, frames = frames)
+            val values = next.values + mapOf("ssrc" to ssrc, "codecId" to id) +
+                (sum?.let { mapOf("qpSum" to java.math.BigInteger.valueOf(it)) } ?: emptyMap())
+            return collector.collect(samples(next.copy(values = values)).map {
+                if (it.type == "codec") it.copy(id = id, values = mapOf("mimeType" to mime)) else it
+            }).h264Qp
+        }
+        assertEquals(25.5, interval(10530, mime = "video/h264")!!, 0.001)
+        assertEquals(51.0, interval(12060)!!, 0.001)
+        assertNull(interval(null))
+        assertNull(interval(10530, frames = 600))
+        assertNull(interval(10530, frames = 3))
+        assertNull(interval(15))
+        assertNull(interval(12061))
+        assertNull(interval(10530, mime = "video/VP9"))
+        assertNull(interval(10530, id = "other"))
+        assertNull(interval(10530, ssrc = 6))
+    }
+
+    @Test fun historyOmitsMissingQuantizerInsteadOfReportingPerfectQuality() {
+        val history = StreamDiagnosticHistory()
+        history.add(1000, StreamMetrics(), InputMetrics())
+        history.add(2000, StreamMetrics(h264Qp = 27.5), InputMetrics())
+        val samples = history.videoSamples()
+        assertFalse(samples.getJSONObject(0).has("h264Qp"))
+        assertEquals(27.5, samples.getJSONObject(1).getDouble("h264Qp"), 0.001)
+    }
+
     @Test fun firstSampleProvidesRealTotalsButDoesNotInventRates() {
         val result = StreamStatsCollector().collect(samples(video(1_000_000.0)))
         assertEquals(1920, result.width); assertEquals(1080, result.height)

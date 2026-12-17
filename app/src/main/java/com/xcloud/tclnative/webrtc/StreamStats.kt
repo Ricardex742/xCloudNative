@@ -23,7 +23,7 @@ data class StreamMetrics(
     val receivedFrames: Long? = null,
     val rawRtcDecodeMs: Double? = null, val mediaCodecDecodeMs: Double? = null,
     val localPresentationFps: Double? = null, val processCpuMsPerSecond: Double? = null,
-    val rendererRoute: String? = null
+    val rendererRoute: String? = null, val h264Qp: Double? = null
 ) {
     fun compactOverlay(input: InputMetrics): String {
         fun n(value: Double?, decimals: Int = 1) = value?.takeIf(Double::isFinite)
@@ -110,6 +110,15 @@ class StreamStatsCollector {
         val codec = codecSample?.text("mimeType")?.substringAfter('/')?.let {
             CodecPreference.label(it,CodecPreference.parseParameters(codecSample.text("sdpFmtpLine") ?: ""))
         }
+        // The receiver may omit qpSum on hardware decoders. Only compare
+        // decoded frames from the same H.264 stream over this interval.
+        val qp = if (decoded != null && decoded > 0 && old != null &&
+            codecSample?.text("mimeType").equals("video/H264", ignoreCase = true) &&
+            old.text("codecId") == video.text("codecId") &&
+            old.number("ssrc") == video.number("ssrc") &&
+            old.number("qpSum")?.let { it >= 0 } == true) {
+            delta("qpSum")?.div(decoded)?.takeIf { it in 0.0..51.0 }
+        } else null
         val transport = byId[video.text("transportId")]
         val selectedId = transport?.text("selectedCandidatePairId")
             ?: samples.firstOrNull { it.type == "transport" && it.text("selectedCandidatePairId") != null }?.text("selectedCandidatePairId")
@@ -139,7 +148,7 @@ class StreamStatsCollector {
             receivedPackets=received?.toLong(),totalReceivedVideoBytes=video.number("bytesReceived")?.takeIf { it>=0 }?.toLong(),
             videoStreamId=video.id,transportReceivedBytes=transport?.number("bytesReceived")?.takeIf { it>=0 }?.toLong(),
             transportSentBytes=transport?.number("bytesSent")?.takeIf { it>=0 }?.toLong(),transportId=transport?.id,
-            receivedFrames=delta("framesReceived")?.toLong()
+            receivedFrames=delta("framesReceived")?.toLong(), h264Qp=qp
         )
     }
 

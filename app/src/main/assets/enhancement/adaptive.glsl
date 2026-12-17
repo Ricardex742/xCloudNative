@@ -1,8 +1,32 @@
-// Luma-only finishing with coring and a local overshoot bound. Original project code (MIT).
+// Adaptive finishing with coring and a local overshoot bound. Original project code (MIT).
 /* LAB_DETAIL */
 float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  if(amount<=0.)return e;
+ #if SDR_TONE
+ // The preset uses simple sharpening. Keep H.264's coarser 4:2:0 color
+ // plane out of the luma boost and avoid sharpening weak color residuals.
+ // Disabled profiles are compiled without SDR_TONE.
+ if(mode==0 && cinema>0. && tone_amount>0.){
+  float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
+  float lo=min(min(yn,ys),min(yw,yr)),hi=max(max(yn,ys),max(yw,yr));
+  float span=hi-lo,across=max(abs(yn-ys),abs(yw-yr));
+  vec3 residual=e-.25*(n+s+w+r);
+  float fine=Y(residual);
+  vec3 fringe=residual-fine;
+  float quiet=clamp((.064-peak(fringe))*20.,0.,1.);
+  float gain=mix(-.43,1.35,clamp((span-5./255.)*23.,0.,1.));
+  gain=mix(gain,-.52,labSeam(span,across,fine));
+  // A bright isolated point can be a highlight. Do not dim it.
+  gain=max(gain,clamp(12.*abs(fine)-1.25,-.52,0.));
+  // Preserve supported detail within the local range. Limit outward
+  // halos to three codes without clipping real bright lines or text.
+  float limit=clamp(.081-.16*max(span,2.*abs(fine)),.042,.064);
+  float delta=clamp(gain*fine,-limit,limit);
+  delta=clamp(delta,min(lo-y,0.)-3./255.,max(hi-y,0.)+3./255.);
+  return clamp(e+amount*(delta-.67*quiet*fringe),0.,1.);
+ }
+ #endif
  if(mode==0)return clamp(e+labDetail(e,w,r,n,s,amount),0.,1.);
  float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
  float lowTap=min(min(yn,ys),min(yw,yr)),highTap=max(max(yn,ys),max(yw,yr));

@@ -82,6 +82,9 @@ class TreatmentShaderSpecializationTest {
             val fragment = SceneLuminance.fragment(meter,type)
             assertTrue(fragment.contains("varying highp vec2 tc"))
             File(folder,"meter-${type.name.lowercase()}.frag").writeText(fragment)
+            val compact = SceneLuminance.compactFragment(meter, type)
+            assertTrue(compact.contains("#define METER_COMPACT 1"))
+            File(folder,"meter-compact-${type.name.lowercase()}.frag").writeText(compact)
         }
         for(mask in (0..31) + (48..63)) {
             val options=TreatmentOptions(1,if(mask and 2!=0)25 else 0,if(mask and 1!=0)25 else 0,if(mask and 4!=0)25 else 0,if(mask and 8!=0)25 else 0,0,0,

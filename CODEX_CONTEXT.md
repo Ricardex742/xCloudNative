@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Streaming e perfis Cinema na 0.50.52
+
+- A nitidez simples de **Dolby Vision Bright** e **Dolby Vision Dark** separa o detalhe de luminosidade do resíduo de cor em `adaptive.glsl`. O ganho depende do apoio dos vizinhos e limita o halo a três níveis de 8 bits antes da curva SDR. A correção de cor recua em transições fortes. Reutiliza as cinco amostras do passe existente, inclusive no acabamento econômico da TV. Não há fila de vídeo, leitura de pixels na CPU ou quadro de espera adicional.
+- O medidor de exposição dos três perfis SDR usa uma malha de Fibonacci fixa no alvo de 1×1. A variante principal usa 144 pontos. `SceneLuminance` tenta 34 se o driver rejeitar o programa maior. A cadência de medição e a suavização permanecem iguais. O caminho sem medidor continua disponível.
+- A coleta periódica do WebRTC registra `h264Qp` no histórico local quando há dois contadores válidos de `qpSum` para o mesmo fluxo H.264. É a média por quadro decodificado no intervalo. A ausência do campo é normal em alguns decodificadores. Essa medida não altera os pedidos de bitrate, o playout ou a resolução escolhida.
+- A validação automatizada cobre padrões móveis de cor, contornos finos, pontos brilhantes, a exposição em cercas e reinícios dos contadores. Falta medir em TV física a cadência recebida, decodificada e apresentada em 1080p, além da latência entre comando e tela. Mesa e emuladores Android não confirmam essas métricas.
+
 ## Imagem em movimento na 0.50.51
 
 - A nitidez simples e a adaptativa comparam a diferença entre vizinhos opostos com o resíduo do centro. A correção de degraus fracos usa as amostras do passe existente, inclusive no acabamento compacto da TV. Manter o desvio de Imagem original e Saída direta.
