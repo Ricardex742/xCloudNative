@@ -16,6 +16,35 @@ import org.robolectric.annotation.Config
 class ScopedImageSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @Test fun thermalProtectionDefaultsOnAndRemainsLocalToTheSelectedImageSettings() {
+        val cloud=PlaybackSettingsStore(app)
+        val mode=ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+        cloud.save(PlaybackSettings(imageLab=ImageLabSettings(enabled=true,frameGeneration=mode)))
+        app.getSharedPreferences("stream_preferences",0).edit().remove("image_lab_generation_thermal_protection").commit()
+        val remote=RemoteImageSettings(app,cloud)
+        val game=GameImageSettings(app,"account","thermal",cloud)
+        game.useGame(true)
+        assertTrue(cloud.read().imageLab.generationThermalProtection)
+        fun disable(store: PlaybackSettingsEditor) {
+            val current=store.read()
+            store.update(current,current.copy(imageLab=current.imageLab.copy(generationThermalProtection=false)))
+            val saved=store.read()
+            assertFalse(saved.imageLab.generationThermalProtection)
+            for (profile in listOf(ImageProfile.CINEMA_BRIGHT,ImageProfile.CINEMA_DARK,ImageProfile.HDR)) {
+                val lab=ImageProfiles.apply(saved,profile).imageLab
+                assertEquals(mode,lab.frameGeneration)
+                assertFalse(lab.generationThermalProtection)
+            }
+        }
+        disable(game)
+        assertTrue(cloud.read().imageLab.generationThermalProtection)
+        assertTrue(remote.read().imageLab.generationThermalProtection)
+        disable(remote)
+        assertTrue(cloud.read().imageLab.generationThermalProtection)
+        assertFalse(RemoteImageSettings(app,cloud).read().imageLab.generationThermalProtection)
+        assertFalse(GameImageSettings(app,"account","thermal",cloud).read().imageLab.generationThermalProtection)
+    }
+
     @Test fun retiredPresetsMigrateIndependentlyOnDiskAndWhenImportedIntoLiveStores() {
         fun legacy(file: String, mode: String, strength: Int) {
             app.getSharedPreferences(file, 0).edit().clear().putString("fsr_mode", mode)

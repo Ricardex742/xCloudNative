@@ -63,7 +63,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
                 }
             }
             if (lab.enabled || automatic) {
-                if (!live) addGeneration(this, base) { this@ImageLabPanel.show() }
+                addGeneration(this, base) { this@ImageLabPanel.show() }
                 val comparison = if (automatic) base.effectiveImageComparison() else lab.comparison
                 addMenuItem(UiText.text("Comparação: {0}",UiText.nested(comparison.label))){
                     choose(UiText.text("Comparação"),UiText.text("Compara o mesmo quadro, mantendo os ajustes de cor. Original e Dividida suspendem a geração; reative-a na próxima partida."),
@@ -83,14 +83,35 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
     internal fun addGeneration(dialog: ConsoleDialog, base: PlaybackSettings, onReturn: () -> Unit) {
         val lab = base.imageLab
         val current = if (lab.enabled) lab.frameGeneration else ExperimentalFrameGeneration.OFF
-        dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
+        if (!live) dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
             choose(UiText.text("Geração de quadros"),UiText.join(
                 UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."), "\n",
-                UiText.text("Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Com alerta térmico moderado do Android, gera menos quadros. Com alerta grave, pausa até o nível baixar.")),
+                if (lab.generationThermalProtection)
+                    UiText.text("Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Com alerta térmico moderado do Android, gera menos quadros. Com alerta grave, pausa até o nível baixar.")
+                else UiText.text("Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Proteção térmica desativada. A geração ainda pausa em nível crítico ou com a economia de energia ativa.")),
                 ExperimentalFrameGeneration.entries.map {generation(it) to (it==current)}, onReturn) {
                     val selected = ExperimentalFrameGeneration.entries[it]
                     save(base,lab.copy(enabled=lab.enabled || selected!=ExperimentalFrameGeneration.OFF, frameGeneration=selected), onReturn)
                 }
+        }
+        if (current == ExperimentalFrameGeneration.OFF || android.os.Build.VERSION.SDK_INT < 29) return
+        val isProtected = lab.generationThermalProtection
+        val status = if (isProtected) UiText.text("Ativada") else UiText.text("Desativada")
+        dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Proteção térmica da geração · {0}", UiText.nested(status))) {
+            if (!isProtected) {
+                save(base,lab.copy(generationThermalProtection=true),onReturn)
+            } else {
+                settingsPanel(context, UiText.text("Desativar a proteção térmica da geração?"),
+                    ConsoleGlyph.SPEED, ConsolePanelPurpose.SETTINGS_LIST).apply {
+                    body.addView(text(UiText.text("O app poderá continuar gerando quadros mesmo com alertas térmicos moderados ou graves. Isso pode aquecer mais o aparelho, gastar mais bateria e causar quedas de FPS ou atraso nos comandos. A geração ainda pausa em nível crítico ou com a economia de energia ativa. As proteções do Android continuam funcionando."),18))
+                    focusFirst(addMenuItem(UiText.text("Cancelar"),onReturn))
+                    addMenuItem(UiText.text("Desativar proteção")) {
+                        save(base,lab.copy(generationThermalProtection=false),onReturn)
+                    }
+                    setOnCancelListener { onReturn() }
+                    show()
+                }
+            }
         }
     }
 

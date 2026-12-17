@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Controle térmico da geração na 0.50.55
+
+- Mantém as otimizações da 0.50.54. Em Android 10 ou superior com geração selecionada, o painel de Imagem e o Laboratório expõem a proteção térmica da geração. Desativar exige confirmação com foco inicial em Cancelar. Reativar é imediato. A preferência `image_lab_generation_thermal_protection` ausente equivale a ativada e segue o escopo de imagem do xCloud, Remote Play ou jogo.
+- `GenerationTarget.select` mantém o comportamento anterior por padrão. Com a proteção desligada, alertas moderados e graves deixam de limitar a interpolação. Nível crítico ou superior, economia de energia, janela inativa e taxa de tela incompatível continuam impedindo a geração. O app mantém a leitura térmica real nos diagnósticos. O controle não altera as proteções do sistema, o orçamento dos filtros nem as regras de prazo dos quadros.
+- A troca isolada durante uma sessão instalada recalcula a meta sem reiniciar a superfície ou limpar o orçamento de imagem. Os testes simulam estados térmicos, persistência e confirmação por controle remoto. Aquecimento, consumo de bateria, FPS físicos e resposta dos comandos ainda precisam de medição em aparelho real.
+
 ## Perfis em 1080p e geração até o limite na 0.50.54
 
 - Em grade nativa com nitidez simples e intensidade a 100%, o acabamento compacto de Dolby Vision Bright, Dolby Vision Dark e HDR10+ usa constantes para os ganhos máximos e omite ajustes manuais neutros. A medição da cena e a proteção de detalhes continuam ativas. Controles manuais fora do neutro, nitidez adaptativa, detalhes amplos, efeitos espaciais adicionais e o orçamento econômico preservam suas variantes. As curvas continuam sendo efeitos SDR.

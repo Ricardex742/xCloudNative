@@ -28,6 +28,48 @@ class ImageLabUiTest {
     private fun all(v: View): List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {all(v.getChildAt(it))}else emptyList()
     private fun latest()=ShadowDialog.getLatestDialog() as ConsoleDialog
     private fun click(text: String)=all(latest().body).filterIsInstance<TextView>().single {it.isClickable&&it.text.contains(text)}.performClick()
+    @Test fun thermalSwitchWarnsBeforeDisablingAndCanBeRestoredDuringPlayback() {
+        val controller=Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity=controller.get().apply { setContentView(FrameLayout(this)) }
+            UiText.apply(activity,AppLanguage.PORTUGUESE)
+            DashboardTheme.apply(activity,UiTheme.XBOX_SERIES)
+            val store=PlaybackSettingsStore(activity)
+            val mode=ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+            val lab=ImageLabSettings(enabled=true,frameGeneration=mode)
+            store.save(PlaybackSettings(imageLab=lab))
+            val updates=mutableListOf<PlaybackSettings>()
+            fun labels()=all(latest().body).filterIsInstance<TextView>().joinToString(" ") { it.text }
+            PlaybackSettingsPanel(activity,store,{updates+=it},{},{},{}).showImage()
+            click("Proteção térmica da geração · Ativada")
+            val warning=labels()
+            for (term in listOf("moderados ou graves","bateria","FPS","atraso nos comandos","nível crítico","Android"))
+                assertTrue(term,warning.contains(term))
+            click("Cancelar")
+            assertTrue(updates.isEmpty())
+            click("Proteção térmica da geração · Ativada")
+            latest().cancel()
+            assertTrue(updates.isEmpty())
+            click("Proteção térmica da geração · Ativada")
+            click("Desativar proteção")
+            assertEquals(lab.copy(generationThermalProtection=false),updates.single().imageLab)
+            assertFalse(PlaybackSettingsStore(activity).read().imageLab.generationThermalProtection)
+            click("Geração de quadros:")
+            assertTrue(labels().contains("Proteção térmica desativada"))
+            assertFalse(labels().contains("gera menos quadros"))
+            latest().dismiss()
+            PlaybackSettingsPanel(activity,store,{updates+=it},{},{},{},liveVideoMode=VideoMode.ADAPTIVE).showImage()
+            assertFalse(labels().contains("Geração de quadros:"))
+            click("Proteção térmica da geração · Desativada")
+            assertEquals(lab,updates.last().imageLab)
+            assertEquals(lab,store.read().imageLab)
+            latest().dismiss()
+        } finally {
+            DashboardTheme.apply(RuntimeEnvironment.getApplication(),UiTheme.GREEN)
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun allFeaturesHaveOneEntryAndRestoreOriginalAlsoDisablesTheLab(){
         val c=Robolectric.buildActivity(Activity::class.java).setup()
         try {

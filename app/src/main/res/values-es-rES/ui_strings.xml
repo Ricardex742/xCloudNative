@@ -1730,4 +1730,9 @@
     <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Fotograma intermedio no disponible"</string>
     <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Objetivo de {0} FPS"</string>
     <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Objetivo de {0} FPS por límite térmico"</string>
+    <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"En 60 → límite de pantalla, usa FPS de pantalla automáticos y una pantalla de más de 60 Hz. La generación se adapta a variaciones de 40 a 60 FPS y puede duplicar la entrada hasta 120 FPS. La protección térmica está desactivada. La generación aún se pausa en el nivel crítico o con el ahorro de energía activo."</string>
+    <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"Protección térmica de la generación · {0}"</string>
+    <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"¿Desactivar la protección térmica de la generación de fotogramas?"</string>
+    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"La aplicación podrá seguir generando fotogramas con alertas térmicas moderadas o graves. Esto puede aumentar la temperatura y el consumo de batería, reducir los FPS y retrasar los controles. La generación aún se pausa en el nivel crítico o con el ahorro de energía activo. Las protecciones de Android siguen activas."</string>
+    <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Desactivar protección"</string>
 </resources>

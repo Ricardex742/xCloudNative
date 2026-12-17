@@ -1729,4 +1729,9 @@
     <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Intermediate frame unavailable"</string>
     <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Target {0} FPS"</string>
     <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Thermal limit · target {0} FPS"</string>
+    <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"For 60 → display limit, set display FPS to Auto and use a screen above 60 Hz. Generation adapts to input between 40 and 60 FPS and can double it up to 120 FPS. Thermal protection is off. Generation still pauses at critical temperatures or when Battery Saver is on."</string>
+    <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"Frame generation thermal protection · {0}"</string>
+    <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Turn off thermal protection for frame generation?"</string>
+    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"The app may keep generating frames during moderate or severe thermal warnings. This can increase heat and battery drain, reduce FPS and delay your inputs. Generation still pauses at critical temperatures or when Battery Saver is on. Android’s safeguards stay active."</string>
+    <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Turn off protection"</string>
 </resources>

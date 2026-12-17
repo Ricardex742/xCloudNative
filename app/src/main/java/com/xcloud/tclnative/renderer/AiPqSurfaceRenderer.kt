@@ -308,7 +308,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         val ready = windowVisibility == VISIBLE && (mode.sourceFps != 60 || highRateWindow())
         return GenerationTarget.select(mode, activeDisplayHz, ready, power?.isPowerSaveMode == true,
-            generationThermalStatus)
+            generationThermalStatus, imageLab.generationThermalProtection)
     }
 
     private fun refreshGenerationRate() {
@@ -431,11 +431,20 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         else -> 1
     }
     fun setImageLab(value: ImageLabSettings) {
-        if(imageLab==value.bounded())return
+        val next=value.bounded()
+        if(imageLab==next)return
+        val protectionChanged=imageLab.generationThermalProtection != next.generationThermalProtection
+        if (protectionChanged && imageLab.copy(generationThermalProtection=next.generationThermalProtection)==next) {
+            // Live opt-in/out only changes the target. Preserve treatment budgets,
+            // interpolation history, surface size and the latest Android reading.
+            imageLab=next
+            refreshGenerationRate()
+            return
+        }
         // A temporary Original/Split comparison must not unlock a previously rejected tier.
         if (imageLab.autoToneLab != value.autoToneLab) toneLab.reset()
-        if (imageLab.copy(comparison=value.comparison) != value.bounded()) tvFilterBudget.reset()
-        imageLab=value.bounded()
+        if (imageLab.copy(comparison=next.comparison, generationThermalProtection=next.generationThermalProtection) != next) tvFilterBudget.reset()
+        imageLab=next
         imageLabLevel=requestedLabLevel(imageLab)
         fsrPerformance.reset();applyTreatmentBudget()
         updateOutputBuffer()
@@ -443,7 +452,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             frameInterpolation?.setEnabled(false, if (value.comparison != ImageComparison.PROCESSED)
                 FrameGenerationPhase.COMPARISON else FrameGenerationPhase.OFF)
             updateHighRateHint(false)
-        }
+        } else if (protectionChanged) refreshGenerationRate()
     }
     private val reconstructionController=ReconstructionController()
     private var requestedTreatment=ImageTreatmentSettings()
@@ -1307,7 +1316,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             if (requested && (state.phase == FrameGenerationPhase.OFF || resumedComparison))
                 return state.copy(phase = FrameGenerationPhase.NEXT_SESSION).text()
             val target = it.targetFps.takeIf { fps -> it.acceptingGeneration && fps > interpolationMode.sourceFps }
-            val thermalLimit = Build.VERSION.SDK_INT >= 29 && interpolationMode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY &&
+            val thermalLimit = imageLab.generationThermalProtection && Build.VERSION.SDK_INT >= 29 &&
+                interpolationMode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY &&
                 generationThermalStatus == PowerManager.THERMAL_STATUS_MODERATE
             return state.text(target, thermalLimit)
         }

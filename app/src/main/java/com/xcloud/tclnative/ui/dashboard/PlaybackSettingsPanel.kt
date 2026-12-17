@@ -513,7 +513,7 @@ class PlaybackSettingsPanel(
             addSetting(labTitle, UiText.text("Ative o laboratório para configurar a geração de quadros."), ConsoleGlyph.IMAGE) { lab.show() }
         } else {
             addMenuItem(ConsoleGlyph.IMAGE, labTitle) { lab.show() }
-            if (!live) lab.addGeneration(this, value, ::returnToImage)
+            lab.addGeneration(this, value, ::returnToImage)
         }
         val filters = when {
             value.autoFilters -> UiText.text("Automático")

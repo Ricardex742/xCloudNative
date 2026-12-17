@@ -1729,4 +1729,9 @@
     <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Промежуточный кадр недоступен"</string>
     <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Цель {0} FPS"</string>
     <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Ограничение по температуре · цель {0} FPS"</string>
+    <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"Для режима «60 → предел экрана» выберите автоматическую частоту кадров и экран с частотой выше 60 Гц. Генерация учитывает колебания от 40 до 60 FPS и может удвоить частоту до 120 FPS. Тепловая защита отключена. Генерация всё равно приостанавливается при критическом нагреве или в режиме энергосбережения."</string>
+    <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"Тепловая защита генерации кадров · {0}"</string>
+    <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Отключить тепловую защиту генерации кадров?"</string>
+    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"Приложение сможет продолжать генерацию кадров при умеренном и сильном нагреве. Это может усилить нагрев, ускорить разряд батареи, снизить FPS и увеличить задержку управления. При критическом нагреве или в режиме энергосбережения генерация всё равно приостанавливается. Защита Android остаётся активной."</string>
+    <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Отключить защиту"</string>
 </resources>

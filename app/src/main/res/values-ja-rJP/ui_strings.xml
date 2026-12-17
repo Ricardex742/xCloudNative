@@ -1729,4 +1729,9 @@
     <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"中間フレームを利用できません"</string>
     <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"目標 {0} FPS"</string>
     <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"温度制限による目標 {0} FPS"</string>
+    <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"「60 → 画面の上限」では表示 FPS を自動に設定し、60 Hz を超える画面を使用してください。40～60 FPS の変動に合わせて、入力の最大 2 倍（上限 120 FPS）まで補間します。温度保護はオフです。温度が危険なレベルに達した場合や省電力モードでは、フレーム生成を一時停止します。"</string>
+    <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"フレーム生成の温度保護 · {0}"</string>
+    <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"フレーム生成の温度保護をオフにしますか？"</string>
+    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"中程度または深刻な温度警告が出ても、アプリはフレーム生成を続ける場合があります。発熱やバッテリー消費が増え、FPS の低下や操作の遅れが生じることがあります。温度が危険なレベルに達した場合や省電力モードでは生成を一時停止します。Android の保護機能は引き続き有効です。"</string>
+    <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"保護をオフにする"</string>
 </resources>

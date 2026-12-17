@@ -1731,4 +1731,9 @@
     <string name="ui_1840c88eb5fe371c" formatted="false" tools:ignore="UnusedResources">"Quadro intermediário indisponível"</string>
     <string name="ui_14c16ee138ff6f46" formatted="false" tools:ignore="UnusedResources">"Meta de {0} FPS"</string>
     <string name="ui_ad990b2b526ad531" formatted="false" tools:ignore="UnusedResources">"Meta de {0} FPS por limite térmico"</string>
+    <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Proteção térmica desativada. A geração ainda pausa em nível crítico ou com a economia de energia ativa."</string>
+    <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"Proteção térmica da geração · {0}"</string>
+    <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Desativar a proteção térmica da geração?"</string>
+    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"O app poderá continuar gerando quadros mesmo com alertas térmicos moderados ou graves. Isso pode aquecer mais o aparelho, gastar mais bateria e causar quedas de FPS ou atraso nos comandos. A geração ainda pausa em nível crítico ou com a economia de energia ativa. As proteções do Android continuam funcionando."</string>
+    <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Desativar proteção"</string>
 </resources>

@@ -64,6 +64,14 @@ class PlaybackDisplayPreferenceTest {
             windowVisibility(View.VISIBLE)
             assertEquals(FrameGenerationPhase.THERMAL, renderer.generationSample()?.phase)
             assertEquals(3, renderer.generationSample()?.thermalStatus)
+            val lab = ImageLabSettings(enabled=true, frameGeneration=mode)
+            renderer.setImageLab(lab.copy(generationThermalProtection=false))
+            // The test window is limited to 60 Hz. Turning off the guard
+            // clears the thermal pause without inventing a faster display.
+            assertEquals(FrameGenerationPhase.WAITING_DISPLAY, renderer.generationSample()?.phase)
+            assertEquals(3, renderer.generationSample()?.thermalStatus)
+            renderer.setImageLab(lab)
+            assertEquals(FrameGenerationPhase.THERMAL, renderer.generationSample()?.phase)
             power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_LIGHT)
             windowVisibility(View.VISIBLE)
             assertEquals(FrameGenerationPhase.WAITING_DISPLAY, renderer.generationSample()?.phase)
@@ -75,6 +83,24 @@ class PlaybackDisplayPreferenceTest {
             power.setCurrentThermalStatus(PowerManager.THERMAL_STATUS_NONE)
             kotlinx.coroutines.runBlocking { renderer.release() }
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun disablingTheThermalGuardOnlyRemovesEarlyIntervention() {
+        for (mode in ExperimentalFrameGeneration.entries - ExperimentalFrameGeneration.OFF) {
+            fun target(status: Int?, hz: Float=120f, ready: Boolean=true, power: Boolean=false) =
+                GenerationTarget.select(mode,hz,ready,power,status,thermalProtection=false)
+            for (status in PowerManager.THERMAL_STATUS_MODERATE..PowerManager.THERMAL_STATUS_SEVERE) {
+                assertEquals(GenerationTarget(mode.targetFps(120f)), target(status))
+                assertEquals(FrameGenerationPhase.POWER_SAVE, target(status,power=true).pause)
+                assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(status,ready=false).pause)
+                if (mode.sourceFps==60) assertEquals(FrameGenerationPhase.WAITING_DISPLAY,target(status,60f).pause)
+                if (mode==ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY) assertEquals(GenerationTarget(90),target(status,90f))
+            }
+            for (status in PowerManager.THERMAL_STATUS_CRITICAL..PowerManager.THERMAL_STATUS_SHUTDOWN) {
+                assertEquals(GenerationTarget(mode.sourceFps,FrameGenerationPhase.THERMAL),target(status))
+            }
+            assertEquals(target(null),target(PowerManager.THERMAL_STATUS_NONE))
         }
     }
 

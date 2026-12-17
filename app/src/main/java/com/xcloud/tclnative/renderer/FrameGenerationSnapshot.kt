@@ -25,20 +25,24 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
         }
 
         fun select(mode: ExperimentalFrameGeneration, hz: Float?, windowReady: Boolean,
-                   powerSave: Boolean, thermalStatus: Int?): GenerationTarget {
+                   powerSave: Boolean, thermalStatus: Int?, thermalProtection: Boolean = true): GenerationTarget {
+            // Only the app's early intervention is optional. Never request extra
+            // frames under critical pressure, even if the user turned it off.
+            val pauseAt = if (thermalProtection) PowerManager.THERMAL_STATUS_SEVERE else PowerManager.THERMAL_STATUS_CRITICAL
+            val moderate = thermalProtection && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE
             val adaptive = mode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
             val target = mode.targetFps(hz ?: 0f)
             val pause = when {
                 !windowReady -> FrameGenerationPhase.WAITING_DISPLAY
                 powerSave -> FrameGenerationPhase.POWER_SAVE
-                thermalStatus != null && thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ->
+                thermalStatus != null && thermalStatus >= pauseAt ->
                     FrameGenerationPhase.THERMAL
-                !adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
+                !adaptive && moderate ->
                     FrameGenerationPhase.THERMAL
                 hz == null || hz < 59f || target <= mode.sourceFps -> FrameGenerationPhase.WAITING_DISPLAY
                 // Halve only the extra slots at moderate pressure. Keep the display request
                 // and all real frames so generation can recover without restarting playback.
-                adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
+                adaptive && moderate ->
                     return GenerationTarget(mode.sourceFps + (target - mode.sourceFps + 1) / 2)
                 else -> return GenerationTarget(target)
             }
