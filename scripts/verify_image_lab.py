@@ -38,7 +38,7 @@ def draw(p,textures,w,h,params=None):
     target=texture(None,w,h);f=uint();gen_fbo(1,C.byref(f));bind_fbo(0x8D40,f);attach(0x8D40,0x8CE0,0x0DE1,target,0)
     assert status(0x8D40)==0x8CD5
     use_program(p);viewport(0,0,w,h)
-    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,'graded_sdr':0,
+    params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,'graded_sdr':0,'reduced_search':0,
             'frame_size':(w,h),'stage_size':(w,h),'output_size':(w,h)}|(params or {})
     for key,value in params.items():
         u=uniform_location(p,key.encode())
@@ -195,12 +195,13 @@ verify(max(abs(x-expected) for x in reduced[::4])<=1,'Supersampling resolve is n
 
 # Textured pan of eight pixels: the midpoint must match a four-pixel pan,
 # outperforming a ghosted A/B blend in the interior. Source images are synthetic.
-def image(shift):
+def image(shift, dy=0):
     values=[]
     for y in range(h):
         for x in range(w):
             u=x-shift
-            values.append(round(125+35*math.sin(u*.21)+24*math.cos(y*.19)+18*math.sin((u+y)*.33)))
+            v=y-dy
+            values.append(round(125+35*math.sin(u*.21)+24*math.cos(v*.19)+18*math.sin((u+v)*.33)))
     return rgba(values)
 a=image(0);b=image(8);reference=image(4)
 ta=texture(a,w,h);tb=texture(b,w,h)
@@ -290,6 +291,23 @@ for reduced, search, previous, current, size in (
         _, original = draw(interpolate, textures, *size, settings)
         _, actual = draw(limit_midpoint, textures, *size, settings)
         verify(actual == original, f'Display-limit changed protection {protection} at {size}')
+# Switching the thermal budget must not require a new program or leave the
+# next full search stuck on the limited grid. Use off-axis motion so the
+# reference fields actually differ. Check both source orders and both paths.
+oblique = texture(image(24,8),w,h)
+for prefix in ("", display_prefix):
+    dynamic = program("fg-flow.frag", prefix)
+    compact = program("fg-flow.frag", prefix + "#define FG_FAST_SEARCH 1\n")
+    full = program("fg-flow.frag", prefix)
+    for before, after in ((ta, oblique), (oblique, ta)):
+        params = {"frame_size": (w,h)}
+        textures = {"source": after, "history_tex": before}
+        _, wide = draw(full,textures,32,18,params)
+        _, narrow = draw(compact,textures,32,18,params)
+        verify(wide != narrow, "Insufficient motion to test the two search patterns")
+        for limited in (0,1,1,0):
+            _, vectors = draw(dynamic,textures,32,18,params | {"reduced_search":limited})
+            verify(vectors == (narrow if limited else wide), "Thermal flow failed to change or recover")
 # For native 30 fps the scene decision stays in a GPU texture. The same mask
 # skips flow work and makes the midpoint hold the previous frame across a cut.
 scene=program('fg-motion-gate.frag')

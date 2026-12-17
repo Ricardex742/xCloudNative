@@ -315,6 +315,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val motion = frameInterpolation ?: return
         if (!motion.acceptingGeneration) return updateHighRateHint(false)
         val target = generationTarget(interpolationMode)
+        motion.updateThermalBudget(generationThermalStatus, imageLab.generationThermalProtection,
+            android.os.SystemClock.elapsedRealtime())
         motion.updateDisplayTarget(target.fps, target.pause ?: FrameGenerationPhase.WAITING_DISPLAY)
         updateHighRateHint(interpolationMode.sourceFps == 60 && highRateWindow() && windowVisibility == VISIBLE &&
             (target.pause == null || target.pause == FrameGenerationPhase.WAITING_DISPLAY))

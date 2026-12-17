@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Carga da geração de quadros na 0.50.56
+
+- Nas entradas de 60 FPS, após 12 pares quase idênticos em cadência estável, `FrameSignatureProbeGate` verifica dois originais consecutivos a cada cinco. O salto invalida o histórico. Os originais seguem imediatamente, inclusive em pausas por sobrecarga. Ao voltar o movimento, a geração precisa qualificar pares novos. O detector de 30 FPS em 60 mantém sua própria regra.
+- Em 60 → limite, 12 perdas de prazo ou indisponibilidades seguidas sem outro nível de redução disponível dão 120 ms de descanso ao interpolador. O app volta a tentar sozinho. `idleSkips` e `overloadSkips` nos diagnósticos contam entradas entregues sem preparar a interpolação nessas situações.
+- `MotionThermalBudget` usa as leituras existentes do Android. Com a proteção ligada, três segundos de alerta leve ou alerta moderado imediato ativam a busca reduzida. Após 12 segundos sem alerta o limite térmico da busca sai. A redução por desempenho é independente. Com a proteção desligada, permanecem os limites críticos e de energia da 0.50.55. A busca reduzida omite candidatos afastados fora dos eixos e diagonais e pode afetar a precisão em deslocamentos oblíquos. Os dois sentidos usam o mesmo programa e grade, sem recompilar ao trocar de busca.
+- As consultas de tempo da GPU para diagnóstico são amostradas a cada 16 usos de cada etapa. A medição de prazos continua por quadro. A janela de custo usa seleção dos maiores valores para o P95. As assinaturas dos modos com entrada de 60 FPS usam leitura compacta. Os testes cobrem transições, retomada, preservação de originais e equivalência do fluxo em GLES por software. Ainda falta medir consumo, temperatura, latência e cadência sustentada em aparelhos físicos.
+
 ## Controle térmico da geração na 0.50.55
 
 - Mantém as otimizações da 0.50.54. Em Android 10 ou superior com geração selecionada, o painel de Imagem e o Laboratório expõem a proteção térmica da geração. Desativar exige confirmação com foco inicial em Cancelar. Reativar é imediato. A preferência `image_lab_generation_thermal_protection` ausente equivale a ativada e segue o escopo de imagem do xCloud, Remote Play ou jogo.

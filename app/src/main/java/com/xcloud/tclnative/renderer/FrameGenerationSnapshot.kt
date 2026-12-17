@@ -51,6 +51,34 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
     }
 }
 
+/** Driven by the existing thermal samples on the UI thread, without polling per frame. */
+internal class MotionThermalBudget {
+    private var since = -1L
+    private var limited = false
+
+    private fun select(value: Boolean): Boolean {
+        since = -1L
+        limited = value
+        return value
+    }
+
+    fun observe(status: Int?, protection: Boolean, nowMs: Long): Boolean {
+        // Android before API 29 supplies no reading. Moderate pressure already
+        // changes the target, so apply the lighter search immediately as well.
+        val warm = when {
+            !protection || status == null -> return select(false)
+            status >= PowerManager.THERMAL_STATUS_MODERATE -> return select(true)
+            status >= PowerManager.THERMAL_STATUS_LIGHT -> true
+            else -> false
+        }
+        if (warm == limited) return select(limited)
+        if (since < 0 || nowMs < since) since = nowMs
+        // Ignore a transient light warning and require sustained cooling.
+        val delayMs = if (warm) 3_000L else 12_000L
+        return if (nowMs - since >= delayMs) select(warm) else limited
+    }
+}
+
 /** Rates describe our renderer pipeline, never the game's or the physical display's FPS. */
 data class FrameGenerationSnapshot(val phase: FrameGenerationPhase,val generated: Long=0,
     val submittedPerSecond: Double?=null,val drawsPerSecond: Double?=null,val generatedPerSecond: Double?=null) {

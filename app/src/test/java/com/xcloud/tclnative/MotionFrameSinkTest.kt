@@ -117,6 +117,140 @@ class MotionFrameSinkTest {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
 
+    @Test fun motionCostPercentileMatchesSortedHistoryIncludingTiesAndPartialWindows() {
+        val random = java.util.Random(2856L)
+        val values = DoubleArray(32)
+        repeat(200) {
+            for (count in 1..values.size) {
+                values[count-1] = random.nextInt(20).toDouble()
+                val reference = values.copyOf(count).sorted()[((count-1)*.95).toInt()]
+                assertEquals(reference,motionP95(values,count),0.0)
+            }
+        }
+    }
+
+    @Test fun stillHighRateScenesSkipCopiesKeepEveryOriginalAndResumeFromAdjacentFrames() {
+        for (adaptive in listOf(true,false)) for (hz in listOf(90,120)) {
+            val clock=Clock()
+            val backend=Backend(clock)
+            val output=mutableListOf<Long>()
+            val original=mutableListOf<Long>()
+            val sink=MotionFrameSink(VideoSink { output+=it.timestampNs },{backend},clock,
+                sourceFps=60,initialTargetFps=hz,adaptiveCadence=adaptive)
+            fun feed(level: Int) {
+                backend.signature=level
+                original+=clock.now
+                push(sink,clock.now)
+                clock.advance(16_666_667L)
+            }
+            repeat(600) { feed(40) }
+            assertEquals(original,output)
+            assertTrue(backend.prepared in 235..255)
+            assertEquals(backend.prepared,backend.committed)
+            assertTrue(sink.diagnostics().contains("idleSkips=${600-backend.prepared}"))
+            assertEquals(FrameGenerationPhase.ORIGINAL,sink.snapshot().phase)
+            val resumed=clock.now
+            repeat(60) { feed(54 + it%2*12) }
+            assertTrue(sink.snapshot().generated >= if (hz==120) 50L else 25L)
+            assertTrue(output.containsAll(original))
+            assertTrue(output.filterNot { it in original }.all { it > resumed })
+            assertTrue(output.zipWithNext().all { it.first < it.second })
+            assertEquals(0,backend.leases)
+            sink.close();clock.flush()
+        }
+    }
+
+    @Test fun idleProbesEndOnTimingDiscontinuityAndNeverHideASlowPan() {
+        val clock=Clock()
+        val backend=Backend(clock)
+        val sink=MotionFrameSink(VideoSink {},{backend},clock,sourceFps=60,
+            initialTargetFps=120,adaptiveCadence=true)
+        fun feed(level: Int) {
+            backend.signature=level
+            push(sink,clock.now)
+            clock.advance(16_666_667L)
+        }
+        repeat(13) { feed(40) }
+        val before=backend.prepared
+        feed(40)
+        assertEquals(before,backend.prepared)
+        clock.advance(24_000_000L)
+        feed(40)
+        assertEquals(before+1,backend.prepared)
+        repeat(60) { feed(41 + it%2) }
+        assertEquals(before+61,backend.prepared)
+        assertEquals(0L,sink.snapshot().generated)
+        sink.close();clock.flush()
+    }
+
+    @Test fun persistentOverloadBypassesAllGpuWorkBrieflyAndRecoversWithoutDroppingOriginals() {
+        val clock=Clock()
+        val backend=Backend(clock).apply { costNs=9_000_000L }
+        val output=mutableListOf<Long>()
+        val originals=mutableListOf<Long>()
+        val sink=MotionFrameSink(VideoSink { output+=it.timestampNs },{backend},clock,
+            sourceFps=60,initialTargetFps=120,suspendOnPerformance=false,adaptiveCadence=true)
+        val start=clock.now
+        fun feed() {
+            val next=start+originals.size*16_666_667L
+            clock.advance(next-clock.now)
+            backend.signature=40+originals.size%2*10
+            originals+=next
+            push(sink,next)
+            clock.flush()
+        }
+        repeat(17) { feed() }
+        assertEquals(12L,sink.sample(120f).missed)
+        val before=backend.prepared
+        repeat(7) { feed() }
+        assertEquals(before,backend.prepared)
+        assertEquals(originals,output)
+        assertTrue(sink.diagnostics().contains("overloadSkips=7"))
+        backend.costNs=1_000_000L
+        repeat(65) { feed() }
+        clock.advance(30_000_000L)
+        assertTrue(sink.snapshot().generated >= 58)
+        assertTrue(output.containsAll(originals))
+        assertTrue(output.zipWithNext().all { it.first < it.second })
+        assertEquals(0,backend.leases)
+        sink.close();clock.flush()
+    }
+
+    @Test fun heatLimitsSearchWithoutChangingFrameRateAndRespectsTheUsersSwitch() {
+        val clock=Clock()
+        val transitions=mutableListOf<Boolean>()
+        val backend=object : Backend(clock) {
+            override fun setThermalSearchLimit(limited: Boolean) { transitions+=limited }
+        }
+        val sink=MotionFrameSink(VideoSink {},{backend},clock,sourceFps=60,
+            initialTargetFps=120,suspendOnPerformance=false,adaptiveCadence=true)
+        var index=0
+        fun sample(ms: Long, status: Int?, protection: Boolean=true) {
+            sink.updateThermalBudget(status,protection,ms)
+            backend.signature=40+index++%2*10
+            push(sink,clock.now);clock.advance(16_666_667L)
+        }
+        sample(0,PowerManager.THERMAL_STATUS_LIGHT)
+        sample(2500,PowerManager.THERMAL_STATUS_LIGHT)
+        sample(3000,PowerManager.THERMAL_STATUS_NONE)
+        assertTrue(transitions.isEmpty())
+        sample(4000,PowerManager.THERMAL_STATUS_LIGHT)
+        sample(7000,PowerManager.THERMAL_STATUS_LIGHT)
+        sample(8000,PowerManager.THERMAL_STATUS_NONE)
+        sample(19999,PowerManager.THERMAL_STATUS_NONE)
+        assertEquals(listOf(true),transitions)
+        sample(20000,PowerManager.THERMAL_STATUS_NONE)
+        sample(21000,PowerManager.THERMAL_STATUS_MODERATE)
+        sample(21001,PowerManager.THERMAL_STATUS_MODERATE,false)
+        sample(22000,PowerManager.THERMAL_STATUS_SEVERE,false)
+        sample(23000,null)
+        assertEquals(listOf(true,false,true,false),transitions)
+        assertEquals(120,sink.targetFps)
+        assertEquals((index-5).toLong(),sink.snapshot().generated)
+        assertEquals(0,backend.resets)
+        sink.close();clock.flush()
+    }
+
     @Test fun displayLimitKeepsEvenSpacingWithJitterAndShortGpuSpikes() {
         val jitterUs = intArrayOf(0, 800, -600, 350, -300, 450, -850, 580, -550, 0, 600, -450, 0)
         for (target in listOf(90, 120)) for (mediaClock in listOf(false, true)) {

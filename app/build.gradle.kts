@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 223
-        versionName = "0.50.55-thermal-control"
+        versionCode = 224
+        versionName = "0.50.56-motion-load"
     }
 
     signingConfigs {

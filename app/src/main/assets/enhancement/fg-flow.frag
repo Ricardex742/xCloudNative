@@ -3,6 +3,11 @@ precision highp float;
 varying vec2 tc;
 uniform sampler2D source,history_tex,scene_mask;
 uniform int gate_scene;
+#ifdef FG_FAST_SEARCH
+const bool reduced_search=true;
+#else
+uniform bool reduced_search;
+#endif
 uniform vec2 frame_size;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
 #ifdef FG_DISPLAY_LIMIT
@@ -35,10 +40,9 @@ void main(){
  if(score==0.){gl_FragColor=vec4(vec2(128./255.),1.,1.);return;}
  for(int y=-4;y<=4;y++)for(int x=-4;x<=4;x++){
   if(x==0 && y==0)continue;
-#ifdef FG_FAST_SEARCH
-  // Preserve the dense central search and long axial/diagonal pans out to 32 px.
-  if((x>2 || x< -2 || y>2 || y< -2) && x!=0 && y!=0 && x!=y && x!= -y)continue;
-#endif
+  // A single linked program can return to the full grid after cooling.
+  // Keep the central search and long axial/diagonal pans out to 32 px.
+  if(reduced_search && (x>2 || x< -2 || y>2 || y< -2) && x!=0 && y!=0 && x!=y && x!= -y)continue;
   vec2 v=vec2(float(x),float(y))*8.;float c=cost(v),rank=c+length(v)*.000025;
   if(rank<score){score=rank;bestCost=c;best=v;}
  }
