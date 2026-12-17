@@ -103,7 +103,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             } else {
                 settingsPanel(context, UiText.text("Desativar a proteção térmica da geração?"),
                     ConsoleGlyph.SPEED, ConsolePanelPurpose.SETTINGS_LIST).apply {
-                    body.addView(text(UiText.text("O app poderá continuar gerando quadros mesmo com alertas térmicos moderados ou graves. Isso pode aquecer mais o aparelho, gastar mais bateria e causar quedas de FPS ou atraso nos comandos. A geração ainda pausa em nível crítico ou com a economia de energia ativa. As proteções do Android continuam funcionando."),18))
+                    body.addView(text(UiText.text("O app poderá continuar gerando quadros mesmo com alertas térmicos moderados ou graves. Isso pode aquecer mais o aparelho, gastar mais bateria e causar quedas de FPS ou atraso na resposta do controle. A geração ainda pausa em nível crítico ou com a economia de energia ativa. As proteções do Android continuam funcionando."),18))
                     focusFirst(addMenuItem(UiText.text("Cancelar"),onReturn))
                     addMenuItem(UiText.text("Desativar proteção")) {
                         save(base,lab.copy(generationThermalProtection=false),onReturn)

@@ -1732,6 +1732,6 @@
     <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"使用“60 → 屏幕上限”时，请将显示帧率设为自动，并使用刷新率高于 60 Hz 的屏幕。插帧可适应 40 到 60 FPS 的波动，最高可将输入帧率翻倍，且不超过 120 FPS。温度保护已关闭。温度达到危急级别或开启省电模式时仍会暂停插帧。"</string>
     <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"插帧温度保护 · {0}"</string>
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"要关闭插帧温度保护吗？"</string>
-    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"出现中度或严重温度警告时，应用仍可继续插帧。这可能导致设备更热、耗电增加、帧率下降或操作延迟。温度达到危急级别或开启省电模式时仍会暂停插帧。Android 的保护机制仍然有效。"</string>
+    <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"出现中度或严重温度警告时，应用仍可继续插帧。这可能导致设备更热、耗电增加、帧率下降或操作延迟。温度达到危急级别或开启省电模式时仍会暂停插帧。Android 的保护机制仍然有效。"</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"关闭保护"</string>
 </resources>

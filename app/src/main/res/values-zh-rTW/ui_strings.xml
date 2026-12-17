@@ -1732,6 +1732,6 @@
     <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"使用「60 → 螢幕上限」時，請將顯示幀率設為自動，並使用更新率高於 60 Hz 的螢幕。補幀可配合 40 到 60 FPS 的波動，最高可將輸入幀率加倍，上限為 120 FPS。溫度保護已關閉。溫度達到危急等級或開啟省電模式時仍會暫停補幀。"</string>
     <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"補幀溫度保護 · {0}"</string>
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"要關閉補幀溫度保護嗎？"</string>
-    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"出現中度或嚴重溫度警告時，應用程式仍可繼續補幀。這可能導致裝置更熱、耗電增加、幀率下降或操作延遲。溫度達到危急等級或開啟省電模式時仍會暫停補幀。Android 的保護機制仍然有效。"</string>
+    <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"出現中度或嚴重溫度警告時，應用程式仍可繼續補幀。這可能導致裝置更熱、耗電增加、幀率下降或操作延遲。溫度達到危急等級或開啟省電模式時仍會暫停補幀。Android 的保護機制仍然有效。"</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"關閉保護"</string>
 </resources>

@@ -1732,6 +1732,6 @@
     <string name="ui_e951154448af3624" formatted="false" tools:ignore="UnusedResources">"60 → 화면 한도 모드에서는 표시 FPS를 자동으로 설정하고 60 Hz를 초과하는 화면을 사용하세요. 40~60 FPS의 변동에 맞춰 입력의 최대 2배(최대 120 FPS)까지 생성합니다. 발열 보호가 꺼져 있습니다. 온도가 위험 수준에 도달하거나 절전 모드가 켜지면 프레임 생성이 일시 중지됩니다."</string>
     <string name="ui_8c2d8cce68f04afc" formatted="false" tools:ignore="UnusedResources">"프레임 생성 발열 보호 · {0}"</string>
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"프레임 생성 발열 보호를 끌까요?"</string>
-    <string name="ui_3ec53db8ce50a18e" formatted="false" tools:ignore="UnusedResources">"보통 또는 심각 수준의 발열 경고가 발생해도 앱이 프레임을 계속 생성할 수 있습니다. 발열과 배터리 사용량이 늘고 FPS가 떨어지거나 입력이 지연될 수 있습니다. 온도가 위험 수준에 도달하거나 절전 모드가 켜지면 생성이 일시 중지됩니다. Android의 보호 기능은 계속 작동합니다."</string>
+    <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"보통 또는 심각 수준의 발열 경고가 발생해도 앱이 프레임을 계속 생성할 수 있습니다. 발열과 배터리 사용량이 늘고 FPS가 떨어지거나 입력이 지연될 수 있습니다. 온도가 위험 수준에 도달하거나 절전 모드가 켜지면 생성이 일시 중지됩니다. Android의 보호 기능은 계속 작동합니다."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"보호 끄기"</string>
 </resources>

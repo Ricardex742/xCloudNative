@@ -28,21 +28,21 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
                    powerSave: Boolean, thermalStatus: Int?, thermalProtection: Boolean = true): GenerationTarget {
             // Only the app's early intervention is optional. Never request extra
             // frames under critical pressure, even if the user turned it off.
-            val pauseAt = if (thermalProtection) PowerManager.THERMAL_STATUS_SEVERE else PowerManager.THERMAL_STATUS_CRITICAL
-            val moderate = thermalProtection && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE
             val adaptive = mode == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
             val target = mode.targetFps(hz ?: 0f)
             val pause = when {
                 !windowReady -> FrameGenerationPhase.WAITING_DISPLAY
                 powerSave -> FrameGenerationPhase.POWER_SAVE
-                thermalStatus != null && thermalStatus >= pauseAt ->
+                thermalStatus != null && thermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL ->
                     FrameGenerationPhase.THERMAL
-                !adaptive && moderate ->
+                thermalProtection && thermalStatus != null && thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ->
+                    FrameGenerationPhase.THERMAL
+                thermalProtection && !adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
                     FrameGenerationPhase.THERMAL
                 hz == null || hz < 59f || target <= mode.sourceFps -> FrameGenerationPhase.WAITING_DISPLAY
                 // Halve only the extra slots at moderate pressure. Keep the display request
                 // and all real frames so generation can recover without restarting playback.
-                adaptive && moderate ->
+                thermalProtection && adaptive && thermalStatus == PowerManager.THERMAL_STATUS_MODERATE ->
                     return GenerationTarget(mode.sourceFps + (target - mode.sourceFps + 1) / 2)
                 else -> return GenerationTarget(target)
             }
