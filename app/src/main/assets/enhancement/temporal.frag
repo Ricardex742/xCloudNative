@@ -13,7 +13,7 @@ void main(){
  vec3 n=texture2D(source,clamp(tc+dy,0.,1.)).rgb;
  vec3 w=texture2D(source,clamp(tc-dx,0.,1.)).rgb,s=texture2D(source,clamp(tc-dy,0.,1.)).rgb;
  vec3 lo=min(c,min(min(r,n),min(w,s))),hi=max(c,max(max(r,n),max(w,s)));
- float best=100.;vec3 old=c;float motionConfidence=1.;
+ float motionConfidence=1.;
  vec2 aligned=tc;
  if(use_motion){
   vec4 motion=texture2D(motion_tex,tc);
@@ -22,14 +22,27 @@ void main(){
   motionConfidence=motion.z;
   if(any(lessThan(aligned,vec2(.5)/frame_size))||any(greaterThan(aligned,1.-vec2(.5)/frame_size)))motionConfidence=0.;
  }
- for(int i=0;i<5;i++){
-  vec2 d=i==0?vec2(0.):i==1?dx:i==2?-dx:i==3?dy:-dy;
-  vec3 h=previous(aligned+d);
-  float cost=abs(Y(h)-Y(c))+.35*(abs(Y(previous(aligned+d+dx))-Y(r))+abs(Y(previous(aligned+d+dy))-Y(n)));
-  if(cost<best){best=cost;old=h;}
- }
+ // Share the nine history taps across all five matches. A displaced
+ // candidate is checked on both sides perpendicular to its offset.
+ // Opposite pans get the same evidence. A close tie favors alignment.
+ vec3 mid=previous(aligned),east=previous(aligned+dx),west=previous(aligned-dx);
+ vec3 north=previous(aligned+dy),south=previous(aligned-dy);
+ float ne=Y(previous(aligned+dx+dy)),nw=Y(previous(aligned-dx+dy));
+ float se=Y(previous(aligned+dx-dy)),sw=Y(previous(aligned-dx-dy));
+ float l=Y(c),lr=Y(r),lw=Y(w),ln=Y(n),ls=Y(s);
+ vec4 taps=vec4(Y(east),Y(west),Y(north),Y(south));
+ vec4 match=abs(taps-l)+.35*(abs(vec4(ne,nw,ne,se)-vec4(ln,ln,lr,lr))+
+                           abs(vec4(se,sw,nw,sw)-vec4(ls,ls,lw,lw)));
+ float best=abs(Y(mid)-l)+.175*dot(abs(taps-vec4(lr,lw,ln,ls)),vec4(1.));
+ vec3 old=mid;
+ // Prefer the measured vector over a random one-pixel noise match.
+ match+=vec4(.005);
+ if(match.x<best){best=match.x;old=east;}
+ if(match.y<best){best=match.y;old=west;}
+ if(match.z<best){best=match.z;old=north;}
+ if(match.w<best){best=match.w;old=south;}
  vec3 change=abs(old-c);float colorChange=max(max(change.r,change.g),change.b);
- float confidence=(1.-smoothstep(.006,.035,best))*(1.-smoothstep(.025,.075,colorChange))*motionConfidence;
+ float confidence=(1.-smoothstep(.011,.038,best))*(1.-smoothstep(.021,.058,colorChange))*motionConfidence;
  float edge=Y(hi)-Y(lo);
  float weight=min(.35,strength)*confidence*(1.-smoothstep(.10,.30,edge));
  gl_FragColor=vec4(mix(c,clamp(old,lo,hi),weight),1.);

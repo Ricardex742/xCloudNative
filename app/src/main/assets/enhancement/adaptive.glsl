@@ -22,6 +22,11 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  // Restore soft transitions inside the local envelope. Strong edges and
  // shallow codec steps get a narrower outward margin, even at max strength.
  float margin=min(range*.15,(2.+4.*amount)*(1.-.67*smoothstep(.16,.42,range))/255.);
+ // Do not sharpen weak compression steps, even when automatic extras
+ // have paused. Symmetric detail and linear gradients retain their shape.
+ float across=max(abs(yn-ys),abs(yw-yr));
+ float residual=y-.25*(yn+ys+yw+yr);
+ delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,across,residual));
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.
  delta=clamp(delta,-min(min(e.r,e.g),e.b),1.-max(max(e.r,e.g),e.b));

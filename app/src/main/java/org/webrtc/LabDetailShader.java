@@ -13,6 +13,15 @@ final class LabDetailShader {
         float a=labY(w),b=labY(e),c=labY(n),f=labY(s);
         return max(max(a,b),max(c,f))-min(min(a,b),min(c,f));
       }
+      // A weak one-sided step has a gradient across one axis. Both sides of
+      // a thin stroke agree. Use a continuous weight, independent of screen
+      // position, so scrolling across codec block boundaries does not pulse.
+      float labSeam(float span,float across,float residual) {
+        // For one different tap the cross residual is exactly 1/4 of
+        // the step. Reject texture, where the other taps also vary.
+        float mismatch=abs(across-4.*abs(residual))+(span-across);
+        return clamp((22./255.-span)*31.875,0.,1.)*clamp((11./255.-mismatch)*(255./9.),0.,1.);
+      }
       // One gain controls four bounded corrections on the existing cross. Protect
       // thin HUD strokes, hard edges and real color transitions. No extra taps or history.
       uniform float auto_filter;
@@ -22,22 +31,19 @@ final class LabDetailShader {
         float dy=labY(residual);
         float span=labSpan(w,e,n,s);
         float energy=max(span,abs(dy)*2.);
-        float flatArea=1.-smoothstep(.008,.030,energy);
         float softEdge=1.-smoothstep(.035,.11,energy);
-        // Deband shallow steps, then remove compression residuals of up to a few codes.
-        float clean=mix(softEdge,.6,flatArea);
         // Limit AA to slanted edges. Opposite neighbors agree on straight strokes.
-        float horizontal=abs(labY(w-e)),vertical=abs(labY(n-s));
+        float horizontal=abs(labY(w)-labY(e)),vertical=abs(labY(n)-labY(s));
         float slope=min(horizontal,vertical);
         // Both ends of a real thin line agree along its axis. Unlike an isolated
         // error, the four neighbors still span the line and its background.
         float ridge=smoothstep(3./255.,10./255.,span-max(horizontal,vertical));
-        clean=max(clean,.55*(1.-smoothstep(.035,.08,abs(dy)))*(1.-smoothstep(.007,.025,span)));
-        clean*=1.-ridge;
+        // Smooth quantization chatter without adding a second edge detector.
+        float clean=max(softEdge,.55*(1.-smoothstep(.068,.146,energy)))*(1.-ridge);
         float aa=.4*smoothstep(.03,.11,slope)*(1.-smoothstep(.16,.32,energy));
-        float y=clamp(dy,-.025,.025)*max(clean,aa);
+        float y=clamp(dy,-.027,.027)*max(clean,aa);
         vec3 fringe=residual-dy;
-        float chroma=.5*softEdge*(1.-smoothstep(.018,.065,max(max(abs(fringe.r),abs(fringe.g)),abs(fringe.b))));
+        float chroma=.65*softEdge*(1.-smoothstep(.018,.065,max(max(abs(fringe.r),abs(fringe.g)),abs(fringe.b))));
         return clamp(color-auto_filter*(vec3(y)+fringe*chroma*(1.-ridge)),0.,1.);
       }
       vec3 labDetail(vec3 center,vec3 w,vec3 e,vec3 n,vec3 s,float amount) {
@@ -49,7 +55,9 @@ final class LabDetailShader {
         // Isolated, medium-strength block errors are common in bright gradients.
         // Keep the response to supported strokes independent of their brightness.
         float support=max(span,.48*peak-8./255.);
-        float gain=mix(-.48,1.,smoothstep(5./255.,16./255.,support));
+        float across=max(abs(labY(w)-labY(e)),abs(labY(n)-labY(s)));
+        float gain=mix(-.43,1.,smoothstep(5./255.,16./255.,support));
+        gain=mix(gain,-.52,labSeam(span,across,labY(d)));
         // A point with no neighboring support can be a star or a compression
         // spike. Keep the bright point without increasing its amplitude.
         gain=min(gain,smoothstep(0.,8./255.,span));

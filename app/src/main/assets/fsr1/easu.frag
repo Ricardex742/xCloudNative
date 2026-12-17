@@ -19,6 +19,7 @@ uniform vec2 source_step_y;
 uniform vec2 input_size;
 uniform vec2 output_size;
 uniform vec2 viewport_origin;
+uniform float auto_filter;
 vec3 loadPixel(vec2 p) {
     p=clamp(p,vec2(0.0),input_size-1.0);
 #ifdef FSR_DIRECT_INPUT
@@ -88,5 +89,21 @@ void main() {
     tap(color,weight,vec2(1.0,0.0)-pp,dir,lengths,lob,clp,g);
     tap(color,weight,vec2(1.0,2.0)-pp,dir,lengths,lob,clp,o);
     tap(color,weight,vec2(0.0,2.0)-pp,dir,lengths,lob,clp,n);
-    gl_FragColor=vec4(clamp(color/max(weight,1.0e-6),minimum,maximum),1.0);
+    vec3 result=clamp(color/max(weight,1.0e-6),minimum,maximum);
+    // Optional source-grid deblocking, including when no RCAS follows.
+    // The 12 taps are already available. Limit negative-lobe enhancement
+    // only across small jumps between two locally flat runs. A thin line
+    // or a ramp has an additional change just outside the central pair.
+    if(auto_filter>0.0) {
+        vec3 range=maximum-minimum;
+        float weak=1.-smoothstep(.042,.090,max(range.r,max(range.g,range.b)));
+        vec2 outer=abs(vec2(luma(e)-luma(f),luma(b)-luma(f)))
+                  +abs(vec2(luma(h)-luma(g),luma(n)-luma(j)))
+                  +abs(vec2(luma(i)-luma(j),luma(c)-luma(g)))
+                  +abs(vec2(luma(l)-luma(k),luma(o)-luma(k)));
+        float run=1.-smoothstep(.015,.065,dot(outer,abs(dir)));
+        vec3 linear=mix(mix(f,g,pp.x),mix(j,k,pp.x),pp.y);
+        result=mix(result,linear,weak*run*min(1.,auto_filter*2.));
+    }
+    gl_FragColor=vec4(result,1.0);
 }

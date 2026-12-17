@@ -136,6 +136,60 @@ def motion_tests():
     assert result == now
 
 
+
+def compression_tests():
+    # The same 14-code difference can be a weak block step or a real line.
+    # Move both through successive pixel phases. A grid-locked mask would
+    # flicker as the edge crosses a nominal H.264 block boundary.
+    src = (ASSETS / "spatial.glsl").read_text()
+    plain = program(src, True)
+    tone = program("\n#define SDR_TONE 1\n" + src, True)
+    recon = [program(f"\n#define RECON_LEVEL {i}\n" + (ASSETS / "reconstruction.glsl").read_text(), True)
+             for i in (1, 2, 3)]
+    lab = program((ASSETS / "lab-composite.frag").read_text())
+    for axis in (0, 1):
+        phases = {}
+        for pos in range(13, 18):
+            step = gray(lambda x, y: 146 + 14 * ((x, y)[axis] >= pos))
+            stroke = gray(lambda x, y: 146 + 14 * ((x, y)[axis] == pos))
+
+            def check(name, pixels):
+                row = pixels[(MID * N * 4):(MID + 1) * N * 4:4] if axis == 0 else pixels[MID*4::N*4]
+                assert row[0] < row[pos-1] <= row[pos] < row[-1], (name, row)
+                signature = row[pos-2:pos+2]
+                assert signature == phases.setdefault(name, signature), (name, pos, signature)
+
+            for mode in (0, 1, 2):
+                for auto in (0., .3):
+                    options = dict(sharpness=1., sharpen_mode=mode, auto_filter=auto)
+                    check(("native",mode,auto), apply(plain, step, **options))
+                    result = apply(plain, stroke, **options)
+                    assert result[4*(MID*N+pos if axis == 0 else pos*N+MID)] - result[0] >= 13
+                check(("tone",mode), apply(tone, step, tone_amount=1., cinema=float(mode),
+                                           sharpness=1., auto_filter=.3))
+            for i, shader in enumerate(recon):
+                check(("restore",i), apply(shader, step, reconstruction_strength=1.))
+            base = tex(step)
+            check("lab", draw(lab, {"source":base,"processed":base}, N, N))
+    # The temporal refiner must treat both pan directions alike. Use a
+    # non-symmetric texture and deterministic, independent codec noise.
+    temporal = program((ASSETS / "temporal.frag").read_text())
+    def render(sign, direction):
+        def plane(shift, seed):
+            def pattern(x, y):
+                q = x if direction > 0 else N-1-x
+                return 99 + (q + shift) % 13 + 2 * (y % 5) + (q*7 + y*11 + seed) % 5
+            return tex(gray(pattern))
+        return draw(temporal, {"source":plane(sign,3),"history_tex":plane(0,0)}, N, N,
+                    {"strength":.35})
+    for sign in (-1,1):
+        a, b = render(sign,1), render(sign,-1)
+        assert max(abs(a[4*(y*N+x)] - b[4*(y*N+N-1-x)]) for y in range(2,N-2)
+                   for x in range(2,N-2)) <= 1, "Motion refinement changed with pan direction"
+    print("Stable moving steps, thin strokes and mirrored temporal refinement passed")
+
+
+compression_tests()
 edge_tests()
 filter_tests()
 lab_tests()

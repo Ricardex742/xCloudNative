@@ -239,7 +239,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
         brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
         finishingMode=rcas && !nativeLuma?s.getUniformLocation("sharpening_mode"):-1;
-        automaticFilter=rcas?s.getUniformLocation("auto_filter"):-1;
+        automaticFilter=s.getUniformLocation("auto_filter");
         profileAmount=rcas?s.getUniformLocation("profile_amount"):-1;
         manualWeight=nativeLuma?s.getUniformLocation("manual_weight"):-1;
         adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
@@ -333,7 +333,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,plan.easuOnly?framebuffer[0]:upscaled.getFrameBufferId());
       if(plan.easuOnly && scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
     }
-    private static void setEasu(Pass pass,Fsr1Plan plan,int x,int y) {
+    private void setEasu(Pass pass,Fsr1Plan plan,int x,int y) {
+      // Only use the original sampling grid for enlargement. The native
+      // path goes through the existing single-pass finish.
+      boolean enlarged=plan.outputWidth>plan.inputWidth || plan.outputHeight>plan.inputHeight;
+      GLES20.glUniform1f(pass.automaticFilter,enlarged?automatic:0f);
       GLES20.glUniform2f(pass.output,plan.outputWidth,plan.outputHeight);
       GLES20.glUniform2f(pass.origin,x,y);
     }

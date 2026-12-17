@@ -84,6 +84,11 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   delta*=smoothstep(8./255.,24./255.,vote);
   margin=min(margin,range*.125);
  }
+ // Do not sharpen weak compression steps, even when automatic extras
+ // have paused. Symmetric detail and linear gradients retain their shape.
+ float across=max(abs(yn-ys),abs(yw-yr));
+ float residual=y-.25*(yn+ys+yw+yr);
+ delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,across,residual));
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.
  delta=clamp(delta,-min(min(e.r,e.g),e.b),1.-max(max(e.r,e.g),e.b));
@@ -117,15 +122,16 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float extra=dy*k/(1.-k)*smoothstep(.016,.038,span);
   extra=clamp(extra,min(0.,lowTap-y)-margin,max(0.,highTap-y)+margin);
   shift=mix(extra,shift,manual_weight);
+  vec2 across=abs(taps.xz-taps.yw);
+  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
   // No residual or chroma work after the automatic filter pauses.
   vec3 chroma=vec3(0.);
   if(automatic>0.) {
     float clean=automatic*(1.-smoothstep(.022,.089,range));
     vec3 fringe=(center-.25*(west+east+north+south))-dy;
-    vec2 across=abs(taps.xz-taps.yw);
     clean*=1.-smoothstep(.012,.04,span-max(across.x,across.y));
     shift-=dy*max(clean,.4*automatic*smoothstep(.03,.12,min(across.x,across.y))*(1.-hard));
-    chroma=clean*.5*clamp(fringe,-.012,.012);
+    chroma=clean*.65*clamp(fringe,-.018,.018);
   }
   shift=clamp(shift,-min(min(center.r,center.g),center.b),1.-max(max(center.r,center.g),center.b));
   return clamp(center+shift-chroma,0.,1.);
@@ -168,6 +174,15 @@ void main() {
         vec3 lobes=max(-hitMin,hitMax);
         float lobe=max(-0.1875,min(max(max(lobes.r,lobes.g),lobes.b),0.0))*rcas_strength*noise;
         color=(lobe*(b+d+f+h)+e)/(4.0*lobe+1.0);
+        // The stock mode also supports the optional cleanup. Its luma
+        // weights sum to two, so convert back to the normalized range.
+        if(auto_filter>0.) {
+            float span=.5*(max(max(bl,dl),max(fl,hl))-min(min(bl,dl),min(fl,hl)));
+            float across=.5*max(abs(bl-hl),abs(dl-fl));
+            float residual=.5*(el-.25*(bl+dl+fl+hl));
+            float seam=labSeam(span,across,residual);
+            color=mix(color,e,seam*min(1.,auto_filter*5.));
+        }
         }
         if(simple_sharpness>0.0) {
             vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);

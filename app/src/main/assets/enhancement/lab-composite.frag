@@ -20,7 +20,7 @@ uniform sampler2D history_tex,flow_tex;
 // Resolve at the actual output sample location. The previous source grid
 // may provide a closer sample than the two interpolated current pixels.
 // Only carry a bounded change in luminance across the SDR color transform.
-float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
+float reconstruct(vec3 raw,float c,float lo,float hi,float residual,float ridge){
  vec4 motion=texture2D(flow_tex,tc);
  vec2 offset=(motion.xy*255.-128.)/16.;
  vec2 uv=tc+offset/frame_size;
@@ -38,7 +38,9 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
  // At native size, stabilize only fluctuations which oppose the current
  // high-frequency residual. Never carry a uniform exposure change forward.
  float noise=(1.-smoothstep(.024,.079,range))*smoothstep(.001,.012,abs(residual));
- float stable=clamp(correction,min(0.,-residual),max(0.,-residual))*noise;
+ // A faint compression error should settle toward the neighborhood
+ // average, but never erase a thin feature shared by opposite taps.
+ float stable=clamp(correction,min(0.,-residual),max(0.,-residual))*noise*(1.-ridge);
  if(any(greaterThan(output_size,frame_size))){
   // Low-resolution compression errors spread to multiple output pixels.
   // Limit the historical contribution on enlarged cinema grades.
@@ -122,10 +124,17 @@ void main(){
  bool enlarged=graded_sdr==1 && any(greaterThan(output_size,frame_size));
  vec2 cleanup=enlarged ? vec2(.38,38./255.) : vec2(.24,21./255.);
  float clean=error*(cleanup.x*(1.-smoothstep(6./255.,cleanup.y,evidence)));
+ // Reuse source gradients to soften faint one-sided codec boundaries.
+ // A thin line has matching opposite taps, so it receives no extra blur.
+ float across=max(abs(w-e),abs(n-s));
+ float mismatch=abs(across-4.*abs(error))+(upper-lower-across);
+ float seam=clamp((22./255.-range)*31.875,0.,1.)*clamp((6./255.-mismatch)*63.75,0.,1.);
+ clean=mix(clean,.42*error,seam);
  // Keep the small, smooth variations that carry subpixel texture when enlarged.
  if(enlarged)clean*=smoothstep(2./255.,5./255.,abs(error));
  #ifdef LAB_TEMPORAL
- float temporal=reconstruct(raw,c,lo,hi,error);
+ float ridge=smoothstep(.012,.040,upper-lower-across);
+ float temporal=reconstruct(raw,c,lo,hi,error,ridge);
  if(scaler_only){
   gl_FragColor=vec4(clamp(enhanced+vec3(temporal*(1.-mask)),0.,1.),1.);
   return;

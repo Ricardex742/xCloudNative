@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Imagem em movimento na 0.50.51
+
+- A nitidez simples e a adaptativa comparam a diferença entre vizinhos opostos com o resíduo do centro. A correção de degraus fracos usa as amostras do passe existente, inclusive no acabamento compacto da TV. Manter o desvio de Imagem original e Saída direta.
+- Em ampliação, `Fsr1Drawer` fornece `auto_filter` também ao EASU. A correção usa a vizinhança de 12 amostras e funciona com ou sem o passe de nitidez. Com o automático desligado, os caminhos de referência EASU e RCAS preservam o comportamento da AMD. Os três níveis de restauração limitam ganho em bordas já nítidas. Nos padrões de teste, a restauração recupera melhor a borda desfocada. Em uma borda já nítida com compressão ainda pode haver perda pequena de fidelidade.
+- A estabilização temporal compartilha nove amostras do histórico entre cinco candidatos e testa os dois lados da correspondência. O Laboratório protege linhas finas ao corrigir flutuações. O controle de cadência e os limites da saída Full HD permanecem os da versão anterior. Nenhuma fila, espera pelo próximo quadro ou passagem de tela inteira foi acrescentada.
+- Os testes gráficos em Mesa incluem deslocamento dos degraus nas duas direções, linhas finas, mudança de cena, simetria temporal, perfis de cor e FSR em RGB e OES. Verificar a apresentação, a estabilidade de texturas e a latência de entrada em jogo real no aparelho. Comparar com a imagem original na mesma cena e conferir a superfície efetiva no diagnóstico.
+
 ## Perfis de imagem e saída da TV na 0.50.50
 
 - Em `AiPqSurfaceRenderer`, a proteção de Full HD também vale para `AUTO_60_TO_DISPLAY`. Com alvo de 60 Hz, o interpolador só encaminha originais e a janela de cadência pode pausar a limpeza automática. Preservar nitidez, intensidade e tamanho da superfície nas condições descritas no README. A geração de 30 para 60, as saídas explícitas e a recusa do tamanho pelo sistema conservam as restrições próprias.

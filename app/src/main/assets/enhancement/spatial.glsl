@@ -131,7 +131,8 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  // Do not put back a speck suppressed by manual sharpening. A real
  // stroke has supporting samples even when its center is excluded.
- float textureWeight=smoothstep(.018,.055,upper-lower)*(1.-smoothstep(.18,.40,span));
+ float seam=labSeam(upper-lower,max(abs(l-r),abs(u-d)),fine);
+ float textureWeight=smoothstep(.018,.055,upper-lower)*(1.-seam)*(1.-smoothstep(.18,.40,span));
  float limit=min(.024,span*.14);
  change+=clamp(detail,-limit,limit)*textureWeight*min(1.,envelope*8.);
 

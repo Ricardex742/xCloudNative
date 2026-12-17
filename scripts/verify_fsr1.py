@@ -552,6 +552,42 @@ for value in (42,176):
             delete_textures(1,C.byref(source))
             checks+=1
         assert samples[0]==samples[1]==samples[2],samples
+# Automatic EASU reuses the original footprint even if RCAS is off.
+# Verify both external and RGB inputs and keep reference mode exact.
+for delta in (16,112):
+    pixels=[c for y in range(8) for x in range(8) for c in (100+delta*(x>=4),)*3+(255,)]
+    rgb=texture(8,8,pixels,linear=True)
+    oes,image=external_texture(rgb)
+    reference=draw(app_easu,rgb,8,8,16,16)
+    expected=draw(app_easu,rgb,8,8,16,16,auto_filter=.3)
+    if delta==16:
+        assert expected[7*4]>reference[7*4] and expected[8*4]<reference[8*4]
+    else:
+        assert expected==reference,"Automatic EASU softened a hard edge"
+    for kind,handle,target in (("rgb",rgb,0x0DE1),("oes",oes,0x8D65)):
+        shader=direct_programs[kind]["easu"]
+        assert uniform_location(shader,b"auto_filter")>=0
+        actual=draw(shader,handle,8,8,16,16,auto_filter=.3,source_target=target,source_matrix=identity)
+        assert max(abs(a-b) for a,b in zip(actual,expected))<=1
+        assert draw(shader,handle,8,8,16,16,source_target=target,source_matrix=identity)==reference
+        if delta==16:
+            stock=draw(direct_programs[kind]["rcas"],handle,8,8,8,8,strength=1.,
+                       auto_filter=.3,source_target=target,source_matrix=identity)
+            unfiltered=draw(direct_programs[kind]["rcas"],handle,8,8,8,8,strength=1.,
+                            source_target=target,source_matrix=identity)
+            assert 0 < stock[16]-stock[12] < unfiltered[16]-unfiltered[12],kind
+            checks+=1
+        for variant in (compact_programs[kind][0],direct_programs[kind]["rcas"]):
+            out=draw(variant,handle,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                     simple_sharpness=1.,profile_amount=1.,auto_filter=.3,source_target=target,source_matrix=identity)
+            if delta==16:
+                assert out[0]<out[12]<=out[16]<out[28], (kind,out[:32:4])
+            else:
+                assert out[16]-out[12]>=delta,(kind,out[:32:4])
+            checks+=1
+        checks+=2
+    delete_textures(1,C.byref(oes));assert destroy_image(display,image)
+    delete_textures(1,C.byref(rgb))
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]
