@@ -34,7 +34,7 @@ while time.monotonic() < deadline:
         if not report["complete"]:
             raise SystemExit(report["error"])
         runs = report["runs"]
-        paths = ["ORIGINAL", "DIRECT", "SHARP_100", "LINHA_CLARA", "PULSO_DE_COR", "FSR1"]
+        paths = ["ORIGINAL", "DIRECT", "SHARP_100", "FSR1"]
         assert [r["path"] for r in runs] == paths + paths[::-1]
         errors = [r for r in runs if "error" in r]
         if errors:

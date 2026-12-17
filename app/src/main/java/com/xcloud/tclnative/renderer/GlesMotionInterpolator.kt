@@ -26,7 +26,7 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
     private var protection: Int, useFence: Boolean = false, highRate: Boolean = false,
-    private val adaptive: Boolean = false): MotionInterpolationBackend, NativeThirtyMotionBackend {
+    private val adaptive: Boolean = false, private val exchange: MotionTextureExchange? = null): MotionInterpolationBackend, NativeThirtyMotionBackend {
     private var egl: EglBase?=null
     private val frameDrawer=VideoFrameDrawer()
     private val copy=GlRectDrawer()
@@ -78,7 +78,9 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         // Queue the expected midpoint before the synchronous signature read. The GPU can
         // continue through flow and warp while the CPU checks the latest 32x18 thumbnail.
         // A speculative texture stays private until interpolate() verifies the handoff.
-        if (expectedPair && adaptive && valid) {
+        // With a GPU handoff, read the source signature first. A readback after drawing the
+        // midpoint can force the driver to drain the entire queue, defeating the fence.
+        if (expectedPair && adaptive && valid && exchange?.available != true) {
             staged = drawMidpoint()
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, signature!!.frameBufferId)
         }
@@ -125,7 +127,11 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         if (!valid || closing) return MotionFrameResult.Unavailable
         val slot = staged ?: drawMidpoint() ?: return MotionFrameResult.Unavailable
         val (workWidth, workHeight) = workingSize
-        if (!producerReady()) return MotionFrameResult.Unavailable
+        val id = slot.target!!.textureId
+        // The signature read has completed the decoder copy. Only the private midpoint is
+        // outstanding. Native 30 fps still needs the result of its GPU scene mask here.
+        val queued = !pendingSourceRead && !gpuCadence && exchange?.publish(id) == true
+        if (!queued && !producerReady()) return MotionFrameResult.Unavailable
         pendingSourceRead = false
         if (gpuCadence && !sceneHasMotion(checkNotNull(motionGate))) {
             // The mask is ready after the existing GPU handoff. Keep the full-sized original
@@ -137,8 +143,16 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             Matrix(),handler,yuv){
             // A rendered buffer is released on the renderer's current EGL context.
             // A dropped, never-drawn pending frame may be released without a context.
-            if(EGL14.eglGetCurrentContext()!=EGL14.EGL_NO_CONTEXT)GLES20.glFinish()
-            handler.post {slot.busy=false;finishClose()}
+            if (!queued && EGL14.eglGetCurrentContext() != EGL14.EGL_NO_CONTEXT) GLES20.glFinish()
+            handler.post {
+                if (queued && exchange?.recycle(id) == false) {
+                    // No proven return barrier. Delete rather than writing through a pending read.
+                    slot.target?.release()
+                    slot.target = null
+                }
+                slot.busy = false
+                finishClose()
+            }
         }
         // Scale the texture view at presentation, keeping the track's dimensions and Surface stable.
         val frame = if (workWidth == width && workHeight == height) VideoFrame(buffer, 0, timestampNs) else try {
@@ -256,7 +270,12 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,fastSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else "readback 32x18",
-        if (fenceEnabled) "FENCE" else if (fenceFallback) "FINISH_FALLBACK" else "FINISH", fenceTimeouts)
+        when {
+            exchange?.available == true -> "EGL_SERVER_WAIT"
+            fenceEnabled -> "FENCE"
+            fenceFallback || exchange != null -> "FINISH_FALLBACK"
+            else -> "FINISH"
+        }, fenceTimeouts)
     override fun close(released: () -> Unit){
         if(this.released){released();return}
         if(closing)return

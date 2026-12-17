@@ -5,7 +5,6 @@ import com.xcloud.tclnative.i18n.UiText
 /** Everyday choices describe one processing chain; advanced preferences remain readable as Custom. */
 enum class ImageProfile(private val source: String, val tone: SdrTone = SdrTone.OFF) {
     ORIGINAL("Imagem original"), LIGHT("Perfil leve"), FSR("AMD FSR 1.0.2"),
-    LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor"),
     HDR("HDR10+ simulado", SdrTone.HDR),
     CINEMA_BRIGHT("Dolby Vision Bright", SdrTone.CINEMA_BRIGHT),
     CINEMA_DARK("Dolby Vision Dark", SdrTone.CINEMA_DARK),
@@ -30,9 +29,6 @@ object ImageProfiles {
         if(value.imageTreatment.tone != SdrTone.OFF) return toneProfile(value.imageTreatment.tone)
         if(value.imageLab.hasImageEffects)return ImageProfile.CUSTOM
         val filters=value.imageTreatment
-        if(value.fsr.spatialProfile && !filters.active && value.sharpness==0) {
-            return if(value.fsr==FsrMode.LINHA_CLARA) ImageProfile.LINHA_CLARA else ImageProfile.PULSO_DE_COR
-        }
         if(value.fsr==FsrMode.OFF && value.sharpness==0 && !filters.active) {
             val manual = filters.simpleSharpness > 0 || value.saturation != 100 || value.brightness != 0 || value.contrast != 100
             return if (manual && !value.neutralOriginal) ImageProfile.CUSTOM else ImageProfile.ORIGINAL
@@ -76,8 +72,6 @@ object ImageProfiles {
             ImageProfile.LIGHT -> base.copy(sharpness=25,imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
             ImageProfile.FSR -> base.copy(fsr=FsrMode.FSR1,fsrSharpness=fsrLevel,
                 imageTreatment=base.imageTreatment.copy(sharpening=ImageSharpening.RCAS_LUMA))
-            ImageProfile.LINHA_CLARA -> base.copy(fsr=FsrMode.LINHA_CLARA,fsrSharpness=100)
-            ImageProfile.PULSO_DE_COR -> base.copy(fsr=FsrMode.PULSO_DE_COR,fsrSharpness=100)
             ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> base.copy(
                 imageTreatment = base.imageTreatment.copy(tone = profile.tone),
                 // Keep manual choices and any explicit frame generation opt-in. Auto tuning is session-only.
@@ -88,7 +82,7 @@ object ImageProfiles {
     fun intensity(value: PlaybackSettings)=when(selected(value)) {
         ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> value.imageTreatment.toneIntensity
         ImageProfile.LIGHT -> value.sharpness
-        ImageProfile.FSR, ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.fsrSharpness
+        ImageProfile.FSR -> value.fsrSharpness
         else -> 0
     }
     fun withIntensity(value: PlaybackSettings,amount: Int): PlaybackSettings {
@@ -97,7 +91,6 @@ object ImageProfiles {
             ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK -> value.copy(imageTreatment=value.imageTreatment.copy(toneIntensity=level))
             ImageProfile.LIGHT -> value.copy(sharpness=level)
             ImageProfile.FSR -> value.copy(fsrSharpness=level, savedFsrIntensity=level)
-            ImageProfile.LINHA_CLARA, ImageProfile.PULSO_DE_COR -> value.copy(fsrSharpness=level)
             else -> value
         }
     }
@@ -129,7 +122,7 @@ object ImageProfiles {
         directOutput -> value.copy(fsr = FsrMode.OFF, sharpness = 0, saturation = 100, brightness = 0, contrast = 100,
             imageTreatment = ImageTreatmentSettings(), reconstruction = ReconstructionSettings(),
             imageLab = ImageLabSettings(), imageComparison = ImageComparison.PROCESSED)
-        value.fsrSharpness == 0 && (value.fsr.spatialProfile || selected(value) == ImageProfile.FSR) ->
+        value.fsrSharpness == 0 && selected(value) == ImageProfile.FSR ->
             value.copy(fsr = FsrMode.OFF, imageTreatment = value.imageTreatment.copy(sharpening = ImageSharpening.LEGACY))
         else -> manualAdjustments(value)
     }

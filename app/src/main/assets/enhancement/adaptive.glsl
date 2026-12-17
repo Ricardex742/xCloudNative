@@ -19,7 +19,9 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   delta=Y((lobe*(n+s+w+r)+e)/(4.*lobe+1.))-y;
  }
  delta*=smoothstep(4./255.,9./255.,highTap-lowTap);
- float margin=(2.+4.*amount)/255.;
+ // Restore soft transitions inside the local envelope. Strong edges and
+ // shallow codec steps get a narrower outward margin, even at max strength.
+ float margin=min(range*.15,(2.+4.*amount)*(1.-.67*smoothstep(.16,.42,range))/255.);
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.
  delta=clamp(delta,-min(min(e.r,e.g),e.b),1.-max(max(e.r,e.g),e.b));

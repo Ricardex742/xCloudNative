@@ -344,6 +344,12 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     reason = "still or repeated image; original frame preserved"
                 }
                 ContentFrameCadence.Action.PASS -> {
+                    // A late callback often has a short counterpart. Both originals use
+                    // display time even when neither pair is safe to interpolate. Carry
+                    // only the fractional schedule, never extra frames across a cut.
+                    if (decision.carryTiming) {
+                        extraCredit = projectedCredit(decision.intervalNs).coerceIn(-1_000_000_000L, 2_000_000_000L)
+                    } else if (adaptive) extraCredit = 0
                     flushHeld(true)
                     engine.commit()
                     deliver(frame, false)

@@ -4,7 +4,7 @@ import com.xcloud.tclnative.webrtc.StreamMetrics
 
 /** Raises local output only after stable EGL submissions. A failed tier stays locked out. */
 internal class AutomaticImageQuality {
-    enum class Tier { LIGHT, HD, QHD, UHD }
+    enum class Tier { LIGHT, HD, QHD }
 
     var output = Tier.LIGHT
         private set
@@ -13,13 +13,13 @@ internal class AutomaticImageQuality {
         private set
 
     private var available = listOf(Tier.LIGHT)
-    private var limit = Tier.UHD
+    private var limit = Tier.QHD
     private val cadence = ImageCadenceWindow()
 
     fun reset() {
         output = Tier.LIGHT
         available = listOf(Tier.LIGHT)
-        limit = Tier.UHD
+        limit = Tier.QHD
         decision = "starting"
         resetCadence()
     }
@@ -53,7 +53,6 @@ internal class AutomaticImageQuality {
         val requiredMs = when (next) {
             Tier.LIGHT, Tier.HD -> 9_000
             Tier.QHD -> 12_000
-            Tier.UHD -> 20_000
         }
         if (cadence.stableMs < requiredMs) return false
         output = next

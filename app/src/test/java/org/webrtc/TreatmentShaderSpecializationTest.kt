@@ -11,6 +11,13 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TreatmentShaderSpecializationTest {
+    @Test fun interpolatedFramesReuseExposureUntilTheNextSourceSample() {
+        assertTrue(SceneLuminance.needsSample(0, 1, true))
+        assertFalse(SceneLuminance.needsSample(1, 80_000_000, false))
+        assertTrue(SceneLuminance.needsSample(1, 80_000_001, false))
+        assertFalse(SceneLuminance.needsSample(1, 90_000_001, true))
+    }
+
     @Test fun emittedRuntimeVariantsCanBeValidatedAgainstTheGenericShaderOnGles() {
         val c=RuntimeEnvironment.getApplication()
         val source=LabDetailShader.expand(TreatmentShaderDrawer.asset(c,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",TreatmentShaderDrawer.asset(c,"adaptive.glsl")))

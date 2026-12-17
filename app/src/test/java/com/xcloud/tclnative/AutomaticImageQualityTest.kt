@@ -33,11 +33,11 @@ class AutomaticImageQualityTest {
         sample(13)
         assertEquals(Tier.QHD, quality.output)
         sample(21)
-        assertEquals(Tier.UHD, quality.output)
+        assertEquals(Tier.QHD, quality.output)
     }
 
     @Test fun rollsBackWhenEglDropsFramesWhileTheStreamStillReceivesThem() {
-        quality.setAvailable(listOf(Tier.LIGHT, Tier.QHD, Tier.UHD))
+        quality.setAvailable(listOf(Tier.LIGHT, Tier.QHD))
         sample(13)
         assertEquals(Tier.QHD, quality.output)
         sample(5, frames = 22, stats = clean.copy(decodedFrames = 22))

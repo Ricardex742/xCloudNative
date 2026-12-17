@@ -16,6 +16,43 @@ import org.robolectric.annotation.Config
 class ScopedImageSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @Test fun retiredPresetsMigrateIndependentlyOnDiskAndWhenImportedIntoLiveStores() {
+        fun legacy(file: String, mode: String, strength: Int) {
+            app.getSharedPreferences(file, 0).edit().clear().putString("fsr_mode", mode)
+                .putInt("fsr_sharpness", strength).putInt("saturation", 110).commit()
+        }
+        legacy("stream_preferences", "LINHA_CLARA", 25)
+        legacy(RemoteImageSettings.FILE, "PULSO_DE_COR", 75)
+        legacy(GameImageSettings.fileName("owner","game"), "LINHA_CLARA", 0)
+        val cloud = PlaybackSettingsStore(app)
+        val remote = RemoteImageSettings(app, cloud)
+        val game = GameImageSettings(app, "owner", "game", cloud)
+        fun check(value: PlaybackSettings, level: Int) {
+            assertEquals(ImageProfile.FSR, ImageProfiles.selected(value))
+            assertEquals(level, value.fsrSharpness)
+            assertEquals(level, value.savedFsrIntensity)
+            assertEquals(110, value.saturation)
+        }
+        check(cloud.read(), 25)
+        check(remote.read(), 75)
+        check(game.read(), 0)
+        assertEquals(FsrMode.OFF, ImageProfiles.forRendering(game.read()).fsr)
+        game.useGame(true)
+        val backup = PortablePreferences(app, "owner", GameLibrary(app, "owner"), listOf("game"))
+        val groups = setOf(BackupGroup.IMAGE)
+        val data = backup.export(groups)
+        data.getJSONObject("image").put("fsr_mode", "PULSO_DE_COR").put("fsr_sharpness", 100)
+        data.getJSONObject("remoteImage").put("fsr_mode", "LINHA_CLARA").put("fsr_sharpness", 25)
+        data.getJSONObject("games").getJSONObject("game").put("fsr_mode", "PULSO_DE_COR")
+            .put("fsr_sharpness", 50).put("image_sdr_tone", "HDR")
+        backup.restore(data, groups, replace = true)
+        check(cloud.read(), 100)
+        check(remote.read(), 25)
+        assertEquals(FsrMode.FSR1, game.read().fsr)
+        assertEquals(50, game.read().savedFsrIntensity)
+        assertEquals(SdrTone.HDR, game.read().imageTreatment.tone)
+    }
+
     @Test fun upgradeCopiesTheDefaultOnceAndPreservesExistingGameFiles() {
         val cloud = PlaybackSettingsStore(app)
         val original = PlaybackSettings(

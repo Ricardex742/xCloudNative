@@ -13,12 +13,16 @@ data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phas
                             val timingSkips: Long = 0, val replaced: Long = 0,
                             val workloadReductions: Int = 0, val workP95Ms: Double? = null,
                             val sourceFps: Int? = null, val thermalStatus: Int? = null,
-                            val late: Long? = null, val unavailable: Long? = null, val lateDuringPrepare: Long? = null) {
+                            val late: Long? = null, val unavailable: Long? = null, val lateDuringPrepare: Long? = null,
+                            val gpuQueued: Long? = null, val gpuDrawn: Long? = null,
+                            val gpuDiscarded: Long? = null, val syncFailures: Long? = null) {
     internal fun json() = JSONObject().put("displayHz", displayHz.validMetric()).put("targetFps", targetFps)
         .put("phase", phase.name).put("generated", generated).put("preserved", preserved).put("missed", missed)
         .put("timingSkips", timingSkips).put("replaced", replaced)
         .put("workloadReductions", workloadReductions).put("workP95Ms", workP95Ms.validMetric())
         .put("sourceFps", sourceFps).put("thermalStatus", thermalStatus)
+        .put("gpuQueued", gpuQueued).put("gpuDrawn", gpuDrawn)
+        .put("gpuDiscarded", gpuDiscarded).put("syncFailures", syncFailures)
         .put("late", late).put("unavailable", unavailable).put("lateDuringPrepare", lateDuringPrepare)
 
     companion object {
@@ -34,7 +38,8 @@ data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phas
                 value.optLong("timingSkips").coerceAtLeast(0), value.optLong("replaced").coerceAtLeast(0),
                 value.optInt("workloadReductions").coerceAtLeast(0), value.number("workP95Ms"),
                 source, value.optInt("thermalStatus", -1).takeIf { it in 0..6 },
-                counter("late"), counter("unavailable"), counter("lateDuringPrepare"))
+                counter("late"), counter("unavailable"), counter("lateDuringPrepare"),
+                counter("gpuQueued"), counter("gpuDrawn"), counter("gpuDiscarded"), counter("syncFailures"))
         }
     }
 }

@@ -70,9 +70,9 @@ class ImageProfilesTest {
         assertEquals(100, ImageProfiles.intensity(bright))
         assertEquals(100, ImageProfiles.forRendering(bright).imageTreatment.simpleSharpness)
         assertEquals(125, ImageProfiles.forRendering(bright).saturation)
-        val line = ImageProfiles.withIntensity(ImageProfiles.apply(bright, ImageProfile.LINHA_CLARA), 25)
-        assertEquals(75, ImageProfiles.intensity(ImageProfiles.apply(line, ImageProfile.FSR)))
-        assertEquals(100, ImageProfiles.intensity(ImageProfiles.apply(line, ImageProfile.HDR)))
+        val light = ImageProfiles.withIntensity(ImageProfiles.apply(bright, ImageProfile.LIGHT), 25)
+        assertEquals(75, ImageProfiles.intensity(ImageProfiles.apply(light, ImageProfile.FSR)))
+        assertEquals(100, ImageProfiles.intensity(ImageProfiles.apply(light, ImageProfile.HDR)))
     }
 
     @Test fun simulatedProfilesStayInSdrAndKeepIndependentControls() {

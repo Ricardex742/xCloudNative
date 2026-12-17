@@ -23,7 +23,11 @@ void main(){
  vec2 uvA=clamp(tc-.5*forward/frame_size,.5/frame_size,1.-.5/frame_size);
  vec2 uvB=clamp(tc-.5*backward/frame_size,.5/frame_size,1.-.5/frame_size);
  vec3 aColor=texture2D(history_tex,uvA).rgb,bColor=current(uvB);
- confidence*=1.-smoothstep(.04,.12,abs(y(aColor)-y(bColor)));
+ // Equal luma does not imply the same surface. Reject disocclusions
+ // across saturated HUD elements even if the motion field agrees.
+ vec3 disagreement=abs(aColor-bColor);
+ float colorGap=max(disagreement.r,max(disagreement.g,disagreement.b));
+ confidence*=1.-smoothstep(.04,.12,max(abs(y(aColor)-y(bColor)),.40*colorGap));
  if(confidence<.45){gl_FragColor=vec4(base,1.);return;}
  float mask=0.;vec2 px=1./frame_size;
  if(protection==1){

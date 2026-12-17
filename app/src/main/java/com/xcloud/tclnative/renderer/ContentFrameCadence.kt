@@ -5,7 +5,7 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
     enum class Action { PASS, PRESERVE, DUPLICATE, INTERPOLATE, RESET }
     private val displayCadence = if (adaptive && sourceFps == 60) DisplayLimitCadence() else null
     data class Decision(val action: Action,val intervalNs: Long=0,val difference: Double=0.0,
-                        val uniqueFastFrame: Boolean=false)
+                        val uniqueFastFrame: Boolean=false, val carryTiming: Boolean=false)
     private var previous: ByteArray?=null
     private var previousTimestamp=0L
     private var contentTimestamp=0L
@@ -42,12 +42,13 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
         displayCadence?.let {
             // Several moving edges can have a low mean contrast in a dark scene.
             val moving = difference > 3.0 || (difference >= .55 && changed * 12 >= old.size)
-            val ready = it.observe(delta, moving)
+            val qualified = it.observe(delta, moving)
+            val safePair = delta in 10_000_000L..27_000_000L
             return Decision(when {
                 !moving -> Action.PRESERVE
-                ready -> Action.INTERPOLATE
+                qualified && safePair -> Action.INTERPOLATE
                 else -> Action.PASS
-            }, delta, difference)
+            }, delta, difference, carryTiming = qualified && moving && !safePair && delta <= 32_000_000L)
         }
         if (sourceFps == 60) {
             // Without WebRTC timestamps, a late callback is frequently followed by an early
@@ -129,8 +130,7 @@ private class DisplayLimitCadence {
         // Accept about 40–60 fps with timing jitter. Never synthesize a catch-up pair,
         // bridge a missing frame, or mistake alternating repeats for high-rate motion.
         return count >= 5 && movingCount * 3 >= count * 2 &&
-            totalNs in 13_000_000L * count..25_500_000L * count &&
-            intervalNs in 10_000_000L..27_000_000L
+            totalNs in 13_000_000L * count..25_500_000L * count
     }
 
     companion object {

@@ -37,9 +37,9 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private val delegate: RendererCommon.GlDrawer? = null,
     private val treatmentFactory: (() -> ImageTreatmentPipeline)? = null,
     private val onTreatmentFailure: (String) -> Unit = {},
-    private val spatialFactory: ((FsrMode) -> FsrUpscaler)? = null,
     private val onScaleFailure: ((FsrMode, String) -> Unit)? = null,
     private val onFsrFailure: (String) -> Unit = {}) : RendererCommon.GlDrawer {
+    internal val motionTextures = MotionTextureExchange()
     @Volatile var sourceAspect = 16f/9
     @Volatile var layoutAspect = 16f/9
     @Volatile var sourceWidth=1920
@@ -53,9 +53,6 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var fsrEnabled=false
     @Volatile var fsrMode=FsrMode.FSR1
     @Volatile var fsrSharpness=50
-    @Volatile var preferLightTvScaling = false
-    @Volatile var compactSpatialProfile = false
-    fun isCalibratedTvQhd() = (fsr as? org.webrtc.SpatialProfileDrawer)?.isCalibratedTvQhd == true
     @Volatile var fsrDetailLevel=0
     @Volatile var fsrDetailStrength=50
     @Volatile var globalImageComparison=0
@@ -88,16 +85,15 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     fun effectiveNeural(): Int = pipeline?.effectiveNeural() ?: 0
     fun effectiveTemporal(): Int = pipeline?.effectiveTemporal() ?: 0
     fun fsrDiagnostics(): String = if(!fsrEnabled) UiText.text("AMD FSR 1.0.2: desligado")
-        else fsr?.diagnostics() ?: if(fsrMode.spatialProfile) fsrMode.label else UiText.text("AMD FSR 1.0.2: solicitado; aguardando vídeo")
+        else fsr?.diagnostics() ?: UiText.text("AMD FSR 1.0.2: solicitado; aguardando vídeo")
     private fun upscaler(width: Int,height: Int): FsrUpscaler? {
         val mode=if(fsrEnabled) fsrMode else FsrMode.OFF
         if(drawerMode!=mode) {
             fsr?.release();fsr=null;drawerMode=mode;failureReported=false
         }
         if(mode==FsrMode.OFF) return null
-        if(fsr==null) fsr=if(mode.spatialProfile) spatialFactory?.invoke(mode) else fsrFactory?.invoke()
+        if(fsr==null) fsr=fsrFactory?.invoke()
         return fsr?.also {
-            if (it is org.webrtc.SpatialProfileDrawer) it.setPreferLightScaling(compactSpatialProfile, preferLightTvScaling)
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
             // The selected SDR curve already owns contrast when combined with an upscaler.
             it.setProfileContrast(!treatment.toneActive && treatment.sharpening == ImageSharpening.RCAS_LUMA)
@@ -108,7 +104,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         }
     }
     private fun enhanced(kind: ImageTreatmentPipeline.Input,texture: Int,textures: IntArray?,matrix: FloatArray,
-        fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int,upscaler: FsrUpscaler?): Boolean {
+        fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int,upscaler: FsrUpscaler?, interpolated: Boolean = false): Boolean {
         val value=treatment
         val restoreDetail=upscaler!=null && fsrDetailLevel>0 && fsrDetailStrength>0
         val hasTreatment = value.toneActive || value.spatial || value.temporal > 0 || value.neural > 0 ||
@@ -131,7 +127,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         engine.configureTemporalResolve(resolve)
         engine.configureLab(imageLab.hasImageEffects,imageLab.restoration,imageLab.protection.ordinal,imageLab.supersampling.scale,imageLab.comparison.ordinal,imageLabLevel,imageLab.neural)
         val drawn=engine.draw(kind,texture,textures,matrix,fw,fh,if(stretch) sourceWidth else fw,
-            if(stretch) sourceHeight else fh,x,y,w,h,upscaler)
+            if(stretch) sourceHeight else fh,x,y,w,h,upscaler,interpolated)
         if(drawn && engine.didScaleThisFrame()) onFsrDraw?.invoke()
         if(!treatmentFailureReported) engine.failureReason()?.let { treatmentFailureReported=true;onTreatmentFailure(it) }
         checkFailure()
@@ -172,10 +168,14 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         onDraw?.invoke()
     }
     override fun drawRgb(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
+                         x: Int, y: Int, width: Int, height: Int) = motionTextures.draw(texture) { interpolated ->
+        renderRgb(texture, texMatrix, frameWidth, frameHeight, x, y, width, height, interpolated)
+    }
+    private fun renderRgb(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
+                          x: Int, y: Int, width: Int, height: Int, interpolated: Boolean) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
+        if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f,interpolated)) { onDraw?.invoke();return }
         if(f?.drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return }
         checkFailure()
         drawer(frameWidth,frameHeight,rgb=true).drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)

@@ -54,8 +54,13 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual){
   vec2 axis=quality.x>=quality.y?vec2(1.,0.):vec2(0.,1.);
   float coverage=max(quality.x,quality.y);
   if(coverage>0.){
-   float left=y(texture2D(source,tc+a*axis/frame_size).rgb);
-   float right=y(texture2D(history_tex,uv+b*axis/frame_size).rgb);
+   vec3 currentTap=texture2D(source,tc+a*axis/frame_size).rgb;
+   vec3 historyTap=texture2D(history_tex,uv+b*axis/frame_size).rgb;
+   float left=y(currentTap),right=y(historyTap);
+   // Matching bilinear samples can hide opposite subpixel color edges.
+   // Suppress only the cross-frame detail if the two real samples disagree.
+   vec3 colorEdge=abs((historyTap-right)-(currentTap-left));
+   coverage*=1.-smoothstep(.045,.13,max(colorEdge.r,max(colorEdge.g,colorEdge.b)));
    float t=abs(dot(a,axis))/max(.001,dot(gap,axis));
    float detail=clamp(mix(left,right,t),lo,hi)-c;
    // Newly visible texture must not be inferred from a poor directional match.
@@ -127,6 +132,9 @@ void main(){
  }
  clean-=temporal;
  #endif
- delta=vec3(clamp(dl-clean,-limit,limit))+clamp(chroma,vec3(-chromaLimit),vec3(chromaLimit));
+ // Clip the length of the color correction in its original direction.
+ // Independent channel clipping skews the hue on saturated surfaces.
+ float peak=max(abs(chroma.r),max(abs(chroma.g),abs(chroma.b)));
+ delta=vec3(clamp(dl-clean,-limit,limit))+chroma*min(1.,chromaLimit/max(.0001,peak));
  gl_FragColor=vec4(clamp(base+delta*(1.-mask),0.,1.),1.);
 }

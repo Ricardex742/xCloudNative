@@ -65,7 +65,7 @@ class RendererTrialActivity : Activity() {
         TrialPath.ORIGINAL -> UiText.text("Imagem original")
         TrialPath.DIRECT -> UiText.text("Saída direta")
         TrialPath.SHARP_100 -> UiText.join(UiText.text("Nitidez simples"), " 100%")
-        TrialPath.LINHA_CLARA, TrialPath.PULSO_DE_COR, TrialPath.FSR1 -> path.upscale.label
+        TrialPath.FSR1 -> path.upscale.label
     }
 
     private fun startTrial() {

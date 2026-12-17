@@ -46,9 +46,11 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.util.concurrent.TimeUnit
 
 class RejectingRendererActivity: MainActivity() {
+    val strengths = mutableListOf<Int>()
     val attempted=mutableListOf<FsrMode>()
     override fun prepareSessionRenderer(settings: PlaybackSettings): org.webrtc.EglBase {
         attempted+=settings.fsr
+        strengths += settings.fsrSharpness
         throw IllegalStateException("synthetic renderer rejection")
     }
 }
@@ -233,14 +235,14 @@ class RendererStartupFailureTest {
             cloud.save(PlaybackSettings(fsr = FsrMode.FSR1))
             ReflectionHelpers.setField(activity, "playbackSettings", cloud.read())
             game.useGame(true)
-            game.update(game.read(), game.read().copy(fsr = FsrMode.LINHA_CLARA))
-            remote.update(remote.read(), remote.read().copy(fsr = FsrMode.PULSO_DE_COR))
+            game.update(game.read(), game.read().copy(fsr = FsrMode.FSR1, fsrSharpness = 25))
+            remote.update(remote.read(), remote.read().copy(fsr = FsrMode.FSR1, fsrSharpness = 75))
             attempt("remote-play", console)
             attempt("demo")
             attempt("other")
             attempt("remote-play", console)
-            assertEquals(listOf(FsrMode.PULSO_DE_COR, FsrMode.LINHA_CLARA, FsrMode.FSR1, FsrMode.PULSO_DE_COR),
-                activity.attempted)
+            assertEquals(List(4) { FsrMode.FSR1 }, activity.attempted)
+            assertEquals(listOf(75, 25, 50, 75), activity.strengths)
             assertEquals(0, server.requestCount)
         } finally {
             (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.dismiss()

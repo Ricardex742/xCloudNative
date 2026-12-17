@@ -83,7 +83,8 @@ class SessionReportTest {
         assertNull(points.first().generation)
         assertEquals(generation, points.last().generation)
         assertNull(points.last().generation?.late)
-        val detailed = generation.copy(missed = 6, late = 4, unavailable = 2, lateDuringPrepare = 3)
+        val detailed = generation.copy(missed = 6, late = 4, unavailable = 2, lateDuringPrepare = 3,
+            gpuQueued = 9, gpuDrawn = 8, gpuDiscarded = 1, syncFailures = 0)
         assertEquals(detailed, GenerationSample.read(detailed.json()))
         assertNull(GenerationSample.read(detailed.json().put("late", -1))?.late)
         val paused = generation.copy(phase = com.xcloud.tclnative.renderer.FrameGenerationPhase.THERMAL,

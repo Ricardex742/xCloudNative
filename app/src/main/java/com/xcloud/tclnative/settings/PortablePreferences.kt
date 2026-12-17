@@ -42,13 +42,22 @@ internal class PortablePreferences(
             .mapValues { prefs(it.value) }.filterValues { it.contains("fsr_mode") }
     }
 
+    private fun imageFields(obj: JSONObject): Map<String, Any> {
+        val fields = entries(obj)
+        return fields + retiredScaleMigration(fields["fsr_mode"] as? String,
+            fields["fsr_sharpness"] as? Int ?: 100, fields["image_sharpening"] as? String)
+    }
+
     fun export(groups: Set<BackupGroup>): JSONObject {
         val result = JSONObject().put("format", "xcloud-android").put("version", 1)
         val globals = playback.values(playback.read())
         if (BackupGroup.FAVORITES in groups) result.put("owner", scope).put("favorites", JSONArray(library.favorites))
         if (BackupGroup.IMAGE in groups) {
             val games = JSONObject()
-            images().forEach { (id, store) -> games.put(id, JSONObject(store.all.filterKeys { it in gameKeys })) }
+            images().forEach { (id, store) ->
+                val fields = JSONObject(store.all.filterKeys { it in gameKeys })
+                games.put(id, JSONObject(imageFields(fields)))
+            }
             result.put("image", JSONObject(globals.filterKeys { it in imageKeys })).put("games", games)
             result.put("remoteImage", JSONObject(playback.values(remoteImage.read()).filterKeys { it in imageKeys }))
         }
@@ -154,11 +163,11 @@ internal class PortablePreferences(
         }
         val globals = prefs("stream_preferences")
         if (BackupGroup.IMAGE in selected) {
-            val cloud = entries(data.getJSONObject("image"))
+            val cloud = imageFields(data.getJSONObject("image"))
             patch(globals, cloud) { it in gameKeys || (it == "aspect" && it in cloud) }
             // Version 1 backups may predate Remote Play image settings. Leave that default intact then.
             if (data.has("remoteImage")) {
-                val remote = entries(data.getJSONObject("remoteImage")) + ("fsr_base_profile_migrated" to true)
+                val remote = imageFields(data.getJSONObject("remoteImage")) + ("fsr_base_profile_migrated" to true)
                 patch(prefs(RemoteImageSettings.FILE), remote) { it in imageKeys }
             }
             val games = data.getJSONObject("games")
@@ -167,7 +176,7 @@ internal class PortablePreferences(
             }
             for (id in games.keys()) {
                 val store = prefs(GameImageSettings.fileName(account,id))
-                patch(store, entries(games.getJSONObject(id)) + ("fsr_base_profile_migrated" to true)) { it in gameKeys }
+                patch(store, imageFields(games.getJSONObject(id)) + ("fsr_base_profile_migrated" to true)) { it in gameKeys }
             }
             patch(index, games.keys().asSequence().associateWith { true }) { true }
         }

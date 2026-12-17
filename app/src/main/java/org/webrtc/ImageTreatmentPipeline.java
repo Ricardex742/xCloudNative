@@ -124,11 +124,11 @@ public final class ImageTreatmentPipeline {
     if(scissor) { x=Math.max(x,scissorBox[0]);y=Math.max(y,scissorBox[1]);right=Math.min(right,scissorBox[0]+scissorBox[2]);top=Math.min(top,scissorBox[1]+scissorBox[3]); }
     GLES20.glEnable(GLES20.GL_SCISSOR_TEST);GLES20.glScissor(x,y,Math.max(0,right-x),Math.max(0,top-y));
   }
-  private void updateScene(Input kind,int texture,int[] planes,float[] matrix,int fw,int fh,long now,boolean restart) {
+  private void updateScene(Input kind,int texture,int[] planes,float[] matrix,int fw,int fh,long now,boolean restart,boolean interpolated) {
     try {
       if (meter==null) meter=new SceneLuminance(context);
       if (restart) meter.reset();
-      if (meter.due(now)) {
+      if (meter.due(now, interpolated)) {
         meter.measure(kind,texture,planes,matrix,fw,fh,now);
         passes++;
       }
@@ -147,7 +147,7 @@ public final class ImageTreatmentPipeline {
     }
   }
   public boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int iw,int ih,
-      int x,int y,int width,int height,FsrUpscaler fsr) {
+      int x,int y,int width,int height,FsrUpscaler fsr,boolean interpolated) {
     if(closed || broken || iw<=0 || ih<=0) return false;
     Input rawKind=kind;long started=System.nanoTime();
     GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
@@ -177,7 +177,9 @@ public final class ImageTreatmentPipeline {
       if(pixels>3840L*2160 || pixels*12>MAX_BYTES) throw new IllegalStateException("source exceeds treatment memory limit");
       boolean restoreFsr=fsr!=null && reconstructionLevel>0 && reconstructionStrength>0 && pixels<=NEURAL_PIXELS;
       boolean changed=iw!=lastW || ih!=lastH;
-      boolean transformChanged=!transformKnown || !java.util.Arrays.equals(matrix,lastTransform);
+      // The generated RGB texture already has the decoder crop and rotation applied.
+      // Alternating with the OES transform must not reset exposure on every single pair.
+      boolean transformChanged=!interpolated && (!transformKnown || !java.util.Arrays.equals(matrix,lastTransform));
       boolean resetPair=resetResolve || rawKind!=lastInput || started-lastFrameNs>TemporalResolvePlan.MAX_GAP_NS;
       resetResolve=false;lastInput=rawKind;
       boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
@@ -186,7 +188,7 @@ public final class ImageTreatmentPipeline {
         System.arraycopy(matrix,0,lastTransform,0,16);transformKnown=true;
       }
       if (options.tone!=0 && !meterRejected)
-        updateScene(kind,texture,textures,matrix,fw,fh,started,restart);
+        updateScene(kind,texture,textures,matrix,fw,fh,started,restart,interpolated);
       lastW=iw;lastH=ih;lastFrameNs=started;
       boolean wantsHistory=options.temporal>0;
       boolean labNeural=lab.neural();

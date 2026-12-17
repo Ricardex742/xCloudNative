@@ -15,7 +15,7 @@ from prepare_signing import expected_certificate
 
 ROOT = Path(__file__).resolve().parent.parent
 MATRIX = ROOT / "scripts/release_matrix.json"
-GRAPHICS = ("image_filter", "fsr1", "image_treatment", "reconstruction", "image_lab", "motion_fence")
+GRAPHICS = ("image_filter", "fsr1", "image_treatment", "reconstruction", "detail_quality", "image_lab", "motion_fence")
 SMOKE_APIS = (29, 34)
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
 PACKAGE = "com.xcloud.tclnative"

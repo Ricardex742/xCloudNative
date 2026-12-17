@@ -87,5 +87,44 @@ for _ in range(16):
     completed += 1
 
 assert completed > 0, "Software GLES never completed any fence in the test budget"
+# The display-rate path hands commands to the other context in both directions.
+# Copy on the GPU, return ownership, and overwrite the shared slot before readback.
+flush = gl("glFlush", None)
+copy = gl("glCopyTexSubImage2D", None, u, i, i, i, i, i, i, i)
+insert_sync = gles.egl_function("eglCreateSync", p, p, u, p)
+await_sync = gles.egl_function("eglWaitSync", u, p, p, i)
+destroy_sync = gles.egl_function("eglDestroySync", u, p, p)
+
+
+def handoff(receiver):
+    sync = insert_sync(gles.display, 0x30F9, None)
+    assert sync
+    flush()
+    use(receiver)
+    assert await_sync(gles.display, sync, 0)
+    assert destroy_sync(gles.display, sync)
+
+
+use(consumer)
+snapshot = u()
+gles.gen_textures(1, C.byref(snapshot))
+gles.bind_texture(GL_TEXTURE_2D, snapshot)
+gles.tex_image(GL_TEXTURE_2D, 0, GL_RGBA, 8, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, None)
+for frame in range(32):
+    use(producer)
+    clear_color(frame / 255., .5, .75, 1.)
+    clear(0x4000)
+    handoff(consumer)
+    attach(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0)
+    copy(GL_TEXTURE_2D, 0, 0, 0, 0, 0, 8, 8)
+    handoff(producer)
+    clear_color(1., 0., 0., 1.)
+    clear(0x4000)
+    flush()
+    assert error() == 0
+    use(consumer)
+    attach(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, snapshot, 0)
+    assert pixels() == bytes((frame, 128, 191, 255)) * 64
+print("EGL: 32 shared-texture round trips matched after slot overwrite")
 gles.terminate(gles.display)
 print(f"GLES shared texture: {completed} pixel matches, {skips} expired fences")

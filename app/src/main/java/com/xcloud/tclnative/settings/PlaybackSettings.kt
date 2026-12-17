@@ -23,10 +23,22 @@ enum class VideoCodecMode(private val sourceLabel: String) {
 }
 /** The persisted scaler selector retains its original preference key. */
 enum class FsrMode(private val sourceLabel: String) {
-    OFF("Desativado"), FSR1("AMD FSR 1.0.2"), LINHA_CLARA("Linha Clara"), PULSO_DE_COR("Pulso de Cor");
+    OFF("Desativado"), FSR1("AMD FSR 1.0.2");
     val label: String get()=UiText.text(sourceLabel)
-    val spatialProfile get() = this == LINHA_CLARA || this == PULSO_DE_COR
 }
+
+/** Map retired presets on disk and in portable backups without resetting independent controls. */
+internal fun retiredScaleMigration(mode: String?, strength: Int, sharpening: String?): Map<String, Any> {
+    if (mode != "LINHA_CLARA" && mode != "PULSO_DE_COR") return emptyMap()
+    return buildMap {
+        put("fsr_mode", FsrMode.FSR1.name)
+        put("fsr_sharpness", strength.coerceIn(0, 100))
+        put("image_fsr_intensity", strength.coerceIn(0, 100))
+        if (sharpening == null || sharpening == ImageSharpening.LEGACY.name)
+            put("image_sharpening", ImageSharpening.RCAS_LUMA.name)
+    }
+}
+
 enum class FsrOutput(private val sourceLabel: String) {
     AUTO("Automático"), QHD_1440("1440p — 2560×1440"), UHD_4K("4K — 3840×2160 (experimental)");
     val label: String get()=UiText.text(sourceLabel)
@@ -88,7 +100,7 @@ data class PlaybackSettings(
     val gyroInvertX: Boolean = false,
     val portraitPlayback: Boolean = false,
     val tryDirectOutput: Boolean = false,
-    // The spatial profiles share the render parameter fsrSharpness, not the FSR preset preference.
+    // Remember FSR intensity while another preset is active.
     val savedFsrIntensity: Int = 50,
     val neutralOriginal: Boolean = false,
     val autoFilters: Boolean = !imageTreatment.hasAdditionalFilters,
@@ -151,6 +163,9 @@ class PlaybackSettingsStore(context: Context,
         }
         synchronized(writes) {
             val previous = prefs.getString("fsr_mode", null)
+            val replacement = retiredScaleMigration(previous, prefs.getInt("fsr_sharpness", 100),
+                prefs.getString("image_sharpening", null))
+            if (replacement.isNotEmpty()) write(replacement)
             if (previous == "SGSR1" || previous == "RECONSTRUCTION") {
                 val editor = prefs.edit().putString("fsr_mode", FsrMode.FSR1.name)
                 if (prefs.getString("image_sharpening", ImageSharpening.LEGACY.name) == ImageSharpening.LEGACY.name)

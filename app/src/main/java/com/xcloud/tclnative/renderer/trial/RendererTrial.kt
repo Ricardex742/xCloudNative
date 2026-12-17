@@ -23,13 +23,11 @@ import org.json.JSONObject
 import org.webrtc.EglBase
 import org.webrtc.Fsr1Drawer
 import org.webrtc.RendererCommon
-import org.webrtc.SpatialProfileDrawer
 import org.webrtc.SurfaceTextureHelper
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class TrialPath(val upscale: FsrMode = FsrMode.OFF) {
-    ORIGINAL, DIRECT, SHARP_100, LINHA_CLARA(FsrMode.LINHA_CLARA),
-    PULSO_DE_COR(FsrMode.PULSO_DE_COR), FSR1(FsrMode.FSR1)
+    ORIGINAL, DIRECT, SHARP_100, FSR1(FsrMode.FSR1)
 }
 
 internal class RendererTrial(private val stage: FrameLayout, private val reference: Bitmap) {
@@ -51,9 +49,7 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
         try {
             if (video != null) {
                 val shared = EglBase.create().also { egl = it }
-                val gl = AspectVideoDrawer(false, fsrFactory = { Fsr1Drawer(context) }, spatialFactory = { mode ->
-                    SpatialProfileDrawer(context, mode == FsrMode.PULSO_DE_COR, mode.label, true)
-                }).apply {
+                val gl = AspectVideoDrawer(false, fsrFactory = { Fsr1Drawer(context) }).apply {
                     sharpness = if (path == TrialPath.SHARP_100) 100 else 0
                     fsrMode = path.upscale
                     fsrEnabled = path.upscale != FsrMode.OFF

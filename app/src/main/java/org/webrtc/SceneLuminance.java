@@ -42,7 +42,10 @@ final class SceneLuminance {
     }
   }
 
-  boolean due(long nowNs) { return lastNs == 0 || nowNs-lastNs >= 80_000_000L; }
+  static boolean needsSample(long lastNs, long nowNs, boolean interpolated) {
+    return lastNs == 0 || (!interpolated && nowNs-lastNs >= 80_000_000L);
+  }
+  boolean due(long nowNs, boolean interpolated) { return needsSample(lastNs, nowNs, interpolated); }
   void reset() { lastNs = 0; }
   int texture() { return targets[index].getTextureId(); }
 

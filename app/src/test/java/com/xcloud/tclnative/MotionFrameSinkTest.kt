@@ -205,6 +205,38 @@ class MotionFrameSinkTest {
         }
     }
 
+    @Test fun displayBudgetIncludesUnevenArrivalsButOnlyGeneratesOnSafePairs() {
+        val intervals = listOf(28L, 6L, 16L, 16L, 17L, 17L)
+        val clock = Clock()
+        val backend = Backend(clock)
+        val output = mutableListOf<Long>()
+        val originals = mutableListOf<Long>()
+        val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+            sourceFps = 60, initialTargetFps = 90, suspendOnPerformance = false, adaptiveCadence = true)
+        fun feed(ms: Long): Long {
+            val count = sink.snapshot().generated
+            clock.advance(ms * 1_000_000L)
+            backend.signature = if (backend.signature == 32) 44 else 32
+            originals += clock.now
+            push(sink, -1L)
+            clock.flush()
+            return sink.snapshot().generated - count
+        }
+        repeat(5) { feed(17) }
+        repeat(20) {
+            for (ms in intervals) {
+                val extras = feed(ms)
+                if (ms !in 10..27) assertEquals(0L, extras)
+            }
+        }
+        clock.advance(20_000_000L)
+        assertEquals(60L, sink.snapshot().generated)
+        assertTrue(output.containsAll(originals))
+        assertTrue(output.zipWithNext().all { (before, after) -> before < after })
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun displayLimitSkipsOnlyUnsafePairsWhenAnOtherwiseMovingStreamStutters() {
         for (arrival in listOf(false, true)) {
             val clock = Clock()

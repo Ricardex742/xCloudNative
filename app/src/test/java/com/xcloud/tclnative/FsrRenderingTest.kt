@@ -102,27 +102,25 @@ class FsrRenderingTest {
         drawer.drawRgb(1,identity,1920,1080,0,0,3840,2160)
         assertEquals(3,count)
     }
-    @Test fun switchingSpatialProfilesReleasesThePreviousDrawerAndKeepsFailuresScopedToItsMode() {
+    @Test fun returningToNativeReleasesFsrAndNewFailureIsReportedOnce() {
         val base = Ordinary()
-        val linha = Upscaler()
-        val pulso = Upscaler(false, "unsupported shader")
+        val initial = Upscaler()
+        val rejected = Upscaler(false, "unsupported shader")
         val failures = mutableListOf<FsrMode>()
-        val drawer = AspectVideoDrawer(false, { error("FSR should stay idle") }, base,
-            spatialFactory = { if (it == FsrMode.LINHA_CLARA) linha else pulso },
-            onScaleFailure = { mode, _ -> failures.add(mode) }).apply {
-            fsrEnabled = true
-            fsrMode = FsrMode.LINHA_CLARA
-        }
-        drawer.drawRgb(1,identity,1280,720,0,0,1920,1080)
-        assertEquals(1,linha.calls)
-        assertEquals(0,base.draws)
-        drawer.fsrMode = FsrMode.PULSO_DE_COR
-        repeat(2) { drawer.drawRgb(1,identity,1280,720,0,0,1920,1080) }
-        assertTrue(linha.released)
-        assertEquals(2,base.draws)
-        assertEquals(listOf(FsrMode.PULSO_DE_COR),failures)
+        val drawer = AspectVideoDrawer(false, { if (initial.released) rejected else initial }, base,
+            onScaleFailure = { mode, _ -> failures.add(mode) }).apply { fsrEnabled = true }
+        fun draw() = drawer.drawRgb(1,identity,1280,720,0,0,1920,1080)
+        draw()
+        assertEquals(1, initial.calls)
+        drawer.fsrEnabled = false
+        draw()
+        assertTrue(initial.released)
+        drawer.fsrEnabled = true
+        repeat(2) { draw() }
+        assertEquals(3, base.draws)
+        assertEquals(listOf(FsrMode.FSR1), failures)
         drawer.release()
-        assertTrue(pulso.released)
+        assertTrue(rejected.released)
     }
     @Test fun stretchingUsesTheUncroppedSourceAndPreservesRotationMirroringAndOffsetsForFsr() {
         val base=Ordinary();val fsr=Upscaler(false)

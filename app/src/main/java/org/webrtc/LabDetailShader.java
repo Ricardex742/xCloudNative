@@ -1,6 +1,6 @@
 package org.webrtc;
 
-/** Single-pass detail protection shared by the lab, manual sharpening and the spatial presets. */
+/** Single-pass detail protection shared by native, FSR and lab finishing. */
 final class LabDetailShader {
   private LabDetailShader() {}
 
@@ -27,12 +27,18 @@ final class LabDetailShader {
         // Deband shallow steps, then remove compression residuals of up to a few codes.
         float clean=mix(softEdge,.6,flatArea);
         // Limit AA to slanted edges. Opposite neighbors agree on straight strokes.
-        float slope=min(abs(labY(w-e)),abs(labY(n-s)));
+        float horizontal=abs(labY(w-e)),vertical=abs(labY(n-s));
+        float slope=min(horizontal,vertical);
+        // Both ends of a real thin line agree along its axis. Unlike an isolated
+        // error, the four neighbors still span the line and its background.
+        float ridge=smoothstep(3./255.,10./255.,span-max(horizontal,vertical));
+        clean=max(clean,.55*(1.-smoothstep(.035,.08,abs(dy)))*(1.-smoothstep(.007,.025,span)));
+        clean*=1.-ridge;
         float aa=.4*smoothstep(.03,.11,slope)*(1.-smoothstep(.16,.32,energy));
         float y=clamp(dy,-.025,.025)*max(clean,aa);
         vec3 fringe=residual-dy;
         float chroma=.5*softEdge*(1.-smoothstep(.018,.065,max(max(abs(fringe.r),abs(fringe.g)),abs(fringe.b))));
-        return clamp(color-auto_filter*(vec3(y)+fringe*chroma),0.,1.);
+        return clamp(color-auto_filter*(vec3(y)+fringe*chroma*(1.-ridge)),0.,1.);
       }
       vec3 labDetail(vec3 center,vec3 w,vec3 e,vec3 n,vec3 s,float amount) {
         vec3 d=center-.25*(w+e+n+s);
@@ -44,9 +50,16 @@ final class LabDetailShader {
         // Keep the response to supported strokes independent of their brightness.
         float support=max(span,.48*peak-8./255.);
         float gain=mix(-.48,1.,smoothstep(5./255.,16./255.,support));
-        // Tighten the overshoot bound around high-contrast HUD edges.
-        float limit=.175-.115*min(span,1.);
-        return clamp(d*(amount*gain),vec3(-limit),vec3(limit));
+        // A point with no neighboring support can be a star or a compression
+        // spike. Keep the bright point without increasing its amplitude.
+        gain=min(gain,smoothstep(0.,8./255.,span));
+        // Preserve hue by limiting a single gain, including on isoluminant edges.
+        // Strong steps get at most four code values of additional contrast.
+        float hard=smoothstep(.12,.30,max(span,2.3*peak));
+        // Retain microcontrast on supported mid-frequency texture.
+        gain+=.35*max(0.,gain)*(1.-hard);
+        float limit=mix(.068,4./255.,hard);
+        return d*(amount*min(gain,limit/max(peak,.0001)));
       }
       """;
 

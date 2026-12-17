@@ -39,7 +39,8 @@ void main(){
   vec3 west=offsetAt(vec2(-1,0)),east=offsetAt(vec2(1,0));
   vec3 north=offsetAt(vec2(0,1)),south=offsetAt(vec2(0,-1));
   float y=luminance(original),w=luminance(west),e=luminance(east),n=luminance(north),s=luminance(south);
-  float lo=min(y,min(min(w,e),min(n,s))),hi=max(y,max(max(w,e),max(n,s)));
+  float lower=min(min(w,e),min(n,s)),upper=max(max(w,e),max(n,s));
+  float lo=min(y,lower),hi=max(y,upper);
   float range=hi-lo,gradient=abs(e-w)+abs(n-s);
   float activity=abs(e-y)+abs(w-y)+abs(n-y)+abs(s-y);
   float coherence=clamp(gradient/max(activity,1.e-6),0.,1.);
@@ -51,6 +52,10 @@ void main(){
   float base=y,fine=y-crossMean,wide=0.;
   // Small uncorrelated differences are likely quantization noise. Large texture is preserved.
   float clean=(1.-smoothstep(.025,.07,range))*(1.-coherence)*.25;
+  // Exclude the center when looking for support. Reduce an isolated
+  // compression speck without attenuating a line of identical contrast.
+  float isolated=(1.-smoothstep(.008,.034,upper-lower))*(1.-smoothstep(.055,.12,range));
+  clean=max(clean,.38*isolated);
   base=mix(y,crossMean,clean*reconstruction_strength);
   #if RECON_LEVEL >= 2
    float nw=luminance(offsetAt(vec2(-1,1))),ne=luminance(offsetAt(vec2(1,1)));
@@ -74,7 +79,7 @@ void main(){
   float floorNoise=2.5/255.;
   fine=sign(fine)*max(abs(fine)-floorNoise,0.);
   float gain=smoothstep(.008,.035,range)*(1.5+.5*coherence);
-  float target=base+(fine*gain+wide)*(1.-sharpBoundary)*reconstruction_strength;
+  float target=base+(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary)*reconstruction_strength;
   target=clamp(target,lo,hi); // No new local extrema, including at 1-pixel text.
   // Cubic reconstruction and detail share one bound; do not stack their overshoot.
   float reconstructedY=luminance(result);

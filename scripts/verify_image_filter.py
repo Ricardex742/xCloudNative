@@ -161,7 +161,7 @@ edge = [102, 102, 102, 255] * 64
 center = 4 * (4 * 8 + 4)
 edge[center:center + 4] = [153, 153, 153, 255]
 actual = render(edge, .5, 1)[center:center + 3]
-assert all(abs(value - 179) <= 2 for value in actual), actual
+assert all(abs(value - 153) <= 1 for value in actual), actual
 for brightness, contrast, expected in [(.1, 0., [226, 126, 76]), (-.2, 0., [149, 49, 0]),
                                          (0., .5, [236, 86, 11]), (0., -.5, [164, 114, 89])]:
     actual = render(flat, 0., 1., brightness, contrast)[center:center + 3]

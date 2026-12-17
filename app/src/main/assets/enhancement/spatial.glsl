@@ -224,27 +224,28 @@ void main(){
   // Reject a continuous ramp: it is not evidence of a compression boundary.
   float confidence=selective?1.-smoothstep(.2,.7,max(max(outerL,outerR),side)/max(jump,1e-5)):1.;
   vec3 across=left>right?l:r;
-  result=mix(result,(c+across)*.5,cleanup*confidence*smoothSides*smallStep*.8*(1.-textureMask));
+  // Preserve a weak stroke that crosses a block boundary. A large jump
+  // on the other axis means this pixel is also on a real contour.
+  float crossing=axis==0?peak(north-south):peak(west-east);
+  float weight=cleanup*confidence*smoothSides*smallStep*.8*(1.-textureMask);
+  result=mix(result,(c+across)*.5,weight*(1.-smoothstep(.055,.16,crossing)));
  }
  #endif
  #if SPATIAL_DEBAND
  if(deband>0.){
-  vec3 avg=vec3(0);float diff=0.,weightSum=0.;
+  // Keep opposing taps paired. A single outlier used to veto all
+  // directions, even when a second pair followed the smooth surface.
+  vec3 correction=vec3(0.);
   float radius=mix(2.,8.,deband);
-  for(int i=0;i<4;i++){
-   if(float(i)>=debandTaps)break;
-   vec2 d=i==0?vec2(1,.5):i==1?vec2(-1,-.5):i==2?vec2(.5,-1):vec2(-.5,1);
-   // trunc, not floor: opposite taps stay exactly opposite (audit C12; floor(-a) != -floor(a) shifted the
-   // mean by half a pixel toward -x,-y).
-   vec3 n=at(p+trunc2(d*radius));
-   // Outlying samples across an edge cannot pull a smooth region toward it.
-   float weight=selective?1.-smoothstep(.006,.012+deband*.04,peak(n-c)):1.;
-   avg+=n*weight;weightSum+=weight;
-   diff=max(diff,max(max(abs(n.r-c.r),abs(n.g-c.g)),abs(n.b-c.b)));
+  for(int axis=0;axis<2;axis++){
+   if(float(axis*2)>=debandTaps)break;
+   vec2 d=trunc2((axis==0?vec2(1.,.5):vec2(.5,-1.))*radius);
+   vec3 a=at(p+d)-c,b=at(p-d)-c;
+   float distance=max(peak(a),peak(b));
+   float weight=1.-smoothstep(.006,.012+deband*.04,distance);
+   correction+=(a+b)*weight;
   }
-  avg=weightSum>0.?avg/weightSum:c;
-  float flatRegion=1.-smoothstep(.006,.012+deband*.04,diff);
-  result=mix(result,avg,deband*flatRegion*.8*(1.-textureMask));
+  result+=correction*(deband*.8*(1.-textureMask)/max(debandTaps,2.));
  }
  #endif
  #if SPATIAL_CHROMA
@@ -263,10 +264,17 @@ void main(){
    // Only a blend of both sides is treated as upsampling blur; color outside
    // that range is real detail (thin colored lines, text) and is kept.
    vec2 inside=step(min(cA,cB)-2./255.,cur)*step(cur,max(cA,cB)+2./255.);
-   vec2 weight=chroma*smoothstep(4./255.,12./255.,abs(span))*inside;
+   // Move along a single color vector. A thin mark outside the
+   // prediction in either channel is real detail, even at equal luma.
+   float weight=chroma*smoothstep(4./255.,12./255.,abs(span))*min(inside.x,inside.y);
    vec2 cb_cr=mix(cur,pred,weight);
    float Bc=cb_cr.x+Y,Rc=cb_cr.y+Y;
-   result=vec3(Rc,(Y-.2126*Rc-.0722*Bc)/.7152,Bc);
+   vec3 target=vec3(Rc,(Y-.2126*Rc-.0722*Bc)/.7152,Bc);
+   // Avoid clipping one channel when a saturated edge is reconstructed.
+   vec3 shift=target-result;
+   vec3 room=mix(result,1.-result,step(vec3(0.),shift));
+   vec3 allowed=room/max(abs(shift),vec3(.0001));
+   result+=shift*clamp(min(min(allowed.r,allowed.g),allowed.b),0.,1.);
   }
  }
  #endif
@@ -309,7 +317,8 @@ void main(){
   // samples lie along the edge, not across it (v10.1: the y sign was mirrored, blurring across).
   vec2 dir=vec2(-(nw+ne-sw-se),ne+se-nw-sw);
   float major=max(abs(dir.x),abs(dir.y));
-  float weight=antialias*smoothstep(.04,.15,hi-lo)*smoothstep(.05,.35,min(abs(dir.x),abs(dir.y))/max(major,1e-5));
+  // Do not smooth across the two sides of a one-pixel stroke.
+  float weight=antialias*(1.-textureMask)*smoothstep(.04,.15,hi-lo)*smoothstep(.05,.35,min(abs(dir.x),abs(dir.y))/max(major,1e-5));
   if(weight>0.){
    highp vec2 d=dir/max(major,1e-5)*.5;
    vec3 smoothColor=(at(p-d)+at(p+d))*.5;
