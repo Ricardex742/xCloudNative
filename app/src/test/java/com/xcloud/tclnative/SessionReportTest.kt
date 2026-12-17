@@ -54,6 +54,10 @@ class SessionReportTest {
     @Test fun filterSampleRoundTripsWithMeasuredSurfaceAndIgnoresUnknownProfiles() {
         val tracker = tracker()
         tracker.begin(0, "Ethernet")
+        val live = ImageFilterSample(true, com.xcloud.tclnative.settings.ImageProfile.CINEMA_DARK, 100,
+            com.xcloud.tclnative.settings.FsrMode.OFF, 75, 0, 1920, 1080, false, true, true, 0, 24)
+        assertEquals(live, ImageFilterSample.read(live.json()))
+        assertNull(ImageFilterSample.read(live.json().put("autoStrength", 101))?.autoStrength)
         val sample = ImageFilterSample(true, com.xcloud.tclnative.settings.ImageProfile.FSR, 50,
             com.xcloud.tclnative.settings.FsrMode.FSR1, 20, 0, 1600, 900, true)
         tracker.add(1000, sample(), InputMetrics(), 60)

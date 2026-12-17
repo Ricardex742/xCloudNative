@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Perfis de imagem e saída da TV na 0.50.50
+
+- Em `AiPqSurfaceRenderer`, a proteção de Full HD também vale para `AUTO_60_TO_DISPLAY`. Com alvo de 60 Hz, o interpolador só encaminha originais e a janela de cadência pode pausar a limpeza automática. Preservar nitidez, intensidade e tamanho da superfície nas condições descritas no README. A geração de 30 para 60, as saídas explícitas e a recusa do tamanho pelo sistema conservam as restrições próprias.
+- O diagnóstico de imagem registra `economy`, `autoStrength` e `nativeSharpness` junto da nitidez simples e da superfície medida. Os campos de intensidade podem estar ausentes em registros antigos.
+- A curva SDR dos dois modos Cinema reduz o aquecimento de azuis e o modo escuro separa melhor as sombras. Em 1:1, o acabamento econômico de TV permite aritmética de cor em precisão média mantendo coordenadas em alta precisão e as mesmas curvas. O RCAS adaptativo de TV compartilha as luminâncias entre nitidez e limpeza. O EASU e o RCAS de referência permanecem intactos.
+- A verificação local cobre a espera da geração a 60 Hz em Robolectric, curvas e gradientes em Mesa, traços em movimento e equivalência entre a leitura OES com derivadas e a alternativa explícita do FSR. Falta medir em TV física a cadência, a resposta dos comandos e a imagem em movimento. Verificar a superfície recebida pelo Android e distinguir perdas do vídeo de origem das mudanças no acabamento local.
+
 ## Acabamento e geração de quadros na 0.50.49
 
 - A escala pode usar o aparelho ou AMD FSR. O seletor de perfis conserva Original, Leve, FSR e as três simulações em SDR. A migração de preferências e de backups substitui os dois perfis espaciais descontinuados por FSR adaptativo, preserva a intensidade e mantém os ajustes independentes da nuvem, do console e dos jogos. O ensaio local usa quatro caminhos em duas ordens.

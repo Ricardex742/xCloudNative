@@ -38,6 +38,7 @@ class FsrCopyShaderTest {
             File(directory,"fsr1-direct-${kind.name.lowercase()}-$stage.frag").writeText(source)
             if (stage=="rcas") {
                 File(directory,"fsr1-tv-${kind.name.lowercase()}.frag").writeText(TvNativeShader.fragment(source))
+                File(directory,"fsr1-compact-${kind.name.lowercase()}.frag").writeText(Fsr1Drawer.tvRcasShader(source,kind))
                 val mobile=TvNativeShader.fragment(source,false)
                 assertFalse(mobile.contains("#define TV_QUAD"))
                 File(directory,"fsr1-mobile-${kind.name.lowercase()}.frag").writeText(mobile)

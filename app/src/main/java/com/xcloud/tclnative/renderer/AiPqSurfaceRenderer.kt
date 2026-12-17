@@ -526,7 +526,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val limited = economyFinish || powerLimitedFilters || systemMemoryPressure
         val plan = if (bypass || limited) AutomaticImageFilters.OFF else autoFilters
         drawer.automaticFilter = plan.strength
-        drawer.sharpness = if (sharpness > 0) sharpness else plan.nativeSharpness
+        // Dropping the extra cleanup must not remove the edge pass as the camera moves.
+        val keepNative = fixedTv1080 && !bypass && !powerLimitedFilters && !systemMemoryPressure
+        drawer.sharpness = when {
+            sharpness > 0 -> sharpness
+            keepNative -> autoFilters.nativeSharpness
+            else -> plan.nativeSharpness
+        }
         drawer.economyFinish = !bypass && fixedTv1080 && requestedTreatment.autoProtect && limited
     }
 
@@ -806,9 +812,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
 
         // Keep real Full HD source pixels on a fullscreen TV, including a 4K panel with
-        // a 1080p UI. Explicit scaling, windowed playback and interpolation keep their policies.
+        // a 1080p UI. The 60-to-display sink is a pass-through at 60 Hz and
+        // never needs to change the dimensions of an original frame at higher Hz.
+        val keepSource = !interpolationSession || interpolationMode.sourceFps == 60
         val fixed = tv && nativeUpscaling && fullScreen && !directOutputOnly && !compatibility &&
-            !interpolationSession && !fixedTvRejected && nominalPresentationFps == 60 &&
+            keepSource && !fixedTvRejected && nominalPresentationFps == 60 &&
             videoWidth == 1920 && videoHeight == 1080 && fsrOutput == FsrOutput.AUTO &&
             viewport.width >= 1920 && viewport.height >= 1080 && viewport.width * 9 == viewport.height * 16
         if (fixed != fixedTv1080) {
@@ -929,7 +937,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         return ImageFilterSample(platform.television, profile, intensity, scale, image.simpleSharpness,
             drawer.imageLabLevel, frame.width(), frame.height(), tvFiltersActive && tvFilterBudget.shortEdge != null,
-            fixedTv1080 && frame.width() == 1920 && frame.height() == 1080)
+            fixedTv1080 && frame.width() == 1920 && frame.height() == 1080,
+            drawer.economyFinish, drawer.automaticFilter, drawer.sharpness)
     }
 
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
@@ -1019,7 +1028,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         // Compare actual submissions with input. A slow game, a 30 Hz cap, missing
         // samples or packet loss alone must not downgrade a healthy local pass.
         val submitted = eglSubmissions.get()
-        val eligible = !economyFinish && !limited && !interpolationSession && !compatibility &&
+        val standby = fixedTv1080 && frameInterpolation?.targetFps == 60 && interpolationMode.sourceFps == 60
+        val eligible = !economyFinish && !limited && (!interpolationSession || standby) && !compatibility &&
             !directOutputOnly && treatmentFailure == null && requestedTreatment.autoProtect &&
             imageComparison == ImageComparison.PROCESSED && foreground && fresh && submitted > 0 &&
             (autoFilters != AutomaticImageFilters.OFF || fixedTv1080 && tvFiltersActive)
@@ -1169,8 +1179,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         frameInterpolation=motion
         interpolationSession = motion != null
-        updateOutputBuffer()
         interpolationMode = if (motion != null) lab.frameGeneration else ExperimentalFrameGeneration.OFF
+        updateOutputBuffer()
         refreshGenerationRate()
         applyTreatmentBudget()
         val paced=if(motion==null && pacingMode==PresentationPacing.SMOOTH && !compatibility) FramePacedVideoSink(delivery,failed={ error ->

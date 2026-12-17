@@ -47,11 +47,14 @@ data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phas
 /** Effective native renderer settings and the observed video Surface, without device identifiers. */
 data class ImageFilterSample(val television: Boolean, val profile: ImageProfile, val intensity: Int,
                              val scaling: FsrMode, val simpleSharpness: Int, val labLevel: Int,
-                             val width: Int, val height: Int, val reduced: Boolean, val fixed1080p: Boolean = false) {
+                             val width: Int, val height: Int, val reduced: Boolean, val fixed1080p: Boolean = false,
+                             val economy: Boolean = false, val autoStrength: Int? = null,
+                             val nativeSharpness: Int? = null) {
     internal fun json() = JSONObject().put("tv", television).put("profile", profile.name)
         .put("intensity", intensity).put("scaling", scaling.name).put("simpleSharpness", simpleSharpness)
         .put("labLevel", labLevel).put("surfaceWidth", width).put("surfaceHeight", height).put("reduced", reduced)
-        .put("fixed1080p", fixed1080p)
+        .put("fixed1080p", fixed1080p).put("economy", economy).put("autoStrength", autoStrength)
+        .put("nativeSharpness", nativeSharpness)
 
     companion object {
         internal fun read(value: JSONObject?): ImageFilterSample? {
@@ -62,7 +65,9 @@ data class ImageFilterSample(val television: Boolean, val profile: ImageProfile,
             val height = value.optInt("surfaceHeight").takeIf { it in 1..16384 } ?: return null
             return ImageFilterSample(value.optBoolean("tv"), profile, value.optInt("intensity").coerceIn(0,100),
                 scaling, value.optInt("simpleSharpness").coerceIn(0,100), value.optInt("labLevel").coerceIn(0,3),
-                width, height, value.optBoolean("reduced"), value.optBoolean("fixed1080p"))
+                width, height, value.optBoolean("reduced"), value.optBoolean("fixed1080p"),
+                value.optBoolean("economy"), value.optInt("autoStrength", -1).takeIf { it in 0..100 },
+                value.optInt("nativeSharpness", -1).takeIf { it in 0..100 })
         }
     }
 }

@@ -90,15 +90,60 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  return e+vec3(delta);
 }
 
+#ifdef TV_RCAS
+// Reuse the same luma taps for RCAS, simple sharpening and automatic cleanup.
+vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
+              float manual,float automatic) {
+  vec4 taps=vec4(labY(west),labY(east),labY(north),labY(south));
+  float lowTap=min(min(taps.x,taps.y),min(taps.z,taps.w));
+  float highTap=max(max(taps.x,taps.y),max(taps.z,taps.w));
+  float y=labY(center),span=highTap-lowTap;
+  float range=max(highTap,y)-min(lowTap,y);
+  float dy=y-dot(taps,vec4(.25));
+  // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
+  float supported=smoothstep(.0196,.063,span);
+  float hard=smoothstep(.12,.30,range);
+  float limit=mix(.067,.0157,hard);
+  float simple=clamp(dy*1.32,-limit,limit)*supported;
+  simple-=clamp(dy,-.045,.045)*.48*(1.-supported)*(1.-smoothstep(.095,.17,range));
+  float shift=manual*simple;
+  // Same luma RCAS negative lobe as the full adaptive path, algebraically
+  // expressed as a gain on the center residual already evaluated above.
+  float noise=1.-.5*min(abs(dy)/max(range,.0001),1.);
+  float room=min(min(y,lowTap)/max(highTap,.0001),
+                     (1.-max(y,highTap))/max(1.-lowTap,.0001));
+  float k=min(.75,room)*rcas_strength*noise;
+  float margin=min(.125*range,(2.+4.*adaptive_amount)*(1.-.67*hard)/255.);
+  float extra=dy*k/(1.-k)*smoothstep(.016,.038,span);
+  extra=clamp(extra,min(0.,lowTap-y)-margin,max(0.,highTap-y)+margin);
+  shift=mix(extra,shift,manual_weight);
+  // No residual or chroma work after the automatic filter pauses.
+  vec3 chroma=vec3(0.);
+  if(automatic>0.) {
+    float clean=automatic*(1.-smoothstep(.022,.089,range));
+    vec3 fringe=(center-.25*(west+east+north+south))-dy;
+    vec2 across=abs(taps.xz-taps.yw);
+    clean*=1.-smoothstep(.012,.04,span-max(across.x,across.y));
+    shift-=dy*max(clean,.4*automatic*smoothstep(.03,.12,min(across.x,across.y))*(1.-hard));
+    chroma=clean*.5*clamp(fringe,-.012,.012);
+  }
+  shift=clamp(shift,-min(min(center.r,center.g),center.b),1.-max(max(center.r,center.g),center.b));
+  return clamp(center+shift-chroma,0.,1.);
+}
+#endif
 void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
 #ifdef TV_NATIVE
     // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
     vec3 e=clamp(sampleInput(p),0.,1.),b,d,f,h;
     tvCross(p,e,d,f,b,h);
+    #ifdef TV_RCAS
+    vec3 color=tvFinish(e,d,f,h,b,simple_sharpness,auto_filter);
+    #else
     vec3 lumaColor=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
     vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);
     vec3 color=autoFinish(mix(lumaColor,simple,manual_weight),e,d,f,h,b);
+    #endif
 #else
     vec3 e=loadPixel(p);
     vec3 color=e;

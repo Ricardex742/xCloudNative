@@ -27,7 +27,7 @@
 // Color math may run in mediump (half floats on Adreno/Mali); pixel coordinates stay highp.
 precision SPATIAL_PRECISION float;
 precision highp sampler2D;
-uniform vec2 step_x,step_y;
+uniform highp vec2 step_x,step_y;
 uniform bool finish_image,finish_dither;
 #ifdef TV_SIMPLE
 const int sharpen_mode=0;
@@ -105,7 +105,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   float shoulder=smoothstep(.54,1.,y);
   // Open lower midtones for a lit room. Keep a toe in Dark so black detail
   // survives, and compress the upper highlights in both modes.
-  curve=.34*(2.*y-1.)+mix(.265+.54*toe,-.15+.37*toe,night)-.39*shoulder;
+  curve=.34*(2.*y-1.)+mix(.265+.54*toe,-.122+.425*toe,night)-.39*shoulder;
   curve+=mix(.25,.24,night)*dark*(1.-smoothstep(.15,.62,y))-.28*bright*smoothstep(.33,.87,y);
  }else{
   // HDR10+-inspired SDR grade. Restore separation where the scene has
@@ -156,9 +156,11 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  if(cinema>0.){
   // A gentle warm bias on low-chroma midtones. The offset is nearly
   // luma-neutral in Rec.709 and fades toward black, white and vivid hues.
-  float warmth=edge*target*(1.-target)*(1.-smoothstep(.035,.42,spread));
-  pivot+=vec3(.096,-.012,-.165)*warmth;
-  chromaGain=mix(.145,-.092,smoothstep(.19,.75,spread))-.045*scene.b;
+  // A warm neutral axis should not turn blue sky or cool gray metal beige.
+  float cool=smoothstep(.012,.12,rgb.b-rgb.r);
+  float warmth=edge*target*(1.-target)*(1.-smoothstep(.025,.31,spread))*(1.-.65*cool);
+  pivot+=vec3(.081,-.011,-.122)*warmth;
+  chromaGain=mix(.175,-.065,smoothstep(.17,.74,spread))-.035*scene.b;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
@@ -170,8 +172,9 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
  // The blue and red pivots are the lower and upper bounds respectively.
  // Use the same scale for all channels to avoid hue shifts at the gamut limit.
- float gain=min(boost,min((pivot.b-reserve.x)/max(y-low,1.e-5),
-                         (1.-pivot.r-reserve.y)/max(high-y,1.e-5)));
+ // The divisor must remain a normal number on half-float ALUs.
+ float gain=min(boost,min((pivot.b-reserve.x)/max(y-low,.0001),
+                         (1.-pivot.r-reserve.y)/max(high-y,.0001)));
  vec3 graded=pivot+(rgb-y)*max(0.,gain);
  return mix(rgb,graded,tone_amount*(1.-hud));
 }

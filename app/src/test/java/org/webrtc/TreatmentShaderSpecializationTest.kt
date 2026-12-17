@@ -55,6 +55,9 @@ class TreatmentShaderSpecializationTest {
                     val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,compact)
                     assertTrue(fast.contains("#define TV_ECONOMY"))
                     assertFalse(fast.contains("#define TV_QUAD"))
+                    assertTrue(fast.contains("#define SPATIAL_PRECISION mediump"))
+                    assertTrue(fast.contains("uniform highp vec2 step_x,step_y"))
+                    assertFalse(fragment.contains("#define SPATIAL_PRECISION mediump"))
                     File(folder,"economy-${kind.name.lowercase()}-$mode-$level.frag").writeText(fast)
                 } else assertEquals(mask,compact)
                 if (level>0 && mode!=0) {

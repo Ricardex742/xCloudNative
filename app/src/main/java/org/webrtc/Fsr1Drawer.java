@@ -210,6 +210,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static float manualWeight(float adaptive,float simple,float profile) {
     return simple/(adaptive+simple)*(1f-.48f*profile);
   }
+  static String tvRcasShader(String source, Input kind) {
+    return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,kind == Input.OES);
+  }
   static String directShader(String source,Input kind) {
     if(kind==null) return source;
     if(kind==Input.YUV) throw new IllegalArgumentException("YUV requires RGB preparation");
@@ -226,9 +229,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
     final int automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
-    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean reuseQuad) {
+    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean tvFinish) {
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      GlShader s=ImageShaderPreparation.compile(source.vertex,nativeLuma ? TvNativeShader.fragment(fragment,reuseQuad) : fragment);
+      if (nativeLuma) fragment = tvFinish ? tvRcasShader(fragment,direct) : TvNativeShader.fragment(fragment,false);
+      GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
         position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
         output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");
@@ -367,8 +371,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
     }
     private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y) {
-      // rcasDirect only runs at 1:1. Phones keep explicit taps, including with
-      // a viewport offset. Only full-screen 1080p TV can reuse quad neighbors.
+      // Direct RCAS runs at 1:1. Use the fused luma finish only on full-screen
+      // 1080p TV. Phones retain their original taps even at viewport offsets.
       if (!nativeRejected && finishingMode == 1 && adaptiveAmount > 0 &&
           (!television || TvNativeShader.eligible(true,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight))) {
         int index=kind.ordinal();

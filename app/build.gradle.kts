@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 217
-        versionName = "0.50.49-frame-pacing"
+        versionCode = 218
+        versionName = "0.50.50-tv-full-hd"
     }
 
     signingConfigs {

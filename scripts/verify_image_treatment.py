@@ -157,6 +157,14 @@ for mask in (16,48,31,63,80):
                "Saturated primary colors must survive the grade")
         if mask==48:
             print("SDR",("HDR","Bright","Dark")[int(cinema)], {i:values[i] for i in (0,32,70,128,192,240,255)})
+# A slightly cool surface should remain cool even while neutral grays warm up.
+for cinema in (1.,2.):
+    for r,g,b in ((105,116,129),(96,127,160),(120,125,138)):
+        swatch=texture([r,g,b,255]*256,16,16)
+        out=draw(grade_programs[0],{"rgb_tex":swatch},16,16,
+                 dict(finish_image=1,tone_amount=1.,sharpness=1.,cinema=cinema))
+        verify(out[2]-out[0]>=(b-r)*.65 and out[2]>out[1]>out[0],
+               f"Cool surface lost its blue tint at {cinema}: {out[:3]}")
 # Use exactly the same saturated input for each profile. A chroma guard must not
 # inadvertently turn off the luminance curves, even with simple sharpening at 100%.
 for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):
@@ -212,6 +220,17 @@ def verify_native_tv():
                     versions.append((folder/f"economy-{kind}-{mode}-{amount}.frag").read_text())
                 for version in versions:
                     shader=program(version,vertex=vertex)
+                    if base==16 and version!=code and kind=="rgb":
+                        # Check every code value during a change of TV budget. The
+                        # profile, including color temperature, must stay in place.
+                        params=dict(finish_image=1,sharpness=amount/100.,tone_amount=1.,cinema=float(mode-1))
+                        ref=draw(reference,{"rgb_tex":ramp_tex},256,4,params,target=ramp_target)
+                        low=draw(shader,{"tex":ramp_tex},256,4,params,target=ramp_target)
+                        verify(max(abs(a-b) for a,b in zip(ref,low))<=1,"TV budget shifted the tonal curve")
+                        for c in range(3):
+                            row=low[c:1024:4]
+                            verify(row[0]==0 and row[-1]==255 and all(0<=b-a<=2 for a,b in zip(row,row[1:])),
+                                   f"TV gradient discontinuity {mode}/{amount}/{c}")
                     for mat,key in zip((IDENTITY,flip),keys):
                         params=dict(finish_image=1,use_scene=1,sharpen_mode=0,sharpness=amount/100.,tone_amount=.91,
                                     cinema=float(mode-1),saturation=1.12,brightness=.03,contrast_adjust=-.07)

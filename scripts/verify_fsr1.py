@@ -375,9 +375,16 @@ for kind in ("rgb","oes"):
 # Native-grid luma RCAS must match the direct reference for all four samples
 # around each pixel, including when derivatives are absent or coarse.
 tv_programs={}
+compact_programs={}
 for kind in ("rgb","oes"):
     code=(generated/f"fsr1-tv-{kind}.frag").read_text()
     mobile=(generated/f"fsr1-mobile-{kind}.frag").read_text()
+    compact=(generated/f"fsr1-compact-{kind}.frag").read_text()
+    compact_programs[kind]=[program(compact),program(compact.replace("#define TV_QUAD 1",""))]
+    for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
+                    "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
+                    "source_origin source_step_x source_step_y").split():
+        assert uniform_location(compact_programs[kind][0],uniform.encode())>=0,(kind,uniform)
     tv_programs[kind]=[program(shader) for shader in
         (code,mobile,code.replace("#define TV_QUAD 1",""),code.replace("dy.w == 2. * side.x","false"))]
 direct_checks=[]
@@ -397,6 +404,13 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
                           simple_sharpness=manual,profile_amount=amount,auto_filter=automatic,
                           source_target=target,source_matrix=matrix)
                 ref=draw(direct_programs[kind]["rcas"],source,cw,ch,cw,ch,**args)
+                # The fused TV finish has its own bounded luma response. Verify
+                # that quad reuse and its explicit-tap fallback are equivalent.
+                fused,explicit=(draw(shader,source,cw,ch,cw,ch,**args) for shader in compact_programs[kind])
+                assert max(abs(a-b) for a,b in zip(fused,explicit))<=1,(kind,pattern,amount,matrix)
+                if pattern.startswith("flat"):
+                    assert fused==ref,(kind,pattern)
+                checks+=1
                 for shader in tv_programs[kind]:
                     actual=draw(shader,source,cw,ch,cw,ch,**args)
                     error=max(abs(a-b) for a,b in zip(actual,ref))
@@ -511,12 +525,33 @@ for gray in (42,176):
     pixels=[v for y in range(8) for x in range(8)
             for v in (gray+(12 if (x,y)==(4,4) else 0),)*3+(255,)]
     source=texture(8,8,pixels)
-    for variant in (app_rcas,direct_programs["rgb"]["rcas"],tv_programs["rgb"][0]):
+    for variant in (app_rcas,direct_programs["rgb"]["rcas"],tv_programs["rgb"][0],compact_programs["rgb"][0]):
         out=draw(variant,source,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
                  simple_sharpness=1.,profile_amount=1.,source_matrix=identity)
         assert 0 < out[4*(4*8+4)]-out[0] <= 16, "FSR amplified an isolated error"
         checks+=1
     delete_textures(1,C.byref(source))
+# A moving stroke crossing quad boundaries should retain the same local
+# contrast. Do not sharpen a weak codec step into a visible contour.
+for value in (42,176):
+    for delta in (6,28):
+        samples=[]
+        for pos in (3,4,5):
+            source=texture(8,8,[v for y in range(8) for x in range(8)
+                                for v in (value+(delta if (x==pos if delta>6 else x>=pos) else 0),)*3+(255,)])
+            oes,image=external_texture(source)
+            out=draw(compact_programs["oes"][0],oes,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                     simple_sharpness=1.,profile_amount=1.,auto_filter=.3,source_matrix=identity,source_target=0x8D65)
+            row=out[4*32:5*32:4]
+            if delta==6:
+                assert row[pos-1]>=row[0]-1 and row[pos]<=row[-1]+1,row
+            else:
+                assert row[pos]-row[0]>=delta,row
+            samples.append(row[pos-1:pos+2])
+            delete_textures(1,C.byref(oes));assert destroy_image(display,image)
+            delete_textures(1,C.byref(source))
+            checks+=1
+        assert samples[0]==samples[1]==samples[2],samples
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]

@@ -112,6 +112,53 @@ class FsrOutputSurfaceTest {
         }
     }
 
+    @Test fun waitingForHigherRefreshNeverShrinksFullHdAndRetainsAutomaticSharpness() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = AiPqSurfaceRenderer(activity.get(), DevicePlatform(true,false,false))
+        val drawer = AspectVideoDrawer(false)
+        val submitted = ReflectionHelpers.getField<AtomicLong>(owner, "eglSubmissions")
+        val source = StreamMetrics(receivedVideoBytes=500000, packetLossPercent=0.0, intervalSeconds=1.0,
+            receivedFrames=36, decodedFrames=36, droppedFrames=24, decodeMs=9.0, jitterMs=2.0)
+        try {
+            owner.layout(0,0,1920,1080)
+            ReflectionHelpers.setField(owner, "renderer", OutputSurfaceViewRenderer(activity.get()))
+            ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+            val scheduler = object : FramePacingScheduler {
+                override fun nowNs() = 0L
+                override fun post(task: Runnable, delayMs: Long) = task.run()
+                override fun remove(task: Runnable) {}
+                override fun close() {}
+            }
+            val sink = MotionFrameSink({}, { error("60 Hz requires no generation") }, scheduler,
+                sourceFps = 60, initialTargetFps = 60)
+            ReflectionHelpers.setField(owner, "frameInterpolation", sink)
+            ReflectionHelpers.setField(owner, "interpolationMode", ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+            ReflectionHelpers.setField(owner, "interpolationSession", true)
+            owner.nativeUpscaling = true
+            for (profile in listOf(ImageProfile.HDR, ImageProfile.CINEMA_BRIGHT, ImageProfile.CINEMA_DARK)) {
+                val value = ImageProfiles.withIntensity(ImageProfiles.apply(PlaybackSettings(), profile), 100)
+                owner.setAutomaticFilters(value)
+                owner.setImageTreatment(value.imageTreatment)
+                repeat(26) {
+                    ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                    submitted.addAndGet(36)
+                    owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),source,true)
+                    val filter = checkNotNull(owner.imageFilterSample)
+                    assertTrue(filter.fixed1080p)
+                    assertFalse(filter.reduced)
+                    assertEquals(1080, filter.height)
+                    assertEquals(100, filter.intensity)
+                    assertTrue(drawer.sharpness > 0)
+                }
+                assertTrue(drawer.economyFinish)
+                assertEquals(0, drawer.automaticFilter)
+            }
+        } finally {
+            runBlocking { owner.release() }
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun sustainedLocalDeficitPausesExtrasButKeepsFullHdAndManualStrength() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(activity.get(),DevicePlatform(true,false,false))

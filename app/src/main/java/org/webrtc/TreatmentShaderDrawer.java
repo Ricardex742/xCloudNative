@@ -5,7 +5,7 @@ import android.opengl.GLES20;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/** Specializes disabled filters out of the shader; input sampling and color precision are preserved. */
+/** Specializes disabled filters out of the shader; sample positions always use high precision. */
 public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   public static String asset(Context context,String name) {
     try(java.io.InputStream stream=context.getAssets().open("enhancement/"+name)) {
@@ -93,7 +93,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   }
   static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
-    if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n";
+    // The economy variant runs only after a sustained local deficit on a
+    // native-grid TV. Allow half-float color ALU but never round video coordinates.
+    if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n#define SPATIAL_PRECISION mediump\n";
     if ((mask & FULL_SHARPNESS) != 0) prefix += "#define TV_FULL_SHARPNESS 1\n";
     if ((mask & 16) != 0)
       prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + (((mask >> TONE_SHIFT)&3)-1) + ".0\n";
