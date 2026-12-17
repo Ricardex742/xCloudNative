@@ -420,7 +420,17 @@ for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
     assert actual != simple and actual != adaptive_only, "Manual sharpening replaced the FSR finish"
     assert actual[:4] == simple[:4] == plain[:4]
     assert max(abs(3*c-2*a-b) for a,b,c in zip(simple,adaptive_only,actual)) <= 3
-    assert abs(simple[3*4]-75) <= 1 and abs(simple[4*4]-165) <= 1
+    # The simple finish limits the whole RGB residual together. At this step
+    # the 60/50/60 change gives a Rec.709 span of 52.848 codes. Derive the
+    # expected outward bound independently of the sampled implementation.
+    span = (.2126 * 60 + .7152 * 50 + .0722 * 60) / 255
+    t = (span - .12) / (.30 - .12)
+    limit = .068 * 255 + (4 - .068 * 255) * t**2 * (3 - 2*t)
+    for column, direction in [(3, -1), (4, 1)]:
+        for channel, ratio in enumerate((1., 5/6, 1.)):
+            index = column*4 + channel
+            expected = data[index] + direction * limit * ratio
+            assert abs(simple[index]-expected) <= 1, (column, channel, simple[index], expected)
     checks += 1
 for brightness,contrast,saturation in [(.1,.25,.8),(-.1,-.25,0.)]:
     expected=draw(app_rcas,source,8,6,8,6,brightness=brightness,contrast=contrast,saturation=saturation)
