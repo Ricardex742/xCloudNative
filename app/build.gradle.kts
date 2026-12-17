@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 220
-        versionName = "0.50.52-stream-cinema"
+        versionCode = 221
+        versionName = "0.50.53-display-pacing"
     }
 
     signingConfigs {

@@ -263,6 +263,33 @@ for shift in (-24, -8, 8, 16, 24, 32):
 _, flat = draw(fast_flow, {'history_tex': ta, 'source': ta}, 32, 18, {'frame_size': (w, h)})
 verify(all(flat[i:i+3] == [128,128,255] for i in range(0,len(flat),4)),
        'A repeated frame must select the zero vector with full confidence')
+# Display-limit history textures use CLAMP_TO_EDGE, including on the lower tier.
+# Verify all 576 luma cells in row order and compare both directions of motion
+# and every reconstructed pixel, including the first/last rows and columns.
+display_prefix = '#define FG_DISPLAY_LIMIT 1\n'
+packed = program('fg-signature.frag', display_prefix)
+limit_midpoint = program('fg-interpolate.frag', display_prefix)
+for source in (ta, tb, small_a, small_b):
+    _, plain = draw(signature, {'source': source}, 32, 18)
+    _, cells = draw(packed, {'source': source}, 8, 18)
+    verify(cells == plain[::4], 'Display-limit signature changed motion evidence')
+for reduced, search, previous, current, size in (
+        (False, flow, ta, tb, (w, h)), (False, flow, small_a, small_b, (64, 48)),
+        (True, fast_flow, small_b, small_a, (64, 48))):
+    limit_flow = program('fg-flow.frag', display_prefix + ('#define FG_FAST_SEARCH 1\n' if reduced else ''))
+    params = {'frame_size': (w, h)}
+    vectors = {}
+    for name, left, right in (('flow_forward', previous, current), ('flow_backward', current, previous)):
+        textures = {'history_tex': left, 'source': right}
+        _, original = draw(search, textures, 32, 18, params)
+        vectors[name], actual = draw(limit_flow, textures, 32, 18, params)
+        verify(actual == original, f'Display-limit {name} changed edge sampling at {size}')
+    for protection in (0, 1, 2):
+        textures = {'history_tex': previous, 'source': current, **vectors}
+        settings = params | {'protection': protection}
+        _, original = draw(interpolate, textures, *size, settings)
+        _, actual = draw(limit_midpoint, textures, *size, settings)
+        verify(actual == original, f'Display-limit changed protection {protection} at {size}')
 # For native 30 fps the scene decision stays in a GPU texture. The same mask
 # skips flow work and makes the midpoint hold the previous frame across a cut.
 scene=program('fg-motion-gate.frag')

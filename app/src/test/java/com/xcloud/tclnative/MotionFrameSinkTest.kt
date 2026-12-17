@@ -117,6 +117,119 @@ class MotionFrameSinkTest {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
 
+    @Test fun displayLimitKeepsEvenSpacingWithJitterAndShortGpuSpikes() {
+        val jitterUs = intArrayOf(0, 800, -600, 350, -300, 450, -850, 580, -550, 0, 600, -450, 0)
+        for (target in listOf(90, 120)) for (mediaClock in listOf(false, true)) {
+            val clock = Clock()
+            val backend = Backend(clock)
+            val start = clock.now
+            val submissions = mutableListOf<Long>()
+            val originals = mutableMapOf<Long, Long>()
+            val delivered = mutableListOf<Long>()
+            val submitDelays = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { frame ->
+                submissions += clock.now
+                originals[frame.timestampNs]?.let { arrival ->
+                    delivered += frame.timestampNs
+                    submitDelays += clock.now - arrival
+                }
+            }, { backend }, clock, sourceFps = 60, initialTargetFps = target,
+                suspendOnPerformance = false, adaptiveCadence = true)
+            // Five warm-up frames and ten seconds of motion. Wall time and
+            // media timestamps are intentionally not the same clock.
+            repeat(605) { i ->
+                val pts = i * 1_000_000_000L / 60
+                val arrival = start + pts + jitterUs[i % jitterUs.size] * 1000L
+                clock.advance(arrival - clock.now)
+                val stamp = if (mediaClock) start + pts / 1_000_000L * 1_000_000L else arrival
+                originals[stamp] = arrival
+                backend.signature = 32 + i % 2 * 10
+                backend.costNs = if (i % 7 == 0) 5_500_000L else 1_700_000L
+                push(sink, if (mediaClock) stamp else 0)
+                clock.flush()
+            }
+            clock.advance(20_000_000L)
+            assertEquals(originals.keys.toList(), delivered)
+            assertEquals((target - 60) * 10L, sink.snapshot().generated)
+            val gaps = submissions.drop(12).zipWithNext { a, b -> (b - a) / 1e6 }
+            val period = 1000.0 / target
+            val rms = kotlin.math.sqrt(gaps.map { (it - period) * (it - period) }.average())
+            assertTrue("target=$target media=$mediaClock RMS=$rms", rms < 1.55)
+            assertTrue(gaps.all { it >= period / 2 })
+            assertTrue(submitDelays.all { it in 0..14_000_000L })
+            assertTrue(submitDelays.average() < 10_000_000.0)
+            sink.observePresentation(submissions.size.toLong(), 12_000)
+            clock.flush()
+            val sample = sink.sample(target.toFloat())
+            assertTrue(sample.originalSubmitP95Ms!! in 1.0..14.0)
+            assertEquals(0L, sample.missed)
+            assertEquals(0, sample.workloadReductions)
+            assertTrue(backend.buffers.all { it.refs == 0 })
+            sink.close()
+            clock.flush()
+        }
+    }
+
+    @Test fun displayLimitDoesNotShrinkTimelyMovingPairsAboveTheSoftBudget() {
+        for (target in listOf(90, 120)) {
+            val clock = Clock()
+            val backend = Backend(clock).apply {
+                costNs = if (target == 90) 8_000_000L else 6_000_000L
+                onReduce = { fail("All pairs are on time"); false }
+            }
+            val sink = MotionFrameSink(VideoSink {}, { backend }, clock, sourceFps = 60,
+                initialTargetFps = target, suspendOnPerformance = false, adaptiveCadence = true)
+            repeat(125) { i ->
+                backend.signature = 32 + i % 2 * 10
+                push(sink, clock.now)
+                clock.advance(16_666_667L)
+            }
+            assertEquals(2L * (target - 60), sink.snapshot().generated)
+            assertEquals(0L, sink.sample(target.toFloat()).missed)
+            sink.close()
+            clock.flush()
+        }
+    }
+
+    @Test fun displayLimitRestoresQualityOnlyAfterSustainedCleanPresentation() {
+        val clock = Clock()
+        var recoveries = 0
+        val backend = object : Backend(clock) {
+            override fun restoreWorkload(): Boolean { recoveries++; return true }
+        }.apply {
+            costNs = 12_000_000L
+            onReduce = { costNs = 1_000_000L; true }
+        }
+        var draws = 0L
+        val sink = MotionFrameSink(VideoSink { draws++ }, { backend }, clock, sourceFps = 60,
+            initialTargetFps = 120, suspendOnPerformance = false, adaptiveCadence = true)
+        var second = 0L
+        fun present(allow: Boolean) {
+            repeat(60) { i ->
+                backend.signature = 40 + i % 2 * 10
+                push(sink, clock.now)
+                clock.advance(16_666_667L)
+            }
+            sink.observePresentation(draws, ++second * 1000, allowRecovery = allow)
+            clock.flush()
+        }
+        repeat(15) { present(false) }
+        assertEquals(1, sink.sample(120f).workloadReductions)
+        repeat(11) { present(true) }
+        assertEquals(0, recoveries)
+        present(false)
+        repeat(11) { present(true) }
+        assertEquals(0, recoveries)
+        present(true)
+        assertEquals(1, recoveries)
+        repeat(14) { present(true) }
+        assertEquals(1, recoveries)
+        assertEquals(1, sink.sample(120f).workloadRecoveries)
+        assertTrue(sink.acceptingGeneration)
+        sink.close()
+        clock.flush()
+    }
+
     @Test fun displayRateOnlyGeneratesTheRequiredMidpointsAndKeepsEveryOriginal() {
         for (rate in listOf(72, 75, 90, 100, 120)) {
             val clock = Clock()

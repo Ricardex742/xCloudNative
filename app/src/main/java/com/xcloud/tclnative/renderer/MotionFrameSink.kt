@@ -23,6 +23,7 @@ interface MotionInterpolationBackend {
     fun commit()
     fun reset()
     fun reduceWorkload(): Boolean = false
+    fun restoreWorkload(): Boolean = false
     fun diagnostics(): String
     fun updateProtection(value: Int) {}
     /** Keep shared output textures alive until the renderer returns every retained buffer. */
@@ -55,6 +56,19 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private var extraCredit = 0L
     private var lastSubmissionNs = 0L
     private var mildPressureMs = 0L
+    // Measured at submission to WebRTC, not display scanout or input latency.
+    private var originalArrivalNs = 0L
+    private val originalDelays = LongArray(64)
+    private var originalSamples = 0
+    private var originalIndex = 0
+    @Volatile private var originalP95Ms: Double? = null
+    private var expectedMidpointNs = 0L
+    private var lastTimelyNs = 0L
+    private var recoveryMs = 0L
+    private var recoveryWindowMs = 12_000L
+    private var observedMisses = 0L
+    private var observedReplacements = 0L
+    @Volatile private var workloadRecoveries = 0
     @Volatile private var plannedPasses = 0L
     private val lock=Any()
     private var pending: VideoFrame?=null
@@ -156,7 +170,14 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             movingPair = false
             consecutiveLate = 0
             lastSubmissionNs = 0L
+            resetPacing()
+            submittedRate = null
             generatedRate = null
+            drawRate = null
+            lastObservation = 0
+            originalSamples = 0
+            originalIndex = 0
+            originalP95Ms = null
             slowMs = 0
             mildPressureMs = 0
             samples = 0
@@ -177,12 +198,45 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     /** Fractional rates only compute the required intermediates (e.g. every other pair at 90 Hz). */
     private fun projectedCredit(intervalNs: Long) = extraCredit + intervalNs * targetFps - 1_000_000_000L
 
+    // Quantized 16/17 ms timestamps and callback jitter can otherwise alternate
+    // adjacent extras and empty slots. Center the decision between the two
+    // nominal pairs. Subtract the full slot on use, including any borrowed time.
+    private fun slotThreshold() = if (adaptive)
+        1_000_000_000L - (targetFps - sourceFps) * 8_333_333L else 999_900_000L
+
+    private fun resetPacing() {
+        expectedMidpointNs = 0L
+        lastTimelyNs = 0L
+        recoveryMs = 0L
+    }
+
+    private fun originalDue(arrival: Long, afterMidpoint: Boolean): Long {
+        val period = 1_000_000_000L / targetFps
+        val latest = minOf(arrival + HIGH_HOLD_LIMIT_NS, lastSubmissionNs + period)
+        if (!adaptive) return latest
+        if (!afterMidpoint) {
+            if (expectedMidpointNs == 0L) return latest
+            // At 90 Hz the next slot after a pair belongs to an unpaired
+            // original. Do not copy the previous timer's lateness into it.
+            val ideal = expectedMidpointNs
+            expectedMidpointNs += period
+            return ideal.coerceIn(minOf(latest, lastSubmissionNs + period * 3 / 4), latest)
+        }
+        lastTimelyNs = lastSubmissionNs
+        // Correct a late midpoint over the adjacent gaps instead of propagating
+        // its entire delay to the decoder's original. Ignore discontinuities.
+        val drift = lastSubmissionNs - expectedMidpointNs
+        val error = if (expectedMidpointNs != 0L && drift in -period..period) drift else 0L
+        expectedMidpointNs = lastSubmissionNs + 2 * period - error * 3 / 4
+        return minOf(latest, lastSubmissionNs + period - error.coerceAtLeast(0L) / 2)
+    }
+
     private fun needsMidpoint(intervalNs: Long): Boolean {
         if (sourceFps == 30) return true
         // Reserve one slot for each original. A 61 fps input leaves 29 slots/s at 90 Hz.
         // Keep at most one spare slot and allow for nanosecond rounding of 1/60 s.
-        extraCredit = projectedCredit(intervalNs)
-        if (extraCredit < 999_900_000L) return false
+        extraCredit = projectedCredit(intervalNs).coerceAtLeast(-1_000_000_000L)
+        if (extraCredit < slotThreshold()) return false
         extraCredit = (extraCredit - 1_000_000_000L).coerceAtMost(1_000_000_000L)
         return true
     }
@@ -190,17 +244,32 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private fun highRateWindowNs() = minOf(1_000_000_000L / targetFps, HIGH_HOLD_LIMIT_NS)
 
     private fun holdOriginal(frame: VideoFrame, due: Long) {
-        val remaining = due - scheduler.nowNs()
-        if (remaining <= 0) return deliver(frame, false)
+        val now = scheduler.nowNs()
+        val remaining = due - now
+        // Without media timestamps, round toward the current callback instead
+        // of borrowing time from the next decoder buffer.
+        val delayMs = if (adaptive && usingArrivalTime == true) remaining / 1_000_000L
+            else (remaining + 499_999L) / 1_000_000L
+        val boundedMs = if (adaptive)
+            minOf(delayMs, (originalArrivalNs + HIGH_HOLD_LIMIT_NS - now) / 1_000_000L) else delayMs
+        if (remaining <= 0 || (adaptive && boundedMs <= 0)) return deliver(frame, false)
         frame.retain()
         held = frame
         heldDue = due
-        scheduler.post(present, (remaining + 499_999L) / 1_000_000L)
+        scheduler.post(present, boundedMs)
     }
 
     private fun reduceWorkload(cause: String): Boolean {
         if (backend?.reduceWorkload() != true) return false
         workloadReductions++
+        if (workloadRecoveries > 0) recoveryWindowMs = minOf(60_000L, recoveryWindowMs * 2)
+        resetWorkWindow()
+        reason = "$cause; retrying with lighter interpolation"
+        return true
+    }
+
+    private fun resetWorkWindow() {
+        resetPacing()
         movingPair = false
         consecutiveLate = 0
         mildPressureMs = 0
@@ -213,8 +282,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         at = 0
         slowMs = 0
         phase = waiting
-        reason = "$cause; retrying with smaller interpolation textures"
-        return true
+        workMeanMs = 0.0
+        workP95Ms = 0.0
     }
     private fun flushHeld(show: Boolean){
         scheduler.remove(present);val old=held;held=null;heldDue=0
@@ -224,7 +293,14 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         if(closed||(synthetic&&frame.timestampNs>0&&lastTimestamp>0&&frame.timestampNs<=lastTimestamp))return
         lastSubmissionNs = scheduler.nowNs()
         target.onFrame(frame);lastTimestamp=frame.timestampNs
-        if(synthetic)generated++ else real++
+        if(synthetic)generated++ else {
+            real++
+            if (adaptive && enabled && targetFps > sourceFps) {
+                originalDelays[originalIndex] = (lastSubmissionNs - originalArrivalNs).coerceAtLeast(0L)
+                originalIndex = (originalIndex + 1) % originalDelays.size
+                originalSamples = minOf(originalSamples + 1, originalDelays.size)
+            }
+        }
     }
     private fun drainLatest(){
         val input: VideoFrame;val arrival: Long
@@ -233,8 +309,12 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         try {
             if(closed)return
             if(held!=null && (sourceFps == 60 || scheduler.nowNs() >= heldDue)) flushHeld(true)
+            if (adaptive) originalArrivalNs = arrival
             if (!enabled) { flushHeld(true); deliver(frame,false); return }
             if (targetFps != sourceFps && scheduler.nowNs() - arrival > MAX_INPUT_AGE_NS) {
+                resetPacing()
+                extraCredit = 0
+                movingPair = false
                 flushHeld(false)
                 backend?.reset()
                 cadence.reset()
@@ -320,12 +400,15 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 // Only queue work ahead of readback on a continuing pan and a scheduled extra slot.
                 // The current signature can still veto the result before any texture is published.
                 val planAhead = adaptive && movingPair && intervalNs in 10_000_000L..27_000_000L &&
-                    projectedCredit(intervalNs) >= 999_900_000L && start - arrival < highRateWindowNs() - 1_000_000L
+                    projectedCredit(intervalNs) >= slotThreshold() && start - arrival < highRateWindowNs() - 1_000_000L
                 val signature = if (planAhead) engine.prepareExpectedPair(frame) else engine.prepare(frame)
                 cadence.observe(frame.timestampNs, signature, arrivalTimed = useArrival)
             }
             movingPair = decision.action == ContentFrameCadence.Action.INTERPOLATE
-            if (!movingPair) consecutiveLate = 0
+            if (!movingPair) {
+                expectedMidpointNs = 0L
+                consecutiveLate = 0
+            }
             when(decision.action){
                 ContentFrameCadence.Action.RESET -> {
                     flushHeld(sourceFps == 60)
@@ -369,7 +452,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                         // Bound its residence well below the next input interval.
                         engine.commit()
                         plannedPasses++
-                        holdOriginal(frame, minOf(arrival + HIGH_HOLD_LIMIT_NS, lastSubmissionNs + 1_000_000_000L / targetFps))
+                        holdOriginal(frame, originalDue(arrival, afterMidpoint = false))
                     } else {
                         val middle=frame.timestampNs-decision.intervalNs/2
                         val presentationInterval = if (useGpuCadence && useArrival) NativeThirtyCadence.NOMINAL_INTERVAL_NS
@@ -398,6 +481,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                                 synthesized?.release()
                                 expired++
                                 synthesisMisses++
+                                expectedMidpointNs = 0L
                                 deliver(frame, false)
                                 if (tooLate || synthesized != null) {
                                     phase = FrameGenerationPhase.LATE
@@ -421,7 +505,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                                 // Space the pair from actual synthesis completion. Limit the extra
                                 // wait so a decoder texture is returned before the next normal input.
                                 val due = when {
-                                    sourceFps == 60 -> minOf(arrival + HIGH_HOLD_LIMIT_NS, lastSubmissionNs + 1_000_000_000L / targetFps)
+                                    sourceFps == 60 -> originalDue(arrival, afterMidpoint = true)
                                     useGpuCadence -> minOf(arrival + THIRTY_HOLD_LIMIT_NS, lastSubmissionNs + 16_666_667L)
                                     else -> deadline
                                 }
@@ -447,7 +531,11 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 workMeanMs = sum / samples
                 workP95Ms = sortedWork[((samples-1)*.95).toInt()]
                 val missedDeadlines = useGpuCadence && consecutiveNativeMisses >= 6
-                val overBudget = workP95Ms > workBudgetMs
+                // A timely pair above the soft CPU budget is not a dropped frame.
+                // Keep full search and texture size while meeting the hard deadline.
+                val timely = adaptive && lastTimelyNs != 0L && start - lastTimelyNs < 500_000_000L &&
+                    workP95Ms <= (highRateWindowNs() - 1_000_000L) / 1e6
+                val overBudget = workP95Ms > workBudgetMs && !timely
                 if (samples >= 12 && (overBudget || missedDeadlines || ms > 100)) {
                     val cause = if (missedDeadlines) "repeated synthesis deadline misses" else "processing budget exceeded"
                     val reduced = (ms <= 100 || !suspendOnPerformance) && reduceWorkload(cause)
@@ -467,10 +555,19 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         }
     }
     /** Actual renderer draws, not generated submissions, detect downstream saturation. */
-    fun observePresentation(draws: Long, nowMs: Long, foreground: Boolean = true) {
+    fun observePresentation(draws: Long, nowMs: Long, foreground: Boolean = true,
+                            allowRecovery: Boolean = true) {
         scheduler.post(Runnable {
             if(closed)return@Runnable
             val sent=real+generated;val elapsed=nowMs-lastObservation
+            if (adaptive) {
+                originalP95Ms = if (originalSamples == 0 || !foreground) null else {
+                    java.util.Arrays.sort(originalDelays, 0, originalSamples)
+                    originalDelays[((originalSamples - 1) * .95).toInt()] / 1e6
+                }
+                originalSamples = 0
+                originalIndex = 0
+            }
             if(lastObservation>0&&elapsed in 500..2000){
                 val expected=sent-observedSent;val shown=draws-observedDraws
                 submittedRate=expected.coerceAtLeast(0)*1000.0/elapsed
@@ -483,7 +580,19 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 // Mild pressure by itself never suspends generation.
                 mildPressureMs = if (enabled && targetFps > sourceFps && foreground && generatedSinceLast >= 5 && expected >= 20 &&
                     shown >= 0 && shown < expected * .95) mildPressureMs + elapsed else 0
-                if (slowMs >= 2000) {
+                // A transient stall must not leave the whole session at the lowest
+                // quality. Require sustained headroom and real draws, never idle time.
+                val canRestore = adaptive && allowRecovery && foreground && enabled && targetFps > sourceFps &&
+                    workloadReductions > workloadRecoveries && samples == work.size &&
+                    workP95Ms < workBudgetMs * .70 && synthesisMisses == observedMisses &&
+                    replaced == observedReplacements && generatedSinceLast >= 5 &&
+                    expected >= targetFps * elapsed * .0009 && shown >= expected * .98
+                recoveryMs = if (canRestore) recoveryMs + elapsed else 0
+                if (recoveryMs >= recoveryWindowMs && backend?.restoreWorkload() == true) {
+                    workloadRecoveries++
+                    resetWorkWindow()
+                    reason = "sustained presentation headroom; restored interpolation quality"
+                } else if (slowMs >= 2000) {
                     slowMs = 0
                     val cause = "renderer cadence budget exceeded"
                     if (!reduceWorkload(cause) && suspendOnPerformance) disable("$cause; generation stopped")
@@ -491,7 +600,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     mildPressureMs = 0
                     reduceWorkload("sustained renderer frame loss")
                 }
-            }else { submittedRate=null;drawRate=null;generatedRate=null;slowMs=0;mildPressureMs=0 }
+            }else { submittedRate=null;drawRate=null;generatedRate=null;slowMs=0;mildPressureMs=0;recoveryMs=0 }
+            observedMisses = synthesisMisses
+            observedReplacements = replaced
             lastObservation=nowMs;observedDraws=draws;observedSent=sent;observedGenerated=generated
             backend?.let { backendInfo = runCatching { it.diagnostics() }.getOrDefault("") }
         },0)
@@ -499,7 +610,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     internal fun sample(displayHz: Float?, thermalStatus: Int? = null) = GenerationSample(displayHz?.toDouble(), targetFps,
         snapshot().phase, generated, preservedOriginals, synthesisMisses,
         timingSkips, replaced, workloadReductions, workP95Ms.takeIf { it > 0.0 }, sourceFps, thermalStatus,
-        latePairs, unavailablePairs, skippedLatePairs)
+        latePairs, unavailablePairs, skippedLatePairs, originalSubmitP95Ms = originalP95Ms,
+        workloadRecoveries = workloadRecoveries.takeIf { adaptive })
 
     fun snapshot()=FrameGenerationSnapshot(when {
         !enabled || targetFps == sourceFps -> phase
@@ -508,8 +620,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         phase==FrameGenerationPhase.ACTIVE && generatedRate==0.0 -> waiting
         else -> phase
     },generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | preserved originals=%d | synthesis misses=%d | late=%d (preparation=%d) unavailable=%d | arrival-timed frames=%d | workload reductions=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | target=%d fps planned passes=%d | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,preservedOriginals,synthesisMisses,latePairs,skippedLatePairs,unavailablePairs,arrivalTimedFrames,workloadReductions,workMeanMs,workP95Ms,targetFps,plannedPasses,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | GPU cadence frames=%d | preserved originals=%d | synthesis misses=%d | late=%d (preparation=%d) unavailable=%d | arrival-timed frames=%d | workload reductions=%d recoveries=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | target=%d fps planned passes=%d | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,gpuCadenceFrames,preservedOriginals,synthesisMisses,latePairs,skippedLatePairs,unavailablePairs,arrivalTimedFrames,workloadReductions,workloadRecoveries,workMeanMs,workP95Ms,targetFps,plannedPasses,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}

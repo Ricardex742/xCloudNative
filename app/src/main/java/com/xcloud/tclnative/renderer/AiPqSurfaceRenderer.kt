@@ -957,7 +957,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
         }
         refreshGenerationRate()
-        frameInterpolation?.observePresentation(draws, now, foreground && fresh)
+        frameInterpolation?.observePresentation(draws, now, foreground && fresh,
+            allowRecovery = !thermalLimitReached(generationThermalStatus) && !systemMemoryPressure && !powerLimitedFilters)
         val power = context.getSystemService(android.os.PowerManager::class.java)
         val automatic = autoToneLab
         val manualLab = !automatic && imageLabLevel > 0

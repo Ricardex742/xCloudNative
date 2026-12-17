@@ -5,8 +5,15 @@ uniform sampler2D source,history_tex,scene_mask;
 uniform int gate_scene;
 uniform vec2 frame_size;
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+#ifdef FG_DISPLAY_LIMIT
+// Both private RGBA textures use CLAMP_TO_EDGE and are no larger than
+// frame_size. Hardware clamps at or inside the source half-texel bound.
+float a(vec2 uv){return luma(texture2D(history_tex,uv).rgb);}
+float b(vec2 uv){return luma(texture2D(source,uv).rgb);}
+#else
 float a(vec2 uv){return luma(texture2D(history_tex,clamp(uv,.5/frame_size,1.-.5/frame_size)).rgb);}
 float b(vec2 uv){return luma(texture2D(source,clamp(uv,.5/frame_size,1.-.5/frame_size)).rgb);}
+#endif
 // The reference cross is invariant over the entire search.
 float centerY;
 vec4 crossY;
@@ -17,9 +24,11 @@ float cost(vec2 v){
  return (abs(centerY-b(p))+delta.x+delta.y+delta.z+delta.w)*.2;
 }
 void main(){
+#ifndef FG_DISPLAY_LIMIT
  if(gate_scene!=0 && texture2D(scene_mask,vec2(.5)).r<.5){
   gl_FragColor=vec4(vec2(128./255.),0.,1.);return;
  }
+#endif
  dx=vec2(2./frame_size.x,0.);dy=vec2(0.,2./frame_size.y);
  centerY=a(tc);crossY=vec4(a(tc+dx),a(tc-dx),a(tc+dy),a(tc-dy));
  vec2 best=vec2(0);float score=cost(best),bestCost=score;

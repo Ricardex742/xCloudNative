@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Geração até o limite da tela na 0.50.53
+
+- Em `AUTO_60_TO_DISPLAY`, o agendamento de `MotionFrameSink` compensa variações de chegada e a quantização dos timestamps. A antecipação de um intervalo fracionário é descontada por inteiro. Após uma síntese tardia, o relógio pode adiantar o envio do original, sem estender seu prazo de 14 ms. Permanece o máximo de um intermediário por par com movimento confirmado. Não há compensação por repetição de imagens.
+- Um P95 acima da meta de custo não reduz sozinho a qualidade quando há síntese recente dentro do prazo efetivo. Atrasos repetidos e perdas no renderizador continuam protegidos. Após pelo menos 12 segundos de folga sustentada, com quadros desenhados e sem pressão térmica, de memória ou de energia, a recuperação tenta primeiro a busca completa e depois o tamanho HD das texturas de interpolação. Uma nova queda aumenta o tempo de observação. As texturas de saída em uso continuam reservadas até a liberação.
+- `FG_DISPLAY_LIMIT` compacta a assinatura de 32×18 valores de luminância em 8×18 texels RGBA8. A leitura síncrona continua necessária para validar o par atual. A busca e a reconstrução usam a contenção de bordas das texturas privadas configuradas com `CLAMP_TO_EDGE`. Essas texturas não ultrapassam as dimensões da fonte. Os outros modos mantêm a assinatura e os limites de amostragem anteriores.
+- No histórico de geração, `originalSubmitP95Ms` mede do recebimento pelo interpolador ao envio ao renderizador dos originais e `workloadRecoveries` conta as recuperações. Os testes simulam o relógio do vídeo e o de chegada, picos de trabalho e pressão sustentada. Os testes GLES comparam as amostras, os vetores e os pixels. Validar em aparelhos de 90 e 120 Hz a apresentação física, o aquecimento prolongado e a latência do comando até a tela.
+
 ## Streaming e perfis Cinema na 0.50.52
 
 - A nitidez simples de **Dolby Vision Bright** e **Dolby Vision Dark** separa o detalhe de luminosidade do resíduo de cor em `adaptive.glsl`. O ganho depende do apoio dos vizinhos e limita o halo a três níveis de 8 bits antes da curva SDR. A correção de cor recua em transições fortes. Reutiliza as cinco amostras do passe existente, inclusive no acabamento econômico da TV. Não há fila de vídeo, leitura de pixels na CPU ou quadro de espera adicional.
