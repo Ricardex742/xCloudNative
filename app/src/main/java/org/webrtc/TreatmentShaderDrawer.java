@@ -21,6 +21,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private int features=-1;
   static final int NATIVE=128, SIMPLE=256, FULL_SHARPNESS=512, TONE_SHIFT=10;
   private static final int ECONOMY = 1 << 12;
+  static final int PEAK_PROFILE = 1 << 13;
   private final boolean television;
   private boolean economyFinish;
   void setEconomyFinish(boolean enabled) { economyFinish=enabled; }
@@ -68,6 +69,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     int full = sharpness == 1f && mask == 16 ? FULL_SHARPNESS : 0;
     return mask | NATIVE | full | (sharpeningMode == 0 ? SIMPLE : 0) | (options.tone << TONE_SHIFT);
   }
+  // Only the compact, full-strength preset with neutral manual controls is constant.
+  // Auto cleanup and the scene key remain live, including on interpolated RGB frames.
+  static int profileMask(int mask, TreatmentOptions options, float saturation, float brightness, float contrast) {
+    int required=NATIVE|SIMPLE|FULL_SHARPNESS;
+    return (mask & (required|ECONOMY))==required && options.toneIntensity==100 &&
+        saturation==1f && brightness==0f && contrast==0f ? mask|PEAK_PROFILE : mask;
+  }
   // The 1x1 meter and its exposure terms are uniform across the entire frame.
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
@@ -96,6 +104,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // The economy variant runs only after a sustained local deficit on a
     // native-grid TV. Allow half-float color ALU but never round video coordinates.
     if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n#define SPATIAL_PRECISION mediump\n";
+    if ((mask & PEAK_PROFILE) != 0) prefix += "#define TV_PEAK_PROFILE 1\n";
     if ((mask & FULL_SHARPNESS) != 0) prefix += "#define TV_FULL_SHARPNESS 1\n";
     if ((mask & 16) != 0)
       prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + (((mask >> TONE_SHIFT)&3)-1) + ".0\n";
@@ -111,7 +120,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     boolean simpleTone=!television && values.options.tone!=0 && values.sharpeningMode==0;
     int specialized=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
         values.sharpeningMode,values.sharpness) : mask;
-    int desired=economyMask(specialized,nativeGrid && economyFinish);
+    int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
+        values.saturation,values.brightness,values.contrast);
     if(drawer==null || desired!=features) {
       if(drawer!=null) drawer.release();
       features=desired;final String code=specialize(source,desired);
@@ -156,12 +166,29 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     drawer(false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
   }
   @Override public void release() { if(drawer!=null) drawer.release();drawer=null;features=-1; }
-  private static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
+  // GLES uniforms belong to a linked program and survive program switches.
+  // Keep one snapshot per drawer. Never share it between source and generated textures.
+  static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     TreatmentOptions options=TreatmentOptions.OFF;
     float automatic,sharpness,simpleSharpness,saturation=1,brightness,contrast;
     int sharpeningMode;
     boolean finish,dither,sceneActive;
     GlShader shader;
+    private TreatmentOptions sentOptions;
+    private float sentAutomatic,sentSharpness,sentSimple,sentSaturation,sentBrightness,sentContrast;
+    private int sentMode;
+    private boolean sentFinish,sentDither,sentScene;
+    boolean needsUpload() {
+      return options!=sentOptions || automatic!=sentAutomatic || sharpness!=sentSharpness ||
+          simpleSharpness!=sentSimple || saturation!=sentSaturation || brightness!=sentBrightness ||
+          contrast!=sentContrast || sharpeningMode!=sentMode || finish!=sentFinish ||
+          dither!=sentDither || sceneActive!=sentScene;
+    }
+    void uploaded() {
+      sentOptions=options;sentAutomatic=automatic;sentSharpness=sharpness;sentSimple=simpleSharpness;
+      sentSaturation=saturation;sentBrightness=brightness;sentContrast=contrast;sentMode=sharpeningMode;
+      sentFinish=finish;sentDither=dither;sentScene=sceneActive;
+    }
     final java.util.Map<String,Integer> uniforms=new java.util.HashMap<>();
     private int u(String name) {
       Integer old=uniforms.get(name);if(old!=null)return old;
@@ -169,11 +196,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     }
     private void f(String name,float v) { int loc=u(name);if(loc>=0) GLES20.glUniform1f(loc,v); }
     private void i(String name,int v) { int loc=u(name);if(loc>=0) GLES20.glUniform1i(loc,v); }
-    @Override public void onNewShader(GlShader shader) { this.shader=shader;uniforms.clear(); }
+    @Override public void onNewShader(GlShader shader) { this.shader=shader;uniforms.clear();sentOptions=null; }
     @Override public void onPrepareShader(GlShader shader,float[] m,int fw,int fh,int vw,int vh) {
-      if(this.shader!=shader) { this.shader=shader;uniforms.clear(); }
+      if(this.shader!=shader) onNewShader(shader);
+      // Crop, orientation and input dimensions can change independently of the preset.
       GLES20.glUniform2f(u("step_x"),m[0]/fw,m[1]/fw);
       GLES20.glUniform2f(u("step_y"),m[4]/fh,m[5]/fh);
+      if(!needsUpload()) return;
       f("auto_filter",automatic);
       f("sharpness",sharpness);f("simple_sharpness",simpleSharpness);
       f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
@@ -188,6 +217,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
       f("antialias",options.antialias/100f);f("debandTaps",options.deband<50?2:4);
       i("selective",1);i("quantize",1);i("finish_image",finish?1:0);i("finish_dither",dither?1:0);i("sharpen_mode",sharpeningMode);
+      uploaded();
     }
   }
 }

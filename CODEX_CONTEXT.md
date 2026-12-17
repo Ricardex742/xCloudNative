@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Perfis em 1080p e geração até o limite na 0.50.54
+
+- Em grade nativa com nitidez simples e intensidade a 100%, o acabamento compacto de Dolby Vision Bright, Dolby Vision Dark e HDR10+ usa constantes para os ganhos máximos e omite ajustes manuais neutros. A medição da cena e a proteção de detalhes continuam ativas. Controles manuais fora do neutro, nitidez adaptativa, detalhes amplos, efeitos espaciais adicionais e o orçamento econômico preservam suas variantes. As curvas continuam sendo efeitos SDR.
+- Cada programa de imagem preserva os parâmetros enviados até uma alteração. O quadro original e o intermediário têm programas próprios. Transformações de textura continuam sendo atualizadas a cada desenho. As passagens de movimento também preservam dimensões, proteção e estado da máscara por programa. Nenhuma fila, espera ou leitura de pixels foi acrescentada ao app.
+- O teste GLES compara as variantes OES e RGB com a referência e processa um padrão em movimento com fluxo bidirecional, interpolação e os três perfis em saída 1920×1080. Em 60 → Limite, a entrada e a saída nativas de 1080p continuam com texturas internas de interpolação inicialmente em 1280×720, sujeitas ao orçamento existente. O teste de agendamento simula telas de 90 e 120 Hz. Falta validar em aparelhos físicos a cadência apresentada sob carga sustentada e a latência entre comando e imagem.
+
 ## Geração até o limite da tela na 0.50.53
 
 - Em `AUTO_60_TO_DISPLAY`, o agendamento de `MotionFrameSink` compensa variações de chegada e a quantização dos timestamps. A antecipação de um intervalo fracionário é descontada por inteiro. Após uma síntese tardia, o relógio pode adiantar o envio do original, sem estender seu prazo de 14 ms. Permanece o máximo de um intermediário por par com movimento confirmado. Não há compensação por repetição de imagens.

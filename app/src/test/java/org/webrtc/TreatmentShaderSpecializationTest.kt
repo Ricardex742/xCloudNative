@@ -11,6 +11,65 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TreatmentShaderSpecializationTest {
+    @Test fun onlyFullStrengthCompactPresetsWithNeutralAdjustmentsAreConstant() {
+        for (mode in 1..3) {
+            val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)
+            val partial=TreatmentOptions(0,0,0,0,0,0,0,mode,99,false)
+            val native=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,1f)
+            fun peak(mask: Int=native, value: TreatmentOptions=options, sat: Float=1f,
+                     light: Float=0f, contrast: Float=0f) =
+                TreatmentShaderDrawer.profileMask(mask,value,sat,light,contrast) and TreatmentShaderDrawer.PEAK_PROFILE != 0
+            assertTrue(peak())
+            assertFalse(peak(value=partial))
+            assertFalse(peak(sat=.99f))
+            assertFalse(peak(light=.01f))
+            assertFalse(peak(contrast=-.01f))
+            assertFalse(peak(TreatmentShaderDrawer.economyMask(native,true)))
+            assertFalse(peak(TreatmentShaderDrawer.nativeMask(16,options,true,false,0,.99f)))
+            assertFalse(peak(TreatmentShaderDrawer.nativeMask(16,options,true,false,1,1f)))
+            assertFalse(peak(TreatmentShaderDrawer.nativeMask(48,options,true,false,0,1f)))
+            assertFalse(peak(TreatmentShaderDrawer.nativeMask(17,options,true,false,0,1f)))
+        }
+    }
+
+    @Test fun cachedControlsAreIndependentPerProgramAndEveryLiveChangeInvalidatesThem() {
+        val original=TreatmentShaderDrawer.Parameters()
+        val generated=TreatmentShaderDrawer.Parameters()
+        fun upload() {
+            assertTrue(original.needsUpload())
+            original.uploaded()
+            assertFalse(original.needsUpload())
+        }
+        upload()
+        assertTrue(generated.needsUpload())
+        generated.uploaded()
+        original.options=TreatmentOptions(0,0,0,0,0,0,0,2,100,false)
+        upload()
+        original.automatic=.2f
+        upload()
+        original.sceneActive=true
+        upload()
+        original.sharpness=1f
+        upload()
+        original.simpleSharpness=.5f
+        upload()
+        original.sharpeningMode=1
+        upload()
+        original.saturation=1.1f
+        upload()
+        original.contrast=-.1f
+        upload()
+        original.brightness=.1f
+        upload()
+        original.finish=true
+        upload()
+        original.dither=true
+        upload()
+        original.onNewShader(null)
+        upload()
+        assertFalse(generated.needsUpload())
+    }
+
     @Test fun interpolatedFramesReuseExposureUntilTheNextSourceSample() {
         assertTrue(SceneLuminance.needsSample(0, 1, true))
         assertFalse(SceneLuminance.needsSample(1, 80_000_000, false))
@@ -38,6 +97,14 @@ class TreatmentShaderSpecializationTest {
         assertEquals(17,TreatmentShaderDrawer.nativeMask(17,tone,true,false,0,1f))
         assertEquals(80 or (tone.tone shl TreatmentShaderDrawer.TONE_SHIFT),TreatmentShaderDrawer.nativeMask(80,tone,true,false,0,0f))
         for (kind in listOf(GlGenericDrawer.ShaderType.RGB,GlGenericDrawer.ShaderType.OES)) {
+            for (mode in 1..3) {
+                val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)
+                val native=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,1f)
+                val peak=TreatmentShaderDrawer.profileMask(native,options,1f,0f,0f)
+                val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,peak),kind,peak)
+                assertTrue(fragment.contains("#define TV_PEAK_PROFILE"))
+                File(folder,"combo-${kind.name.lowercase()}-$mode.frag").writeText(fragment)
+            }
             for (mode in 0..3) for (level in listOf(0,50,100)) for (detail in listOf(false,true)) {
                 if (mode==0 && (detail || level==0) || detail && level==0) continue
                 val options=TreatmentOptions(0,0,0,0,0,0,0,mode,99,detail)

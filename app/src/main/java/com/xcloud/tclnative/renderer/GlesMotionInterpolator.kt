@@ -327,6 +327,12 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
     private val sizeLocation = u("frame_size")
     private val protectionLocation = u("protection")
     private val gateLocation = u("gate_scene")
+    // This pass owns one program. Keep its uniform values across both flow
+    // directions and subsequent pairs, even when the bound textures change.
+    private var lastWidth = -1
+    private var lastHeight = -1
+    private var lastProtection = -1
+    private var lastGate = -1
     init {
         // Each pass owns its program. Bind fixed sampler units once, including
         // the optional mask, so a pair needs no temporary maps or lookups.
@@ -344,9 +350,20 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
         shader.useProgram()
-        GLES20.glUniform2f(sizeLocation,w.toFloat(),h.toFloat())
-        GLES20.glUniform1i(protectionLocation,protection)
-        GLES20.glUniform1i(gateLocation, if (mask != 0) 1 else 0)
+        if (sizeLocation >= 0 && (lastWidth != w || lastHeight != h)) {
+            GLES20.glUniform2f(sizeLocation,w.toFloat(),h.toFloat())
+            lastWidth = w
+            lastHeight = h
+        }
+        if (protectionLocation >= 0 && lastProtection != protection) {
+            GLES20.glUniform1i(protectionLocation,protection)
+            lastProtection = protection
+        }
+        val gate = if (mask != 0) 1 else 0
+        if (gateLocation >= 0 && lastGate != gate) {
+            GLES20.glUniform1i(gateLocation,gate)
+            lastGate = gate
+        }
         bind(0, source)
         if (history != 0) bind(1, history)
         if (forward != 0) bind(2, forward)

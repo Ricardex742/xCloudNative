@@ -36,7 +36,11 @@ const float simple_sharpness=0.;
 uniform int sharpen_mode;
 uniform float simple_sharpness;
 #endif
+#ifdef TV_PEAK_PROFILE
+const float sharpness=1.,tone_amount=1.;
+#else
 uniform float sharpness,saturation,brightness,contrast_adjust;
+#endif
 uniform float cleanup, deband, chroma, detail, antialias;
 #ifdef SPATIAL_FIXED
 const float debandTaps=SPATIAL_TAPS;
@@ -54,7 +58,9 @@ vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2
 // Original SDR grade, in display-referred Rec.709 luma. No PQ, HDR metadata or Dolby decoder.
 // cinema is uniform for the draw: 0 = HDR, 1 = bright room, 2 = dark room.
 // All grades preserve black and white. Metering is optional on older GPUs.
+#ifndef TV_PEAK_PROFILE
 uniform float tone_amount;
+#endif
 #ifdef TV_CINEMA
 const float cinema=TV_CINEMA;
 #else
@@ -356,9 +362,11 @@ void main(){
  result=gradeSdr(result,c,west,east,north,south);
  #endif
  #endif
+ #ifndef TV_PEAK_PROFILE
  if(finish_image){
   float y=dot(result,vec3(.299,.587,.114));result=mix(vec3(y),result,saturation);
   result=(result-.5)*(1.+contrast_adjust)+.5+brightness;
  }
+ #endif
  gl_FragColor=vec4(clamp(result,0.,1.),1.);
 }

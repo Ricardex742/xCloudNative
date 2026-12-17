@@ -199,6 +199,18 @@ def verify_native_tv():
     for kind,source in (("rgb",rgb),("oes",(0x8D65,oes))):
         for mode in range(4):
             vertex=(folder/f"native-{mode}.vert").read_text()
+            if mode:
+                peak=program((folder/f"combo-{kind}-{mode}.frag").read_text(),vertex=vertex)
+                for name in ("sharpness","tone_amount","saturation","brightness","contrast_adjust"):
+                    verify(uniform_location(peak,name.encode())<0, f"Peak preset retained {name}")
+                for mat,key in zip((IDENTITY,flip),keys):
+                    for auto in (0.,.2,.6):
+                        params=dict(finish_image=1,use_scene=1,sharpness=1.,auto_filter=auto,
+                                    cinema=float(mode-1),tone_amount=1.,sharpen_mode=0)
+                        expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
+                        actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                        verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,
+                               f"Full preset mismatch for {kind} tone {mode} auto {auto}")
             cases=[(50,16),(100,16),(50,48),(100,48),(0,80)] if mode else [(50,0),(100,0)]
             for amount,base in cases:
                 code=(folder/f"native-{kind}-{mode}-{amount}-{base}.frag").read_text()
@@ -254,6 +266,67 @@ def verify_native_tv():
 
 
 verify_native_tv()
+
+
+def verify_display_limit_profiles():
+    # Drive the production flow and reconstruction shaders with a translated
+    # pattern. Both the original and the HD intermediate use a 1080p output grid.
+    width,height=1920,1080
+    work_w,work_h=1280,720
+    pattern=program("""
+        precision highp float;
+        varying vec2 tc;
+        uniform float pan;
+        void main() {
+            vec2 p=tc*vec2(1920.,1080.)-vec2(pan,0.);
+            gl_FragColor=vec4(.45+.25*sin(p.x*.048),.5+.32*sin((p.y+p.x)*.025),
+                              .52+.31*cos(p.x*.091-p.y*.018),1.);
+        }""")
+    def render(shader,bindings,w,h,params):
+        tex=texture(None,w,h)
+        draw(shader,bindings,w,h,params,target=framebuffer(tex),read=False)
+        return tex
+    def motion(name):
+        return program("#define FG_DISPLAY_LIMIT 1\n"+(ASSETS/f"fg-{name}.frag").read_text())
+    source=render(pattern,{},width,height,dict(pan=8.))
+    copy=program("precision highp float;varying vec2 tc;uniform sampler2D src;"
+                 "void main(){gl_FragColor=texture2D(src,tc);}")
+    old=render(pattern,{},work_w,work_h,dict(pan=0.))
+    now=render(copy,{"src":source},work_w,work_h,{})
+    forward={"source":now,"history_tex":old}
+    backward={"source":old,"history_tex":now}
+    grid=dict(input_w=width,input_h=height)
+    flow=motion("flow")
+    fields=dict(flow_forward=render(flow,forward,48,27,grid),
+                flow_backward=render(flow,backward,48,27,grid))
+    mid=render(motion("interpolate"),forward|fields,work_w,work_h,grid|dict(protection=1))
+    output=framebuffer(texture(None,width,height))
+    key=texture([72,45,67,255],1,1)
+    def sample(shader,name,tex,params):
+        draw(shader,{name:tex,"scene_key":key},width,height,params,target=output,read=False)
+        pixels=(C.c_ubyte*(128*64*4))()
+        read_pixels(896,508,128,64,0x1908,0x1401,pixels)
+        verify(get_error()==0 and max(pixels[::4])-min(pixels[::4])>60,"Invalid 1080p profile sample")
+        return pixels
+    results=[]
+    for mode in (1,2,3):
+        vertex=(folder/f"native-{mode}.vert").read_text()
+        peak=program((folder/f"combo-rgb-{mode}.frag").read_text(),vertex=vertex)
+        params=dict(finish_image=1,use_scene=1,sharpness=1.,tone_amount=1.,sharpen_mode=0,
+                    cinema=float(mode-1),auto_filter=.2)
+        pair=[]
+        for tex in (source,mid):
+            actual=sample(peak,"tex",tex,params)
+            expected=sample(grade_programs[0],"rgb_tex",tex,params)
+            verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,
+                   f"1080p motion preset {mode} diverged from the full filter")
+            pair.append(bytes(actual))
+        verify(pair[0]!=pair[1],"Midpoint repeated the original")
+        results.append(pair[1])
+    verify(len(set(results))==3,"Motion presets produced indistinguishable midpoints")
+
+
+verify_display_limit_profiles()
 
 # A lone codec error and a genuine thin line can have exactly the same center
 # value. Test their different neighborhoods at maximum profile/manual strength.
