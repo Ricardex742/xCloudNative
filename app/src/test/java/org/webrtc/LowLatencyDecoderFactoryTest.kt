@@ -95,6 +95,7 @@ class LowLatencyDecoderFactoryTest {
         assertEquals(listOf(avc), platform.requests)
     }
 
+    @Config(sdk = [24, 28, 29])
     @Test fun directOutputDoesNotProbeSoftwareWhenHardwareAvcIsUnavailable() {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) {

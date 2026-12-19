@@ -81,4 +81,35 @@ class GameAudioSessionTest {
         assertEquals(mode,m.mode); assertEquals(volume,m.getStreamVolume(AudioManager.STREAM_MUSIC))
         audio.close(); assertSame(request.listener,shadow.lastAbandonedAudioFocusListener)
     }
+
+    @Test @Config(sdk = [24, 34])
+    fun lateGainAfterPermanentLossCannotResumePlayback() {
+        val shadow = shadowOf(manager())
+        val session = GameAudioSession(RuntimeEnvironment.getApplication()) {}
+        session.requestFocus()
+        val old = shadow.lastAudioFocusRequest.listener
+        old.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        old.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(0.0, session.gain, 0.0)
+        session.requestFocus()
+        assertEquals(1.0, session.gain, 0.0)
+        old.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(1.0, session.gain, 0.0)
+        session.close()
+    }
+
+    @Test fun callbacksOfDeniedRequestsCannotBypassDelayedFocus() {
+        val shadow = shadowOf(manager())
+        val session = GameAudioSession(RuntimeEnvironment.getApplication()) {}
+        shadow.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        session.requestFocus()
+        val denied = shadow.lastAudioFocusRequest.listener
+        shadow.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+        session.requestFocus()
+        denied.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(0.0, session.gain, 0.0)
+        shadow.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(1.0, session.gain, 0.0)
+        session.close()
+    }
 }

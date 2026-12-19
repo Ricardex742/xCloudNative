@@ -91,6 +91,66 @@ class RealtimeDecoderCodecTest {
         assertEquals(1L, measurements.snapshot().staleFrames)
     }
 
+    @Test fun inputWaitIsIndependentOfDecodeAndIncludesNoSlotReturns() {
+        val stats = DecoderMeasurements()
+        var calls = 0
+        val driver = Proxy.newProxyInstance(MediaCodecWrapper::class.java.classLoader,
+            arrayOf(MediaCodecWrapper::class.java)) { _, method, args ->
+            when (method.name) {
+                "dequeueInputBuffer" -> {
+                    assertEquals(8_000L, args[0])
+                    ShadowSystemClock.advanceBy(Duration.ofMillis(if (calls++ == 0) 8 else 2))
+                    if (calls == 1) -1 else 0
+                }
+                else -> null
+            }
+        } as MediaCodecWrapper
+        val codec = RealtimeDecoderCodec(driver, true, false, {}, stats)
+        assertEquals("", stats.inputDiagnostics())
+        assertEquals(-1, codec.dequeueInputBuffer(8_000))
+        assertEquals(0, codec.dequeueInputBuffer(8_000))
+        assertEquals("\nCODEC_INPUT_WAIT/samples=2 mean_us=5000 max_us=8000 no_slot=1", stats.inputDiagnostics())
+        assertEquals(0L, stats.snapshot().frames)
+    }
+
+    @Test fun measuredCodecForgetsRejectedAndFlushedInputsAndOutputTimes() {
+        val stats = DecoderMeasurements()
+        var reject = false
+        val driver = Proxy.newProxyInstance(MediaCodecWrapper::class.java.classLoader,
+            arrayOf(MediaCodecWrapper::class.java)) { _, method, args ->
+            when (method.name) {
+                "dequeueOutputBuffer" -> 0
+                "queueInputBuffer" -> if (reject) error("decoder stopped") else null
+                else -> null
+            }
+        } as MediaCodecWrapper
+        val codec = RealtimeDecoderCodec(driver, true, false, {}, stats)
+        fun queue(pts: Long) = codec.queueInputBuffer(0, 0, 4, pts, 0)
+        fun output(pts: Long) {
+            val info = android.media.MediaCodec.BufferInfo().apply { set(0, 4, pts, 0) }
+            codec.dequeueOutputBuffer(info, 0)
+        }
+        queue(1)
+        queue(2)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(7))
+        output(2)
+        codec.flush()
+        output(1)
+        assertNull(codec.frameDecodeMs(1_000))
+        assertNull(codec.frameDecodeMs(2_000))
+        reject = true
+        assertThrows(IllegalStateException::class.java) { queue(3) }
+        output(3)
+        assertNull(codec.frameDecodeMs(3_000))
+        reject = false
+        queue(3)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(4))
+        output(3)
+        assertEquals(4, codec.frameDecodeMs(3_000))
+        assertNull(codec.frameDecodeMs(3_000))
+        assertEquals(2L, stats.snapshot().frames)
+    }
+
     @Test fun rejectedConfigurationUsesTheFailurePathCaughtByThePinnedWebRtcDecoder() {
         val driver = Driver().apply { configureFailure = UnsupportedOperationException("driver") }
         val status = mutableListOf<String>()

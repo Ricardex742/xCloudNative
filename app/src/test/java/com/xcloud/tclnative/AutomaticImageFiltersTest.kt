@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutomaticImageFiltersTest {
-    private val bright = ImageProfiles.apply(PlaybackSettings(), ImageProfile.CINEMA_BRIGHT)
+    private val bright = ImageProfiles.apply(PlaybackSettings(imageLab=ImageLabSettings()), ImageProfile.CINEMA_BRIGHT)
     private val full = DevicePerformancePolicy(false)
     private fun plan(value: PlaybackSettings) = AutomaticImageFilters.plan(value, full, true)
 

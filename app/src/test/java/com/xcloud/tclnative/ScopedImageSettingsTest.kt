@@ -16,6 +16,63 @@ import org.robolectric.annotation.Config
 class ScopedImageSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @Test fun legacyComparisonCanBeReplacedIndependentlyInRemoteAndPerTitleEditors() {
+        val cloud = PlaybackSettingsStore(app)
+        val saved = PlaybackSettings(imageLab = ImageLabSettings(enabled = true, comparison = ImageComparison.SPLIT))
+        cloud.save(saved)
+        val remote = RemoteImageSettings(app, cloud)
+        val game = GameImageSettings(app, "owner", "lab", cloud)
+        game.useGame(true)
+        for ((editor, mode) in listOf(remote to ImageComparison.ORIGINAL, game to ImageComparison.PROCESSED)) {
+            val base = editor.read()
+            assertEquals(ImageComparison.SPLIT, base.effectiveImageComparison())
+            editor.update(base, base.withImageComparison(mode))
+        }
+        assertEquals(ImageComparison.SPLIT, cloud.read().effectiveImageComparison())
+        assertEquals(ImageComparison.ORIGINAL, RemoteImageSettings(app, cloud).read().effectiveImageComparison())
+        assertEquals(ImageComparison.PROCESSED, GameImageSettings(app, "owner", "lab", cloud).read().effectiveImageComparison())
+        game.useGame(false)
+        assertEquals(ImageComparison.SPLIT, game.read().effectiveImageComparison())
+    }
+
+    @Test fun customGenerationAndManualZeroSurviveGameBackupAndLegacyMerge() {
+        val cloud=PlaybackSettingsStore(app)
+        val base=PlaybackSettings()
+        cloud.save(base)
+        val remote=RemoteImageSettings(app,cloud)
+        val game=GameImageSettings(app,"owner","game",cloud)
+        game.useGame(true)
+        val custom=base.copy(imageLab=base.imageLab.selectGeneration(ExperimentalFrameGeneration.CUSTOM_AUTO).copy(
+            destination=GenerationDestination.FPS_90, multiplier=GenerationMultiplier.X150,
+            generationPerformanceProtection=false, generationThermalProtection=false),
+            reconstruction=ReconstructionSettings(automaticStrength=false))
+        game.update(base,custom)
+        assertEquals(custom,game.read())
+        val backup=PortablePreferences(app,"owner",GameLibrary(app,"owner"),listOf("game"))
+        val groups=setOf(BackupGroup.IMAGE)
+        val file=backup.export(groups)
+        game.update(custom,base)
+        backup.restore(file,groups,true)
+        assertEquals(custom,game.read())
+        assertEquals(base,cloud.read())
+        assertEquals(base,remote.read())
+        val image=file.getJSONObject("image")
+        image.keys().asSequence().filter {it.startsWith("image_lab_generation_")}.toList().forEach {image.remove(it)}
+        image.put("image_lab_frame_generation","TRIAL_30_TO_60_NO_SUSPENSION")
+        image.put("image_lab_enabled",true)
+        image.remove("image_lab_auto")
+        image.put("reconstruction_strength",75)
+        image.remove("reconstruction_auto_strength")
+        backup.restore(file,groups,false)
+        val legacy=cloud.read()
+        assertFalse(legacy.imageLab.performanceProtection)
+        assertFalse(legacy.imageLab.autoLab)
+        assertFalse(legacy.reconstruction.automaticStrength)
+        assertEquals(75,legacy.reconstruction.strength)
+        assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,legacy.imageLab.frameGeneration)
+        assertEquals(base,remote.read())
+    }
+
     @Test fun thermalProtectionDefaultsOnAndRemainsLocalToTheSelectedImageSettings() {
         val cloud=PlaybackSettingsStore(app)
         val mode=ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY

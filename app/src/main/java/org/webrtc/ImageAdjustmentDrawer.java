@@ -21,8 +21,10 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         "    vec3 s = sample(clamp(tc - step_y, 0.0, 1.0)).rgb;\n" +
         "    color = autoFinish(clamp(color + labDetail(color,w,e,n,s,sharpness), 0.0, 1.0),color,w,e,n,s);\n" +
         "  }\n" +
-        "  float luminance = dot(color, vec3(0.299, 0.587, 0.114));\n" +
-        "  color = mix(vec3(luminance), color, saturation);\n" +
+        "  if (saturation != 1.0) {\n" +
+        "    float luminance = dot(color, vec3(0.299, 0.587, 0.114));\n" +
+        "    color = mix(vec3(luminance), color, saturation);\n" +
+        "  }\n" +
         "  if (brightness != 0.0 || contrast_adjust != 0.0) color = (color - 0.5) * (1.0 + contrast_adjust) + 0.5 + brightness;\n" +
         "  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);\n" +
         "}\n";
@@ -36,7 +38,12 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         volatile int width = 1920;
         volatile int height = 1080;
         private int sharpnessLocation, saturationLocation, stepXLocation, stepYLocation, brightnessLocation, contrastLocation;
+        // Uniforms belong to the linked program. Invalidate on re-link or texture type change.
+        private float lastAutomatic, lastSharpness, lastSaturation, lastBrightness, lastContrast;
+        private float lastX, lastY, lastU, lastV;
         public void onNewShader(GlShader shader) {
+            lastAutomatic = lastSharpness = lastSaturation = lastBrightness = lastContrast = Float.NaN;
+            lastX = lastY = lastU = lastV = Float.NaN;
             automaticLocation=shader.getUniformLocation("auto_filter");
             sharpnessLocation=shader.getUniformLocation("sharpness");
             saturationLocation=shader.getUniformLocation("saturation");
@@ -45,12 +52,17 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
             stepYLocation=shader.getUniformLocation("step_y");
         }
         public void onPrepareShader(GlShader shader, float[] matrix, int frameWidth, int frameHeight, int viewportWidth, int viewportHeight) {
-            GLES20.glUniform1f(automaticLocation,automatic);
-            GLES20.glUniform1f(sharpnessLocation,sharpness);
-            GLES20.glUniform1f(saturationLocation,saturation);
-            GLES20.glUniform1f(brightnessLocation,brightness);GLES20.glUniform1f(contrastLocation,contrast);
-            GLES20.glUniform2f(stepXLocation,matrix[0]/Math.max(1,width),matrix[1]/Math.max(1,width));
-            GLES20.glUniform2f(stepYLocation,matrix[4]/Math.max(1,height),matrix[5]/Math.max(1,height));
+            float a = automatic, s = sharpness, sat = saturation, b = brightness, c = contrast;
+            if (a != lastAutomatic) GLES20.glUniform1f(automaticLocation, lastAutomatic = a);
+            if (s != lastSharpness) GLES20.glUniform1f(sharpnessLocation, lastSharpness = s);
+            if (sat != lastSaturation) GLES20.glUniform1f(saturationLocation, lastSaturation = sat);
+            if (b != lastBrightness) GLES20.glUniform1f(brightnessLocation, lastBrightness = b);
+            if (c != lastContrast) GLES20.glUniform1f(contrastLocation, lastContrast = c);
+            if (s == 0) return;
+            int w = Math.max(1, width), h = Math.max(1, height);
+            float x = matrix[0] / w, y = matrix[1] / w, u = matrix[4] / h, v = matrix[5] / h;
+            if (x != lastX || y != lastY) GLES20.glUniform2f(stepXLocation, lastX = x, lastY = y);
+            if (u != lastU || v != lastV) GLES20.glUniform2f(stepYLocation, lastU = u, lastV = v);
         }
     }
     private final Adjustments adjustments;

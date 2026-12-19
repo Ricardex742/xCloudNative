@@ -24,6 +24,14 @@ object ImageProfiles {
         if (value.autoFilters && value.imageTreatment.hasAdditionalFilters)
             value.copy(imageTreatment=value.imageTreatment.withoutAdditionalFilters()) else value
 
+    fun supportsAutomaticLab(settings: PlaybackSettings) = when (selected(settings)) {
+        ImageProfile.ORIGINAL, ImageProfile.LIGHT -> false
+        else -> true
+    }
+
+    fun automaticLab(settings: PlaybackSettings) = if (settings.imageTreatment.toneActive)
+        settings.imageLab.autoToneLab else supportsAutomaticLab(settings) && settings.imageLab.autoLab
+
     fun selected(settings: PlaybackSettings): ImageProfile {
         val value = activeSettings(settings)
         if(value.imageTreatment.tone != SdrTone.OFF) return toneProfile(value.imageTreatment.tone)
@@ -35,7 +43,7 @@ object ImageProfiles {
         }
         if(value.fsr==FsrMode.OFF && filters.sharpening==ImageSharpening.RCAS_LUMA && !filters.spatial &&
             filters.temporal==0 && filters.neural==0)return ImageProfile.LIGHT
-        if(isFsrProfileBase(value) && value.reconstruction.strength==0 && filters.temporal==0)
+        if(isFsrProfileBase(value) && (value.reconstruction.automaticStrength || value.reconstruction.strength==0) && filters.temporal==0)
             return ImageProfile.FSR
         return ImageProfile.CUSTOM
     }
@@ -60,7 +68,7 @@ object ImageProfiles {
         val motionOnly = if (lab.enabled && lab.frameGeneration != ExperimentalFrameGeneration.OFF)
             lab.copy(restoration = 0, supersampling = ImageSupersampling.OFF, neural = false,
                 comparison = ImageComparison.PROCESSED)
-        else lab.copy(enabled = false)
+        else lab.copy(enabled = false, comparison = ImageComparison.PROCESSED)
         val fsrLevel = if (value.fsr == FsrMode.FSR1) value.fsrSharpness else value.savedFsrIntensity
         val base=value.copy(neutralOriginal = profile == ImageProfile.ORIGINAL, savedFsrIntensity = fsrLevel,
             nativeUpscaling=true,fsr=FsrMode.OFF,fsrOutput=FsrOutput.AUTO,sharpness=0,

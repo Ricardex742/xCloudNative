@@ -76,11 +76,20 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
       boolean changePath = standard != null && !standardOnly && (preferStandard || (repaired && !output.receivedFrame));
       if (!restart(image, changePath)) return VideoCodecStatus.FALLBACK_SOFTWARE;
     }
+    // After a fatal delta failure only a keyframe can start the replacement decoder.
+    // A manual recovery request alone must keep decoding the current stream.
+    if (!key && preferStandard) return VideoCodecStatus.ERROR;
+    boolean canRetry = key && !standardOnly && standard != null;
+    int position = canRetry ? image.buffer.position() : 0;
+    int limit = canRetry ? image.buffer.limit() : 0;
     VideoCodecStatus result = decodeCurrent(image, info);
     if (!standardOnly && standard != null && (result == VideoCodecStatus.FALLBACK_SOFTWARE ||
         result == VideoCodecStatus.TIMEOUT || (key && result == VideoCodecStatus.ERROR))) {
       controller.record(path() + "_DECODE_" + result);
       if (key) {
+        // MediaCodec adapters may consume the source buffer before reporting failure.
+        image.buffer.limit(limit);
+        image.buffer.position(position);
         return restart(image, true) ? decodeCurrent(image, info) : VideoCodecStatus.FALLBACK_SOFTWARE;
       }
       preferStandard = true;
@@ -115,7 +124,7 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
     Settings configured = settings;
     String learned = standardOnly && onAlternateFrame != null ? decoder.getImplementationName() : null;
     try {
-      return decoder.initDecode(settings, (frame, decodeTime, qp) -> {
+      VideoCodecStatus status = decoder.initDecode(settings, (frame, decodeTime, qp) -> {
         if (output != epoch) return;
         if (!epoch.receivedFrame) {
           epoch.receivedFrame = true;
@@ -123,7 +132,10 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
         }
         downstream.onDecodedFrame(frame, decodeTime, qp);
       });
+      if (status != VideoCodecStatus.OK) output = null;
+      return status;
     } catch (RuntimeException failure) {
+      output = null;
       return VideoCodecStatus.ERROR;
     }
   }

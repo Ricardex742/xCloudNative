@@ -15,7 +15,8 @@ class TransmissionRecoveryState {
     private var lastFailure="n/d"
     private var automaticAvailable = false
     private var automaticUsed = false
-    fun current(token: Int)=phase!=Phase.CLOSED && phase!=Phase.SESSION_ENDED && epoch==token
+    // Once interrupted, the old transport can still deliver queued track, input and stats callbacks.
+    @Synchronized fun current(token: Int) = epoch == token && (phase == Phase.ACTIVE || phase == Phase.RELOADING)
     @Synchronized fun begin(automatic: Boolean = false): Int? {
         if (automatic && (phase != Phase.WAITING_RETRY || !automaticAvailable || automaticUsed)) return null
         if(phase==Phase.RELOADING || phase==Phase.CLOSED || phase==Phase.SESSION_ENDED) return null
@@ -38,7 +39,11 @@ class TransmissionRecoveryState {
         return true
     }
     @Synchronized fun repaired() { if(phase==Phase.ACTIVE) repaired++ }
-    @Synchronized fun close() { phase=Phase.CLOSED;epoch++ }
+    @Synchronized fun close() {
+        if (phase == Phase.CLOSED) return
+        phase = Phase.CLOSED
+        epoch++
+    }
     private fun transientTransportFailure(error: Throwable): Boolean {
         val failure = SessionFailure.from(error)
         return when (failure.kind) {

@@ -43,7 +43,20 @@ internal class PortablePreferences(
     }
 
     private fun imageFields(obj: JSONObject): Map<String, Any> {
-        val fields = entries(obj)
+        val fields = entries(obj).toMutableMap()
+        // When merging an older backup, existing auto flags must not shadow its manual values.
+        if ("image_lab_frame_generation" in fields && "image_lab_generation_destination" !in fields) {
+            val legacy = fields["image_lab_frame_generation"]
+            if (fields["image_lab_enabled"] != true) fields["image_lab_frame_generation"] = ExperimentalFrameGeneration.OFF.name
+            fields["image_lab_generation_performance"] = legacy != ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION.name
+            fields["image_lab_generation_destination"] = if (legacy == ExperimentalFrameGeneration.TRIAL_60_TO_120.name)
+                GenerationDestination.FPS_120.name else GenerationDestination.DISPLAY.name
+            fields["image_lab_generation_multiplier"] = GenerationMultiplier.AUTO.name
+        }
+        if ("image_lab_enabled" in fields && "image_lab_auto" !in fields)
+            fields["image_lab_auto"] = fields["image_lab_enabled"] != true
+        if ("reconstruction_strength" in fields && "reconstruction_auto_strength" !in fields)
+            fields["reconstruction_auto_strength"] = fields["reconstruction_strength"] == 0
         return fields + retiredScaleMigration(fields["fsr_mode"] as? String,
             fields["fsr_sharpness"] as? Int ?: 100, fields["image_sharpening"] as? String)
     }

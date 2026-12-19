@@ -51,6 +51,11 @@ internal class OutputSurfaceHolder(
         val completion = CompletableDeferred<Unit>()
         val acknowledged = CountDownLatch(1)
         var delayReported = false
+
+        fun fail(error: RuntimeException) {
+            completion.completeExceptionally(error)
+            acknowledged.countDown()
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -89,7 +94,7 @@ internal class OutputSurfaceHolder(
                     Thread.currentThread().interrupt()
                     false
                 }
-                if (!acknowledged && !release.delayReported) {
+                if ((!acknowledged || release.completion.isCancelled) && !release.delayReported) {
                     release.delayReported = true
                     releaseDelayed()
                 }
@@ -113,8 +118,12 @@ internal class OutputSurfaceHolder(
     suspend fun retireEglSurface() {
         val callback = eglRenderer ?: return
         retiring = true
-        requestRelease(callback).completion.await()
-        removeCallback(callback)
+        try {
+            requestRelease(callback).completion.await()
+        } finally {
+            // A failed driver callback must not retain the view or be retried on destruction.
+            removeCallback(callback)
+        }
     }
 
     private fun attachAvailable(callback: SurfaceEglRenderer) {
@@ -129,11 +138,11 @@ internal class OutputSurfaceHolder(
         pendingRelease?.let { return it }
         val release = Release()
         pendingRelease = release
-        releaseOnWorker(Runnable {
+        val work = Runnable {
             try {
                 callback.releaseEglSurface {
+                    if (!release.completion.complete(Unit)) return@releaseEglSurface
                     release.acknowledged.countDown()
-                    release.completion.complete(Unit)
                     main.post {
                         if (pendingRelease === release) {
                             pendingRelease = null
@@ -142,9 +151,14 @@ internal class OutputSurfaceHolder(
                     }
                 }
             } catch (error: RuntimeException) {
-                release.completion.completeExceptionally(error)
+                release.fail(error)
             }
-        })
+        }
+        try {
+            releaseOnWorker(work)
+        } catch (error: RuntimeException) {
+            release.fail(error)
+        }
         return release
     }
 

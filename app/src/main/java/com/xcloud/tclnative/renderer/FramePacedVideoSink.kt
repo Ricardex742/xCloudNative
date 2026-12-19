@@ -62,7 +62,7 @@ class FramePacedVideoSink(private val target: VideoSink,
     private val planner=FrameCadencePlanner()
     private var pending: VideoFrame?=null
     private var pendingArrival=0L
-    private var due: Long?=null
+    private var due = 0L // Valid only while pending holds a frame.
     @Volatile private var closed=false
     @Volatile private var delivered=0L
     @Volatile private var dropped=0L
@@ -72,14 +72,15 @@ class FramePacedVideoSink(private val target: VideoSink,
     @Volatile private var maxDeadlineOverrunNs=0L
     private val task=Runnable { present() }
     override fun onFrame(frame: VideoFrame) {
-        var old: VideoFrame?=null
+        val old: VideoFrame?
         synchronized(lock) {
             if(closed) return
             val now=scheduler.nowNs();val deadline=planner.schedule(frame.timestampNs,now)
             frame.retain();old=pending;pending=frame;pendingArrival=now
             if(old!=null) dropped++
-            if(due==null || deadline<due!!) {
-                scheduler.remove(task);due=deadline
+            if (old == null || deadline < due) {
+                if (old != null) scheduler.remove(task)
+                due = deadline
                 scheduler.post(task,((deadline-now+999_999L)/1_000_000L).coerceAtLeast(0))
             }
         }
@@ -90,9 +91,10 @@ class FramePacedVideoSink(private val target: VideoSink,
         val arrival: Long
         val deadline: Long
         synchronized(lock) {
-            deadline=due ?: return
-            due=null
-            frame=pending ?: return;pending=null;arrival=pendingArrival
+            frame = pending ?: return
+            deadline = due
+            pending = null
+            arrival = pendingArrival
         }
         try {
             if(!closed) {
@@ -117,7 +119,10 @@ class FramePacedVideoSink(private val target: VideoSink,
         val old: VideoFrame?
         synchronized(lock) {
             if(closed) return
-            closed=true;scheduler.remove(task);due=null;old=pending;pending=null
+            closed = true
+            old = pending
+            pending = null
+            if (old != null) scheduler.remove(task)
         }
         old?.release();scheduler.close()
     }

@@ -23,6 +23,31 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
     }
 }
 
+/**
+ * The 30 fps GPU mask is authoritative for every pair. Normally queue synthesis before the
+ * one-pixel read. After sustained rejections, read first to avoid rendering a discarded image.
+ * The first moving pair is still synthesized, using that same mask and the existing deadline.
+ */
+internal class NativeSceneGate {
+    private var rejected = 0
+    var avoided = 0L
+        private set
+
+    fun reset() { rejected = 0 }
+
+    inline fun evaluate(read: () -> Boolean, draw: () -> Unit): Boolean {
+        val early = rejected >= 8
+        if (!early) draw()
+        if (read()) {
+            rejected = 0
+            if (early) draw()
+            return true
+        }
+        if (early) avoided++ else rejected++
+        return false
+    }
+}
+
 /** Original GLES implementation. Source pixels stay on GPU except a fixed 32x18 luma signature. */
 internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,private val handler: Handler,
     private var protection: Int, useFence: Boolean = false, highRate: Boolean = false,
@@ -37,6 +62,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var previousSignature: GlTextureFrameBuffer? = null
     private var motionGate: GlTextureFrameBuffer? = null
     private var sceneCheck: LabGlPass? = null
+    private val sceneGate = NativeSceneGate()
+    private var texturesTrimmed = false
     private var gpuCadence = false
     private var pendingSourceRead = false
     private var forward: GlTextureFrameBuffer?=null
@@ -44,6 +71,11 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var flow: LabGlPass?=null
     private var midpoint: LabGlPass?=null
     private var thumbnail: LabGlPass?=null
+    // Auto can switch to the GPU-only 30 fps gate. Its shaders expect unpacked
+    // luma and a scene mask, unlike the packed high-refresh readback path.
+    private var nativeThumbnail: LabGlPass?=null
+    private var nativeFlow: LabGlPass?=null
+    private var nativeMidpoint: LabGlPass?=null
     private val assets=context.applicationContext
     private var copyTimer: LabGpuTimer?=null
     private var flowTimer: LabGpuTimer?=null
@@ -59,7 +91,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private val gatePixel = ByteBuffer.allocateDirect(4)
     private val luma=ByteArray(32*18)
     private var width=0;private var height=0;private var rotation=0
-    private var quality = if (highRate) MotionQuality.HD else MotionQuality.FULL
+    private val maximumQuality = if (highRate) MotionQuality.HD else MotionQuality.FULL
+    private var quality = maximumQuality
     private var workingSize = VideoViewport(0, 0)
     private var valid=false;private var closing=false;private var released=false
     private var closeCallback: (() -> Unit)?=null
@@ -70,6 +103,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var thermalSearch = false
     private var sizedQuality: MotionQuality? = null
     override fun setThermalSearchLimit(limited: Boolean) { thermalSearch = limited }
+    override fun reducedSearchActive() = fastSearch || thermalSearch
     init {
         val created=EglBase.create(shared,EglBase.configBuilder().setOpenGlesVersion(3).setSupportsPixelBuffer(true).createConfigAttributes())
         try {
@@ -82,6 +116,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
 
     private fun prepare(frame: VideoFrame, expectedPair: Boolean): ByteArray {
         gpuCadence = false
+        sceneGate.reset()
         prepareTextures(frame)
         // Queue the expected midpoint before the synchronous signature read. The GPU can
         // continue through flow and warp while the CPU checks the latest 32x18 thumbnail.
@@ -89,7 +124,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         // With a GPU handoff, read the source signature first. A readback after drawing the
         // midpoint can force the driver to drain the entire queue, defeating the fence.
         if (expectedPair && adaptive && valid && exchange?.available != true) {
-            staged = drawMidpoint()
+            staged = slots.firstOrNull { !it.busy }?.also { drawMidpoint(it, 0) }
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, signature!!.frameBufferId)
         }
         pixels.clear()
@@ -110,10 +145,12 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
 
     private fun prepareTextures(frame: VideoFrame) {
         check(!closing)
+        texturesTrimmed = false
         val w=frame.rotatedWidth;val h=frame.rotatedHeight
         require(w>0&&h>0&&w<=4096&&h<=4096&&w.toLong()*h<=2_500_000L){"frame generation requires at most 2.5 MP"}
         if (sizedQuality != quality || width != w || height != h || rotation != frame.rotation) {
             valid=false
+            sceneGate.reset()
             width=w; height=h; rotation=frame.rotation
             val size = quality.workingSize(w,h)
             if(previous==null)previous=GlTextureFrameBuffer(GLES20.GL_RGBA)
@@ -124,32 +161,52 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             sizedQuality=quality
         }
         val size=workingSize
-        if(signature==null)signature=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(signatureWidth,18)}
-        if(previousSignature==null)previousSignature=GlTextureFrameBuffer(GLES20.GL_RGBA).apply {setSize(signatureWidth,18)}
-        if(thumbnail==null)thumbnail=LabGlPass(assets,"fg-signature.frag", signaturePrefix)
+        if(signature==null)signature=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        if(previousSignature==null)previousSignature=GlTextureFrameBuffer(GLES20.GL_RGBA)
+        val columns = if (gpuCadence) 32 else signatureWidth
+        signature!!.setSize(columns,18)
+        previousSignature!!.setSize(columns,18)
+        val signaturePass = if (gpuCadence) {
+            nativeThumbnail ?: LabGlPass(assets,"fg-signature.frag").also { nativeThumbnail=it }
+        } else thumbnail ?: LabGlPass(assets,"fg-signature.frag",signaturePrefix).also { thumbnail=it }
         copyTimer?.begin()
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,current!!.frameBufferId)
             pendingSourceRead = true
             frameDrawer.drawFrame(frame, copy, null, 0, 0, size.width, size.height)
-            thumbnail!!.draw(signature!!, size.width, size.height, source = current!!.textureId)
+            signaturePass.draw(signature!!, size.width, size.height, source = current!!.textureId)
         }finally{copyTimer?.end()}
     }
     override fun interpolate(timestampNs: Long): MotionFrameResult {
         if (!valid || closing) return MotionFrameResult.Unavailable
-        val slot = staged ?: drawMidpoint() ?: return MotionFrameResult.Unavailable
+        val slot = staged ?: slots.firstOrNull { !it.busy } ?: return MotionFrameResult.Unavailable
+        val queued: Boolean
+        if (gpuCadence) {
+            val mask = drawSceneMask()
+            val moving = sceneGate.evaluate(
+                read = {
+                    // On the early path the producer still owns the decoder copy.
+                    if (pendingSourceRead) {
+                        if (!producerReady()) return MotionFrameResult.Unavailable
+                        pendingSourceRead = false
+                    }
+                    sceneHasMotion(mask)
+                },
+                draw = {
+                    drawMidpoint(slot, mask.textureId)
+                    if (!producerReady()) return MotionFrameResult.Unavailable
+                    pendingSourceRead = false
+                })
+            if (!moving) return MotionFrameResult.PreserveOriginal
+            queued = false
+        } else {
+            if (staged == null) drawMidpoint(slot, 0)
+            queued = !pendingSourceRead && exchange?.publish(slot.target!!.textureId) == true
+            if (!queued && !producerReady()) return MotionFrameResult.Unavailable
+            pendingSourceRead = false
+        }
         val (workWidth, workHeight) = workingSize
         val id = slot.target!!.textureId
-        // The signature read has completed the decoder copy. Only the private midpoint is
-        // outstanding. Native 30 fps still needs the result of its GPU scene mask here.
-        val queued = !pendingSourceRead && !gpuCadence && exchange?.publish(id) == true
-        if (!queued && !producerReady()) return MotionFrameResult.Unavailable
-        pendingSourceRead = false
-        if (gpuCadence && !sceneHasMotion(checkNotNull(motionGate))) {
-            // The mask is ready after the existing GPU handoff. Keep the full-sized original
-            // when the shader would otherwise display a reduced history image.
-            return MotionFrameResult.PreserveOriginal
-        }
         slot.busy=true
         val buffer=TextureBufferImpl(workWidth,workHeight,VideoFrame.TextureBuffer.Type.RGB,slot.target!!.textureId,
             Matrix(),handler,yuv){
@@ -163,6 +220,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
                     slot.target = null
                 }
                 slot.busy = false
+                // A failed deferred delete must not terminate the GL thread before final close.
+                if (texturesTrimmed) runCatching { slot.releaseIdle() }
                 finishClose()
             }
         }
@@ -175,8 +234,14 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         return MotionFrameResult.Generated(frame)
     }
 
-    private fun drawMidpoint(): Slot? {
-        val slot = slots.firstOrNull { !it.busy } ?: return null
+    private fun drawSceneMask(): GlTextureFrameBuffer {
+        val gate = motionGate ?: GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(1, 1) }.also { motionGate = it }
+        val pass = sceneCheck ?: LabGlPass(assets, "fg-motion-gate.frag").also { sceneCheck = it }
+        pass.draw(gate, width, height, signature!!.textureId, previousSignature!!.textureId)
+        return gate
+    }
+
+    private fun drawMidpoint(slot: Slot, sceneMask: Int) {
         if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
         val (workWidth, workHeight) = workingSize
         slot.target!!.setSize(workWidth, workHeight)
@@ -184,27 +249,23 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA)
         forward!!.setSize(quality.flow.width, quality.flow.height)
         backward!!.setSize(quality.flow.width, quality.flow.height)
-        if(flow==null)flow=LabGlPass(assets,"fg-flow.frag", displayPrefix)
-        if(midpoint==null)midpoint=LabGlPass(assets,"fg-interpolate.frag", displayPrefix)
+        val flowPass = if (gpuCadence) {
+            nativeFlow ?: LabGlPass(assets,"fg-flow.frag").also { nativeFlow=it }
+        } else flow ?: LabGlPass(assets,"fg-flow.frag", displayPrefix).also { flow=it }
+        val midpointPass = if (gpuCadence) {
+            nativeMidpoint ?: LabGlPass(assets,"fg-interpolate.frag").also { nativeMidpoint=it }
+        } else midpoint ?: LabGlPass(assets,"fg-interpolate.frag",displayPrefix).also { midpoint=it }
         flowTimer?.begin()
         try {
-            val sceneMask = if (gpuCadence) {
-                if (motionGate == null) motionGate = GlTextureFrameBuffer(GLES20.GL_RGBA).apply { setSize(1, 1) }
-                if (sceneCheck == null) sceneCheck = LabGlPass(assets, "fg-motion-gate.frag")
-                val gate = checkNotNull(motionGate)
-                sceneCheck!!.draw(gate, width, height, signature!!.textureId, previousSignature!!.textureId)
-                gate.textureId
-            } else 0
             val before = previous!!.textureId
             val now = current!!.textureId
             // Keep vector search and reconstruction in source pixels at every quality.
             val reduced = fastSearch || thermalSearch
-            flow!!.draw(forward!!, width, height, now, before, mask = sceneMask,
+            flowPass.draw(forward!!, width, height, now, before, mask = sceneMask,
                 reducedSearch = reduced, reverseFlow = backward!!)
-            midpoint!!.draw(slot.target!!, width, height, now, before, forward!!.textureId,
+            midpointPass.draw(slot.target!!, width, height, now, before, forward!!.textureId,
                 backward!!.textureId, sceneMask, protection)
         }finally{flowTimer?.end()}
-        return slot
     }
 
     private fun sceneHasMotion(gate: GlTextureFrameBuffer): Boolean {
@@ -262,7 +323,29 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         valid = true
     }
     override fun updateProtection(value: Int){protection=value}
-    override fun reset(){valid=false;staged=null}
+    override fun reset(){valid=false;staged=null;sceneGate.reset()}
+
+    private fun Slot.releaseIdle() {
+        if (busy) return
+        val idle = target ?: return
+        target = null
+        idle.release()
+    }
+
+    // GL thread, after reset. A busy slot is still leased by WebRTC and is retired only
+    // after its existing handoff completes. Retain shaders and the selected quality tier.
+    override fun trimIdleTextures() {
+        if (closing || texturesTrimmed) return
+        reset()
+        finishSourceRead()
+        texturesTrimmed = true
+        sizedQuality = null
+        previous?.release(); previous = null
+        current?.release(); current = null
+        forward?.release(); forward = null
+        backward?.release(); backward = null
+        slots.forEach { it.releaseIdle() }
+    }
 
     override fun reduceWorkload(): Boolean {
         val smaller = MotionQuality.entries.getOrNull(quality.ordinal + 1)
@@ -276,10 +359,10 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     }
 
     override fun restoreWorkload(): Boolean {
-        if (!displayPath || closing) return false
+        if (closing) return false
         when {
             fastSearch -> fastSearch = false
-            quality == MotionQuality.COMPACT -> quality = MotionQuality.HD
+            quality.ordinal > maximumQuality.ordinal -> quality = MotionQuality.entries[quality.ordinal - 1]
             else -> return false
         }
         // Busy output textures stay leased. The next free slot is resized at draw time.
@@ -288,9 +371,9 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     }
 
     override fun diagnostics()=String.format(Locale.US,
-        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional fastSearch=%s thermalSearch=%s | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
+        "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional fastSearch=%s thermalSearch=%s | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | rejected before flow=%d | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
         width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,fastSearch || thermalSearch,thermalSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
-        flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
+        flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",sceneGate.avoided,
         if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else if (signatureWidth == 8) "packed 8x18 RGBA, 576 samples" else "readback 32x18",
         when {
             exchange?.available == true -> "EGL_SERVER_WAIT"
@@ -311,6 +394,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             egl?.makeCurrent()
             listOf(previous,current,signature,previousSignature,motionGate,forward,backward).forEach {it?.release()}
             slots.forEach {it.target?.release();it.target=null}
+            nativeFlow?.release();nativeMidpoint?.release();nativeThumbnail?.release()
             flow?.release();midpoint?.release();thumbnail?.release();sceneCheck?.release();copy.release();frameDrawer.release();yuv.release()
             copyTimer?.release();flowTimer?.release()
         }

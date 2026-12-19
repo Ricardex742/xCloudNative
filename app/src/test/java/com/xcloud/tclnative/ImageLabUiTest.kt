@@ -27,7 +27,41 @@ import java.io.File
 class ImageLabUiTest {
     private fun all(v: View): List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {all(v.getChildAt(it))}else emptyList()
     private fun latest()=ShadowDialog.getLatestDialog() as ConsoleDialog
-    private fun click(text: String)=all(latest().body).filterIsInstance<TextView>().single {it.isClickable&&it.text.contains(text)}.performClick()
+    private fun click(text: String)=all(latest().panel).filterIsInstance<TextView>().single {it.isClickable&&it.text.contains(text)}.performClick()
+    @Test fun manualComparisonUsesTheSameSelectionAsTheImageMenuAndCancelKeepsIt() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get().apply { setContentView(FrameLayout(this)) }
+            UiText.apply(activity, AppLanguage.PORTUGUESE)
+            DashboardTheme.apply(activity, UiTheme.XBOX_SERIES)
+            val name = "manual_comparison"
+            activity.getSharedPreferences(name, 0).edit().clear().commit()
+            val store = PlaybackSettingsStore(activity, preferenceName = name)
+            val base = store.read()
+            store.update(base, base.copy(imageComparison = ImageComparison.SPLIT,
+                imageLab = base.imageLab.copy(enabled = true, autoLab = false, autoToneLab = false)))
+            val edits = mutableListOf<PlaybackSettings>()
+            ImageLabPanel(activity, store, { edits += it }, live = true) {}.show()
+            click("Comparação:")
+            latest().cancel()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(edits.isEmpty())
+            assertEquals(ImageComparison.SPLIT, store.read().effectiveImageComparison())
+            for (mode in listOf(ImageComparison.ORIGINAL, ImageComparison.SPLIT, ImageComparison.PROCESSED)) {
+                click("Comparação:")
+                click(mode.label)
+                assertEquals(mode, edits.last().effectiveImageComparison())
+                assertEquals(mode, PlaybackSettingsStore(activity, preferenceName = name).read().effectiveImageComparison())
+                assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text.contains("Comparação: " + mode.label) })
+            }
+            assertEquals(3, edits.size)
+            latest().dismiss()
+        } finally {
+            DashboardTheme.apply(RuntimeEnvironment.getApplication(), UiTheme.GREEN)
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun thermalSwitchWarnsBeforeDisablingAndCanBeRestoredDuringPlayback() {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         try {
@@ -41,6 +75,7 @@ class ImageLabUiTest {
             val updates=mutableListOf<PlaybackSettings>()
             fun labels()=all(latest().body).filterIsInstance<TextView>().joinToString(" ") { it.text }
             PlaybackSettingsPanel(activity,store,{updates+=it},{},{},{}).showImage()
+            click("Geração de quadros:")
             click("Proteção térmica da geração · Ativada")
             val warning=labels()
             for (term in listOf("moderados ou graves","bateria","FPS","atraso na resposta do controle","nível crítico","Android"))
@@ -56,9 +91,7 @@ class ImageLabUiTest {
             click("Desativar proteção")
             assertEquals(lab.copy(generationThermalProtection=false),updates.single().imageLab)
             assertFalse(PlaybackSettingsStore(activity).read().imageLab.generationThermalProtection)
-            click("Geração de quadros:")
-            assertTrue(labels().contains("Proteção térmica desativada"))
-            assertFalse(labels().contains("gera menos quadros"))
+            assertTrue(labels().contains("Proteção térmica da geração · Desativada"))
             latest().dismiss()
             PlaybackSettingsPanel(activity,store,{updates+=it},{},{},{},liveVideoMode=VideoMode.ADAPTIVE).showImage()
             assertFalse(labels().contains("Geração de quadros:"))
@@ -70,6 +103,39 @@ class ImageLabUiTest {
             DashboardTheme.apply(RuntimeEnvironment.getApplication(),UiTheme.GREEN)
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test fun previousModesMigrateWithoutEnablingADisabledLabOrLosingProtection() {
+        val context=RuntimeEnvironment.getApplication()
+        val prefs=context.getSharedPreferences("legacy_generation",0)
+        fun old(name:String, enabled:Boolean):ImageLabSettings {
+            prefs.edit().clear().putString("image_lab_frame_generation",name).putBoolean("image_lab_enabled",enabled).commit()
+            return PlaybackSettingsStore(context,preferenceName="legacy_generation").read().imageLab
+        }
+        val legacy=old("TRIAL_30_TO_60_NO_SUSPENSION",true)
+        assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,legacy.frameGeneration)
+        assertFalse(legacy.performanceProtection)
+        assertTrue(legacy.thermalProtection)
+        assertEquals(GenerationDestination.FPS_120,old("TRIAL_60_TO_120",true).destination)
+        assertEquals(ExperimentalFrameGeneration.OFF,old("AUTO_60_TO_DISPLAY",false).frameGeneration)
+        val store=PlaybackSettingsStore(context,preferenceName="legacy_generation")
+        fun toggleLab() {
+            val value=store.read()
+            store.update(value,value.copy(imageLab=value.imageLab.copy(enabled=!value.imageLab.enabled,autoLab=false)))
+        }
+        toggleLab()
+        assertEquals(ExperimentalFrameGeneration.OFF,store.read().imageLab.frameGeneration)
+        old("TRIAL_30_TO_60_NO_SUSPENSION",true)
+        toggleLab()
+        assertFalse(store.read().imageLab.enabled)
+        assertFalse(store.read().imageLab.autoLab)
+        assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
+        assertFalse(store.read().imageLab.performanceProtection)
+        val before=store.read()
+        val edit=before.copy(imageLab=before.imageLab.selectGeneration(ExperimentalFrameGeneration.AUTO))
+        store.update(before,edit)
+        assertEquals(edit,store.read())
+        assertFalse(store.read().imageLab.enabled)
     }
 
     @Test fun allFeaturesHaveOneEntryAndRestoreOriginalAlsoDisablesTheLab(){
@@ -85,17 +151,32 @@ class ImageLabUiTest {
             click("Laboratório:");assertTrue(store.read().imageLab.enabled)
             click("Superamostragem:");click("1,50")
             assertEquals(ImageSupersampling.X150,store.read().imageLab.supersampling)
-            click("Geração de quadros:");click("experimental")
-            assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
-            click("Geração de quadros:");click("sem suspensão por desempenho")
-            assertEquals(ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
-            click("Geração de quadros:");click("60 → até 120")
-            assertEquals(ExperimentalFrameGeneration.TRIAL_60_TO_120, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
             click("Geração de quadros:")
-            val help = all(latest().body).filterIsInstance<TextView>().joinToString(" ") { it.text }
-            assertTrue(help.contains("40 a 60 FPS") && help.contains("alerta térmico moderado"))
-            click("60 → limite da tela")
-            assertEquals(ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY, PlaybackSettingsStore(a).read().imageLab.frameGeneration)
+            fun rows() = all(latest().body).filterIsInstance<TextView>().map {it.text.toString()}
+            assertTrue(rows().containsAll(listOf("○  Desativado","●  Automático","○  Personalizado")))
+            click("○  Desativado")
+            assertEquals(ExperimentalFrameGeneration.OFF,store.read().imageLab.frameGeneration)
+            click("○  Automático")
+            assertEquals(ExperimentalFrameGeneration.AUTO,store.read().imageLab.frameGeneration)
+            assertFalse(rows().any { it.startsWith("FPS de origem") })
+            click("○  Personalizado")
+            assertTrue(rows().containsAll(listOf("FPS de origem · Automático","FPS de destino · Limite da tela",
+                "Multiplicador · Automático","Proteção de desempenho · Ativada")))
+            click("FPS de origem");click("30 FPS")
+            click("Proteção de desempenho · Ativada")
+            assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
+            assertFalse(store.read().imageLab.performanceProtection)
+            click("FPS de origem");click("60 FPS")
+            click("FPS de destino");click("90 FPS")
+            click("Multiplicador");click("1,5")
+            assertEquals(GenerationDestination.FPS_90,store.read().imageLab.destination)
+            assertEquals(GenerationMultiplier.X150,store.read().imageLab.multiplier)
+            click("○  Automático")
+            assertTrue(store.read().imageLab.performanceProtection)
+            click("○  Personalizado")
+            assertEquals(ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY,store.read().imageLab.frameGeneration)
+            assertFalse(store.read().imageLab.performanceProtection)
+            click("VOLTAR")
             click("Reconstrução neural:");assertTrue(store.read().imageLab.neural)
             val d=latest();val v=d.window!!.decorView
             v.measure(View.MeasureSpec.makeMeasureSpec(d.window!!.attributes.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(648,View.MeasureSpec.AT_MOST))
@@ -105,12 +186,12 @@ class ImageLabUiTest {
             File("build/reports/dashboard/image-lab-experimental.png").apply {parentFile!!.mkdirs()}.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)};image.recycle()
             assertEquals(original.resolution,store.read().resolution);assertEquals(original.videoCodec,store.read().videoCodec)
             assertEquals(original.touchMode,store.read().touchMode)
-            click("Geração de quadros:");click("60 → limite da tela")
+            click("Geração de quadros:");click("VOLTAR")
             latest().cancel()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-image").isSelected)
             click("Geração de quadros:")
-            click("30 → até 60 FPS — experimental")
+            click("FPS de origem");click("30 FPS");click("VOLTAR")
             assertEquals(ExperimentalFrameGeneration.AUTO_30_TO_60,store.read().imageLab.frameGeneration)
             assertTrue(latest().panel.findViewWithTag<TextView>("settings-section-image").isSelected)
             click("Restaurar imagem original")

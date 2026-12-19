@@ -19,6 +19,8 @@ class NativeTouchBuffer {
     private val queue=ArrayDeque<List<NativePointer>>()
     private val active=mutableMapOf<Int,NativePointer>()
     private val known=mutableMapOf<Int,NativePointer>()
+    // Includes a batch in send(). Only this sender consumes the queue, and send failure stops it.
+    private val dispatched = mutableMapOf<Int, NativePointer>()
     private var receivedDown=0L; private var receivedUp=0L; private var receivedMove=0L
     private var sentDown=0L; private var sentUp=0L; private var sentMove=0L
     private var mergedMoves=0L; private var resyncs=0L; private var peakBatches=0
@@ -60,7 +62,10 @@ class NativeTouchBuffer {
     }
     @Synchronized fun next(): List<NativePointer> = if(queue.isEmpty()) emptyList() else queue.removeFirst().also { batch ->
         for (pointer in batch) {
-            if (pointer.type == 2 && pointer.id !in active) known.remove(pointer.id)
+            if (pointer.type == 2) {
+                dispatched.remove(pointer.id)
+                if (pointer.id !in active) known.remove(pointer.id)
+            } else dispatched[pointer.id] = pointer
         }
     }
     @Synchronized fun pending() = queue.isNotEmpty()
@@ -77,7 +82,11 @@ class NativeTouchBuffer {
     }
     @Synchronized fun diagnostics(): String = UiText.join(UiText.text("Fila de toque nativo: entrada D/U/M {0}/{1}/{2}; ",UiText.nested(receivedDown),UiText.nested(receivedUp),UiText.nested(receivedMove)),"aceitos pelo canal D/U/M $sentDown/$sentUp/$sentMove; lotes pendentes ${queue.size}, pico $peakBatches; ",UiText.text("movimentos consolidados {0}; ressincronizações {1}",UiText.nested(mergedMoves),UiText.nested(resyncs)))
     @Synchronized fun release() {
-        known.values.filter { it.type!=2 }.map { it.copy(type=2,pressure=0f) }.chunked(10).forEach(::add)
+        // Focus loss / mode change cancels pending gestures. Keep only necessary releases.
+        queue.clear()
+        known.clear()
         active.clear()
+        for ((id, pointer) in dispatched) known[id] = pointer.copy(type = 2, pressure = 0f)
+        known.values.chunked(10).forEach(queue::addLast)
     }
 }

@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Sbloccato"</string>
     <string name="ui_0fff1ccde9ea237a">"Bloccato"</string>
     <string name="ui_416b5d8461c1f876">"Il {0} l’ha sbloccato"</string>
-    <string name="ui_b5530fcb2654bb2b">"All’avvio confronta il DNS di sistema e cinque fornitori. Usa il più veloce a rispondere a entrambe le richieste."</string>
+    <string name="ui_f2478fbbbc85f687">"La modalità adattiva verifica il DNS di sistema e, se necessario, fino a cinque provider per trovare il server della sessione. La scelta vale fino a cinque minuti per rete."</string>
     <string name="ui_5effa1718a78b66c">"Memoria e ultima chiusura dell’app"</string>
     <string name="ui_a3a97b606731a63c">"Verifica della memoria…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Account salvati"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Disattivare la protezione termica della generazione di fotogrammi?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"L’app potrà continuare a generare fotogrammi con avvisi termici moderati o gravi. Il dispositivo potrebbe scaldarsi di più, consumare più batteria e subire cali di FPS o ritardi nei comandi. La generazione si ferma comunque al livello critico o con il risparmio energetico attivo. Le protezioni di Android rimangono attive."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Disattiva protezione"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"MediaCodec asincrono"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Torna a schermo intero per usare l’uscita diretta."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"Nessun decoder hardware H.264 identificato."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"H.264 a 60 FPS secondo Android · {0}\nAvvia una sessione per verificare la compatibilità con xCloud o Remote Play."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"FPS in ingresso"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"FPS di destinazione"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Moltiplicatore"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Limite dello schermo"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"Rileva 30 o 60 FPS e genera fino a un fotogramma in più per coppia, senza superare la frequenza dello schermo o 120 FPS. Usa gli FPS automatici. Si applica alla prossima partita e può aumentare la latenza."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"Se il carico resta elevato, la protezione delle prestazioni sospende la generazione per due secondi e riprova."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Sospesa per memoria insufficiente fino alla prossima partita"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Uscita ridotta per compatibilità. Obiettivo attuale di {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"In finestra questa partita usa il rendering nativo. L’uscita diretta richiede lo schermo intero."</string>
 </resources>

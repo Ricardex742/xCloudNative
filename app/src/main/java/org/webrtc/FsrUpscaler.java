@@ -17,5 +17,7 @@ public interface FsrUpscaler {
   /** A persistent GPU/size rejection, distinct from a frame that needs no enlargement. */
   default String failureReason() { return null; }
   default int lastPassCount() { return 0; }
+  /** Drop optional working targets when displaying only the untreated source. */
+  default void showOriginal() {}
   void release();
 }

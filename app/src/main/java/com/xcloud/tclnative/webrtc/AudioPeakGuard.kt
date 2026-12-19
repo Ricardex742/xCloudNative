@@ -2,6 +2,7 @@ package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
 
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -9,6 +10,19 @@ import kotlin.math.min
 internal object AudioSamplePolicy {
     fun keepPeakCallback(trial: Boolean, initialGain: Int) = !trial || initialGain > 100
     fun liveGain(hasPeakCallback: Boolean, requested: Int) = requested.coerceIn(0, if (hasPeakCallback) 300 else 100)
+}
+
+/** Keep only one main-thread update queued. The task reads the live gain when executed. */
+internal class AudioGainUpdates(private val post: (Runnable) -> Boolean, applyLatest: () -> Unit) {
+    private val pending = AtomicBoolean()
+    private val task = Runnable {
+        pending.set(false)
+        applyLatest()
+    }
+
+    fun schedule() {
+        if (pending.compareAndSet(false, true) && !post(task)) pending.set(false)
+    }
 }
 
 /** Slow gain increase and fast reduction based on rendered PCM peaks; never buffers audio. */
@@ -28,7 +42,13 @@ class AudioPeakGuard {
     }
     @Synchronized fun observe(bytes: ByteArray,format: Int,nowMs: Long): Boolean {
         if(requested<=100) return false
-        if(format!=2) { measured=false;val changed=effective!=1.0;effective=1.0;return changed }
+        if (format != 2) {
+            peak = 0
+            measured = false
+            val changed = effective != 1.0
+            effective = 1.0
+            return changed
+        }
         measured=true
         var index=0
         while(index+1<bytes.size) {

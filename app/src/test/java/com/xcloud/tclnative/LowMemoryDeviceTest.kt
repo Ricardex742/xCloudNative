@@ -34,6 +34,17 @@ class LowMemoryDeviceTest {
             setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem=900L*1024*1024 })
         }
     }
+    @Test fun unavailableMemoryServiceFallsBackWithoutChangingSavedChoices() {
+        val context = object : android.content.ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getSystemService(name: String): Any? {
+                if (name == Context.ACTIVITY_SERVICE) throw SecurityException("unavailable")
+                return super.getSystemService(name)
+            }
+        }
+        assertTrue(DevicePerformancePolicy.read(context).constrainedMemory)
+        assertNull(DevicePerformancePolicy.memoryInfo(null))
+    }
+
     @Test fun physicalMemoryCatchesOneGbBoxesWithoutMisclassifyingNewerTwoGbHardware() {
         val app=RuntimeEnvironment.getApplication();oneGb(app)
         assertTrue(DevicePerformancePolicy.read(app).constrainedMemory)

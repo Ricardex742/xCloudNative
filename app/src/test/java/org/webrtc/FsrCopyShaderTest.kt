@@ -45,4 +45,20 @@ class FsrCopyShaderTest {
             }
         }
     }
+    @Test fun combinedRcasUsesOnlyTheEnlargedGridWithBothSharpenersActive() {
+        for (direct in listOf(false,true)) {
+            val enlarged=Fsr1Plan.create(1920,1080,3840,2160,4096,4096,23,direct,false)
+            val native=Fsr1Plan.create(1920,1080,1920,1080,4096,4096,23,direct,true)
+            val plain=Fsr1Plan.create(1920,1080,2560,1440,4096,4096,23,direct,false,true)
+            assertFalse(Fsr1Drawer.combinedFinish(native,1,1f,1f))
+            assertFalse(Fsr1Drawer.combinedFinish(plain,1,1f,1f))
+            for (mode in 0..2) for (sharp in listOf(0f,.25f,.5f,.75f,1f)) for (simple in listOf(0f,.25f,.5f,.75f,1f))
+                assertEquals(mode==1 && sharp>0 && simple>0, Fsr1Drawer.combinedFinish(enlarged,mode,sharp,simple))
+        }
+        val asset=LabDetailShader.expand(File("src/main/assets/fsr1/rcas.frag").readText())
+        val source=TvNativeShader.fragment(asset,false)
+        for (flag in listOf("TV_QUAD","TV_RCAS","FSR_DIRECT_INPUT")) assertFalse(source.contains("#define $flag"))
+        val directory=File("build/reports/dashboard").apply { mkdirs() }
+        File(directory,"fsr1-combined.frag").writeText(source)
+    }
 }

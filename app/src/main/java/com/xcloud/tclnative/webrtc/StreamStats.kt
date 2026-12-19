@@ -46,7 +46,7 @@ data class StreamMetrics(
     }
 }
 
-class StreamStatsCollector {
+class StreamStatsCollector(private val routes: NetworkRouteMonitor? = null) {
     private data class VideoObservation(val sample: RtcSample, val baseline: RtcSample?, val activity: Int)
 
     private var previousVideo = emptyMap<String, RtcSample>()
@@ -92,7 +92,10 @@ class StreamStatsCollector {
             .thenBy { it.sample.id == selectedVideoId }.thenBy { it.sample.number("bytesReceived") ?: 0.0 })
         previousVideo = candidates.associateBy { it.id }
         selectedVideoId = selected?.sample?.id
-        if (selected == null) return StreamMetrics()
+        if (selected == null) {
+            routes?.observe(byId, null, null, null)
+            return StreamMetrics()
+        }
         val video = selected.sample
         val old = selected.baseline
         val seconds = old?.let { (video.timestampUs - it.timestampUs) / 1_000_000 }?.takeIf { it > 0 }
@@ -119,12 +122,23 @@ class StreamStatsCollector {
             old.number("qpSum")?.let { it >= 0 } == true) {
             delta("qpSum")?.div(decoded)?.takeIf { it in 0.0..51.0 }
         } else null
-        val transport = byId[video.text("transportId")]
-        val selectedId = transport?.text("selectedCandidatePairId")
-            ?: samples.firstOrNull { it.type == "transport" && it.text("selectedCandidatePairId") != null }?.text("selectedCandidatePairId")
-        val pair = if (selectedId != null) byId[selectedId]?.takeIf { it.type == "candidate-pair" }
-            else samples.firstOrNull { it.type == "candidate-pair" && it.text("state") == "succeeded" &&
-                (it.values["selected"] == true || it.values["nominated"] == true) }
+        // A retired video, audio transport or nominated backup can still report RTT.
+        // Use the same active video and selected pair for the overlay and route history.
+        val transportId = video.text("transportId")
+        val transport = if (transportId == null) samples.singleOrNull { it.type == "transport" }
+            else byId[transportId]?.takeIf { it.type == "transport" }
+        val pairId = transport?.text("selectedCandidatePairId")
+        val pair = if (pairId != null) byId[pairId] else samples.singleOrNull {
+            // Some reports carry an explicit selection flag instead of the pair ID.
+            it.type == "candidate-pair" && it.values["selected"] == true &&
+                it.text("transportId") == (transportId ?: transport?.id)
+        }
+        val selectedPair = pair?.takeIf {
+            it.type == "candidate-pair" && (it.text("transportId") ?: transport?.id) == (transportId ?: transport?.id) &&
+                (it.text("state") ?: "succeeded") == "succeeded"
+        }
+        val rttMs = selectedPair?.number("currentRoundTripTime")?.times(1000)?.takeIf { it.isFinite() && it >= 0 }
+        routes?.observe(byId, transport, selectedPair, rttMs)
         val emitted = delta("jitterBufferEmittedCount")
         fun bufferMs(key: String) = if (emitted != null && emitted > 0)
             delta(key)?.times(1000)?.div(emitted) else null
@@ -133,7 +147,7 @@ class StreamStatsCollector {
             height = video.number("frameHeight")?.toInt()?.takeIf { it > 0 },
             fps = if (seconds != null && decoded != null) decoded / seconds else video.number("framesPerSecond"),
             bitrateMbps = if (seconds != null) delta("bytesReceived")?.times(8)?.div(seconds * 1_000_000) else null,
-            rttMs = pair?.number("currentRoundTripTime")?.takeIf { it >= 0 }?.times(1000),
+            rttMs = rttMs,
             jitterMs = video.number("jitter")?.takeIf { it >= 0 }?.times(1000),
             jitterBufferMs = bufferMs("jitterBufferDelay"),
             jitterBufferTargetMs = bufferMs("jitterBufferTargetDelay"),

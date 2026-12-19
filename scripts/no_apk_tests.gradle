@@ -1,0 +1,14 @@
+// Opt-in JVM runs only. The normal verification and release workflows stay unchanged.
+gradle.beforeProject { project ->
+    project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+        filter { excludeTestsMatching 'com.xcloud.tclnative.ShortcutApkTest*' }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def blocked = graph.allTasks.findAll {
+        it.project.path == ':shortcut' ||
+            it.name ==~ /(?i)(assemble.*|bundle(Debug|Release)|package(Debug|Release)|.*apk.*|install.*|prepareShortcutTemplate)/
+    }
+    if (blocked) throw new GradleException("APK tasks are disabled for this test run: " + blocked)
+}

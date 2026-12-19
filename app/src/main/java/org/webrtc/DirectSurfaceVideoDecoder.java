@@ -4,34 +4,37 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.SystemClock;
 import java.nio.ByteBuffer;
-import java.util.LinkedHashMap;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** H.264 Surface decoder for the opt-in TV pilot. The Java video track receives metadata only. */
+/** H.264 Surface decoder for direct output. The Java video track receives metadata only. */
 public final class DirectSurfaceVideoDecoder implements VideoDecoder {
-  private static final int WAITING_FOR_OUTPUT_MS = 1800;
+  // A dequeue wait is an upper bound, not a delay added to each frame.
+  private static final long INPUT_WAIT_US = 8_000;
   private final String codecName;
   private final DirectVideoTarget target;
-  private boolean requestLowLatency = true;
-  private final DecoderMeasurements.Inputs measurement;
-  private final LinkedHashMap<Long, Long> timestamps = new LinkedHashMap<>();
+  private final DecoderMeasurements measurements;
+  private final DirectFrameQueue queue = new DirectFrameQueue();
+  private final DirectFrameQueue.Frame frame = new DirectFrameQueue.Frame();
+  private final DirectFrameQueue.Frame followingFrame = new DirectFrameQueue.Frame();
   private MediaCodec codec;
   private Callback callback;
   private Thread output;
+  private AsyncOutput async;
   private volatile boolean running;
   private volatile boolean failed;
-  private volatile long lastOutputMs;
-  private long firstInputMs;
   private long lastCodecPtsUs;
-  private int initialWidth;
-  private int initialHeight;
+  private int initialWidth, initialHeight;
+  private SurfaceFrame dimensions;
 
   DirectSurfaceVideoDecoder(String codecName, DirectVideoTarget target, DecoderMeasurements measurements) {
     this.codecName = codecName;
     this.target = target;
-    this.measurement = new DecoderMeasurements.Inputs(measurements);
+    this.measurements = measurements;
   }
 
   public static boolean isSurfaceFrame(VideoFrame frame) { return frame.getBuffer() instanceof SurfaceFrame; }
@@ -45,52 +48,49 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   }
 
   private VideoCodecStatus start(int encodedWidth, int encodedHeight) {
-    initialWidth = encodedWidth > 0 ? encodedWidth : initialWidth;
-    initialHeight = encodedHeight > 0 ? encodedHeight : initialHeight;
-    try {
+    if (encodedWidth > 0) initialWidth = encodedWidth;
+    if (encodedHeight > 0) initialHeight = encodedHeight;
+    dimensions = new SurfaceFrame(initialWidth, initialHeight);
+    lastCodecPtsUs = 0;
+    // Drivers can reject callbacks or priority/low latency hints. Each retry
+    // gets a fresh codec. Never mix callback and dequeue APIs on one instance.
+    boolean callbacks = target.requestAsync;
+    boolean hints = true;
+    while (target.available()) {
       try {
-        codec = openCodec(requestLowLatency);
-      } catch (RuntimeException rejectedHints) {
-        if (!requestLowLatency) throw rejectedHints;
-        requestLowLatency = false;
-        codec = openCodec(false);
-      }
-      firstInputMs = 0;
-      lastCodecPtsUs = 0;
-      lastOutputMs = 0;
-      failed = false;
-      running = true;
-      MediaCodec decoder = codec;
-      output = new Thread(() -> drain(decoder, callback), "xCloud-DirectDecoder");
-      output.start();
-      return VideoCodecStatus.OK;
-    } catch (java.io.IOException | RuntimeException rejected) {
-      if (codec != null) {
-        try { codec.release(); } catch (RuntimeException ignored) {}
-        codec = null;
-      }
-      return fail("CODEC_INIT");
-    }
-  }
-
-  private MediaCodec openCodec(boolean lowLatency) throws java.io.IOException {
-    MediaCodec decoder = MediaCodec.createByCodecName(codecName);
-    try {
-      MediaFormat format = MediaFormat.createVideoFormat("video/avc", initialWidth, initialHeight);
-      if (lowLatency) {
-        format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && decoder.getCodecInfo()
-            .getCapabilitiesForType("video/avc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
-          format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+        codec = MediaCodec.createByCodecName(codecName);
+        if (callbacks) {
+          async = new AsyncOutput();
+          codec.setCallback(async, async.handler);
         }
+        MediaFormat format = MediaFormat.createVideoFormat("video/avc", initialWidth, initialHeight);
+        boolean lowLatency = false;
+        if (hints) {
+          format.setInteger(MediaFormat.KEY_PRIORITY, 0);
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && codec.getCodecInfo()
+              .getCapabilitiesForType("video/avc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+            lowLatency = true;
+          }
+        }
+        codec.configure(format, target.surface(), null, 0);
+        running = true;
+        codec.start();
+        if (async == null) {
+          MediaCodec decoder = codec;
+          output = new Thread(() -> drain(decoder), "xCloud-DirectDecoder");
+          output.start();
+        }
+        target.decoderStarted(queue, callbacks, hints, lowLatency);
+        return VideoCodecStatus.OK;
+      } catch (java.io.IOException | RuntimeException rejected) {
+        if (release() != VideoCodecStatus.OK) return fail("CODEC_RELEASE");
+        if (callbacks) callbacks = false;
+        else if (hints) hints = false;
+        else break;
       }
-      decoder.configure(format, target.surface(), null, 0);
-      decoder.start();
-      return decoder;
-    } catch (RuntimeException failure) {
-      try { decoder.release(); } catch (RuntimeException ignored) {}
-      throw failure;
     }
+    return fail("CODEC_INIT");
   }
 
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
@@ -106,68 +106,132 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       VideoCodecStatus started = start(image.encodedWidth, image.encodedHeight);
       if (started != VideoCodecStatus.OK) return started;
     }
-    long now = SystemClock.elapsedRealtime();
-    if (firstInputMs == 0) firstInputMs = now;
-    if (now - Math.max(lastOutputMs, firstInputMs) >= WAITING_FOR_OUTPUT_MS) return fail("NO_CODEC_OUTPUT");
+    String stall = queue.stallReason(SystemClock.elapsedRealtimeNanos());
+    if (stall != null) return fail(stall);
     try {
-      int index = codec.dequeueInputBuffer(8_000);
-      if (index < 0) return VideoCodecStatus.NO_OUTPUT;
+      long start = measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
+      int index = async == null ? codec.dequeueInputBuffer(INPUT_WAIT_US) : async.input();
+      if (measurements != null) measurements.recordInputWait(SystemClock.elapsedRealtimeNanos() - start, index >= 0);
+      if (index < 0) {
+        queue.inputTimeout();
+        // This access unit may be a reference. Ask WebRTC for recovery.
+        return VideoCodecStatus.REQUEST_SLI;
+      }
       ByteBuffer input = codec.getInputBuffer(index);
       ByteBuffer data = image.buffer.duplicate();
       if (input == null || input.capacity() < data.remaining()) return fail("INPUT_BUFFER");
       input.clear();
       int size = data.remaining();
       input.put(data);
-      // Capture timestamps can repeat or be unavailable. Keep the original for WebRTC,
-      // but give MediaCodec a unique timestamp in the local presentation clock.
+      // Capture timestamps can repeat or be unavailable. Keep the original for WebRTC.
       long ptsUs = Math.max(lastCodecPtsUs + 1, TimeUnit.NANOSECONDS.toMicros(System.nanoTime()));
       lastCodecPtsUs = ptsUs;
-      synchronized (timestamps) {
-        if (timestamps.size() >= 128) timestamps.remove(timestamps.keySet().iterator().next());
-        timestamps.put(ptsUs, image.captureTimeNs);
-      }
-      measurement.queue(ptsUs);
+      queue.queue(ptsUs, image.captureTimeNs, SystemClock.elapsedRealtimeNanos());
       codec.queueInputBuffer(index, 0, size, ptsUs, 0);
       return VideoCodecStatus.OK;
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      return fail("CODEC_INTERRUPTED");
     } catch (RuntimeException rejected) {
       return fail("CODEC_INPUT");
     }
   }
 
-  private void drain(MediaCodec decoder, Callback callback) {
+  private void formatChanged(MediaFormat format) {
+    int width = croppedSize(format, MediaFormat.KEY_WIDTH, "crop-left", "crop-right");
+    int height = croppedSize(format, MediaFormat.KEY_HEIGHT, "crop-top", "crop-bottom");
+    if (width > 0 && height > 0) dimensions = new SurfaceFrame(width, height);
+  }
+
+  private static boolean picture(MediaCodec.BufferInfo info) {
+    return (info.flags & (MediaCodec.BUFFER_FLAG_CODEC_CONFIG | MediaCodec.BUFFER_FLAG_END_OF_STREAM)) == 0;
+  }
+
+  private void present(MediaCodec decoder, int index, MediaCodec.BufferInfo info, MediaCodec.BufferInfo next) {
+    if (!picture(info) || !queue.take(info.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), frame)) {
+      decoder.releaseOutputBuffer(index, false);
+      return;
+    }
+    // Only synchronous mode can prove a newer decoded picture is already available.
+    // Reserve its metadata before releasing either output: a slow driver may let the
+    // input thread wrap the queue. Never wait for a replacement or chain two skips.
+    int following = next != null && frame.checkForNewer ? decoder.dequeueOutputBuffer(next, 0) : -1;
+    boolean paired = following >= 0 && picture(next)
+        && queue.take(next.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), followingFrame);
+    boolean skip = paired && next.presentationTimeUs > info.presentationTimeUs;
+    submit(decoder, index, frame, skip);
+    if (following == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged(decoder.getOutputFormat());
+    if (paired) submit(decoder, following, followingFrame, false);
+    else if (following >= 0) decoder.releaseOutputBuffer(following, false);
+  }
+
+  private void submit(MediaCodec decoder, int index, DirectFrameQueue.Frame picture, boolean skip) {
+    Integer decodeMs = measurements == null ? null : measurements.recordDuration(picture.ageNs);
+    boolean render = !skip && running && target.available();
+    decoder.releaseOutputBuffer(index, render);
+    if (skip) queue.superseded();
+    // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
+    if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
+      callback.onDecodedFrame(new VideoFrame(dimensions, 0, picture.captureNs), decodeMs, null);
+    }
+  }
+
+  private void drain(MediaCodec decoder) {
     MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-    SurfaceFrame dimensions = new SurfaceFrame(initialWidth, initialHeight);
+    MediaCodec.BufferInfo next = new MediaCodec.BufferInfo();
     try {
       while (running) {
         int index = decoder.dequeueOutputBuffer(info, 20_000);
-        if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-          MediaFormat format = decoder.getOutputFormat();
-          int width = croppedSize(format, MediaFormat.KEY_WIDTH, "crop-left", "crop-right");
-          int height = croppedSize(format, MediaFormat.KEY_HEIGHT, "crop-top", "crop-bottom");
-          if (width > 0 && height > 0) dimensions = new SurfaceFrame(width, height);
-        }
-        if (index < 0) continue;
-        if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-          decoder.releaseOutputBuffer(index, false);
-          continue;
-        }
-        Long timestamp;
-        synchronized (timestamps) { timestamp = timestamps.remove(info.presentationTimeUs); }
-        Integer decodeMs = measurement.output(info.presentationTimeUs);
-        boolean render = timestamp != null && running && target.available();
-        decoder.releaseOutputBuffer(index, render);
-        if (render) {
-          lastOutputMs = SystemClock.elapsedRealtime();
-          target.submitted(dimensions.getWidth(), dimensions.getHeight());
-          callback.onDecodedFrame(new VideoFrame(dimensions, 0, timestamp), decodeMs, null);
-        }
+        if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged(decoder.getOutputFormat());
+        if (index >= 0) present(decoder, index, info, next);
       }
     } catch (RuntimeException rejected) {
       if (running) fail("CODEC_OUTPUT");
     } finally {
-      try { decoder.stop(); } catch (RuntimeException ignored) {}
-      try { decoder.release(); } catch (RuntimeException ignored) {}
+      close(decoder);
     }
+  }
+
+  private final class AsyncOutput extends MediaCodec.Callback {
+    final HandlerThread thread = new HandlerThread("xCloud-DirectCallbacks");
+    final Handler handler;
+    // These are codec-owned slot indices, never encoded images or extra frame buffers.
+    private final ArrayBlockingQueue<Integer> available = new ArrayBlockingQueue<>(DirectFrameQueue.CAPACITY);
+
+    AsyncOutput() {
+      thread.start();
+      handler = new Handler(thread.getLooper());
+    }
+
+    int input() throws InterruptedException {
+      Integer index = available.poll(INPUT_WAIT_US, TimeUnit.MICROSECONDS);
+      return index == null ? -1 : index;
+    }
+
+    @Override public void onInputBufferAvailable(MediaCodec decoder, int index) {
+      if (running && !available.offer(index)) fail("CODEC_INPUT_SLOTS");
+    }
+
+    @Override public void onOutputBufferAvailable(MediaCodec decoder, int index, MediaCodec.BufferInfo info) {
+      if (!running) return;
+      try { present(decoder, index, info, null); }
+      catch (RuntimeException failure) { if (running) fail("CODEC_OUTPUT"); }
+    }
+
+    @Override public void onOutputFormatChanged(MediaCodec decoder, MediaFormat format) {
+      if (!running) return;
+      try { formatChanged(format); }
+      catch (RuntimeException failure) { if (running) fail("CODEC_FORMAT"); }
+    }
+
+    @Override public void onError(MediaCodec decoder, MediaCodec.CodecException error) {
+      if (running) fail("CODEC_ASYNC");
+    }
+  }
+
+  private static void close(MediaCodec decoder) {
+    try { decoder.stop(); } catch (RuntimeException ignored) {}
+    try { decoder.release(); } catch (RuntimeException ignored) {}
   }
 
   private static int croppedSize(MediaFormat format, String size, String start, String end) {
@@ -183,11 +247,24 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
   @Override public VideoCodecStatus release() {
     running = false;
+    MediaCodec decoder = codec;
+    if (async != null) {
+      // Serialize shutdown after any in-flight callback and join before reuse.
+      AsyncOutput callbacks = async;
+      callbacks.handler.post(() -> {
+        close(decoder);
+        callbacks.thread.quitSafely();
+      });
+      output = callbacks.thread;
+      async = null;
+    } else if (decoder != null && (output == null || output.getState() == Thread.State.NEW)) {
+      close(decoder); // configure/start failed before the drain thread took ownership
+      output = null;
+    }
     if (output != null && !ThreadUtils.joinUninterruptibly(output, 2000)) return VideoCodecStatus.TIMEOUT;
     output = null;
     codec = null;
-    synchronized (timestamps) { timestamps.clear(); }
-    measurement.clear();
+    queue.clear();
     return VideoCodecStatus.OK;
   }
 

@@ -8,6 +8,7 @@ import org.webrtc.RendererCommon
 import org.webrtc.ImageAdjustmentDrawer
 import org.webrtc.FsrUpscaler
 import org.webrtc.ImageTreatmentPipeline
+import org.webrtc.ImageLabPipeline
 import org.webrtc.ImageShaderPreparation
 import com.xcloud.tclnative.settings.ImageSharpening
 import com.xcloud.tclnative.settings.ImageTreatmentSettings
@@ -55,13 +56,28 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var fsrSharpness=50
     @Volatile var fsrDetailLevel=0
     @Volatile var fsrDetailStrength=50
-    @Volatile var globalImageComparison=0
     @Volatile var motionTemporalAllowed=true
     @Volatile var temporalUpscale=false
     @Volatile var treatment=ImageTreatmentSettings()
     @Volatile var toneDetail=false
-    @Volatile var imageLab=ImageLabSettings()
-    @Volatile var imageLabLevel=3
+    // Publish a complete Lab selection to EGL. A late draw only updates its own selection.
+    private class LabSelection(val options: ImageLabSettings, val level: Int, val comparison: Int) {
+        @Volatile var applied: ImageLabPipeline.Applied? = null
+    }
+    @Volatile private var labSelection = LabSelection(ImageLabSettings(), 0, 0)
+    val imageLab get() = labSelection.options
+    val imageLabLevel get() = labSelection.level
+    val globalImageComparison get() = labSelection.comparison
+    internal fun configureLab(options: ImageLabSettings, level: Int, comparison: Int) {
+        val last = labSelection
+        if (last.options != options || last.level != level || last.comparison != comparison)
+            labSelection = LabSelection(options, level, comparison)
+    }
+    internal fun effectiveLab(): ImageLabPipeline.Applied? {
+        val selection = labSelection
+        return if (selection.level == 0 || !selection.options.hasImageEffects) ImageLabPipeline.Applied.OFF
+            else selection.applied
+    }
     @Volatile var onDraw: (() -> Unit)?=null
     @Volatile internal var onShaderPreparation: ImageShaderPreparation.Observer? = null
     @Volatile private var pipeline: ImageTreatmentPipeline?=null
@@ -105,6 +121,10 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     }
     private fun enhanced(kind: ImageTreatmentPipeline.Input,texture: Int,textures: IntArray?,matrix: FloatArray,
         fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int,upscaler: FsrUpscaler?, interpolated: Boolean = false): Boolean {
+        val selection = labSelection
+        val imageLab = selection.options
+        val imageLabLevel = selection.level
+        val globalImageComparison = selection.comparison
         val value=treatment
         val restoreDetail=upscaler!=null && fsrDetailLevel>0 && fsrDetailStrength>0
         val hasTreatment = value.toneActive || value.spatial || value.temporal > 0 || value.neural > 0 ||
@@ -128,6 +148,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         engine.configureLab(imageLab.hasImageEffects,imageLab.restoration,imageLab.protection.ordinal,imageLab.supersampling.scale,imageLab.comparison.ordinal,imageLabLevel,imageLab.neural)
         val drawn=engine.draw(kind,texture,textures,matrix,fw,fh,if(stretch) sourceWidth else fw,
             if(stretch) sourceHeight else fh,x,y,w,h,upscaler,interpolated)
+        val applied = if (drawn) engine.effectiveLab() else ImageLabPipeline.Applied.OFF
+        if (selection.applied !== applied) selection.applied = applied
         if(drawn && engine.didScaleThisFrame()) onFsrDraw?.invoke()
         if(!treatmentFailureReported) engine.failureReason()?.let { treatmentFailureReported=true;onTreatmentFailure(it) }
         checkFailure()
@@ -192,6 +214,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         onDraw?.invoke()
     }
     override fun release() {
+        labSelection.applied = null
         try { pipeline?.release();pipeline=null;fsr?.release() } finally {
             fsr=null
             try { adjusted.release() } finally { plain.release();delegate?.release() }

@@ -11,6 +11,22 @@ import java.util.Map;
 /** Probes the exact hardware implementation selected by the pinned WebRTC factory, without starting it. */
 public final class HardwareCodecSupport {
   private HardwareCodecSupport() {}
+  /** Before Android 10 the pinned WebRTC factory classifies codecs by implementation name.
+   * A match is only a candidate. Surface configuration and the first output still have to succeed. */
+  public static boolean directAvcCandidate(MediaCodecInfo info) {
+    if (info.isEncoder()) return false;
+    boolean avc = false;
+    for (String type : info.getSupportedTypes()) avc |= "video/avc".equalsIgnoreCase(type);
+    if (!avc) return false;
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+      return info.isHardwareAccelerated() && !info.isSoftwareOnly();
+    }
+    String name = info.getName().toLowerCase(Locale.ROOT);
+    return MediaCodecUtils.isHardwareAccelerated(info) && !MediaCodecUtils.isSoftwareOnly(info)
+        && !name.startsWith("omx.ffmpeg.") && !name.startsWith("c2.google.")
+        && !name.contains(".sw.") && !name.contains(".software.");
+  }
+
   public static final class Probe {
     public final VideoCodecInfo codec;
     public final String decoder;

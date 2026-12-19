@@ -13,7 +13,7 @@ public final class ImageLabPipeline {
   private GlTextureFrameBuffer base,stage;
   private Program normal,temporal;
   private GlShader flow;
-  private int flowPos,flowSize;
+  private int flowPos,flowSize,flowWidth,flowHeight;
   private final TemporalResolvePlan pair=new TemporalResolvePlan();
   private GlTextureFrameBuffer previous,vectors;
   private boolean accumulating,aligned,rejected,scalerOnly;
@@ -22,8 +22,32 @@ public final class ImageLabPipeline {
   private int maxTexture;
   private boolean enabled,active,neural;
   private int restoration,protection,comparison,level=3,stageW,stageH;
-  private float requestedScale=1,appliedScale=1;
+  private float requestedScale=1,appliedScale;
   private volatile String reason="off";
+  private volatile long targetBytes;
+  /** Last successful Lab composition, independent of driver objects and requested quality. */
+  public static final class Applied {
+    public static final Applied OFF=new Applied(0,0,0,0,false);
+    public final int width,height,restoration,level;
+    public final float scale;
+    public final boolean neural;
+    private Applied(int width,int height,float scale,int restoration,boolean neural){
+      this.width=width;this.height=height;this.scale=scale;
+      this.restoration=restoration;this.neural=neural;
+      level=scale==0?0:scale>1?3:neural?2:1;
+    }
+    Applied next(int w,int h,float factor,int strength,boolean usedNeural){
+      if(w==width && h==height && factor==scale && strength==restoration && usedNeural==neural)return this;
+      return new Applied(w,h,factor,strength,usedNeural);
+    }
+  }
+  private volatile Applied applied=Applied.OFF;
+  Applied applied(){return applied;}
+  void completed(int strength,boolean usedNeural){
+    Applied last=applied;
+    Applied next=active && !scalerOnly ? last.next(stageW,stageH,appliedScale,strength,usedNeural) : Applied.OFF;
+    if(next!=last)applied=next;
+  }
   public ImageLabPipeline(Context context){this.context=context;}
   public boolean configure(boolean enabled,int restoration,int protection,float scale,int comparison,int level,boolean neural){
     boolean changed=this.enabled!=enabled||this.restoration!=restoration||this.protection!=protection||this.requestedScale!=scale||this.comparison!=comparison||this.level!=level||this.neural!=neural;
@@ -34,9 +58,10 @@ public final class ImageLabPipeline {
   public int restoration(){return enabled()?restoration:0;}
   public boolean neural(){return enabled()&&level>=2&&restoration>0&&neural;}
   public boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies){
-    return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true);
+    return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,-1);
   }
-  boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies,boolean request,boolean reset){
+  boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies,boolean request,boolean reset,
+                long spatialBytes){
     active=false;
     scalerOnly=!enabled();
     aligned=accumulating=false;
@@ -47,7 +72,7 @@ public final class ImageLabPipeline {
       maxTexture=max[0];
     }
     float wanted=!scalerOnly && level>=3?requestedScale:1;
-    ImageLabPlan plan=plans.get(iw,ih,ow,oh,wanted,maxTexture,otherBytes,stageCopies);
+    ImageLabPlan plan=plans.get(iw,ih,ow,oh,wanted,maxTexture,otherBytes,stageCopies,spatialBytes);
     // Evaluate the extra history AFTER selecting the ordinary spatial plan.
     // Never reduce the selected scale or supersampling to pay for this option.
     if(request && !rejected && TemporalResolvePlan.fits(plan,iw,ih,ow,oh,scalerOnly)){
@@ -55,6 +80,7 @@ public final class ImageLabPipeline {
         if(flow==null) {
           flow=ImageShaderPreparation.compile(VERTEX,TreatmentShaderDrawer.asset(context,"lab-flow.frag"));
           flowPos=flow.getAttribLocation("pos");flowSize=flow.getUniformLocation("frame_size");
+          flowWidth=flowHeight=0;
           flow.useProgram();
           GLES20.glUniform1i(flow.getUniformLocation("source"),0);
           GLES20.glUniform1i(flow.getUniformLocation("history_tex"),1);
@@ -69,7 +95,11 @@ public final class ImageLabPipeline {
         resolveState=aligned?(iw==ow && ih==oh?"stabilize":"upscale"):"priming";
       } catch(RuntimeException unsupported){rejectHistory();}
     }else releasePair();
-    if(scalerOnly && !accumulating){releaseTargets();return false;}
+    if(scalerOnly && !accumulating){
+      releaseTargets();
+      reason=rejected?"driver fallback":"temporal resolve outside size/memory limits";
+      return false;
+    }
     if(plan!=null){
       try {
         if(base==null)base=new GlTextureFrameBuffer(GLES20.GL_RGBA);
@@ -79,12 +109,13 @@ public final class ImageLabPipeline {
       } catch(RuntimeException failure){
         if(!accumulating)throw failure;
         rejectHistory();releaseTargets();
-        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true);
+        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,spatialBytes);
       }
+      updateBytes();
       reason=plan.scale<wanted?"supersampling reduced by texture/memory budget":"active";
       return true;
     }
-    releaseTargets();reason="source/output exceeds 64 MiB image-lab budget";return false;
+    releaseTargets();reason="source/output exceeds texture or 64 MiB image-lab limit";return false;
   }
   private void releasePair(){
     if(previous!=null)previous.release();
@@ -93,9 +124,10 @@ public final class ImageLabPipeline {
     pair.reset();accumulating=aligned=false;
     resolveState=rejected?"driver fallback":"off";
   }
-  void invalidate(){pair.reset();}
+  boolean spatialFallback(){return active && plans.spatialFallback();}
+  void showOriginal(){releaseTargets();reason="original";}
   private void rejectHistory(){
-    rejected=true;releasePair();
+    rejected=true;releasePair();updateBytes();
     if(temporal!=null){temporal.shader.release();temporal=null;}
     if(flow!=null){flow.release();flow=null;}
     for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++){}
@@ -115,7 +147,11 @@ public final class ImageLabPipeline {
     try {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,vectors.getFrameBufferId());
       GLES20.glViewport(0,0,TemporalResolvePlan.FLOW_W,TemporalResolvePlan.FLOW_H);
-      flow.useProgram();GLES20.glUniform2f(flowSize,iw,ih);
+      flow.useProgram();
+      if(iw!=flowWidth || ih!=flowHeight){
+        GLES20.glUniform2f(flowSize,iw,ih);
+        flowWidth=iw;flowHeight=ih;
+      }
       bind(0,base.getTextureId());bind(1,previous.getTextureId());
       quad(flowPos);GlUtil.checkNoGLES2Error("lab motion");
     } catch(RuntimeException unsupported){rejectHistory();}
@@ -128,7 +164,12 @@ public final class ImageLabPipeline {
   public int height(){return stageH;}
   public int comparison(){return comparison;}
   public boolean active(){return active;}
-  public long bytes(){return base==null?0:4L*base.getWidth()*base.getHeight()+4L*stageW*stageH+(previous==null?0:4L*previous.getWidth()*previous.getHeight()+TemporalResolvePlan.FLOW_BYTES);}
+  // Diagnostics run off the EGL thread and must never follow a released GL object.
+  private void updateBytes(){
+    targetBytes=base==null?0:4L*base.getWidth()*base.getHeight()+4L*stageW*stageH+
+        (previous==null?0:4L*previous.getWidth()*previous.getHeight()+TemporalResolvePlan.FLOW_BYTES);
+  }
+  public long bytes(){return targetBytes;}
   public void composite(int framebuffer,int x,int y,int width,int height,int iw,int ih,int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr){
     if(aligned){
       try {
@@ -149,12 +190,8 @@ public final class ImageLabPipeline {
   private void composite(Program p,int framebuffer,int x,int y,int width,int height,int iw,int ih,
                          int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr){
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer);GLES20.glViewport(x,y,width,height);p.shader.useProgram();
-    GLES20.glUniform2f(p.frameSize,iw,ih);GLES20.glUniform2f(p.stageSize,stageW,stageH);
-    GLES20.glUniform2f(p.outputSize,width,height);
-    GLES20.glUniform1f(p.sat,saturation/100f);GLES20.glUniform1f(p.light,brightness/100f);
-    GLES20.glUniform1f(p.contrastAdjust,contrast/100f-1);
-    GLES20.glUniform1i(p.graded,gradedSdr?1:0);GLES20.glUniform1i(p.plain,scalerOnly?1:0);
-    GLES20.glUniform1i(p.protect,scalerOnly?1:protection);GLES20.glUniform1i(p.compare,frameComparison);
+    p.configure(iw,ih,stageW,stageH,width,height,saturation,brightness,contrast,gradedSdr,
+        scalerOnly,scalerOnly?1:protection,frameComparison);
     bind(0,base.getTextureId());bind(1,stage.getTextureId());
     quad(p.pos);GlUtil.checkNoGLES2Error("image lab composite");
   }
@@ -173,12 +210,40 @@ public final class ImageLabPipeline {
         if(history){GLES20.glUniform1i(u("history_tex"),2);GLES20.glUniform1i(u("flow_tex"),3);}
       } catch(RuntimeException error){shader.release();throw error;}
     }
+    // Uniforms belong to the linked program, including while another program is bound.
+    // Normal and temporal shaders each start cold, also after a context replacement.
+    private boolean configured,lastGrade,lastPlain;
+    private int inputW,inputH,stageW,stageH,outputW,outputH,lastSat,lastLight,lastContrast,lastProtection,lastComparison;
+    void configure(int iw,int ih,int sw,int sh,int ow,int oh,int saturation,int brightness,int contrast,
+                   boolean grade,boolean scalerOnly,int protection,int comparison){
+      if(!configured || iw!=inputW || ih!=inputH)GLES20.glUniform2f(frameSize,iw,ih);
+      if(!configured || sw!=stageW || sh!=stageH)GLES20.glUniform2f(stageSize,sw,sh);
+      if(!configured || ow!=outputW || oh!=outputH)GLES20.glUniform2f(outputSize,ow,oh);
+      if(!configured || saturation!=lastSat)GLES20.glUniform1f(sat,saturation/100f);
+      if(!configured || brightness!=lastLight)GLES20.glUniform1f(light,brightness/100f);
+      if(!configured || contrast!=lastContrast)GLES20.glUniform1f(contrastAdjust,contrast/100f-1);
+      if(!configured || grade!=lastGrade)GLES20.glUniform1i(graded,grade?1:0);
+      if(!configured || scalerOnly!=lastPlain)GLES20.glUniform1i(plain,scalerOnly?1:0);
+      if(!configured || protection!=lastProtection)GLES20.glUniform1i(protect,protection);
+      if(!configured || comparison!=lastComparison)GLES20.glUniform1i(compare,comparison);
+      inputW=iw;inputH=ih;stageW=sw;stageH=sh;outputW=ow;outputH=oh;
+      lastSat=saturation;lastLight=brightness;lastContrast=contrast;lastGrade=grade;
+      lastPlain=scalerOnly;lastProtection=protection;lastComparison=comparison;
+      configured=true;
+    }
     private int u(String name){return shader.getUniformLocation(name);}
   }
-  private void releaseTargets(){releasePair();if(base!=null)base.release();if(stage!=null)stage.release();base=null;stage=null;active=false;}
-  public String diagnostics(){return String.format(Locale.US,"Image lab: %s | level=%d | restoration=%d%% | protection=%d | supersampling requested/applied=%.2fx/%.2fx | stage=%dx%d | storage=%.1f MiB | temporal resolve=%s",reason,level,restoration,protection,requestedScale,appliedScale,stageW,stageH,bytes()/1048576.,resolveState);}
+  void failed(){applied=Applied.OFF;reason="draw failed";}
+  private void releaseTargets(){
+    releasePair();
+    if(base!=null)base.release();
+    if(stage!=null)stage.release();
+    base=stage=null;active=false;applied=Applied.OFF;
+    stageW=stageH=0;appliedScale=0;targetBytes=0;
+  }
+  public String diagnostics(){return String.format(Locale.US,"Image lab: %s | planned level=%d | requested restoration=%d%% | protection=%d | supersampling requested/applied=%.2fx/%.2fx | stage=%dx%d | storage=%.1f MiB | temporal resolve=%s",reason,level,restoration,protection,requestedScale,appliedScale,stageW,stageH,bytes()/1048576.,resolveState);}
   public void release(){
-    maxTexture=0;releaseTargets();
+    maxTexture=0;releaseTargets();reason="off";
     if(normal!=null)normal.shader.release();
     if(temporal!=null)temporal.shader.release();
     if(flow!=null)flow.release();

@@ -6,8 +6,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.util.Base64
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 object NetworkSnapshot {
     fun read(context: Context): String = runCatching {
@@ -31,7 +35,8 @@ object NetworkSnapshot {
 /** Retains a short local history and accepts the previous single-report format. */
 class SessionReportStore(context: Context) {
     private val prefs=context.applicationContext.getSharedPreferences("session_diagnostic",Context.MODE_PRIVATE)
-    @Synchronized fun save(r: SessionReport) {
+    // A recreated Activity may save through a different store while the previous one finishes.
+    fun save(r: SessionReport) = synchronized(archiveLock) {
         val data=JSONObject().put("schema",1).put("game",r.game).put("device",r.device).put("network",r.network)
             .put("profile",r.requestedProfile).put("presentationFps",r.presentationFps).put("duration",r.durationMs)
             .put("observed",r.observedMs).put("samples",r.samples).put("endedAt",r.endedAtMs).put("end",r.end.name)
@@ -41,6 +46,7 @@ class SessionReportStore(context: Context) {
             .put("waits",r.inputWaits).put("coalesced",r.inputCoalesced).put("stallMs",r.stalledMs)
             .put("stalls",r.stalledEvents).put("noData",r.stalledWithoutDataMs).put("withData",r.stalledWithDataMs).put("score",r.score)
         data.put("health", r.health.json()).put("cloudRegion", r.cloudRegion?.take(100))
+            .put("sessionVersion", r.sessionVersion)
         r.mediaDetails?.let { data.put("mediaDetails", SessionReport.boundMediaDetails(it)) }
         r.videoDelivery?.let { data.put("videoDelivery", it.json()) }
         r.timeline?.let { data.put("timeline", it.json()) }
@@ -54,27 +60,71 @@ class SessionReportStore(context: Context) {
         data.put("recovery",JSONObject().apply { r.recovery.forEach { (k,v) -> put(k.name,v) } })
         val archived = archivedRows()
         val entries = org.json.JSONArray()
-        latestRow()?.let { entries.put(it) }
+        // A malformed legacy row must never prevent saving the next session.
+        latestRow()?.let { previous ->
+            val archivedRow = runCatching { compact(previous) }.getOrNull()
+            if (archivedRow != null && archivedRow.length <= MAX_ROW_CHARS) entries.put(previous)
+        }
         for (i in 0 until minOf(archived.length(), 9 - entries.length())) {
             archived.optJSONObject(i)?.let { entries.put(it) }
         }
-        if (!prefs.edit().putString("last", data.toString()).putString("history", entries.toString()).commit())
+        val last = compact(data)
+        if (last.length > MAX_ROW_CHARS ||
+            !prefs.edit().putString("last", last).putString("history", entries.toString()).commit())
             throw IOException(UiText.text("Não foi possível salvar o diagnóstico neste aparelho."))
     }
 
     fun read(): SessionReport? = latestRow()?.let(::decode)
 
     fun history(): List<SessionReport> = buildList {
-        read()?.let(::add)
-        val rows = archivedRows()
+        val (latest, rows) = synchronized(archiveLock) { latestRow() to archivedRows() }
+        latest?.let(::decode)?.let(::add)
         for (i in 0 until minOf(rows.length(), 9)) rows.optJSONObject(i)?.let(::decode)?.let(::add)
     }
 
-    private fun latestRow(): JSONObject? = prefs.getString("last", null)?.takeIf { it.length <= 100_000 }?.let {
+    private fun storedString(key: String): String? = try {
+        prefs.getString(key, null)
+    } catch (_: ClassCastException) {
+        null
+    }
+
+    // Older versions could write a full timeline beyond their own 100k read limit.
+    private fun latestRow(): JSONObject? = storedString("last")?.takeIf { it.length <= MAX_HEALTH_BYTES }?.let {
         runCatching { JSONObject(it) }.getOrNull()
     }
 
-    private fun archivedRows(): org.json.JSONArray = prefs.getString("history", null)
+    // Only local storage is compressed, after gameplay. Exports keep the typed JSON schema.
+    private fun compact(row: JSONObject): String {
+        val raw = row.toString()
+        if (raw.length <= MAX_ROW_CHARS) return raw
+        val health = row.optJSONObject("health") ?: return raw
+        val bytes = health.toString().toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_HEALTH_BYTES) throw IOException("HEALTH_SIZE")
+        val packed = ByteArrayOutputStream()
+        GZIPOutputStream(packed).use { it.write(bytes) }
+        row.remove("health")
+        return row.put("healthGzip", Base64.encodeToString(packed.toByteArray(), Base64.NO_WRAP)).toString()
+    }
+
+    private fun readHealth(row: JSONObject): SessionHealth {
+        if (!row.has("healthGzip")) return SessionHealth.read(row.optJSONObject("health"))
+        val encoded = row.getString("healthGzip")
+        require(encoded.length <= MAX_ROW_CHARS)
+        val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+        val out = ByteArrayOutputStream()
+        GZIPInputStream(bytes.inputStream()).use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val size = input.read(buffer)
+                if (size < 0) break
+                require(out.size() + size <= MAX_HEALTH_BYTES)
+                out.write(buffer, 0, size)
+            }
+        }
+        return SessionHealth.read(JSONObject(out.toString("UTF-8")))
+    }
+
+    private fun archivedRows(): org.json.JSONArray = storedString("history")
         ?.takeIf { it.length <= 1_048_576 }
         ?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
         ?: org.json.JSONArray()
@@ -99,9 +149,14 @@ class SessionReportStore(context: Context) {
                     l("dropped"),n("pointers"),n("waits"),n("coalesced"),n("stallMs"),n("stalls"),n("noData"),n("withData"),recovery,
                     if(d.has("score")) d.optInt("score").takeIf { it in 0..100 } else null,s("inputDetails",SessionReport.MAX_INPUT_DETAILS),SessionFailure.read(d.optJSONObject("failure")),SessionFailure.read(d.optJSONObject("interruption")),s("interruptionDetails",SessionReportTracker.MAX_INTERRUPTION_DETAILS),PlaybackTimeline.read(d.optJSONObject("timeline")),
                     s("mediaDetails",SessionReport.MAX_MEDIA_DETAILS),VideoDelivery.read(d.optJSONObject("videoDelivery")),
-                    SessionHealth.read(d.optJSONObject("health")), s("cloudRegion",100))
+                    readHealth(d), s("cloudRegion",100), s("sessionVersion", 80))
             }
     } catch(_: Exception) { null } }
+    private companion object {
+        val archiveLock = Any()
+        const val MAX_ROW_CHARS = 100_000
+        const val MAX_HEALTH_BYTES = 512 * 1024
+    }
     private object VideoRecoveryValues {
         fun read(json: JSONObject?)=com.xcloud.tclnative.webrtc.VideoRecoveryAction.entries.mapNotNull { key ->
             json?.optInt(key.name)?.takeIf { it>0 }?.let { key to it }

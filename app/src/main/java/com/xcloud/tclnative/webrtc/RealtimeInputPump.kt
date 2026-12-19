@@ -8,7 +8,12 @@ import java.util.concurrent.locks.LockSupport
 
 /** Preserve short button presses while coalescing analog motion into its latest position. */
 class GamepadInputBuffer {
-    private var latest = GamepadState()
+    private val neutral = GamepadState()
+    private var latest = neutral
+    private var dispatched = neutral
+    private var neutralPending = false
+    internal var dispatchedEdgeNs = Long.MIN_VALUE
+        private set
     private data class Edge(val buttons: Int, var leftTrigger: Float, var rightTrigger: Float, val queuedAtNs: Long)
     private val edges = ArrayDeque<Edge>()
     private var motionPending=false
@@ -39,13 +44,38 @@ class GamepadInputBuffer {
         }
         return edge || motion
     }
-    @Synchronized fun hasEdges() = edges.isNotEmpty()
-    @Synchronized fun hasUrgent() = edges.isNotEmpty() || motionPending
-    @Synchronized fun next(nowNs: Long = System.nanoTime()): GamepadState {
+    @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
+    @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
+
+    @Synchronized fun cancel(disconnected: Boolean = false) {
+        discardBacklog()
+        latest = neutral
+        if (disconnected) dispatched = neutral
+        // Independent of the edge queue: don't expire a release or mix in motion after focus returns.
+        neutralPending = dispatched != neutral
+    }
+
+    @Synchronized fun next(nowNs: Long = System.nanoTime()) = takeNext(nowNs)
+
+    // Read time after the JNI capacity check, but only if there are actual transitions to age.
+    @Synchronized internal fun nextForSend(clockNs: () -> Long) =
+        takeNext(if (edges.isEmpty()) 0L else clockNs())
+
+    private fun takeNext(nowNs: Long): GamepadState {
+        dispatchedEdgeNs = Long.MIN_VALUE
+        if (neutralPending) {
+            neutralPending = false
+            dispatched = neutral
+            return neutral
+        }
         motionPending=false
-        expireEdges(nowNs)
-        val edge=edges.pollFirst() ?: return latest
-        return latest.copy(buttons=edge.buttons,leftTrigger=edge.leftTrigger,rightTrigger=edge.rightTrigger)
+        if (edges.isNotEmpty()) expireEdges(nowNs)
+        val edge = edges.pollFirst()
+        dispatched = if (edge == null) latest else {
+            dispatchedEdgeNs = edge.queuedAtNs
+            latest.copy(buttons=edge.buttons,leftTrigger=edge.leftTrigger,rightTrigger=edge.rightTrigger)
+        }
+        return dispatched
     }
     @Synchronized fun expireEdges(nowNs: Long) {
         while (edges.peekFirst()?.let { nowNs - it.queuedAtNs > MAX_EDGE_AGE_NS } == true) {
@@ -69,7 +99,15 @@ data class InputMetrics(val bufferedBytes: Long = 0, val maxSchedulerDelayMs: Do
                         val backpressureSkips: Long = 0, val coalescedEdges: Long = 0, val sentState: GamepadState = GamepadState(),
                         val pointerEventsSent: Long=0,val sentBytes: Long=0,val idleReportsSent: Long=0,val initialStateReportsSent: Long=0,
                         val xboxPresses: Long=0,val xboxReleases: Long=0,val expiredGamepadEdges: Long=0,
-                        val polls: Long=0,val neutralGamepadReports: Long=0)
+                        val polls: Long=0,val neutralGamepadReports: Long=0,
+                        val earlyDrainSends: Long = 0, val acceptedEdges: Long = 0,
+                        val edgeTotalNs: Long = 0, val edgeMaxNs: Long = 0) {
+    fun queueDiagnostics(): String {
+        val mean = if (acceptedEdges == 0L) "n/d" else (edgeTotalNs / acceptedEdges / 1000).toString()
+        val peak = if (acceptedEdges == 0L) "n/d" else (edgeMaxNs / 1000).toString()
+        return "INPUT_QUEUE/edges=$acceptedEdges; mean_us=$mean; max_us=$peak; early_sends=$earlyDrainSends"
+    }
+}
 
 /** Native sends run independently from decoder/default-coroutine CPU load. Never catch up by replaying old ticks. */
 internal class RealtimeInputPump(
@@ -100,6 +138,17 @@ internal class RealtimeInputPump(
     private val lock = Any()
     @Volatile private var touchDimensions = initialTouchDimensions
     @Volatile private var thread: Thread? = null
+    @Volatile private var watchingDrain = false
+    @Volatile private var amountChanged = false
+
+    // A WebRTC callback is only a hint. Never send, query JNI or wait on the signaling thread.
+    fun onBufferedAmountChange() {
+        if (watchingDrain && !amountChanged) {
+            amountChanged = true
+            thread?.let(LockSupport::unpark)
+        }
+    }
+
     @Volatile var metrics = InputMetrics()
         private set
     fun update(state: GamepadState, index: Int = 0, officialTouch: Boolean = false) {
@@ -115,21 +164,35 @@ internal class RealtimeInputPump(
     fun desktopMouse(mouse: NativeMouse) { desktop.mouse(mouse);thread?.let(LockSupport::unpark) }
     fun releaseDesktop() { desktop.release();thread?.let(LockSupport::unpark) }
     fun resetGamepads() = synchronized(lock) {
-        val neutral = GamepadState()
-        for (index in active) {
-            buffers[index].update(neutral, clockNs())
-            buffers[index].discardBacklog()
-        }
+        for (index in active) buffers[index].cancel()
         thread?.let(LockSupport::unpark)
     }
-    fun remove(index: Int) { synchronized(lock) { active.remove(index);retireAfterNeutral.remove(index);revisions[index]++; buffers[index].update(GamepadState(), clockNs()); buffers[index].discardBacklog() } }
+
+    fun resetInput(desktopActive: Boolean) = synchronized(lock) {
+        // Cancel every input source before waking the sender from a focus transition.
+        touch.release()
+        if (desktopActive) desktop.release()
+        resetGamepads()
+    }
+
+    fun resetPrimary() = synchronized(lock) {
+        if (0 in active) buffers[0].cancel()
+        thread?.let(LockSupport::unpark)
+    }
+
+    fun remove(index: Int) = synchronized(lock) {
+        active.remove(index)
+        retireAfterNeutral.remove(index)
+        revisions[index]++
+        buffers[index].cancel(disconnected = true)
+    }
     /** Auxiliary aim must release its stick before becoming idle. The touch slot stays connected. */
     fun releaseAfterNeutral(index: Int=0, preserveButtonEdges: Boolean = false) {
         require(index in 0..3)
         synchronized(lock) {
             if(index !in active || index in retireAfterNeutral) return
-            buffers[index].update(GamepadState(), clockNs())
-            if (!preserveButtonEdges) buffers[index].discardBacklog()
+            if (preserveButtonEdges) buffers[index].update(GamepadState(), clockNs())
+            else buffers[index].cancel()
             retireAfterNeutral[index]=++revisions[index]
             thread?.let(LockSupport::unpark)
         }
@@ -142,7 +205,7 @@ internal class RealtimeInputPump(
     fun releaseTouch() { touch.release(); thread?.let(LockSupport::unpark) }
     fun start() {
         check(running.compareAndSet(false, true))
-        thread = Thread({
+        val worker = Thread({
             var publishFinalMetrics: (() -> Unit)? = null
             try {
                 prioritize()
@@ -156,6 +219,11 @@ internal class RealtimeInputPump(
                 var skipped = 0L
                 var polls = 0L
                 var neutralGamepadReports = 0L
+                val edgeTimes = LongArray(buffers.size)
+                var acceptedEdges = 0L
+                var edgeTotalNs = 0L
+                var edgeMaxNs = 0L
+                var earlyDrainSends = 0L
                 var maxDelay = 0.0
                 var windowStarted = started
                 var backpressured = false
@@ -183,7 +251,8 @@ internal class RealtimeInputPump(
                             idleReportsSent = idleReportsSent, initialStateReportsSent = initialStateReportsSent,
                             xboxPresses = xboxPresses, xboxReleases = xboxReleases,
                             expiredGamepadEdges = buffers.sumOf { it.expiredEdges }, polls = polls,
-                            neutralGamepadReports = neutralGamepadReports)
+                            neutralGamepadReports = neutralGamepadReports, earlyDrainSends = earlyDrainSends,
+                            acceptedEdges = acceptedEdges, edgeTotalNs = edgeTotalNs, edgeMaxNs = edgeMaxNs)
                     }
                     lastSnapshot = now
                     publishedBackpressure = backpressured
@@ -192,14 +261,25 @@ internal class RealtimeInputPump(
                 while (running.get()) {
                     val now = clockNs()
                     val dimensions = touchDimensions
-                    val hasEdges=synchronized(lock) { retireAfterNeutral.isNotEmpty() || active.any { buffers[it].hasUrgent() } }
-                    if (now < deadline && (backpressured || (!hasEdges && !desktop.pending() && (dimensions == null || !touch.pending())))) {
-                        LockSupport.parkNanos(deadline - now)
-                        continue
+                    val early = now < deadline
+                    if (early) {
+                        val canCheck = !backpressured || amountChanged
+                        val urgent = canCheck && (synchronized(lock) {
+                            retireAfterNeutral.isNotEmpty() || active.any { buffers[it].hasUrgent() }
+                        } || desktop.pending() || (dimensions != null && touch.pending()))
+                        if (!urgent) {
+                            LockSupport.parkNanos(deadline - now)
+                            continue
+                        }
                     }
+                    val resumedEarly = early && backpressured
                     maxDelay = maxOf(maxDelay, (now - deadline).coerceAtLeast(0) / 1_000_000.0)
+                    // Arm before sampling to cover a drain racing the JNI call.
+                    amountChanged = false
+                    watchingDrain = true
                     queued = bufferedAmount()
                     polls++
+                    if (!running.get()) break
                     var idleCadence = false
                     val gamepadBytes=synchronized(lock) { if(active.isEmpty()) 0 else 1+23*active.size }
                     val contactCount=if(dimensions == null) 0 else touch.nextCount()
@@ -209,11 +289,22 @@ internal class RealtimeInputPump(
                         skipped++
                         synchronized(lock) { active.forEach { buffers[it].expireEdges(now) } }
                     } else {
+                        watchingDrain = false
                         backpressured=false
+                        var edgeMask = 0
                         var retiringMask = 0
                         val touchSlots = synchronized(lock) {
                             for (index in buffers.indices) {
-                                if (index in active) states[index] = buffers[index].next(now) else states.remove(index)
+                                if (index !in active) {
+                                    states.remove(index)
+                                    continue
+                                }
+                                val buffer = buffers[index]
+                                states[index] = buffer.nextForSend(clockNs)
+                                if (buffer.dispatchedEdgeNs != Long.MIN_VALUE) {
+                                    edgeMask = edgeMask or (1 shl index)
+                                    edgeTimes[index] = buffer.dispatchedEdgeNs
+                                }
                                 val revision = retireAfterNeutral[index] ?: continue
                                 if (states[index] != neutral || buffers[index].hasEdges()) continue
                                 retirementRevisions[index] = revision
@@ -241,6 +332,17 @@ internal class RealtimeInputPump(
                             break
                         }
                         if(packet!=null) {
+                            if (resumedEarly) earlyDrainSends++
+                            if (edgeMask != 0) {
+                                val acceptedAt = clockNs()
+                                for (index in buffers.indices) {
+                                    if (edgeMask and (1 shl index) == 0) continue
+                                    val age = (acceptedAt - edgeTimes[index]).coerceAtLeast(0L)
+                                    acceptedEdges++
+                                    edgeTotalNs += age
+                                    edgeMaxNs = maxOf(edgeMaxNs, age)
+                                }
+                            }
                             lastReportAt=now
                             idleCadence = tryIdleGamepadCadence && dimensions == null && touchSlots == 0 &&
                                 states.isNotEmpty() && states.values.all { it == neutral } &&
@@ -300,10 +402,13 @@ internal class RealtimeInputPump(
             } catch (error: Exception) {
                 if (running.get()) onFailure()
             } finally {
+                watchingDrain = false
                 publishFinalMetrics?.invoke()
                 running.set(false)
             }
-        }, "xCloud-Input").apply { isDaemon = true; start() }
+        }, "xCloud-Input").apply { isDaemon = true }
+        thread = worker
+        worker.start()
     }
     fun requestStop() {
         running.set(false)

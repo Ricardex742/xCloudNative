@@ -1,6 +1,5 @@
 package com.xcloud.tclnative.renderer
 
-import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
 import com.xcloud.tclnative.settings.HudProtection
 import com.xcloud.tclnative.settings.ImageLabSettings
 import com.xcloud.tclnative.settings.ImageSupersampling
@@ -92,8 +91,7 @@ internal class ToneLabController {
             restoration = if (restore) residual.coerceAtLeast(1) else 0,
             protection = HudProtection.AUTO,
             supersampling = if (tier == Tier.SUPERSAMPLE) ImageSupersampling.X125 else ImageSupersampling.OFF,
-            neural = false,
-            frameGeneration = if (saved.enabled) saved.frameGeneration else ExperimentalFrameGeneration.OFF
+            neural = false
         )
     }
 }

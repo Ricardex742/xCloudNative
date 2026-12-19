@@ -191,7 +191,7 @@ def texture(w,h,data=None,linear=False):
     return t
 
 
-def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.,auto_filter=0.):
+def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.,auto_filter=0.,dither=False):
     x,y=origin;tw,th=(ow,oh) if keep_texture else (ow+x+2,oh+y+2)
     result=texture(tw,th)
     fbo=uint();gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
@@ -208,6 +208,7 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform2f(uniform_location(p,b"output_size"),ow,oh)
     uniform2f(uniform_location(p,b"viewport_origin"),x,y)
     uniform1f(uniform_location(p,b"rcas_strength"),strength)
+    uniform1i(uniform_location(p,b"finish_dither"),int(dither))
     uniform1i(uniform_location(p,b"sharpening_mode"),int(adaptive))
     uniform1f(uniform_location(p,b"adaptive_amount"),adaptive_amount if adaptive else 0.)
     uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
@@ -588,6 +589,41 @@ for delta in (16,112):
         checks+=2
     delete_textures(1,C.byref(oes));assert destroy_image(display,image)
     delete_textures(1,C.byref(rgb))
+# Prepared post-EASU texture. The specialization keeps the five exact taps,
+# calculates the manual weight once, and must work with odd viewport origins.
+combined_source=(generated/"fsr1-combined.frag").read_text()
+assert "#define TV_NATIVE 1" in combined_source and "#define FSR_DIRECT_INPUT" not in combined_source
+assert "#define TV_QUAD" not in combined_source and "#define TV_RCAS" not in combined_source
+combined=program(combined_source)
+for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
+                "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither").split():
+    assert uniform_location(combined,uniform.encode())>=0,uniform
+for pattern in ("noise","bands","edges"):
+    iw,ih=13,11
+    if pattern=="noise":
+        values=[rng.randrange(256) if i%4!=3 else 255 for i in range(iw*ih*4)]
+    elif pattern=="bands":
+        values=[v for y in range(ih) for x in range(iw) for v in (80+4*x,140+3*y,210-6*x,255)]
+    else:
+        values=[v for y in range(ih) for x in range(iw) for v in ((255,255,255) if x==y else
+                (0,0,0) if x<6 else (45,90,215))+(255,)]
+    base=texture(iw,ih,values)
+    w,h=25,19
+    prepared=draw(app_easu,base,iw,ih,w,h,auto_filter=.5,keep_texture=True)
+    for adaptive in (.25,.5,.75,1.):
+        for simple in (.25,.5,.75,1.):
+            for graded in (False,True):
+                args=dict(strength=2**(-2*(1-adaptive)),adaptive=True,adaptive_amount=adaptive,
+                          simple_sharpness=simple,profile_amount=0. if graded else adaptive,
+                          auto_filter=.5 if graded else 0.,origin=(3,5) if graded else (0,0),
+                          brightness=.1 if graded else 0.,contrast=-.25 if graded else 0.,
+                          saturation=1.25 if graded else 1.,dither=graded)
+                expected=draw(app_rcas,prepared,w,h,w,h,**args)
+                actual=draw(combined,prepared,w,h,w,h,**args)
+                assert max(abs(a-b) for a,b in zip(expected,actual))<=1,(pattern,adaptive,simple,graded)
+                checks+=1
+    delete_textures(1,C.byref(base));delete_textures(1,C.byref(prepared))
+
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]

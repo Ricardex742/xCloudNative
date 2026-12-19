@@ -28,7 +28,7 @@ private const val CELLULAR_GENERATION_MASK = 0x3c0
 
 class XCloudWebRtcClient(
     context: Context,
-    private val eglBase: EglBase,
+    eglBase: EglBase?,
     private val onVideoTrackReady: (VideoTrack) -> Unit,
     private val onConnectionStateChanged: (String) -> Unit,
     private val onStatistics: (StreamMetrics, InputMetrics) -> Unit = { _, _ -> },
@@ -49,7 +49,7 @@ class XCloudWebRtcClient(
     private val avcTrial: AvcDecoderTrial? = null,
     tryIdleGamepadCadence: Boolean = false,
     trySkipAudioSamples: Boolean = false,
-    directVideoTarget: DirectVideoTarget? = null,
+    private val directVideoTarget: DirectVideoTarget? = null,
     networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT,
     internal val fixedNetworkOnly: Boolean = false,
     private val preferLan: Boolean = false
@@ -92,7 +92,6 @@ class XCloudWebRtcClient(
     private var negotiatedInputVersion=0
     @Volatile private var touchEnabled = nativeTouch
     @Volatile private var inputPump: RealtimeInputPump? = null
-    private val statsCollector = StreamStatsCollector()
     private val audioStatsCollector = AudioStreamStatsCollector()
     @Volatile private var audioMetrics = AudioStreamMetrics()
     private val statisticsLock = Any()
@@ -110,8 +109,11 @@ class XCloudWebRtcClient(
     private val effectiveCodec=if(compatibility) VideoCodecMode.H264_BASELINE else videoCodec
     private val codecTrace=CodecNegotiationTrace(effectiveCodec)
     private val decoderFactory: ExperimentalVideoDecoderFactory
-    fun codecDiagnostics(): String = codecTrace.diagnostics()+"\n"+UiText.text("Capacidade local do teste: {0}",UiText.nested(decoderFactory.diagnostics()))+UiText.text("\nBitrate máximo solicitado: ")+(if(maxBitrateKbps==0) UiText.text("Automático") else "${maxBitrateKbps/1000.0} Mbps") + "\n" + decoderRecovery.diagnostics() + (avcTrial?.let { "\n${it.diagnostics()}" } ?: "")
+    fun codecDiagnostics(): String = codecTrace.diagnostics()+"\n"+UiText.text("Capacidade local do teste: {0}",UiText.nested(decoderFactory.diagnostics()))+UiText.text("\nBitrate máximo solicitado: ")+(if(maxBitrateKbps==0) UiText.text("Automático") else "${maxBitrateKbps/1000.0} Mbps") + "\n" + decoderRecovery.diagnostics() + (avcTrial?.let { "\n${it.diagnostics()}" } ?: "") +
+        decoderMeasurements.inputDiagnostics() +
+        (directVideoTarget?.let { "\n${it.diagnostics()}" } ?: "")
     private val networkRoutes = NetworkRouteMonitor(ipPreference, if (remotePlay) ({ activeRemotePrefixes(appContext) }) else null)
+    private val statsCollector = StreamStatsCollector(networkRoutes)
     internal fun remoteRouteObservation() = networkRoutes.remoteObservation()
     fun iceDiagnostics(): String = iceReports.joinToString("\n").ifBlank { UiText.text("ICE local: aguardando coleta") }+"\n"+networkRoutes.diagnostics()
     private val mainHandler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -155,6 +157,8 @@ class XCloudWebRtcClient(
     }
     private fun playbackVolume(gain: Double = audioSession.gain) =
         if (playbackSuppressed) 0.0 else gain * peakGuard.effective
+
+    private val gainUpdates = AudioGainUpdates({ mainHandler.post(it) }, ::applyAudioGain)
 
     private fun applyAudioGain() { synchronized(audioLock) { if(!closed.get()) audioTracks.forEach { it.setVolume(playbackVolume()) } } }
 
@@ -272,6 +276,7 @@ class XCloudWebRtcClient(
         handshake.sessionMessages.diagnostics()+"\n"+handshake.gamepadSync.diagnostics()+"\n"+channelTrace.diagnostics()+"\n"+controllerEventTiming.diagnostics()+
         (if(nativeTouch) "\n${pendingTouch.diagnostics()}" else "")+"\n"+remoteInputTrace.diagnostics(negotiatedInputVersion)+"\n"+
         UiText.text("Input sem interação: {0} pacotes de manutenção enviados; sem comandos de jogo",UiText.nested(inputPump?.metrics?.idleReportsSent ?: 0)) +
+        "\n" + currentInputMetrics().queueDiagnostics() +
         "\nINPUT_EDGE/EXPIRED=${inputPump?.metrics?.expiredGamepadEdges ?: 0}" +
         "\nINPUT_CADENCE/${if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +
         (if (nativeTouch) "\nTOUCH_SLOT_INIT/${inputPump?.metrics?.initialStateReportsSent ?: 0}\n" +
@@ -285,7 +290,10 @@ class XCloudWebRtcClient(
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
             .setFieldTrials(VideoLatencyPolicy.fieldTrials(lowPlayout))
             .setEnableInternalTracer(false).createInitializationOptions())
-        decoderFactory=ExperimentalVideoDecoderFactory(eglBase.eglBaseContext,lowLatencyVideo,decoderRecovery,
+        // Receive-only Surface decoding does not need a shared GL context. Keep the
+        // encoder factory for SDP negotiation, including when its context is null.
+        val sharedContext = if (directVideoTarget == null) requireNotNull(eglBase).eglBaseContext else null
+        decoderFactory=ExperimentalVideoDecoderFactory(sharedContext,lowLatencyVideo,decoderRecovery,
             { decoderLatency.set(it) },effectiveCodec.name,streamResolution.width,streamResolution.height,avcTrial,directVideoTarget,decoderMeasurements)
         if (directVideoTarget != null && decoderFactory.supportedCodecs.isEmpty()) {
             directVideoTarget.fail("NO_HARDWARE_AVC")
@@ -298,7 +306,7 @@ class XCloudWebRtcClient(
                     if (!closed.get() && !playbackSuppressed) onRecordPlayout?.invoke(samples)
                     if(!closed.get() && peakGuard.requested > 100 && !playbackSuppressed && audioSession.gain > 0 &&
                         peakGuard.observe(samples.data,samples.audioFormat,android.os.SystemClock.elapsedRealtime()))
-                        mainHandler.post { applyAudioGain() }
+                        gainUpdates.schedule()
                 }
             }
             .setAudioRecordStateCallback(object: JavaAudioDeviceModule.AudioRecordStateCallback {
@@ -338,7 +346,7 @@ class XCloudWebRtcClient(
                     })
                 }
                 .setVideoDecoderFactory(decoderFactory)
-                .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
+                .setVideoEncoderFactory(DefaultVideoEncoderFactory(sharedContext, true, true))
                 .createPeerConnectionFactory()
         } catch (error: Throwable) {
             runCatching { audio.release() }.exceptionOrNull()?.takeIf { it !== error }?.let(error::addSuppressed)
@@ -457,7 +465,9 @@ class XCloudWebRtcClient(
                 ?: throw IOException("CHANNELS: não foi possível criar $name")
             channels[name] = channel
             channel.registerObserver(object : DataChannel.Observer {
-                override fun onBufferedAmountChange(amount: Long) {}
+                override fun onBufferedAmountChange(amount: Long) {
+                    if (name == "input" && current()) inputPump?.onBufferedAmountChange()
+                }
                 override fun onStateChange() {
                     if(!current()) return
                     channelTrace.state(name,channel.state().name)
@@ -538,9 +548,10 @@ class XCloudWebRtcClient(
         }
         // Only the callback carrying startup metadata may start the pump; a duplicate Ack can race it.
         if (messages.any { it.channel == "input" && it.binary } && inputStarted.compareAndSet(false, true)) {
-            val input = channels.getValue("input")
             synchronized(pumpLock) {
                 if (closed.get()) return
+                // A late handshake callback can race with retirement of the data channels.
+                val input = channels["input"] ?: return
                 val pump = RealtimeInputPump(
                 bufferedAmount = { if (closed.get()) Long.MAX_VALUE else input.bufferedAmount() },
                 // DataChannel.send in the pinned WebRTC SDK copies the readable range before calling JNI.
@@ -592,7 +603,6 @@ class XCloudWebRtcClient(
                             if (it.type == "outbound-rtp" && (it.values["kind"] ?: it.values["mediaType"]) == "audio")
                                 (it.values["bytesSent"] as? Number)?.toLong() ?: 0L else 0L
                         }
-                        networkRoutes.collect(samples)
                         val measured = decoderMeasurements.snapshot()
                         val before = lastDecoderMeasurement
                         lastDecoderMeasurement = measured
@@ -685,7 +695,11 @@ class XCloudWebRtcClient(
     fun removeGamepad(index: Int) {
         synchronized(pumpLock) {
             if (closed.get() || inputRegistrationFailed) return
-            if(index==0 && !touchEnabled) { gamepads[0]=GamepadState(); inputPump?.update(GamepadState()); return }
+            if (index == 0 && !touchEnabled) {
+                gamepads[0] = GamepadState()
+                inputPump?.resetPrimary()
+                return
+            }
             if (index != 0 && index in gamepads && inputReady && !gamepadConnections.remove(index) { sendGamepadChanged(index, false) }) return
             gamepads.remove(index)
             // Native touch owns logical slot zero even when its physical source disconnects.
@@ -715,7 +729,10 @@ class XCloudWebRtcClient(
             .put("id",java.util.UUID.randomUUID().toString()).put("cv","")
             .put("content",JSONObject().put("touchInputEnabled",enabled).toString()).toString().toByteArray(Charsets.UTF_8)
         val sent = channels["message"]?.send(DataChannel.Buffer(ByteBuffer.wrap(message),false)) == true
-        if (sent) synchronized(pumpLock) { if(touchEnabled != enabled) pendingTouch.release(); touchEnabled = enabled }
+        if (sent) synchronized(pumpLock) {
+            if (touchEnabled != enabled) inputPump?.releaseTouch() ?: pendingTouch.release()
+            touchEnabled = enabled
+        }
         return sent
     }
     fun desktopKey(key: NativeKey) { synchronized(pumpLock) { if(nativeKeyboardMouse && !closed.get()) inputPump?.desktopKey(key) } }
@@ -723,9 +740,7 @@ class XCloudWebRtcClient(
     fun releaseDesktop() { synchronized(pumpLock) { if(nativeKeyboardMouse && !closed.get()) inputPump?.releaseDesktop() } }
     fun resetInput() { synchronized(pumpLock) {
         gamepads.replaceAll { _, _ -> GamepadState() }
-        inputPump?.resetGamepads()
-        pendingTouch.release()
-        if(nativeKeyboardMouse) inputPump?.releaseDesktop()
+        inputPump?.resetInput(nativeKeyboardMouse) ?: pendingTouch.release()
     } }
 
     override suspend fun setRemoteAnswer(answerSdp: String) {
@@ -739,13 +754,19 @@ class XCloudWebRtcClient(
 
     override suspend fun addRemoteCandidates(candidates: List<IceCandidate>) {
         val pc = peerConnection ?: throw IOException("TRANSPORT: PeerConnection ausente")
+        val context = currentCoroutineContext()
+        fun add(candidate: IceCandidate): Boolean {
+            context.ensureActive()
+            if (closed.get() || peerConnection !== pc) throw IOException("TRANSPORT: sessão encerrada")
+            return pc.addIceCandidate(candidate)
+        }
         if (preferLan) {
             val prefixes = activeRemotePrefixes(appContext)
             val (local, others) = candidates.partition { com.xcloud.tclnative.net.onLocalNetwork(it.sdp, prefixes) }
             if (local.isNotEmpty() && others.isNotEmpty()) {
                 tryingLan = true
                 val accepted = try {
-                    val count = local.count { pc.addIceCandidate(it) }
+                    val count = local.count(::add)
                     if (count > 0) {
                         withTimeoutOrNull(450) {
                             kotlinx.coroutines.selects.select<Unit> {
@@ -761,22 +782,29 @@ class XCloudWebRtcClient(
                 if (closed.get() || peerConnection !== pc) {
                     throw IOException("TRANSPORT: sessão encerrada")
                 }
-                val alternatives = others.count { pc.addIceCandidate(it) }
+                val alternatives = others.count(::add)
                 if (accepted + alternatives == 0) throw IOException("ICE_REMOTE: nenhum candidato aceito pelo WebRTC")
                 iceReports.add("ICE/LAN_FIRST local=$accepted alternatives=$alternatives")
                 return
             }
         }
-        probingPreferredFamily=ipPreference.preferredFamily?.takeIf { candidates.any(IceFamilyPolicy::isIpv6) && candidates.any { !IceFamilyPolicy.isIpv6(it) } }
-        try {
-            val attempt=IceFamilyPolicy.add(candidates,ipPreference,add={ candidate ->
-                if(closed.get() || peerConnection!==pc) throw IOException("TRANSPORT: sessão encerrada")
-                pc.addIceCandidate(candidate)
-            },awaitPreferred={ kotlinx.coroutines.selects.select<Unit> {
-                connected.onAwait { };preferredProbeFailed.onAwait { }
-            } })
-            if(attempt.preferredFamily!=null) iceReports.add("ICE: IPv${attempt.preferredFamily} primeiro; outra família preservada após até ${IceFamilyPolicy.HEAD_START_MS} ms; recusados: ${attempt.rejected}")
-        } finally { probingPreferredFamily=null }
+        val attempt = IceFamilyPolicy.add(candidates, ipPreference, add = ::add,
+            singleLocalFamily = if (ipPreference == IpPreference.AUTO) null else iceGathering?.singleFamily(),
+            onProbe = { probingPreferredFamily = it },
+            awaitPreferred = {
+                kotlinx.coroutines.selects.select<Unit> {
+                    connected.onAwait { }
+                    preferredProbeFailed.onAwait { }
+                }
+            })
+        if (attempt.skippedForLocalFamily != null) {
+            iceReports.add("ICE/HEAD_START_MS=0 preferred=IPv${attempt.preferredFamily} " +
+                "local_only=IPv${attempt.skippedForLocalFamily} rejected=${attempt.rejected}")
+        } else if (attempt.preferredFamily != null) {
+            iceReports.add("ICE: IPv${attempt.preferredFamily} primeiro; outra família preservada após até ${IceFamilyPolicy.HEAD_START_MS} ms; recusados: ${attempt.rejected}")
+        } else if (attempt.rejected > 0) {
+            iceReports.add("ICE/REMOTE accepted=${candidates.size - attempt.rejected} rejected=${attempt.rejected}")
+        }
     }
 
     override suspend fun awaitReady() {

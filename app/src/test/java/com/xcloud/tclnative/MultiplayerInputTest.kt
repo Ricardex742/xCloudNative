@@ -131,4 +131,20 @@ class MultiplayerInputTest {
         assertEquals(0,input.state().buttons); assertEquals(1f,input.state().rightTrigger,0f)
         input.clear(); assertEquals(GamepadState(),input.state())
     }
+
+    @Test fun usbBurstPreservesEveryButtonAndTriggerEdgeWithTheLatestAxes() {
+        val queue = UsbInputQueue()
+        val expected = List(64) { i -> GamepadState(buttons = if (i % 2 == 0) 16 else 0,
+            leftTrigger = if (i % 4 < 2) .7f else 0f, rightX = .9f) }
+        expected.forEachIndexed { i, state ->
+            queue.offer(state.copy(rightX = .1f), i * 2L)
+            queue.offer(state, i * 2L + 1)
+        }
+        assertEquals(64L, queue.coalesced)
+        assertEquals(0L, queue.overflows)
+        expected.forEachIndexed { i, state ->
+            assertEquals(UsbInputQueue.Entry(state, i * 2L + 1), queue.poll())
+        }
+        assertNull(queue.poll())
+    }
 }

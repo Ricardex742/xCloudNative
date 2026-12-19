@@ -73,7 +73,7 @@ class ToneLabControllerTest {
         assertEquals(Tier.COMPACT,ceiling(limited=true))
     }
 
-    @Test fun preservesManualPreferencesAndDoesNotWakeDisabledGeneration() {
+    @Test fun preservesManualPreferencesAndIndependentGeneration() {
         val saved=ImageLabSettings(enabled=false,restoration=100,neural=true,protection=HudProtection.OFF,
             supersampling=ImageSupersampling.X200,frameGeneration=ExperimentalFrameGeneration.AUTO_30_TO_60)
         assertFalse(controller.plan(hdr,saved).hasImageEffects)
@@ -86,7 +86,8 @@ class ToneLabControllerTest {
         assertTrue(controller.plan(hdr.copy(simpleSharpness=100),saved).restoration < plan.restoration)
         assertEquals(ImageSupersampling.OFF,plan.supersampling)
         assertFalse(plan.neural)
-        assertEquals(ExperimentalFrameGeneration.OFF,plan.frameGeneration)
+        assertEquals(saved.frameGeneration,plan.frameGeneration)
+        assertEquals(ExperimentalFrameGeneration.OFF,controller.plan(hdr,saved.copy(frameGeneration=ExperimentalFrameGeneration.OFF)).frameGeneration)
         assertEquals(saved.frameGeneration,controller.plan(cinema,saved.copy(enabled=true)).frameGeneration)
         assertFalse(saved.enabled)
         assertEquals(100,saved.restoration)

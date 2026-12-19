@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"已解锁"</string>
     <string name="ui_0fff1ccde9ea237a">"未解锁"</string>
     <string name="ui_416b5d8461c1f876">"{0} 的玩家已解锁"</string>
-    <string name="ui_b5530fcb2654bb2b">"启动时比较系统 DNS 和五家提供商，从两次服务器解析测试均成功的服务中选择最快的一家。"</string>
+    <string name="ui_f2478fbbbc85f687">"自适应模式会测试系统 DNS，并在需要时测试最多五家提供商的 DNS，以查找会话服务器。每个网络的选择最多保留五分钟。"</string>
     <string name="ui_5effa1718a78b66c">"内存与上次应用退出"</string>
     <string name="ui_a3a97b606731a63c">"正在检查内存…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"已保存的账户"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"要关闭插帧温度保护吗？"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"出现中度或严重温度警告时，应用仍可继续插帧。这可能导致设备更热、耗电增加、帧率下降或操作延迟。温度达到危急级别或开启省电模式时仍会暂停插帧。Android 的保护机制仍然有效。"</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"关闭保护"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"异步 MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"请返回全屏模式以使用直接输出。"</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"未检测到 H.264 硬件解码器。"</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"Android 报告的 H.264 60 FPS 分辨率 · {0}\n请在 xCloud 或 Remote Play 中启动游戏以确认兼容性。"</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"源帧率"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"目标帧率"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"倍数"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"屏幕上限"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"检测 30 或 60 FPS，每对画面最多补一帧，不超过屏幕刷新率和 120 FPS。请将显示帧率设为自动。下次游戏时生效，可能增加延迟。"</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"如果负载持续过高，性能保护会暂停补帧两秒后重试。"</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"内存不足，已暂停至下次游戏"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"为确保兼容性已降低输出。当前目标为 {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"本次游戏在窗口模式下使用原生渲染器。直接输出需要全屏模式。"</string>
 </resources>

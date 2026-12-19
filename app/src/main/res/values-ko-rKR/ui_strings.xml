@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"잠금 해제됨"</string>
     <string name="ui_0fff1ccde9ea237a">"잠김"</string>
     <string name="ui_416b5d8461c1f876">"{0} 달성"</string>
-    <string name="ui_b5530fcb2654bb2b">"시작할 때 시스템 DNS와 제공업체 5곳을 비교합니다. 두 서버 조회에 모두 응답한 서비스 중 가장 빠른 것을 선택합니다."</string>
+    <string name="ui_f2478fbbbc85f687">"적응형 모드는 시스템 DNS와 필요시 최대 5개 제공업체의 DNS를 테스트하여 세션 서버를 찾습니다. 선택은 네트워크별로 최대 5분간 유지됩니다."</string>
     <string name="ui_5effa1718a78b66c">"메모리 및 마지막 앱 종료"</string>
     <string name="ui_a3a97b606731a63c">"메모리 확인 중…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"저장된 계정"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"프레임 생성 발열 보호를 끌까요?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"보통 또는 심각 수준의 발열 경고가 발생해도 앱이 프레임을 계속 생성할 수 있습니다. 발열과 배터리 사용량이 늘고 FPS가 떨어지거나 입력이 지연될 수 있습니다. 온도가 위험 수준에 도달하거나 절전 모드가 켜지면 생성이 일시 중지됩니다. Android의 보호 기능은 계속 작동합니다."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"보호 끄기"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"비동기 MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"직접 출력을 사용하려면 전체 화면으로 돌아가세요."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"H.264 하드웨어 디코더를 찾지 못했습니다."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"Android에서 보고한 H.264 60 FPS 해상도 · {0}\nxCloud 또는 Remote Play에서 세션을 시작하여 호환성을 확인하세요."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"원본 FPS"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"목표 FPS"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"배율"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"화면 한도"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"30 또는 60 FPS를 감지하고 두 프레임 사이에 최대 한 장을 생성합니다. 화면 주사율과 120 FPS를 넘지 않습니다. 표시 FPS를 자동으로 설정하세요. 다음 게임부터 적용되며 지연이 늘어날 수 있습니다."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"부하가 계속 높으면 성능 보호 기능이 생성을 2초간 중지한 뒤 다시 시도합니다."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"메모리 부족으로 다음 세션까지 중지됨"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"호환성을 위해 출력을 낮췄습니다. 현재 목표는 {0}입니다"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"창 모드에서는 이번 세션에 기본 렌더러를 사용합니다. 직접 출력에는 전체 화면이 필요합니다."</string>
 </resources>

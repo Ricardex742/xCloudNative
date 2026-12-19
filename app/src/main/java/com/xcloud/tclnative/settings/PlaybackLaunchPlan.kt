@@ -11,7 +11,8 @@ internal data class PlaybackLaunchPlan(
     val nativeDesktopUnavailable: Boolean,
     val touchMode: TouchMode,
     val offersOfficialTouch: Boolean,
-    val startsWithOfficialTouch: Boolean
+    val startsWithOfficialTouch: Boolean,
+    val directWindowFallback: Boolean
 ) {
     companion object {
         fun resolve(
@@ -22,10 +23,17 @@ internal data class PlaybackLaunchPlan(
             remote: Boolean,
             touchChoice: TouchMode? = null,
             savedTouch: TouchMode = TouchMode.AUTO,
-            remoteProfile: RemotePlayProfile = RemotePlayProfile()
+            remoteProfile: RemotePlayProfile = RemotePlayProfile(),
+            windowed: Boolean = false
         ): PlaybackLaunchPlan {
             val options = if (remote) remoteProfile.options(storedOptions.locale) else storedOptions
-            val profile = options.playback(base)
+            val requested = options.playback(base)
+            // Direct output requires fullscreen. Preserve the negotiated profile constraints
+            // and the saved renderer. A later window transition is checked again at attachment.
+            val directWindowFallback = windowed && requested.tryDirectOutput
+            val profile = if (directWindowFallback) requested.copy(
+                tryDirectOutput = false, tryAsyncDirectDecoder = false
+            ) else requested
             val settings = if (remote) profile.copy(
                 resolution = if (remoteProfile.resolution == RemoteResolution.QHD) profile.resolution else remoteResolution(profile.resolution),
                 videoCodec = if (profile.videoCodec == VideoCodecMode.H264_BASELINE) profile.videoCodec else VideoCodecMode.H264,
@@ -48,7 +56,7 @@ internal data class PlaybackLaunchPlan(
             }
             val offersOfficialTouch = cloudTouch && game.offersOfficialTouch()
             return PlaybackLaunchPlan(options, settings, desktopMode, nativeDesktopUnavailable, touchMode,
-                offersOfficialTouch, offersOfficialTouch && choice == TouchMode.AUTO && !preferHybrid)
+                offersOfficialTouch, offersOfficialTouch && choice == TouchMode.AUTO && !preferHybrid, directWindowFallback)
         }
 
         fun resumedVideo(
@@ -58,7 +66,7 @@ internal data class PlaybackLaunchPlan(
             remote: Boolean
         ): PlaybackSettings {
             val base = configured.copy(videoMode = active.videoMode, videoCodec = active.videoCodec,
-                tryDirectOutput = active.tryDirectOutput)
+                tryDirectOutput = active.tryDirectOutput, tryAsyncDirectDecoder = active.tryAsyncDirectDecoder)
             val video = options?.playback(base) ?: base.forSession()
             return if (remote && options?.resolution != StreamResolution.QHD_1440) video.copy(resolution = remoteResolution(video.resolution)) else video
         }

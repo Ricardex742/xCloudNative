@@ -17,8 +17,7 @@ internal data class AutomaticImageFilters(val strength: Int = 0, val nativeSharp
             val profile = ImageProfiles.selected(value)
             if (profile == ImageProfile.ORIGINAL || profile.adjustable && ImageProfiles.intensity(value) == 0) return OFF
             val treatment = value.imageTreatment
-            val compact = policy.compactVideo || value.imageLab.enabled &&
-                value.imageLab.frameGeneration != ExperimentalFrameGeneration.OFF
+            val compact = policy.compactVideo || value.imageLab.frameGeneration != ExperimentalFrameGeneration.OFF
             val strength = when {
                 !value.autoFilters -> 0
                 policy.constrainedMemory -> 10

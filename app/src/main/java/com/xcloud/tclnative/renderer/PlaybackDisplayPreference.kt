@@ -27,12 +27,12 @@ class PlaybackDisplayPreference(private val window: Window) {
     private fun List<OutputMode>.uniqueMode(id: Int) = filter { it.id == id }.distinct().singleOrNull()
 
     internal fun apply(display: Display?, fps: Int, tv4k: Boolean,
-        generation: ExperimentalFrameGeneration = ExperimentalFrameGeneration.OFF): Boolean {
+        generation: ExperimentalFrameGeneration = ExperimentalFrameGeneration.OFF, fpsLimit: Int = 120): Boolean {
         val next = runCatching {
             if (display == null || !display.isValid) null
             else {
                 val modes = display.supportedModes.map(::mode)
-                val id = DisplayModePolicy.playbackMode(mode(display.mode), modes, fps, tv4k, generation)
+                val id = DisplayModePolicy.playbackMode(mode(display.mode), modes, fps, tv4k, generation, fpsLimit)
                 modes.firstOrNull { it.id == id }
             }
         }.getOrNull()

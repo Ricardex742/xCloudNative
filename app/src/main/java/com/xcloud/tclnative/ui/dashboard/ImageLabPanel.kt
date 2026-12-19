@@ -6,7 +6,8 @@ import com.xcloud.tclnative.settings.*
 
 /** All experimental image controls have one home and an immediate original-image comparison. */
 class ImageLabPanel(private val context: Context,private val store: PlaybackSettingsEditor,
-    private val changed: (PlaybackSettings)->Unit,private val live: Boolean=false,private val back: ()->Unit) {
+    private val changed: (PlaybackSettings)->Unit,private val live: Boolean=false,
+    private val preview: () -> ImageComparison? = { null }, private val back: ()->Unit) {
     private fun state(v: Boolean)=if(v)UiText.text("Ativado")else UiText.text("Desativado")
     private fun protection(v: HudProtection)=when(v){
         HudProtection.OFF->UiText.text("Desativado")
@@ -15,10 +16,8 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
     }
     private fun generation(v: ExperimentalFrameGeneration) = when (v) {
         ExperimentalFrameGeneration.OFF -> UiText.text("Desativado")
-        ExperimentalFrameGeneration.AUTO_30_TO_60 -> UiText.text("30 → até 60 FPS — experimental")
-        ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION -> UiText.text("30 → até 60 FPS — sem suspensão por desempenho")
-        ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY -> UiText.text("60 → limite da tela")
-        ExperimentalFrameGeneration.TRIAL_60_TO_120 -> UiText.text("60 → até 120 FPS — teste")
+        ExperimentalFrameGeneration.AUTO -> UiText.text("Automático")
+        else -> UiText.text("Personalizado")
     }
     private fun scale(v: ImageSupersampling)=if(v==ImageSupersampling.OFF)UiText.text("Desativado")else String.format(UiText.locale,"%.2f×",v.scale)
     private fun save(base: PlaybackSettings, lab: ImageLabSettings, onReturn: () -> Unit = { show() }) {
@@ -30,11 +29,11 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         val lab=base.imageLab
         // The parent already checks the active session mode, which can differ from the saved mode.
         val tone = base.imageTreatment.toneActive
-        val automatic = tone && lab.autoToneLab
+        val automatic = ImageProfiles.automaticLab(base)
         return settingsPanel(context, UiText.text("Laboratório de imagem — experimental"), ConsoleGlyph.IMAGE, ConsolePanelPurpose.SETTINGS_LIST).apply {
-            if (tone) {
+            if (ImageProfiles.supportsAutomaticLab(base)) {
                 addMenuItem(UiText.text("Laboratório automático: {0}", UiText.nested(state(automatic)))) {
-                    save(base, lab.copy(autoToneLab = !automatic))
+                    save(base, if (tone) lab.copy(autoToneLab = !automatic) else lab.copy(autoLab = !automatic))
                 }
             }
             if (automatic) {
@@ -45,7 +44,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             if (!live) addMenuItem(UiText.text("Comparar renderizadores")) {
                 context.startActivity(android.content.Intent(context, com.xcloud.tclnative.renderer.trial.RendererTrialActivity::class.java))
             }
-            if (!automatic) addMenuItem(UiText.text("Laboratório: {0}",UiText.nested(state(lab.enabled)))) {save(base,lab.copy(enabled=!lab.enabled))}
+            if (!automatic) addMenuItem(UiText.text("Laboratório: {0}",UiText.nested(state(lab.enabled)))) {save(base,lab.copy(enabled=!lab.enabled, autoLab=false))}
             if (lab.enabled && !automatic) {
                 addMenuItem(UiText.text("Restauração residual: {0}%",UiText.nested(lab.restoration))){
                     val levels=listOf(0,25,35,50,75,100)
@@ -62,17 +61,15 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
                         ImageSupersampling.entries.map {scale(it) to (it==lab.supersampling)}){save(base,lab.copy(supersampling=ImageSupersampling.entries[it]))}
                 }
             }
+            addGeneration(this, base) { this@ImageLabPanel.show() }
             if (lab.enabled || automatic) {
-                addGeneration(this, base) { this@ImageLabPanel.show() }
-                val comparison = if (automatic) base.effectiveImageComparison() else lab.comparison
+                val comparison = preview() ?: base.effectiveImageComparison()
                 addMenuItem(UiText.text("Comparação: {0}",UiText.nested(comparison.label))){
                     choose(UiText.text("Comparação"),UiText.text("Compara o mesmo quadro, mantendo os ajustes de cor. Original e Dividida suspendem a geração; reative-a na próxima partida."),
                         ImageComparison.entries.map {it.label to (it==comparison)}) {
                             val selected = ImageComparison.entries[it]
-                            if (automatic) {
-                                changed(store.update(base, base.copy(imageComparison=selected, imageLab=lab.copy(comparison=ImageComparison.PROCESSED))))
-                                this@ImageLabPanel.show()
-                            } else save(base,lab.copy(comparison=selected))
+                            changed(store.update(base, base.withImageComparison(selected)))
+                            this@ImageLabPanel.show()
                         }
                 }
                 if (!automatic) addMenuItem(UiText.text("Desativar laboratório")){save(base,lab.copy(enabled=false))}
@@ -82,19 +79,82 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
     }
     internal fun addGeneration(dialog: ConsoleDialog, base: PlaybackSettings, onReturn: () -> Unit) {
         val lab = base.imageLab
-        val current = if (lab.enabled) lab.frameGeneration else ExperimentalFrameGeneration.OFF
-        if (!live) dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Geração de quadros: {0}",UiText.nested(generation(current)))){
-            choose(UiText.text("Geração de quadros"),UiText.join(
-                UiText.text("Aplica na próxima partida. O modo 30 → 60 aceita conteúdo a 30 FPS, inclusive duplicado em transmissões a 60. O teste 60 → 120 exige quadros distintos a 60 FPS, tela a 120 Hz ou mais e apresentação automática. Ambos requerem GLES 3 e até 2,5 MP por quadro. A geração pode acrescentar atraso e artefatos."), "\n",
-                if (lab.generationThermalProtection)
-                    UiText.text("Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Com alerta térmico moderado do Android, gera menos quadros. Com alerta grave, pausa até o nível baixar.")
-                else UiText.text("Em 60 → limite da tela, use FPS de exibição automático e uma tela acima de 60 Hz. A geração acompanha variações de 40 a 60 FPS e pode dobrar a taxa de entrada, até 120 FPS. Proteção térmica desativada. A geração ainda pausa em nível crítico ou com a economia de energia ativa.")),
-                ExperimentalFrameGeneration.entries.map {generation(it) to (it==current)}, onReturn) {
-                    val selected = ExperimentalFrameGeneration.entries[it]
-                    save(base,lab.copy(enabled=lab.enabled || selected!=ExperimentalFrameGeneration.OFF, frameGeneration=selected), onReturn)
-                }
+        if (live) {
+            if (lab.frameGeneration.custom) addProtections(dialog,base,onReturn)
+            return
         }
-        if (current == ExperimentalFrameGeneration.OFF || android.os.Build.VERSION.SDK_INT < 29) return
+        dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Geração de quadros: {0}", UiText.nested(generation(lab.frameGeneration)))) {
+            showGeneration(onReturn)
+        }
+    }
+
+    private fun showGeneration(backToParent: () -> Unit) {
+        val base = store.read()
+        val lab = base.imageLab
+        val mode = lab.frameGeneration
+        val reopen = { showGeneration(backToParent) }
+        val help = UiText.text("Detecta 30 ou 60 FPS e gera até um quadro extra por par, respeitando a tela e o limite de 120 FPS. Use a exibição automática. Aplica na próxima partida e pode aumentar o atraso.")
+        settingsPanel(context, UiText.text("Geração de quadros"), ConsoleGlyph.SPEED, ConsolePanelPurpose.SETTINGS_LIST).apply {
+            body.addView(text(help,18))
+            for (option in listOf(ExperimentalFrameGeneration.OFF, ExperimentalFrameGeneration.AUTO, lab.customSource)) {
+                val active = mode == option
+                val row = addMenuItem((if (active) "●  " else "○  ") + generation(option)) {
+                    save(base, lab.selectGeneration(option), reopen)
+                }
+                if (active) focusFirst(row)
+            }
+            if (mode.custom) {
+                fun sourceLabel(value: ExperimentalFrameGeneration) = if (value.detectsSource) UiText.text("Automático")
+                    else "${value.sourceFps} FPS"
+                fun targetLabel(value: GenerationDestination) = if (value == GenerationDestination.DISPLAY)
+                    UiText.text("Limite da tela") else "${value.fps} FPS"
+                fun factorLabel(value: GenerationMultiplier) = when (value) {
+                    GenerationMultiplier.AUTO -> UiText.text("Automático")
+                    GenerationMultiplier.X150 -> String.format(UiText.locale,"%.1f×",1.5)
+                    GenerationMultiplier.X200 -> "2×"
+                }
+                fun <T> setting(label: String, current: T, values: List<T>, format: (T) -> String,
+                                edit: (T) -> ImageLabSettings) {
+                    addMenuItem(UiText.join(label," · ",format(current))) {
+                        choose(label,help,values.map {format(it) to (it == current)},reopen) {
+                            save(base,edit(values[it]),reopen)
+                        }
+                    }
+                }
+                setting(UiText.text("FPS de origem"),mode,listOf(ExperimentalFrameGeneration.CUSTOM_AUTO,
+                    ExperimentalFrameGeneration.AUTO_30_TO_60, ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY),::sourceLabel) {
+                    val next = lab.selectGeneration(it)
+                    if (it == ExperimentalFrameGeneration.AUTO_30_TO_60 ||
+                        it == ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY && next.destination == GenerationDestination.FPS_60)
+                        next.copy(destination=GenerationDestination.DISPLAY) else next
+                }
+                setting(UiText.text("FPS de destino"),lab.destination,GenerationDestination.entries.filter {
+                    it == GenerationDestination.DISPLAY || it.fps > (if (mode.detectsSource) 30 else mode.sourceFps) &&
+                        it.fps <= mode.sourceFps * 2
+                },::targetLabel) { lab.copy(destination=it) }
+                setting(UiText.text("Multiplicador"),lab.multiplier,GenerationMultiplier.entries,::factorLabel) {
+                    lab.copy(multiplier=it)
+                }
+                addProtections(this,base,reopen)
+            }
+            addAction(UiText.text("Voltar"),backToParent)
+            setOnCancelListener { backToParent() }
+            show()
+        }
+    }
+
+    private fun addProtections(dialog: ConsoleDialog, base: PlaybackSettings, onReturn: () -> Unit) {
+        val lab = base.imageLab
+        dialog.body.addView(dialog.text(UiText.text("Se a carga continuar alta, a proteção de desempenho pausa a geração por dois segundos e tenta de novo."),18))
+        val performance = if (lab.generationPerformanceProtection) UiText.text("Ativada") else UiText.text("Desativada")
+        if (android.os.Build.VERSION.SDK_INT >= 29) addThermalSwitch(dialog,base,onReturn)
+        dialog.addMenuItem(ConsoleGlyph.SPEED,UiText.join(UiText.text("Proteção de desempenho")," · ",performance)) {
+            save(base,lab.copy(generationPerformanceProtection=!lab.generationPerformanceProtection),onReturn)
+        }
+    }
+
+    private fun addThermalSwitch(dialog: ConsoleDialog, base: PlaybackSettings, onReturn: () -> Unit) {
+        val lab = base.imageLab
         val isProtected = lab.generationThermalProtection
         val status = if (isProtected) UiText.text("Ativada") else UiText.text("Desativada")
         dialog.addMenuItem(ConsoleGlyph.SPEED, UiText.text("Proteção térmica da geração · {0}", UiText.nested(status))) {

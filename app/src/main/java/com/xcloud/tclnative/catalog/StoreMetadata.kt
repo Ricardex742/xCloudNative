@@ -190,13 +190,28 @@ class CatalogCache(
     private class ArtIndex(products: List<JSONObject>, private val language: String) {
         private val byProduct = HashMap<String, GameTitle>()
         private val byTitle = HashMap<String, GameTitle>()
+        // References to the parsed public rows only. Preserve duplicate IDs and file order.
+        private val rows = ArrayList<GameTitle>(products.size)
 
         init {
             for (data in products) {
                 val title = data.optString("XCloudTitleId")
                 val art = StoreMetadata.enrich(GameTitle(title, ""), data)
+                rows.add(art)
                 art.productId?.let { byProduct[it] = art }
                 if (title.isNotBlank() && title != "null") byTitle[title] = art
+            }
+        }
+
+        fun matches(games: List<GameTitle>, tag: String): Boolean {
+            if (language != tag || rows.size != games.size) return false
+            return rows.indices.all { i ->
+                val old = rows[i]
+                val game = games[i]
+                old.titleId == game.titleId && old.productId == game.productId &&
+                    old.name == game.name && old.englishName == game.englishName &&
+                    old.posterUrl == game.posterUrl && old.tileUrl == game.tileUrl && old.heroUrl == game.heroUrl &&
+                    old.seriesOptimized == game.seriesOptimized && old.genres == game.genres
             }
         }
 
@@ -247,9 +262,15 @@ class CatalogCache(
     @Synchronized fun save(games: List<GameTitle>) {
         var next: File? = null
         try {
+            val cached = index()
+            val language = UiText.language.tag
+            val rows = games.mapNotNull { fresh ->
+                val game = if (cached == null) fresh else fresh.withMetadataFallback(cached.merge(fresh))
+                game.takeIf { it.productId != null && (it.posterUrl != null || it.tileUrl != null || it.genres.isNotEmpty()) }
+            }
+            if (cached?.matches(rows, language) == true) return
             val products = JSONArray()
-            games.zip(restore(games)) { fresh, cached -> fresh.withMetadataFallback(cached) }
-                .filter { it.productId != null && (it.posterUrl != null || it.tileUrl != null || it.genres.isNotEmpty()) }.forEach { game ->
+            for (game in rows) {
                 products.put(JSONObject().put("StoreId", game.productId).put("XCloudTitleId", game.titleId)
                     .put("ProductTitle", game.name).put("EnglishProductTitle", game.englishName)
                     .put("Image_Poster", game.posterUrl).put("Image_Tile", game.tileUrl)
@@ -259,7 +280,6 @@ class CatalogCache(
             val directory = file.absoluteFile.parentFile ?: return
             directory.mkdirs()
             next = File.createTempFile("catalog-art-", ".tmp", directory)
-            val language = UiText.language.tag
             next.bufferedWriter().use {
                 it.write(JSONObject().put("Language", language).put("Products", products).toString())
             }

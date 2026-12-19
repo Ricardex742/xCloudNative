@@ -52,4 +52,32 @@ class AuxiliaryAudioInputTest {
         assertSame(four,IceFamilyPolicy.ordered(input,true)[1])
         assertEquals(listOf(four),IceFamilyPolicy.ordered(listOf(four),true))
     }
+
+    @Test fun gainTasksStayBoundedUseLatestValueAndRetryAfterRejectedPost() {
+        val queue = mutableListOf<Runnable>()
+        var gain = 0
+        var accept = false
+        val applied = mutableListOf<Int>()
+        val changes = AudioGainUpdates({ accept && queue.add(it) }) { applied.add(gain) }
+        changes.schedule()
+        assertTrue(queue.isEmpty())
+        accept = true
+        repeat(80) { gain++; changes.schedule() }
+        assertEquals(1, queue.size)
+        queue.removeAt(0).run()
+        gain = 0
+        changes.schedule()
+        queue.removeAt(0).run()
+        assertEquals(listOf(80, 0), applied)
+    }
+
+    @Test fun changingPcmFormatDoesNotCarryAPreviousClippingPeak() {
+        val guard = AudioPeakGuard()
+        guard.set(200)
+        guard.observe(byteArrayOf(0, -128), 2, 50)
+        guard.observe(byteArrayOf(0, 0), 4, 60)
+        assertEquals(1.0, guard.effective, 0.0)
+        guard.observe(byteArrayOf(0, 0), 2, 100)
+        assertEquals(1.04, guard.effective, 0.0001)
+    }
 }

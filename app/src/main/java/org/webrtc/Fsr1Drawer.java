@@ -26,6 +26,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     default void finishing(int mode,boolean dither,int percent,int simplePercent) {}
     void rcas(Fsr1Plan plan,int x,int y,float strength,float saturation);
     void end();
+    void releaseTargets();
+    default String finishStatus() { return ""; }
     void release();
   }
   private final Backend backend;
@@ -97,7 +99,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         lastWidth=sourceWidth;lastHeight=sourceHeight;lastOutputWidth=w;lastOutputHeight=h;
         lastDirect=direct;lastNative=nativeRcas;
         plan=Fsr1Plan.create(gridWidth,gridHeight,w,h,caps[0],caps[1],caps[2],direct,nativeRcas,easuOnly);
-        if(!plan.active()) { status=plan.bypass;backend.release();return false; }
+        if(!plan.active()) { status=plan.bypass;backend.releaseTargets();return false; }
       }
       try {
         render(kind,texture,textures,matrix,fw,fh,x,y);
@@ -107,7 +109,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
         directRejected=true;lastDirect=false;
         backend.discardDirect();
         plan=Fsr1Plan.create(gridWidth,gridHeight,w,h,caps[0],caps[1],caps[2],false,nativeRcas,easuOnly);
-        if(!plan.active()) { status=plan.bypass;backend.release();return false; }
+        if(!plan.active()) { status=plan.bypass;backend.releaseTargets();return false; }
         render(kind,texture,textures,matrix,fw,fh,x,y);
       }
       int mode=finishingMode*2+(simpleSharpness>0?1:0);
@@ -166,9 +168,16 @@ public final class Fsr1Drawer implements FsrUpscaler {
     String timing=count==0?"":" | submissão CPU/GL média/pico "+String.format(Locale.US,"%.2f/%.2f ms",totalNs/1e6/count,maxNs/1e6)+" (não mede GPU/tela)";
     return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+sharpness+"%"+
         (simpleSharpness>0?" + nitidez simples "+simpleSharpness+"%":"")+
-        (directRejected?" | caminho direto recusado; compatibilidade nesta sessão":"")+timing;
+        (directRejected?" | caminho direto recusado; compatibilidade nesta sessão":"")+
+        (!dimensions.isEmpty() && !p.nativeRcas && !p.easuOnly ? backend.finishStatus() : "")+timing;
   }
   private String finishingLabel() { return finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
+  @Override public void showOriginal() {
+    if(closed || broken) return;
+    if(plan!=null)backend.releaseTargets();
+    plan=null;
+    status="pausado na comparação original";
+  }
   @Override public void release() { if(closed) return;closed=true;backend.release(); }
 
   private static final class Sources {
@@ -209,6 +218,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
   // Constant across the frame. Only evaluated for a nonzero adaptive amount.
   static float manualWeight(float adaptive,float simple,float profile) {
     return simple/(adaptive+simple)*(1f-.48f*profile);
+  }
+  // EASU already produced a normalized 1:1 RGBA8 grid. The existing full-precision
+  // luma program can combine both active sharpeners without a per-fragment division.
+  static boolean combinedFinish(Fsr1Plan p,int mode,float adaptive,float simple) {
+    return !p.nativeRcas && !p.easuOnly && mode==1 && adaptive>0 && simple>0;
   }
   static String tvRcasShader(String source, Input kind) {
     return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,kind == Input.OES);
@@ -270,7 +284,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private boolean nativeRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
-    private Pass easu,rcas;
+    private Pass easu,rcas,combined;
+    private volatile boolean combinedRejected,usedCombined;
     GlesBackend(Context context,boolean television) { this.context=context;this.television=television; }
     @Override public void begin() {
       GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
@@ -290,14 +305,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void prepare(Fsr1Plan p) {
       // Also reset for the same-frame compatibility retry after a failed final pass.
       GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
-      Sources s=sources(context);
       if(!p.directInput) {
         if(copy==null) copy=new CopyDrawer();
         if(input==null) input=new GlTextureFrameBuffer(GLES20.GL_RGBA);
         resize(input,p.inputWidth,p.inputHeight);
-        if(!p.nativeRcas && easu==null) easu=new Pass(s,false);
+        if(!p.nativeRcas && easu==null) easu=new Pass(sources(context),false);
       } else if(input!=null) { input.release();input=null; }
-      if(!p.easuOnly && (!p.directInput || !p.nativeRcas) && rcas==null) rcas=new Pass(s,true);
       if(!p.nativeRcas && !p.easuOnly) {
         if(upscaled==null) upscaled=new GlTextureFrameBuffer(GLES20.GL_RGBA);
         resize(upscaled,p.outputWidth,p.outputHeight);
@@ -411,8 +424,29 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void rcas(Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
-      start(rcas,(p.nativeRcas?input:upscaled).getTextureId(),p.outputWidth,p.outputHeight,x,y,p.outputWidth,p.outputHeight);
-      setRcas(rcas,x,y,strength,saturation);
+      usedCombined=false;
+      if(!combinedRejected && combinedFinish(p,finishingMode,adaptiveAmount,simpleAmount)) {
+        try {
+          if(combined==null)combined=new Pass(sources(context),true,null,true,false);
+          finishPrepared(combined,p,x,y,strength,saturation);
+          usedCombined=true;
+          return;
+        } catch(RuntimeException unsupported) {
+          // The EASU texture is still valid. Retry only this pass, once, on the
+          // same frame. Keep the original input path and user settings.
+          combinedRejected=true;
+          for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++){}
+        }
+      }
+      if(rcas==null)rcas=new Pass(sources(context),true);
+      finishPrepared(rcas,p,x,y,strength,saturation);
+    }
+    @Override public String finishStatus() {
+      return usedCombined?" | RCAS_LUMA_COMBINED":combinedRejected?" | RCAS_LUMA_FALLBACK":"";
+    }
+    private void finishPrepared(Pass pass,Fsr1Plan p,int x,int y,float strength,float saturation) {
+      start(pass,(p.nativeRcas?input:upscaled).getTextureId(),p.outputWidth,p.outputHeight,x,y,p.outputWidth,p.outputHeight);
+      setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR RCAS");
     }
     @Override public void end() {
@@ -425,12 +459,17 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);else GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
       if(blend) GLES20.glEnable(GLES20.GL_BLEND);else GLES20.glDisable(GLES20.GL_BLEND);
     }
+    @Override public void releaseTargets() {
+      if(input!=null) { input.release();input=null; }
+      if(upscaled!=null) { upscaled.release();upscaled=null; }
+    }
     @Override public void release() {
       RuntimeException failure=null;
       Runnable[] cleanup={()->{if(input!=null) input.release();},()->{if(upscaled!=null) upscaled.release();},
-          ()->{if(easu!=null) easu.shader.release();},()->{if(rcas!=null) rcas.shader.release();},()->{if(copy!=null) copy.release();},this::discardDirect};
+          ()->{if(easu!=null) easu.shader.release();},()->{if(rcas!=null) rcas.shader.release();},
+          ()->{if(combined!=null) combined.shader.release();},()->{if(copy!=null) copy.release();},this::discardDirect};
       for(Runnable action:cleanup) try { action.run(); } catch(RuntimeException error) { if(failure==null) failure=error; }
-      input=null;upscaled=null;easu=null;rcas=null;copy=null;
+      input=null;upscaled=null;easu=null;rcas=null;combined=null;copy=null;
       if(failure!=null) throw failure;
     }
   }

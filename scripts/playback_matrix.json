@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "baseMatrix": "release_matrix.json",
+  "windowsSeconds": [0, 120, 600, 900, 1800, 3600],
+  "pairedOrder": ["AB", "BA", "AB"],
+  "reference": {
+    "route": "EGL", "codec": "H264", "inputSize": [1920, 1080],
+    "profile": "ORIGINAL", "sharpness": 0, "effects": false, "generation": "OFF",
+    "thermalProtection": true, "performanceProtection": true
+  },
+  "deviceFields": ["model", "firmware", "api", "abi", "ramMiB", "availableMiB", "gpu", "driver", "gles", "decoder", "hardwareCodec", "displayMode"],
+  "runFields": ["revision", "sourceDigest", "apkSha256", "scenario", "pair", "role", "origin", "scene", "region", "dns", "dnsCache", "signalingIpFamily", "mediaIpFamily", "link", "inputDevice", "audioRoute", "ambientC", "chargePercent", "charging", "brightness", "powerSave", "thermalSensor", "startThermalStatus", "codecProfile", "receivedSize", "receivedFps", "actualRoute", "workingSize", "surfaceSize", "displayHz", "activeFilters", "generation", "fallback", "failureStage"],
+  "scenarios": {
+    "START": ["cold", "warm", "login", "catalog", "shortcut", "queue", "firstSubmission", "remotePlay", "cleanup"],
+    "LIFE": ["focusLoss", "background", "resume", "resize", "pictureInPicture", "reconnect", "cancel", "end"],
+    "DIRECT": ["EGL", "DIRECT_SYNC", "DIRECT_ASYNC", "DIRECT_SYNC_FALLBACK"],
+    "INPUT": ["touch", "moveAndFire", "gyro", "bluetooth", "usb", "audioSync", "inputToPhoton"],
+    "NET": ["dnsCold", "dnsWarm", "ipv4", "ipv6", "dualStack", "networkChange", "timeout", "keepalive401"],
+    "COLOR": ["ORIGINAL", "LIGHT", "FSR", "HDR", "CINEMA_BRIGHT", "CINEMA_DARK"],
+    "SCALE": [[1280,720], [1920,1080], [2560,1440], [3840,2160]],
+    "MOTION": ["OFF", "AUTO", "CUSTOM_30", "CUSTOM_60", "30to60to30", "stillToMotion", "overloadAndRecovery"],
+    "LAB": ["off", "auto", "manual", "hud", "originalProcessedSplit", "liveParity"],
+    "HEAT": ["coolStart", "warmUp", "sustained", "recovery"]
+  },
+  "common": ["START", "LIFE", "DIRECT", "INPUT", "NET", "HEAT"],
+  "targets": {
+    "phone_entry": ["COLOR", "MOTION"],
+    "phone_mid": ["COLOR", "MOTION", "LAB"],
+    "phone_premium": ["COLOR", "MOTION", "LAB", "SCALE"],
+    "android_tv": ["COLOR", "MOTION", "LAB", "SCALE"],
+    "google_tv": ["COLOR", "MOTION", "SCALE"],
+    "tv_box_old": ["COLOR", "SCALE"],
+    "tablet_old": ["COLOR", "MOTION"],
+    "tablet_modern": ["COLOR", "MOTION", "LAB", "SCALE"]
+  }
+}

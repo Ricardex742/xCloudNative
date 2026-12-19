@@ -2,6 +2,11 @@ package com.xcloud.tclnative
 
 import com.xcloud.tclnative.auth.CloudRegion
 import com.xcloud.tclnative.diagnostics.HealthEventKind
+import com.xcloud.tclnative.diagnostics.GenerationSample
+import com.xcloud.tclnative.diagnostics.ImageFilterSample
+import com.xcloud.tclnative.renderer.FrameGenerationPhase
+import com.xcloud.tclnative.settings.FsrMode
+import com.xcloud.tclnative.settings.ImageProfile
 import com.xcloud.tclnative.diagnostics.SessionReport
 import com.xcloud.tclnative.diagnostics.SessionEnd
 import com.xcloud.tclnative.diagnostics.SessionReportStore
@@ -30,6 +35,71 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class SessionToolsTest {
+    @Test fun longSessionSurvivesStorageWithItsEarlyAndSustainedPerformance() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("session_diagnostic", 0)
+        val store = SessionReportStore(app)
+        val tracker = SessionReportTracker("private", "private", "profile", 60)
+        tracker.sessionVersion = "0.50.56-motion-load"
+        tracker.begin(0, "private")
+        val filter = ImageFilterSample(false, ImageProfile.FSR, 100, FsrMode.FSR1, 100, 1, 1920, 1080, false)
+        for (s in 1..3600) {
+            val thermal = if (s < 600) 0 else 2
+            val m = StreamMetrics(1920, 1080, 60.0, 10.2, 12.0, 2.0, 4.0, 7.0, 0L, packetLossPercent = 0.0,
+                receivedFrames = 60, decodedFrames = 60, intervalSeconds = 1.0,
+                processCpuMsPerSecond = 100.0, rendererRoute = "EGL")
+            val gen = GenerationSample(90.0, if (thermal == 0) 90 else 75, FrameGenerationPhase.ACTIVE,
+                15L * (s + minOf(s, 599)), 0, 0, sourceFps = 60, thermalStatus = thermal,
+                originals = s * 60L, duplicates = 0, idleSkips = 0, overloadSkips = 0,
+                thermalSearch = thermal > 0, fastSearch = thermal > 0)
+            tracker.add(s * 1000L, m, InputMetrics(maxSchedulerDelayMs = if (thermal == 0) 1.0 else 4.0,
+                polls = 200L * s), s * 60L + gen.generated, gen, filter)
+        }
+        val report = tracker.finish(3_600_000, SessionEnd.USER)!!
+        assertEquals(3600L, report.samples)
+        assertTrue(report.health.json().toString().length > 100_000)
+        store.save(report)
+        assertTrue(prefs.getString("last", null)!!.length <= 100_000)
+        val restored = SessionReportStore(app).read()!!
+        assertEquals(report, restored)
+        assertEquals(1_000L, restored.health.points.first().ms)
+        assertEquals(3_599_000L, restored.health.points.last().ms)
+        assertEquals(0, restored.health.points.first().thermalStatus)
+        assertEquals(2, restored.health.points.last().thermalStatus)
+        assertEquals(true, restored.health.points.last().generation!!.thermalSearch)
+        assertEquals(4.0, restored.metrics.getValue(com.xcloud.tclnative.diagnostics.ReportMetric.INPUT_DELAY)
+            .percentiles!!.p95, 0.0)
+        val export = restored.shareableJson("newer")
+        assertEquals("0.50.56-motion-load", export.getString("version"))
+        assertFalse(export.toString().contains("healthGzip") || export.toString().contains("private"))
+
+        // Recover a long uncompressed record written by the previous version, including in history.
+        val legacy = org.json.JSONObject(prefs.getString("last", null)!!)
+        legacy.remove("healthGzip")
+        legacy.put("health", report.health.json())
+        prefs.edit().putString("last", legacy.toString()).commit()
+        assertEquals(report, store.read())
+        repeat(10) { store.save(report.copy(endedAtMs = it.toLong())) }
+        assertEquals(10, store.history().size)
+        assertEquals(report.health, store.history().last().health)
+        prefs.edit().putString("last", """{"schema":1,"end":"USER","healthGzip":"invalid"}""").commit()
+        assertNull(store.read())
+        assertEquals(9, store.history().size)
+    }
+
+    @Test fun anUnreadablePreferenceCannotBreakHistoryOrPreventSavingANewGame() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("session_diagnostic", 0)
+        prefs.edit().putInt("last", 42).putBoolean("history", false).commit()
+        val store = SessionReportStore(app)
+        assertTrue(store.history().isEmpty())
+        val tracker = SessionReportTracker("next", "device", "profile", 60)
+        tracker.begin(0, "network")
+        val report = tracker.finish(2_000, SessionEnd.USER)!!
+        store.save(report)
+        assertEquals(listOf(report), store.history())
+    }
+
     @Test fun historyKeepsTenReportsAndExportContainsOnlyTheShareableFields() {
         val store = SessionReportStore(RuntimeEnvironment.getApplication())
         for (i in 1..12) {

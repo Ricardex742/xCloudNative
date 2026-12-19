@@ -260,7 +260,7 @@ class SessionToolsUiTest {
                 labels.drop(index + 1).take(4).map { it.substringBefore(':') })
             click(dialog, "Renderizadores:")
             assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Renderizador Nativo" })
-            assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.isClickable && it.text.toString().contains("Saída direta") })
+            assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.isClickable && it.text.toString().contains("Saída direta") })
             click(latest(), "VOLTAR")
             click(latest(), "Codec:")
             click(latest(), "VOLTAR")
@@ -345,6 +345,31 @@ class SessionToolsUiTest {
             assertTrue(reducedSizes.zip(originalSizes).all { (smaller, original) -> smaller < original })
             latest().dismiss()
         } finally { c.pause().stop().destroy() }
+    }
+
+    @Test fun cancellingAnActiveGameImmediatelyDropsGameScopedSettingsAndCallbacks() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val state = TransmissionRecoveryState()
+        try {
+            val reload: (Int?) -> Unit = {}
+            val recover: () -> Unit = {}
+            ReflectionHelpers.setField(activity, "activeGame", GameTitle("FORZA", "Forza"))
+            ReflectionHelpers.setField(activity, "transmissionReady", true)
+            ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings())
+            ReflectionHelpers.setField(activity, "transmissionRecovery", state)
+            ReflectionHelpers.setField(activity, "gameControllerPrefix", "previous")
+            ReflectionHelpers.setField(activity, "latestMetrics", StreamMetrics(fps = 60.0))
+            ReflectionHelpers.setField(activity, "reloadTransmission", reload)
+            ReflectionHelpers.setField(activity, "recoverImage", recover)
+            MainActivity::class.java.getDeclaredMethod("cancelPlayback").apply { isAccessible = true }.invoke(activity)
+            assertFalse(ReflectionHelpers.getField<Boolean>(activity, "transmissionReady"))
+            assertEquals(TransmissionRecoveryState.Phase.CLOSED, state.phase)
+            for (field in listOf("activeGame", "transmissionRecovery", "reloadTransmission", "recoverImage",
+                    "gameControllerPrefix", "latestMetrics", "sessionSettings")) {
+                assertNull(field, ReflectionHelpers.getField<Any?>(activity, field))
+            }
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun lateSamplesCannotRestoreStatisticsAfterExitAndReturningToTheApp() {

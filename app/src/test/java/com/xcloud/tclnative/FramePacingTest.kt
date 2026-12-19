@@ -18,10 +18,11 @@ class FramePacingTest {
     }
     private class Clock : FramePacingScheduler {
         var now=0L;var closed=false
+        var removals=0
         val tasks=mutableMapOf<Runnable,Long>()
         override fun nowNs()=now
         override fun post(task: Runnable,delayMs: Long) { check(!closed);tasks[task]=now+delayMs*1_000_000 }
-        override fun remove(task: Runnable) { tasks.remove(task) }
+        override fun remove(task: Runnable) { removals++;tasks.remove(task) }
         override fun close() { closed=true;tasks.clear() }
         fun advance(ms: Long) {
             now+=ms*1_000_000
@@ -29,6 +30,21 @@ class FramePacingTest {
             due.forEach { tasks.remove(it);it.run() }
         }
     }
+    @Test fun stableFramesNeverScanTheHandlerQueueForNonexistentWork() {
+        val clock = Clock()
+        var delivered = 0
+        val sink = FramePacedVideoSink(VideoSink { delivered++ }, clock)
+        repeat(600) { i ->
+            val frame = VideoFrame(Buffer(), 0, i * 16_666_667L + 1)
+            sink.onFrame(frame)
+            frame.release()
+            clock.advance(if (i % 3 == 0) 16 else 17)
+        }
+        sink.close()
+        assertEquals(600, delivered)
+        assertEquals(0, clock.removals)
+    }
+
     @Test fun irregularFramesAndTimestampResetsNeverScheduleMoreThanOneFrameAhead() {
         val planner=FrameCadencePlanner();var arrival=1_000_000_000L;var timestamp=100_000_000L
         repeat(500) { i ->

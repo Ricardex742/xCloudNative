@@ -58,4 +58,15 @@ class DesktopInputTest {
         assertFalse(DesktopKeys.nativeSupported(setOf("Controller","NativeTouch")))
         assertEquals(65,DesktopKeys.windowsKey(KeyEvent.KEYCODE_A))
     }
+
+    @Test fun cancellationOnlyReleasesKeysAlreadyHandedToTheSender() {
+        val buffer = DesktopInputBuffer()
+        buffer.key(NativeKey(65, true))
+        buffer.next()
+        buffer.key(NativeKey(65, false))
+        buffer.key(NativeKey(66, true))
+        buffer.release()
+        assertEquals(listOf(NativeKey(65, false)), buffer.next().first)
+        assertFalse(buffer.pending())
+    }
 }

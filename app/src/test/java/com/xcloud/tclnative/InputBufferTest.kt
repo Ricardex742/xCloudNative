@@ -283,4 +283,170 @@ class InputBufferTest {
             assertEquals(1,down.get(35).toInt()); assertEquals(2,up.get(35).toInt())
         } finally { pump.close() }
     }
+
+    @Test fun focusResetBetweenTwoIdenticalPressesSendsNeutralBeforeTheNewPress() {
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        val frames = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val held = GamepadState(buttons = 16, rightTrigger = 1f, leftX = .7f)
+        lateinit var pump: RealtimeInputPump
+        pump = RealtimeInputPump({ 0 }, { packet ->
+            val bytes = packet.readInputPacket()
+            if (bytes[2].toInt() == 1) {
+                // Simulate a focus transition while send() still owns the first packet.
+                pump.resetGamepads()
+                pump.update(held)
+            }
+            frames.offer(bytes)
+            true
+        }, { fail("Input failed") }, clockNs = clock::get)
+        pump.update(held)
+        try {
+            pump.start()
+            val expected = listOf(held, GamepadState(), held)
+            for ((i, state) in expected.withIndex()) {
+                assertArrayEquals(com.xcloud.tclnative.webrtc.GamepadPacket.encode(state, i + 1, 0.0),
+                    frames.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        } finally { pump.close() }
+    }
+
+    @Test fun drainHintResumesBlockedTapBeforeNextTickAndRechecksCapacity() {
+        for (hz in listOf(60, 250)) {
+            val clock = java.util.concurrent.atomic.AtomicLong()
+            val queued = java.util.concurrent.atomic.AtomicLong(200)
+            val polls = java.util.concurrent.atomic.AtomicInteger()
+            val checkedAgain = java.util.concurrent.CountDownLatch(1)
+            val sent = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+            val pump = RealtimeInputPump({
+                val amount = queued.get()
+                if (polls.incrementAndGet() == 2) checkedAgain.countDown()
+                amount
+            }, { sent.offer(it.readInputPacket()); true }, { fail("Input failed") },
+                inputHz = hz, clockNs = clock::get)
+            pump.update(GamepadState(buttons = 16))
+            pump.update(GamepadState())
+            try {
+                pump.start()
+                val end = System.nanoTime() + 2_000_000_000L
+                while (pump.metrics.backpressureSkips == 0L && System.nanoTime() < end) Thread.sleep(1)
+                assertEquals(1L, pump.metrics.backpressureSkips)
+                pump.onBufferedAmountChange()
+                assertTrue(checkedAgain.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(sent.isEmpty())
+                clock.set(1_000_000)
+                queued.set(0)
+                pump.onBufferedAmountChange()
+                listOf(16, 0).forEachIndexed { index, buttons ->
+                    assertArrayEquals(com.xcloud.tclnative.webrtc.GamepadPacket.encode(GamepadState(buttons), index + 1, 1.0),
+                        sent.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+                }
+            } finally { pump.close() }
+            assertEquals(2L, pump.metrics.backpressureSkips)
+            assertEquals(1L, pump.metrics.earlyDrainSends)
+            assertEquals(2L, pump.metrics.acceptedEdges)
+            assertEquals(2_000_000L, pump.metrics.edgeTotalNs)
+            assertEquals(1_000_000L, pump.metrics.edgeMaxNs)
+        }
+    }
+
+    @Test fun drainDuringFirstCapacityCheckIsNotLostAndDoesNotWakeNeutralPolling() {
+        val sent = java.util.concurrent.CountDownLatch(1)
+        val polls = java.util.concurrent.atomic.AtomicInteger()
+        lateinit var pump: RealtimeInputPump
+        pump = RealtimeInputPump({
+            if (polls.incrementAndGet() == 1) {
+                pump.onBufferedAmountChange()
+                100L
+            } else 0L
+        }, { sent.countDown(); true }, { fail("Send failed") }, clockNs = { 0L })
+        pump.update(GamepadState(rightX = .4f))
+        try {
+            pump.start()
+            assertTrue(sent.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            repeat(100) { pump.onBufferedAmountChange() }
+        } finally { pump.close() }
+        assertEquals(2, polls.get())
+        assertEquals(0L, pump.metrics.acceptedEdges)
+        assertTrue(pump.metrics.queueDiagnostics().contains("mean_us=n/d"))
+    }
+
+    @Test fun edgeTimingExcludesRejectedPacketsAndCountsAllPlayersWhenAccepted() {
+        for (success in listOf(false, true)) {
+            val clock = java.util.concurrent.atomic.AtomicLong()
+            val sent = java.util.concurrent.CountDownLatch(1)
+            val pump = RealtimeInputPump({ 0 }, {
+                clock.set(3_000_000)
+                sent.countDown()
+                success
+            }, {}, clockNs = clock::get)
+            pump.update(GamepadState(buttons = 32))
+            clock.set(1_000_000)
+            pump.update(GamepadState(rightTrigger = .4f), 1)
+            try {
+                pump.start()
+                assertTrue(sent.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            } finally { pump.close() }
+            assertEquals(if (success) 2L else 0L, pump.metrics.acceptedEdges)
+            assertEquals(if (success) 5_000_000L else 0L, pump.metrics.edgeTotalNs)
+            assertEquals(if (success) 3_000_000L else 0L, pump.metrics.edgeMaxNs)
+        }
+    }
+
+    @Test fun canceledAnalogMotionReleasesBeforeNewAimEvenAfterAStall() {
+        val buffer = GamepadInputBuffer()
+        buffer.update(GamepadState(leftX = .7f), 0)
+        buffer.next(0)
+        buffer.cancel()
+        buffer.cancel()
+        buffer.update(GamepadState(rightX = .6f), 1)
+        assertEquals(GamepadState(), buffer.next(200_000_000))
+        assertTrue(buffer.hasUrgent())
+        assertEquals(GamepadState(rightX = .6f), buffer.next(200_000_000))
+        assertFalse(buffer.hasUrgent())
+    }
+
+    @Test fun delayedChannelQueryExpiresPastTapBeforeItCanBeReplayed() {
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        val frames = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val pump = RealtimeInputPump({ clock.set(200_000_000); 0L },
+            { frames.offer(it.readInputPacket()); true }, { fail("Input failed") }, clockNs = clock::get)
+        pump.update(GamepadState(buttons = 16))
+        pump.update(GamepadState())
+        try {
+            pump.start()
+            val packet = frames.poll(2, java.util.concurrent.TimeUnit.SECONDS) ?: error("Missing state")
+            assertEquals(0, packet[16].toInt())
+        } finally { pump.close() }
+        assertEquals(2L, pump.metrics.expiredGamepadEdges)
+        assertEquals(0L, pump.metrics.acceptedEdges)
+    }
+
+    @Test fun stoppingDuringCapacityCheckDoesNotSendAQueuedCommand() {
+        val checked = java.util.concurrent.CountDownLatch(1)
+        val sends = java.util.concurrent.atomic.AtomicInteger()
+        lateinit var pump: RealtimeInputPump
+        pump = RealtimeInputPump({ pump.requestStop(); checked.countDown(); 0L },
+            { sends.incrementAndGet(); true }, { fail("Unexpected failure") })
+        pump.update(GamepadState(buttons = 16))
+        try {
+            pump.start()
+            assertTrue(checked.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally { pump.close() }
+        assertEquals(0, sends.get())
+    }
+
+    @Test fun disconnectingThePrimarySlotCancelsItsBacklogWithoutLosingPlayerTwo() {
+        val frames = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val pump = RealtimeInputPump({ 0L }, { frames.offer(it.readInputPacket()); true },
+            { fail("Input failed") }, clockNs = { 0L })
+        pump.update(GamepadState(buttons = 16))
+        pump.update(GamepadState(buttons = 32), 1)
+        pump.resetPrimary()
+        try {
+            pump.start()
+            val expected = mapOf(0 to GamepadState(), 1 to GamepadState(buttons = 32))
+            assertArrayEquals(com.xcloud.tclnative.webrtc.GamepadPacket.encode(expected, 1, 0.0),
+                frames.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally { pump.close() }
+    }
 }

@@ -11,6 +11,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TrialReadbackTest {
+    @Test fun excludesWrongSurfacesAndPartialUpscalingFromTheRequestedPath() {
+        val native = org.json.JSONObject().put("surfaceWidth", 1920).put("surfaceHeight", 1080)
+        val qhd = org.json.JSONObject().put("surfaceWidth", 2560).put("surfaceHeight", 1440)
+        for (path in TrialPath.entries - TrialPath.FSR1) {
+            assertNull(path.rejection(native))
+            assertNotNull(path.rejection(qhd))
+        }
+        assertNotNull(TrialPath.FSR1.rejection(native.put("filterApplied", true)))
+        assertNotNull(TrialPath.FSR1.rejection(qhd))
+        qhd.put("draws", 200).put("filteredDraws", 199).put("filterApplied", false)
+        assertEquals("FSR 199/200", TrialPath.FSR1.rejection(qhd))
+        assertNull(TrialPath.FSR1.rejection(qhd.put("filteredDraws", 200).put("filterApplied", true)))
+    }
+
     @Test fun rejectsBlankFramesAndReadsKnownFrameIds() {
         val image = Bitmap.createBitmap(160,90,Bitmap.Config.ARGB_8888)
         assertNull(marker(image))

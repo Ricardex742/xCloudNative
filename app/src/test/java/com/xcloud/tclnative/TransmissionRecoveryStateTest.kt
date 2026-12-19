@@ -111,4 +111,43 @@ class TransmissionRecoveryStateTest {
         yield();job.cancelAndJoin()
         assertTrue(job.isCancelled);assertFalse(afterWait)
     }
+
+    @Test fun callbacksAreStaleAsSoonAsTheConnectionIsInterruptedOrAReloadFails() {
+        val state = TransmissionRecoveryState()
+        assertTrue(state.interrupted(0))
+        assertFalse(state.current(0))
+        val retry = state.begin()!!
+        assertTrue(state.current(retry))
+        state.failed(retry)
+        assertFalse(state.current(retry))
+        val next = state.begin()!!
+        assertTrue(state.connected(next))
+        assertFalse(state.current(retry))
+        assertTrue(state.current(next))
+    }
+
+    @Test fun anAttachmentFailureReachesTheFrameWaitAndDoesNotEscapeTheCallback() = runBlocking {
+        for (epoch in 0..1) {
+            val transport = PlaybackTransport(epoch)
+            transport.attachVideo({ true }) { error("retired renderer") }
+            val error = runCatching { transport.awaitFirstFrame(500) }.exceptionOrNull()
+            assertTrue(error is com.xcloud.tclnative.diagnostics.RenderFailureException)
+            assertTrue(isActive)
+        }
+    }
+
+    @Test fun attachmentPreservesCancellationAndIgnoresErrorsFromRetiredTracks() = runBlocking {
+        val transport = PlaybackTransport(1)
+        transport.attachVideo({ false }) { fail("stale track was attached") }
+        var current = true
+        transport.attachVideo({ current }) {
+            current = false
+            error("retired during detach")
+        }
+        val cancelled = runCatching {
+            transport.attachVideo({ true }) { throw CancellationException("left") }
+        }.exceptionOrNull()
+        assertTrue(cancelled is CancellationException)
+        assertFalse(transport.failure.isCompleted)
+    }
 }

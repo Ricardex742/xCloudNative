@@ -13,6 +13,10 @@ public final class DirectVideoTarget {
     void onFailure(DirectVideoTarget target, String reason);
   }
 
+  final boolean requestAsync;
+  private volatile DirectFrameQueue currentQueue;
+  private volatile String mode = "WAITING";
+  private volatile String activeRoute = "DIRECT";
   private final Surface surface;
   private final Listener listener;
   private final AtomicReference<String> failure = new AtomicReference<>();
@@ -21,8 +25,27 @@ public final class DirectVideoTarget {
   private volatile int height;
 
   public DirectVideoTarget(Surface surface, Listener listener) {
+    this(surface, false, listener);
+  }
+
+  public DirectVideoTarget(Surface surface, boolean requestAsync, Listener listener) {
+    this.requestAsync = requestAsync;
     this.surface = surface;
     this.listener = listener;
+  }
+
+  void decoderStarted(DirectFrameQueue queue, boolean async, boolean hints, boolean lowLatency) {
+    String actual = async ? "ASYNC" : requestAsync ? "SYNC_FALLBACK" : "SYNC";
+    activeRoute = "DIRECT_" + actual;
+    mode = actual + " priority_requested=" + hints + " low_latency_requested=" + lowLatency;
+    currentQueue = queue;
+  }
+
+  public String activeRoute() { return activeRoute; }
+
+  public String diagnostics() {
+    DirectFrameQueue queue = currentQueue;
+    return "DIRECT_CODEC_QUEUE/" + mode + (queue == null ? "" : " " + queue.diagnostics());
   }
 
   Surface surface() { return surface; }
@@ -40,8 +63,8 @@ public final class DirectVideoTarget {
 
   public void retire() { failure.compareAndSet(null, "RETIRED"); }
 
-  void submitted(int width, int height) {
-    if (!available()) return;
+  boolean submitted(int width, int height) {
+    if (!available()) return false;
     long count = submitted.incrementAndGet();
     long now = SystemClock.elapsedRealtimeNanos();
     listener.onSubmission(this, now);
@@ -50,5 +73,6 @@ public final class DirectVideoTarget {
       this.height = height;
       listener.onFirstSubmissionOrSize(this, now, width, height);
     }
+    return failure.get() == null;
   }
 }

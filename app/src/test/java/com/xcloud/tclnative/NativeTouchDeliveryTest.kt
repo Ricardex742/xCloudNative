@@ -81,4 +81,39 @@ class NativeTouchDeliveryTest {
         assertFalse(report.contains(".2"));assertFalse(report.contains(".3"))
         assertTrue(buffer.diagnostics().contains("lotes pendentes 0"))
     }
+
+    @Test fun cancelBeforeMetadataDiscardsUnsentTouches() {
+        val buffer = NativeTouchBuffer()
+        buffer.add(listOf(a))
+        buffer.add(listOf(a.copy(type = 2)))
+        buffer.add(listOf(b))
+        buffer.release()
+        assertFalse(buffer.pending())
+    }
+
+    @Test fun cancelReleasesOnlyDispatchedContactsEvenDuringSend() {
+        val buffer = NativeTouchBuffer()
+        buffer.add(listOf(a, b))
+        val inFlight = buffer.next()
+        buffer.add(listOf(a.copy(type = 3, x = .4f), b.copy(type = 2)))
+        buffer.add(listOf(a.copy(id = 3)))
+        buffer.release()
+        buffer.release()
+        buffer.accepted(inFlight)
+        assertEquals(listOf(a, b).map { it.copy(type = 2, pressure = 0f) }, buffer.next())
+        assertFalse(buffer.pending())
+    }
+
+    @Test fun cancelDoesNotResurrectALiftedFingerAndAllowsAnImmediateNewTouch() {
+        val buffer = NativeTouchBuffer()
+        buffer.add(listOf(a, b))
+        buffer.next()
+        buffer.add(listOf(b.copy(type = 2), a.copy(type = 3, x = .8f)))
+        buffer.next()
+        buffer.release()
+        buffer.add(listOf(a))
+        assertEquals(listOf(a.copy(type = 2, x = .8f, pressure = 0f)), buffer.next())
+        assertEquals(listOf(a), buffer.next())
+        assertFalse(buffer.pending())
+    }
 }

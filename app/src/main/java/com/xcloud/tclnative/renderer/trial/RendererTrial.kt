@@ -24,10 +24,22 @@ import org.webrtc.EglBase
 import org.webrtc.Fsr1Drawer
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceTextureHelper
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 internal enum class TrialPath(val upscale: FsrMode = FsrMode.OFF) {
-    ORIGINAL, DIRECT, SHARP_100, FSR1(FsrMode.FSR1)
+    ORIGINAL, DIRECT, SHARP_100, FSR1(FsrMode.FSR1);
+
+    val height get() = if (upscale == FsrMode.OFF) 1080 else 1440
+    val width get() = height * 16 / 9
+
+    /** Keep the raw measurements for troubleshooting. Only matching paths enter a mean. */
+    fun rejection(row: JSONObject): String? = when {
+        row.optInt("surfaceWidth") != width || row.optInt("surfaceHeight") != height ->
+            "Surface ${row.optInt("surfaceWidth")}×${row.optInt("surfaceHeight")} ≠ ${width}×$height"
+        upscale != FsrMode.OFF && !row.optBoolean("filterApplied") ->
+            "FSR ${row.optInt("filteredDraws")}/${row.optInt("draws")}"
+        else -> null
+    }
 }
 
 internal class RendererTrial(private val stage: FrameLayout, private val reference: Bitmap) {
@@ -35,8 +47,8 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
 
     suspend fun run(path: TrialPath): JSONObject {
         val context = stage.context
-        val height = if (path.upscale == FsrMode.OFF) 1080 else 1440
-        val width = height*16/9
+        val height = path.height
+        val width = path.width
         val video = if (path == TrialPath.DIRECT) null else OutputSurfaceViewRenderer(context)
         val view = video ?: SurfaceView(context)
         val decoder = TrialDecoder(context)
@@ -44,7 +56,8 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
         var helper: SurfaceTextureHelper? = null
         var inputSurface: Surface? = null
         var drawer: AspectVideoDrawer? = null
-        val appliedUpscale = AtomicBoolean(false)
+        val filtered = AtomicInteger()
+        val draws = AtomicInteger()
         var initialized = false
         try {
             if (video != null) {
@@ -55,7 +68,10 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                     fsrEnabled = path.upscale != FsrMode.OFF
                     fsrSharpness = if (path == TrialPath.FSR1) 50 else 100
                     if (path == TrialPath.FSR1) treatment = treatment.copy(sharpening = ImageSharpening.RCAS_LUMA)
-                    if (fsrEnabled) onFsrDraw = { appliedUpscale.lazySet(true) }
+                    if (fsrEnabled) {
+                        onFsrDraw = { filtered.incrementAndGet() }
+                        onDraw = { draws.incrementAndGet() }
+                    }
                 }
                 drawer = gl
                 video.init(shared.eglBaseContext, null, EglBase.CONFIG_PLAIN, gl)
@@ -134,9 +150,14 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 put("surfaceHeight", view.holder.surfaceFrame.height())
                 if (path.upscale != FsrMode.OFF) {
                     put("filter", drawer?.fsrDiagnostics())
-                    put("filterApplied", appliedUpscale.get())
+                    val total = draws.get()
+                    val scaled = filtered.get()
+                    put("draws", total)
+                    put("filteredDraws", scaled)
+                    put("filterApplied", total > 0 && scaled == total)
                 }
                 if (path == TrialPath.SHARP_100) put("sharpening", "LEGACY_100")
+                path.rejection(this)?.let { put("error", it) }
             }
         } finally {
             withContext(NonCancellable) {

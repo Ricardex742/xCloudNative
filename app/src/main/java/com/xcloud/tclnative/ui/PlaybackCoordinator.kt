@@ -5,6 +5,7 @@ import com.xcloud.tclnative.diagnostics.PlaybackOrigin
 import com.xcloud.tclnative.diagnostics.PlaybackTimeline
 import com.xcloud.tclnative.webrtc.MediaCleanup
 import com.xcloud.tclnative.webrtc.TransmissionRecoveryState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,8 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
         private val localMediaClosed = CompletableDeferred<Unit>()
         private var allocationCleanup: Deferred<MediaCleanup>? = null
         private var peerEpoch = 0
+        // Changes on Main even when retirement wins before the factory has acquired mediaLock.
+        @Volatile private var transportRevision = 0
         @Volatile var peer: Peer? = null
             private set
         @Volatile var released = false
@@ -55,20 +58,35 @@ internal class PlaybackCoordinator<Peer : Any, Allocation : Any>(
         // dispatch boundary can discard the return value after native resources have been created.
         suspend fun createPeer(factory: () -> Peer): Peer {
             val epoch = recovery.epoch
+            val revision = transportRevision
+            fun verifyOwner() {
+                if (released || generation != this@PlaybackCoordinator.generation ||
+                    revision != transportRevision || !recovery.current(epoch)) {
+                    throw CancellationException("Retired playback transport")
+                }
+            }
             val created = withContext(peerDispatcher) {
                 mediaLock.withLock {
-                    check(!released && peer == null) { "Playback already owns media" }
+                    verifyOwner()
+                    check(peer == null) { "Playback already owns media" }
                     factory().also {
                         peer = it
                         peerEpoch = epoch
                     }
                 }
             }
-            readyPeer = created
+            // The dispatcher hop can race with a detach, including one that already disposed it.
+            mediaLock.withLock {
+                verifyOwner()
+                check(peer === created)
+                readyPeer = created
+            }
             return created
         }
 
+        @MainThread
         suspend fun releaseTransport() = withContext(NonCancellable) {
+            transportRevision++
             mediaLock.withLock {
                 val retired = peer ?: return@withLock
                 readyPeer = null

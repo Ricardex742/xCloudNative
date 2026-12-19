@@ -2,6 +2,7 @@ package com.xcloud.tclnative
 
 import com.xcloud.tclnative.net.FixedNetworkUnavailableException
 import com.xcloud.tclnative.net.PlaybackNetwork
+import com.xcloud.tclnative.net.requiresSystemDns
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -62,5 +63,22 @@ class PlaybackNetworkTest {
         restricted = false
         runCurrent()
         assertEquals(1, sends)
+    }
+
+    @Test @Config(sdk = [30, 34])
+    fun ipv6OnlyAndNat64LeaveDnsSynthesisToAndroid() {
+        val props = android.net.LinkProperties()
+        // LinkAddress construction is hidden in the SDK stubs. Populate the simulated
+        // Android network here, without exposing any hidden API to the application.
+        val address = android.net.LinkAddress::class.java
+        val create = address.getConstructor(java.net.InetAddress::class.java, Int::class.javaPrimitiveType)
+        val add = props.javaClass.getMethod("addLinkAddress",address)
+        assertTrue(props.requiresSystemDns())
+        add.invoke(props, create.newInstance(java.net.InetAddress.getByName("2001:db8::1"),64))
+        assertTrue(props.requiresSystemDns())
+        add.invoke(props, create.newInstance(java.net.InetAddress.getByName("192.0.2.1"),24))
+        assertFalse(props.requiresSystemDns())
+        props.nat64Prefix = android.net.IpPrefix(java.net.InetAddress.getByName("64:ff9b::"),96)
+        assertTrue(props.requiresSystemDns())
     }
 }

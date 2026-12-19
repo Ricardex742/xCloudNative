@@ -1,12 +1,17 @@
 package com.xcloud.tclnative.renderer
 
 /** Content rate is separate from RTP/decoder FPS. Ambiguity always keeps the real frame. */
-class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = false) {
+class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = false,
+                           private val detectSource: Boolean = false) {
+    var detectedFps = sourceFps
+        private set
     enum class Action { PASS, PRESERVE, DUPLICATE, INTERPOLATE, RESET }
-    private val displayCadence = if (adaptive && sourceFps == 60) DisplayLimitCadence() else null
+    private val displayCadence = if (detectSource || adaptive && sourceFps == 60) DisplayLimitCadence() else null
     data class Decision(val action: Action,val intervalNs: Long=0,val difference: Double=0.0,
                         val uniqueFastFrame: Boolean=false, val carryTiming: Boolean=false)
-    private var previous: ByteArray?=null
+    // A reset invalidates the reference. Keep its small private allocation for the next probe.
+    private var previous=ByteArray(0)
+    private var hasPrevious=false
     private var previousTimestamp=0L
     private var contentTimestamp=0L
     private var previousDuplicate: Boolean?=null
@@ -15,13 +20,14 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
     private var nativeRun=0
     private val nativeThirty = NativeThirtyCadence()
     var duplicateCadence=false;private set
-    fun reset(){previous=null;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
+    fun reset(){hasPrevious=false;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
     fun observe(timestampNs: Long,signature: ByteArray, arrivalTimed: Boolean = false): Decision {
         val old=previous;val delta=timestampNs-previousTimestamp
         previousTimestamp = timestampNs
         val intervalRange = if (displayCadence != null) DisplayLimitCadence.HISTORY_RANGE else 10_000_000L..70_000_000L
-        if (old == null || old.size != signature.size || signature.isEmpty() || delta !in intervalRange) {
-            previous = signature.clone()
+        if (!hasPrevious || old.size != signature.size || signature.isEmpty() || delta !in intervalRange) {
+            if (old.size == signature.size) signature.copyInto(old) else previous = signature.clone()
+            hasPrevious = true
             contentTimestamp=timestampNs;alternations=0;resetNativeCadence();duplicateCadence=false;previousDuplicate=null
             return Decision(Action.RESET)
         }
@@ -44,11 +50,21 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
             val moving = difference > 3.0 || (difference >= .55 && changed * 12 >= old.size)
             val qualified = it.observe(delta, moving)
             val safePair = delta in 10_000_000L..27_000_000L
+            if (detectSource) {
+                // Share the exact same readback and pixel differences between both detectors.
+                val slow = observeThirty(timestampNs, delta, difference, arrivalTimed)
+                if (slow.action == Action.INTERPOLATE || slow.action == Action.DUPLICATE) {
+                    detectedFps = 30
+                    return slow
+                }
+                if (qualified && safePair && moving) detectedFps = 60
+                if (detectedFps == 30) return slow
+            }
             return Decision(when {
                 !moving -> Action.PRESERVE
                 qualified && safePair -> Action.INTERPOLATE
                 else -> Action.PASS
-            }, delta, difference, carryTiming = qualified && moving && !safePair && delta <= 32_000_000L)
+            }, delta, difference, uniqueFastFrame = detectSource && moving, carryTiming = qualified && moving && !safePair && delta <= 32_000_000L)
         }
         if (sourceFps == 60) {
             // Without WebRTC timestamps, a late callback is frequently followed by an early
@@ -64,6 +80,10 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
                 fastIntervals.average() in 14_500_000.0..18_500_000.0
             return Decision(if (stable) Action.INTERPOLATE else Action.PASS, delta, difference)
         }
+        return observeThirty(timestampNs, delta, difference, arrivalTimed)
+    }
+
+    private fun observeThirty(timestampNs: Long, delta: Long, difference: Double, arrivalTimed: Boolean): Decision {
         val stable = nativeThirty.observe(delta, arrivalTimed)
         if(delta in NativeThirtyCadence.intervalRange(arrivalTimed)){
             duplicateCadence=false;alternations=0;previousDuplicate=null
@@ -71,7 +91,7 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
             val validInterval = if (arrivalTimed) NativeThirtyCadence.intervalRange(true) else 31_000_000L..40_000_000L
             return Decision(if(stable&&difference>1.0&&interval in validInterval) Action.INTERPOLATE else Action.PASS,interval,difference)
         }
-        resetNativeCadence()
+        nativeThirty.reset()
         if(delta !in FAST_INTERVAL_NS || difference in 1.0..3.0){
             alternations=0;duplicateCadence=false;previousDuplicate=null;contentTimestamp=timestampNs
             return Decision(Action.PASS,difference=difference)

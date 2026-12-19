@@ -30,6 +30,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -39,6 +42,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
@@ -50,6 +54,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.OutputStream
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -90,9 +96,21 @@ class XCloudSignalingClient(
     private inner class Attempt(val profile: SessionProfile, val dns: CloudSessionDns? = null) {
         val startupTrace = SessionStartupTrace(clockMs)
         val keepAlive = SessionKeepAlive(pause, clockMs)
-        fun client(base: OkHttpClient): OkHttpClient {
-            fun systemClient() = dns?.let { base.newBuilder().dns(it).build() } ?: base
-            return playbackNetwork?.client(base, ::systemClient) ?: systemClient()
+        val routes = SignalingRouteTrace()
+        private val clients = mutableMapOf<OkHttpClient, OkHttpClient>()
+
+        @Synchronized fun client(base: OkHttpClient): OkHttpClient {
+            val observed = clients.getOrPut(base) {
+                base.newBuilder().apply {
+                    this@Attempt.dns?.let { dns(it) }
+                    eventListenerFactory { call ->
+                        val listener = base.eventListenerFactory.create(call)
+                        if (listener === EventListener.NONE) routes.listener() else listener
+                    }
+                }.build()
+            }
+            // Re-evaluate restrictions on every call. A fixed route supplies its own DNS and pool.
+            return playbackNetwork?.client(observed) ?: observed
         }
     }
 
@@ -124,8 +142,12 @@ class XCloudSignalingClient(
 
     fun resetStartupDiagnostics() = lastAttempt.startupTrace.reset()
     fun startupDiagnostics() = lastAttempt.startupTrace.diagnostics()
-    fun dnsDiagnostics() = if (playbackNetwork?.restricted == true) "DNS/FIXED_NETWORK"
-        else lastAttempt.dns?.diagnostics() ?: "DNS/SYSTEM"
+    fun dnsDiagnostics(): String {
+        val attempt = lastAttempt
+        val dns = if (playbackNetwork?.restricted == true) "DNS/FIXED_NETWORK"
+            else attempt.dns?.diagnostics() ?: "DNS/SYSTEM"
+        return dns + "\n" + attempt.routes.diagnostics()
+    }
     internal fun sessionTimeLimitSeconds(): Long? = active.get()?.timeLimitSeconds
     internal fun activeCloudRegion(): String? = active.get()?.attempt?.profile?.cloudRegion
     fun profileDiagnostics(): String {
@@ -422,7 +444,7 @@ class XCloudSignalingClient(
             connectSentAt?.let { 60_000 - (clockMs() - it) } ?: Long.MAX_VALUE)
         try {
             while (true) {
-                val state = JSONObject(readProvisioningState(allocation, ::remaining, onStage))
+                val state = JSONObject(pollSession(allocation, "$path/state", "SESSION_STATE", ::remaining, onStage))
                 if (!remotePlay) {
                     SessionTimeLimit.durationSeconds(state)?.let { allocation.timeLimitSeconds = it }
                 }
@@ -512,34 +534,54 @@ class XCloudSignalingClient(
         }
     }
 
-    private suspend fun readProvisioningState(allocation: Allocation, remaining: () -> Long,
-                                              onStage: (PlaybackStage) -> Unit): String {
-        val path = "${allocation.path}/state"
-        val failure = try {
-            return sessionRequest(allocation, path, "SESSION_STATE")
-        } catch (error: CloudRequestException) {
-            if (error.cause !is UnknownHostException) throw error
+    private fun transientRead(error: IOException): Boolean = when (error) {
+        is CloudHttpException -> when (error.status) {
+            408, 429, 500, 502, 503, 504 -> true
+            else -> false
+        }
+        is CloudRequestException -> when (error.cause) {
+            is UnknownHostException, is SocketException, is SocketTimeoutException, is java.io.EOFException -> true
+            else -> false
+        }
+        else -> false
+    }
+
+    // Only read an existing allocation. Never replay PLAY, CONNECT, an offer or an ICE POST.
+    private suspend fun pollSession(allocation: Allocation, path: String, stage: String,
+                                    remaining: () -> Long, onStage: (PlaybackStage) -> Unit = {}): String {
+        var failure = try {
+            return sessionRequest(allocation, path, stage)
+        } catch (error: IOException) {
+            if (!transientRead(error)) throw error
             error
         }
         val budget = minOf(remaining(), 5_000L)
         val started = clockMs()
         val trace = allocation.attempt.startupTrace
+        var stateDns = false
         return withTimeoutOrNull(budget) {
             for (backoff in longArrayOf(350L, 900L)) {
-                if (backoff >= minOf(remaining(), budget - (clockMs() - started))) break
-                pause(backoff)
+                val wait = maxOf(backoff, (failure as? CloudHttpException)?.retryAfterMs ?: 0L)
+                if (wait >= minOf(remaining(), budget - (clockMs() - started))) break
+                pause(wait)
+                currentCoroutineContext().ensureActive()
+                requireActive(allocation)
                 if (remaining() <= 0 || clockMs() - started >= budget) break
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                trace.stateDnsRetry()
-                onStage(PlaybackStage.SESSION_STATE_DNS_RETRY)
+                val dns = stage == "SESSION_STATE" && failure.cause is UnknownHostException
+                trace.readRetry(stage, dns)
+                if (dns) {
+                    stateDns = true
+                    onStage(PlaybackStage.SESSION_STATE_DNS_RETRY)
+                }
                 val response = try {
-                    sessionRequest(allocation, path, "SESSION_STATE")
-                } catch (error: CloudRequestException) {
-                    if (error.cause !is UnknownHostException) throw error
+                    sessionRequest(allocation, path, stage)
+                } catch (error: IOException) {
+                    if (!transientRead(error)) throw error
+                    failure = error
                     continue
                 }
-                trace.stateDnsRecovered()
-                onStage(PlaybackStage.SESSION_STATE_DNS_RECOVERED)
+                trace.readRecovered(stateDns)
+                if (stateDns) onStage(PlaybackStage.SESSION_STATE_DNS_RECOVERED)
                 return@withTimeoutOrNull response
             }
             null
@@ -549,7 +591,8 @@ class XCloudSignalingClient(
     private suspend fun exchange(allocation: Allocation, path: String, stage: String,expectedRequestId: String?=null): Any {
         val started = clockMs()
         while (clockMs() - started < 30_000) {
-            val value = CloudProtocol.exchange(sessionRequest(allocation, path, stage))
+            val value = CloudProtocol.exchange(pollSession(allocation, path, stage,
+                remaining = { 30_000L - (clockMs() - started) }))
             if (value != null && (expectedRequestId==null || value !is JSONObject || !value.has("requestId") || value.optString("requestId")==expectedRequestId)) return value
             pause(500)
         }
@@ -573,6 +616,28 @@ class XCloudSignalingClient(
                                          microphone: Boolean = false): Result<String> {
         check(remotePlay && console.canConnect)
         return startSession("", console.serverId, peer, {}, resolution, options, microphone, onStage, onFailure, onProgress)
+    }
+
+    // A cloud PLAY is non-idempotent. The service can create a lease before we see its path.
+    // Keep only the in-flight response alive briefly on cancel, never auth, polling or another POST.
+    private suspend fun cloudPlayResponse(send: suspend () -> String): String {
+        val owner = currentCoroutineContext().job
+        owner.ensureActive()
+        return withContext(NonCancellable) {
+            supervisorScope {
+                val response = async(start = CoroutineStart.UNDISPATCHED) { send() }
+                try {
+                    withContext(owner) { response.await() }
+                } catch (cancelled: CancellationException) {
+                    // Match the media cleanup grace. A stalled socket must not block the next launch.
+                    withTimeoutOrNull(1_500L) { response.join() }
+                    if (!response.isCompleted || response.isCancelled) throw cancelled
+                    response.await()
+                } finally {
+                    response.cancel()
+                }
+            }
+        }
     }
 
     private suspend fun startSession(
@@ -607,9 +672,12 @@ class XCloudSignalingClient(
                         .put("osName", profile.resolution.osName))
                 onStage(PlaybackStage.PLAY_REQUEST)
                 suspend fun allocate(): Allocation {
-                    suspend fun playRequest(bearer: String) = request("$sessionRoot/play", "PLAY", "POST", play,
-                        client = attempt.client(if (remotePlay) remoteStartClient else requestClient),
-                        base = profile.baseUri, resolution = profile.resolution, bearer = bearer)
+                    suspend fun playRequest(bearer: String): String {
+                        suspend fun send() = request("$sessionRoot/play", "PLAY", "POST", play,
+                            client = attempt.client(if (remotePlay) remoteStartClient else requestClient),
+                            base = profile.baseUri, resolution = profile.resolution, bearer = bearer)
+                        return if (remotePlay) send() else cloudPlayResponse(::send)
+                    }
                     var current = authorization
                     val refreshed = !remotePlay && refreshBeforeCloudPlay.getAndSet(false)
                     if (refreshed) {
@@ -623,6 +691,7 @@ class XCloudSignalingClient(
                     val body = try {
                         playRequest(current.gssvToken)
                     } catch (error: CloudHttpException) {
+                        currentCoroutineContext().ensureActive()
                         if (remotePlay || refreshed || !cloudSessionRejected(error)) throw error
                         val renewed = renewAuthorization(current, profile.baseUri) ?: throw error
                         playRequest(renewed.gssvToken)
@@ -659,6 +728,7 @@ class XCloudSignalingClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
             if (error is CloudHttpException && cloudSessionRejected(error)) refreshAfterCloudDisconnect()
             onFailure(error)
             Result.failure(error)

@@ -6,6 +6,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProfilesTest {
+    @Test fun transientComparisonRestoresEverySavedModeIncludingLegacyAndSplit() {
+        for (global in ImageComparison.entries) for (legacy in ImageComparison.entries) for (enabled in listOf(false, true)) {
+            val settings = PlaybackSettings(imageComparison = global, imageLab = ImageLabSettings(
+                enabled = enabled, comparison = legacy, frameGeneration = ExperimentalFrameGeneration.AUTO))
+            val saved = settings.effectiveImageComparison()
+            val temporary = settings.nextComparisonPreview(null)
+            val target = if (saved == ImageComparison.ORIGINAL) ImageComparison.PROCESSED else ImageComparison.ORIGINAL
+            assertEquals(target, temporary)
+            assertNull(settings.nextComparisonPreview(temporary))
+            assertEquals(saved, settings.effectiveImageComparison())
+            for (mode in ImageComparison.entries) {
+                val changed = settings.withImageComparison(mode)
+                assertEquals(mode, changed.effectiveImageComparison())
+                assertEquals(settings.imageLab.copy(comparison = ImageComparison.PROCESSED), changed.imageLab)
+                assertEquals(changed, changed.withImageComparison(mode))
+            }
+        }
+    }
+
+    @Test fun changingPresetsCannotReviveADormantSplitWhenReopeningTheLab() {
+        val old = PlaybackSettings(imageLab = ImageLabSettings(enabled = true, comparison = ImageComparison.SPLIT))
+        for (profile in ImageProfile.entries - ImageProfile.CUSTOM) {
+            val applied = ImageProfiles.apply(old, profile)
+            assertEquals(ImageComparison.PROCESSED,
+                applied.copy(imageLab = applied.imageLab.copy(enabled = true)).effectiveImageComparison())
+        }
+    }
+
     @Test fun legacyCinemaKeepsItsShadowLiftAndIntensityWhileSwitchingRoomModes() {
         assertEquals(SdrTone.CINEMA_BRIGHT, SdrTone.fromStored("CINEMA"))
         assertEquals(SdrTone.OFF, SdrTone.fromStored("invalid"))

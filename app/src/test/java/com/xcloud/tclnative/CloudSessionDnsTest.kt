@@ -92,7 +92,13 @@ class CloudSessionDnsTest {
         val started = CountDownLatch(1)
         val finish = CountDownLatch(1)
         val unrelatedResolved = CountDownLatch(1)
-        val system = object : Dns { override fun lookup(hostname: String) = listOf(address) }
+        val system = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                // Force a comparison even when the system would normally win immediately.
+                if (hostname == host) started.await(2, TimeUnit.SECONDS)
+                return listOf(address)
+            }
+        }
         val blocked = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
                 started.countDown()
@@ -116,5 +122,70 @@ class CloudSessionDnsTest {
             signaling.join()
             catalog.join()
         }
+    }
+
+    private fun resolver(block: () -> List<InetAddress>) = object : Dns {
+        override fun lookup(hostname: String) = block()
+    }
+    private val answer = listOf(InetAddress.getByAddress(byteArrayOf(127,0,0,1)))
+
+    @Test fun failedCachedSystemDoesNotTrapTheRestOfTheSession() {
+        val cache = CloudSessionDns.ResolverCache()
+        cache.put(CloudSessionDns.ResolverCache.Key("wifi","xbox.example"), "SYSTEM", 0L)
+        val attempts = AtomicInteger()
+        val policy = CloudSessionDns("xbox.example", resolver { throw UnknownHostException() },
+            listOf(CloudSessionDns.Candidate("usable", resolver { attempts.incrementAndGet(); answer })),
+            { "wifi" }, { 1L }, cache)
+        assertThrows(UnknownHostException::class.java) { policy.lookup("xbox.example") }
+        assertEquals(answer, policy.lookup("xbox.example"))
+        assertEquals("usable", policy.activeResolver)
+        assertEquals(2, attempts.get())
+    }
+
+    @Test fun sameSessionHonorsTheOriginalCacheExpiryWithoutCachingAnswers() {
+        val cache = CloudSessionDns.ResolverCache()
+        val key = CloudSessionDns.ResolverCache.Key("network", "xbox.example")
+        cache.put(key, "SYSTEM", 0L)
+        val clock = AtomicLong(TimeUnit.SECONDS.toNanos(299))
+        val calls = AtomicInteger()
+        val policy = CloudSessionDns(key.host, resolver { calls.incrementAndGet(); answer }, emptyList(),
+            { key.network }, clock::get, cache)
+        policy.lookup(key.host)
+        assertEquals(1,calls.get())
+        clock.set(TimeUnit.SECONDS.toNanos(300))
+        policy.lookup(key.host)
+        assertEquals(3,calls.get())
+        assertTrue(policy.diagnostics().contains("mode=PROBE"))
+    }
+
+    @Test fun changingPolicyDuringPublicProbeDiscardsThatAnswerAndStopsTheSecondLookup() {
+        val external = AtomicInteger()
+        val network = java.util.concurrent.atomic.AtomicReference<String?>("wifi")
+        val policy = CloudSessionDns("xbox.example", resolver { Thread.sleep(20); answer },
+            listOf(CloudSessionDns.Candidate("external",resolver {
+                external.incrementAndGet()
+                network.set(null)
+                listOf(InetAddress.getByAddress(byteArrayOf(127,0,0,2)))
+            })), network::get, cache=CloudSessionDns.ResolverCache())
+        assertEquals(answer, policy.lookup("xbox.example"))
+        assertTrue(policy.diagnostics().contains("NETWORK_CHANGED"))
+        assertEquals(answer, policy.lookup("xbox.example"))
+        assertEquals(1, external.get())
+        assertTrue(policy.diagnostics().contains("SYSTEM_POLICY"))
+    }
+
+    @Test fun failedPublicAndEmptySystemAnswersCanRecoverOnNextLookup() {
+        val key = CloudSessionDns.ResolverCache.Key("wifi", "xbox.example")
+        val cache = CloudSessionDns.ResolverCache()
+        cache.put(key,"external",0L)
+        val calls = AtomicInteger()
+        val policy = CloudSessionDns(key.host, resolver { emptyList() },
+            listOf(CloudSessionDns.Candidate("external", resolver {
+                if (calls.incrementAndGet()==1) throw UnknownHostException()
+                answer
+            })), { key.network }, { 1L }, cache)
+        assertThrows(UnknownHostException::class.java) { policy.lookup(key.host) }
+        assertEquals(answer, policy.lookup(key.host))
+        assertEquals(3, calls.get())
     }
 }

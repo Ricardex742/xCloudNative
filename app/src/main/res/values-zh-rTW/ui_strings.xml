@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"已解鎖"</string>
     <string name="ui_0fff1ccde9ea237a">"未解鎖"</string>
     <string name="ui_416b5d8461c1f876">"{0} 的玩家已解鎖"</string>
-    <string name="ui_b5530fcb2654bb2b">"啟動時比較系統 DNS 與五家供應商，從兩次伺服器解析測試均成功的服務中選擇最快的一家。"</string>
+    <string name="ui_f2478fbbbc85f687">"自適應模式會測試系統 DNS，並在需要時測試最多五家供應商的 DNS，以尋找工作階段伺服器。每個網路的選擇最多保留五分鐘。"</string>
     <string name="ui_5effa1718a78b66c">"記憶體與上次應用程式結束"</string>
     <string name="ui_a3a97b606731a63c">"正在檢查記憶體…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"已儲存的帳戶"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"要關閉補幀溫度保護嗎？"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"出現中度或嚴重溫度警告時，應用程式仍可繼續補幀。這可能導致裝置更熱、耗電增加、幀率下降或操作延遲。溫度達到危急等級或開啟省電模式時仍會暫停補幀。Android 的保護機制仍然有效。"</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"關閉保護"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"非同步 MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"請返回全螢幕模式以使用直接輸出。"</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"未偵測到 H.264 硬體解碼器。"</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"Android 回報的 H.264 60 FPS 解析度 · {0}\n請在 xCloud 或 Remote Play 中啟動遊戲以確認相容性。"</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"來源幀率"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"目標幀率"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"倍數"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"螢幕上限"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"偵測 30 或 60 FPS，每對畫面最多補一幀，不超過螢幕更新率和 120 FPS。請將顯示幀率設為自動。下次遊戲時生效，可能增加延遲。"</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"如果負載持續過高，效能保護會暫停補幀兩秒後再試。"</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"記憶體不足，已暫停至下一次遊戲"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"為確保相容性已降低輸出。目前目標為 {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"本次遊戲在視窗模式下使用原生算繪器。直接輸出需要全螢幕模式。"</string>
 </resources>

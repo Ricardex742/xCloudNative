@@ -92,6 +92,23 @@ class LiveAspectUiTest {
             controller.pause().stop().destroy()
         }
     }
+    @Test fun directSessionStartupLeavesSharedEglUninitialized() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val renderer = ReflectionHelpers.getField<AiPqSurfaceRenderer>(activity, "surfaceRenderer")
+            val egl = ReflectionHelpers.getField<Lazy<*>>(renderer, "egl")
+            assertFalse(egl.isInitialized())
+            val direct = PlaybackSettings(tryDirectOutput = true).forSession()
+            val result = ReflectionHelpers.callInstanceMethod<org.webrtc.EglBase?>(activity, "prepareSessionRenderer",
+                ReflectionHelpers.ClassParameter.from(PlaybackSettings::class.java, direct))
+            assertNull(result)
+            assertFalse(egl.isInitialized())
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun directOutputUsesTheNormalMediaLayerAndRemovesItOnCancellation() = runBlocking {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()

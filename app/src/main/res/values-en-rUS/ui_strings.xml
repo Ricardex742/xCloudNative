@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Unlocked"</string>
     <string name="ui_0fff1ccde9ea237a">"Locked"</string>
     <string name="ui_416b5d8461c1f876">"{0} unlocked it"</string>
-    <string name="ui_b5530fcb2654bb2b">"Compares system DNS and five providers at launch. Uses the fastest resolver that answers both server lookups."</string>
+    <string name="ui_f2478fbbbc85f687">"Adaptive mode tests system DNS and, if needed, up to five providers to find the session server. The choice lasts up to five minutes per network."</string>
     <string name="ui_5effa1718a78b66c">"Memory and last app exit"</string>
     <string name="ui_a3a97b606731a63c">"Checking memory…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Saved accounts"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Turn off thermal protection for frame generation?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"The app may keep generating frames during moderate or severe thermal warnings. This can increase heat and battery drain, reduce FPS and delay your inputs. Generation still pauses at critical temperatures or when Battery Saver is on. Android’s safeguards stay active."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Turn off protection"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"Asynchronous MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Return to full screen to use direct output."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"No hardware H.264 decoder identified."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"H.264 at 60 FPS as reported by Android · {0}\nStart a session to verify compatibility with xCloud or Remote Play."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"Source FPS"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"Target FPS"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Multiplier"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Display limit"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"Detects 30 or 60 FPS and adds up to one frame per pair, capped at the display rate and 120 FPS. Use automatic display FPS. Applies next session and may increase latency."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"If the load stays high, performance protection pauses generation for two seconds and tries again."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Paused until the next session due to low memory"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Output reduced for compatibility. Current target is {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"This windowed session uses the Native Renderer. Direct Output requires full screen."</string>
 </resources>

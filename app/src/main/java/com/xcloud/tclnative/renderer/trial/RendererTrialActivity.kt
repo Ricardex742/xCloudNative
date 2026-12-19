@@ -131,18 +131,19 @@ class RendererTrialActivity : Activity() {
                 for (path in TrialPath.entries) {
                     val matching = (0 until rows.length()).map { rows.getJSONObject(it) }.filter { it.getString("path") == path.name }
                     if (matching.isEmpty()) continue
+                    val valid = matching.filterNot { it.has("error") || it.optBoolean("verticallyInverted") }
                     fun mean(key: String): String {
-                        val numbers = matching.filterNot { it.isNull(key) }.map { it.getDouble(key) }
+                        val numbers = valid.filterNot { it.isNull(key) }.map { it.getDouble(key) }
                         return if (numbers.isEmpty()) "—" else String.format(UiText.locale,"%.1f",numbers.average())
                     }
                     matching.firstOrNull { it.has("error") }?.let {
                         body.addView(text(UiText.join(label(path), " · ", UiText.text("Indisponível"), "\n", it.getString("error")), 16))
                     }
-                    if (matching.all { it.has("error") }) continue
                     if (matching.any { it.optBoolean("verticallyInverted") }) {
                         body.addView(text(UiText.join(label(path), " · ", getString(com.xcloud.tclnative.R.string.renderer_trial_inverted)), 16))
                     }
-                    body.addView(text("${label(path)}\nCPU ${mean("cpuMsPerSecond")} ms/s   ·   P95 ${mean("ageP95ms")} ms   ·   PSNR ${mean("surfacePsnr")} dB",18))
+                    if (valid.isEmpty()) continue
+                    body.addView(text("${label(path)} · ${path.width}×${path.height} · ${valid.size}/${matching.size}\nCPU ${mean("cpuMsPerSecond")} ms/s   ·   P95 ${mean("ageP95ms")} ms   ·   PSNR ${mean("surfacePsnr")} dB",18))
                 }
                 body.addView(text(UiText.text("P95 mede da entrada no decoder até a leitura da superfície. PSNR compara a captura com a referência antes do painel."),16))
                 addMenuItem(UiText.text("Copiar diagnóstico")) {

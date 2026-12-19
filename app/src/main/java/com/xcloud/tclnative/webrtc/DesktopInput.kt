@@ -42,7 +42,9 @@ class DesktopInputBuffer {
         return k to m
     }
     @Synchronized fun release() {
-        keys.clear();(reported+held).forEach { keys.addLast(NativeKey(it,false)) };held.clear()
+        keys.clear()
+        reported.forEach { keys.addLast(NativeKey(it, false)) }
+        held.clear()
         mice.clear();mice.addLast(NativeMouse())
     }
 }

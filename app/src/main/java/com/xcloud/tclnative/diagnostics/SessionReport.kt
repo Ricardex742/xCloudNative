@@ -38,19 +38,21 @@ data class SamplePercentiles(val p50: Double, val p95: Double, val p99: Double, 
         }
     }
 }
-data class VideoDelivery(val received: Long?, val decoded: Long?, val eglSubmissions: Long?) {
+data class VideoDelivery(val received: Long?, val decoded: Long?, val eglSubmissions: Long?,
+                         val directSubmissions: Long? = null) {
     internal fun json() = JSONObject().put("rtpReceivedObserved", received).put("decodedObserved", decoded)
-        .put("eglSubmissionsTotal", eglSubmissions)
+        .put("eglSubmissionsTotal", eglSubmissions).put("directSubmissionsTotal", directSubmissions)
 
     fun text(): String = "VIDEO_FLOW RTP_RX_OBSERVED=${received ?: "n/d"} | DECODED_OBSERVED=${decoded ?: "n/d"} | " +
-        "EGL_SUBMISSIONS_TOTAL=${eglSubmissions ?: "n/d"}"
+        "EGL_SUBMISSIONS_TOTAL=${eglSubmissions ?: "n/d"} | DIRECT_SUBMISSIONS_TOTAL=${directSubmissions ?: "n/d"}"
 
     companion object {
         internal fun read(json: JSONObject?): VideoDelivery? {
             if (json == null) return null
             fun count(key: String) = json.optLong(key, -1L).takeIf { it >= 0 }
-            return VideoDelivery(count("rtpReceivedObserved"), count("decodedObserved"), count("eglSubmissionsTotal"))
-                .takeIf { it.received != null || it.decoded != null || it.eglSubmissions != null }
+            return VideoDelivery(count("rtpReceivedObserved"), count("decodedObserved"),
+                count("eglSubmissionsTotal"), count("directSubmissionsTotal"))
+                .takeIf { it.received != null || it.decoded != null || it.eglSubmissions != null || it.directSubmissions != null }
         }
     }
 }
@@ -71,7 +73,8 @@ data class SessionReport(
     val mediaDetails: String? = null,
     val videoDelivery: VideoDelivery? = null,
     val health: SessionHealth = SessionHealth(),
-    val cloudRegion: String? = null
+    val cloudRegion: String? = null,
+    val sessionVersion: String? = null
 ) {
     val quality: String get()=when { interruption!=null || end==SessionEnd.FAILURE -> UiText.text("Atenção"); score==null -> UiText.text("Dados parciais"); score>=90 -> UiText.text("Excelente"); score>=75 -> UiText.text("Boa"); score>=60 -> UiText.text("Regular"); else -> UiText.text("Atenção") }
     fun findings(): List<String> = buildList {
@@ -92,7 +95,9 @@ data class SessionReport(
         if(score==null) add(UiText.text("Amostras insuficientes para calcular o índice completo. Campos não medidos aparecem como n/d."))
         if(isEmpty()) add(UiText.text("Os indicadores disponíveis não apresentaram um alerta importante nesta coleta."))
     }
-    fun shareableJson(version: String) = JSONObject().put("schema", 1).put("version", version)
+    fun shareableJson(version: String) = JSONObject().put("schema", 1).put("version", sessionVersion ?: version)
+        .put("sessionVersion", sessionVersion).put("exporterVersion", version)
+        .put("observedMs", observedMs).put("sampleCount", samples)
         .put("durationMs", durationMs).put("end", end.name).put("health", health.json())
         .put("receivedBytes", receivedBytes).put("sentBytes", uploadedBytes)
         .put("presentationTargetFps", presentationFps)
@@ -164,6 +169,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Volatile var inputDetails: (() -> String)? = null
     @Volatile var mediaDetails: (() -> String)? = null
     var submittedFrames: (() -> Long)? = null
+    var directOutput = false
+    var sessionVersion: String? = null
     private var failure: SessionFailure?=null
     private var interruption: SessionFailure?=null
     private var interruptionDetails: String?=null
@@ -228,7 +235,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
         fun value()=if(known) total else null
     }
     private val values = ReportMetric.entries.associateWith {
-        Aggregate(it == ReportMetric.RTT || it == ReportMetric.DECODE || it == ReportMetric.JITTER || it == ReportMetric.BUFFER)
+        Aggregate(it == ReportMetric.RTT || it == ReportMetric.DECODE || it == ReportMetric.JITTER ||
+            it == ReportMetric.BUFFER || it == ReportMetric.INPUT_DELAY)
     }
     private val video=Counter(); private val down=Counter(); private val up=Counter()
     private var receivedFrames: Long? = null
@@ -255,7 +263,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
         if(!value) { probeAt=null; token=null; stalled=false; health.resetObservation() }
     }
     @Synchronized fun add(now: Long,m: StreamMetrics,i: InputMetrics,submittedToken: Long? = null,
-                          generation: GenerationSample? = null, imageFilter: ImageFilterSample? = null) {
+                          generation: GenerationSample? = null, imageFilter: ImageFilterSample? = null,
+                          thermalStatus: Int? = generation?.thermalStatus) {
         if(start==null || frozen || now<=lastSample) return
         val previousTime=lastSample
         lastSample=now; input=i
@@ -271,7 +280,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
         val seconds=minOf(interval,elapsed).takeIf { it.isFinite() && it>0 && it<=10 } ?: return
         samples++
         observed+=seconds
-        health.sample(now - start!!, m, submittedToken, generation, imageFilter)
+        val scheduler = i.maxSchedulerDelayMs.takeIf { i.polls > 0 }
+        health.sample(now - start!!, m, submittedToken, generation, imageFilter, scheduler, thermalStatus)
         fun add(k: ReportMetric,v: Double?,w: Double=seconds)=values.getValue(k).add(v,w)
         add(ReportMetric.RTT,m.rttMs); add(ReportMetric.LOSS,m.packetLossPercent); add(ReportMetric.JITTER,m.jitterMs)
         add(ReportMetric.FPS,m.fps); add(ReportMetric.BITRATE,m.bitrateMbps)
@@ -280,7 +290,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         add(ReportMetric.BUFFER_TARGET,m.jitterBufferTargetMs,bufferWeight)
         add(ReportMetric.BUFFER_MINIMUM,m.jitterBufferMinimumMs,bufferWeight)
         add(ReportMetric.DECODE,m.decodeMs,m.decodedFrames?.toDouble() ?: seconds)
-        add(ReportMetric.INPUT_DELAY,i.maxSchedulerDelayMs)
+        add(ReportMetric.INPUT_DELAY,scheduler)
         m.receivedFrames?.takeIf { it >= 0 }?.let { receivedFrames = (receivedFrames ?: 0) + it }
         m.decodedFrames?.takeIf { it >= 0 }?.let { decodedFrames = (decodedFrames ?: 0) + it }
         m.droppedFrames?.takeIf { it>=0 }?.let { dropped+=it; droppedKnown=true }
@@ -300,9 +310,22 @@ class SessionReportTracker(private val game: String,private val device: String,p
         } else stalled=false
         health.observe(now - start!!, stalled, receiving)
     }
+    // A device probe may outlive its decoder or lose an Android permission during teardown.
+    private fun <T> optionalDetail(read: (() -> T)?): T? = try {
+        read?.invoke()
+    } catch (_: Exception) {
+        null
+    }
+
     @Synchronized fun finish(now: Long,end: SessionEnd,finalInput: InputMetrics?=null): SessionReport? {
         if(frozen) return report
         frozen=true
+        val readFrames = submittedFrames
+        val readInput = inputDetails
+        val readMedia = mediaDetails
+        submittedFrames = null
+        inputDetails = null
+        mediaDetails = null
         val began=start ?: return null
         finalInput?.let { input=it }
         val metrics=values.mapNotNull { (k,v) -> v.snapshot()?.let { k to it } }.toMap().toMutableMap()
@@ -316,15 +339,16 @@ class SessionReportTracker(private val game: String,private val device: String,p
                 minOf(10.0,(avg(ReportMetric.DECODE)-12).coerceAtLeast(0.0)*1.5)-
                 minOf(40.0,100.0*stallMs/(observed*1000))).roundToInt().coerceIn(0,100)
         }
-        val eglSubmissions = submittedFrames?.invoke()?.takeIf { it >= 0 }
+        val submissions = optionalDetail(readFrames)?.takeIf { it >= 0 }
         report=SessionReport(game.take(256),device.take(180),network,profile.take(180),fpsTarget,(now-began).coerceAtLeast(0),
             (observed*1000).toLong(),samples,wallClock(),end,metrics,resolution,codec,decoder,efficient,video.value(),down.value(),up.value(),
             input.sentBytes,dropped.takeIf { droppedKnown },input.pointerEventsSent,input.backpressureSkips,input.coalescedEdges,
-            stallMs,stallEvents,noDataMs,withDataMs,recovery.toMap(),score,inputDetails?.invoke()?.take(SessionReport.MAX_INPUT_DETAILS),
+            stallMs,stallEvents,noDataMs,withDataMs,recovery.toMap(),score,optionalDetail(readInput)?.take(SessionReport.MAX_INPUT_DETAILS),
             failure.takeIf { end==SessionEnd.FAILURE },interruption,interruptionDetails,timeline?.snapshot(),
-            mediaDetails?.invoke()?.let(SessionReport::boundMediaDetails),
-            VideoDelivery(receivedFrames, decodedFrames, eglSubmissions)
-                .takeIf { receivedFrames != null || decodedFrames != null || eglSubmissions != null }, health.snapshot(), cloudRegion)
+            optionalDetail(readMedia)?.let(SessionReport::boundMediaDetails),
+            VideoDelivery(receivedFrames, decodedFrames, submissions.takeUnless { directOutput }, submissions.takeIf { directOutput })
+                .takeIf { receivedFrames != null || decodedFrames != null || submissions != null },
+            health.snapshot(), cloudRegion, sessionVersion)
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

@@ -20,3 +20,28 @@ internal object SurfaceMemoryBudget {
             (target.height * scale).roundToInt().coerceAtLeast(1))
     }
 }
+
+/** A fixed buffer declined by the driver limits this session only, even after GL recreation. */
+internal class SurfaceOutputLimit {
+    enum class Tier { UNRESTRICTED, QHD, FULL_HD, LAYOUT }
+    var tier = Tier.UNRESTRICTED
+        private set
+    var lastRejected: VideoViewport? = null
+        private set
+
+    fun reject(actual: VideoViewport) {
+        lastRejected = actual
+        tier = when {
+            tier == Tier.UNRESTRICTED && SurfaceMemoryBudget.cap(actual, 2560, 1440) != actual -> Tier.QHD
+            tier < Tier.FULL_HD && SurfaceMemoryBudget.cap(actual) != actual -> Tier.FULL_HD
+            else -> Tier.LAYOUT
+        }
+    }
+
+    fun limit(request: VideoViewport): VideoViewport? = when (tier) {
+        Tier.UNRESTRICTED -> request
+        Tier.QHD -> SurfaceMemoryBudget.cap(request, 2560, 1440)
+        Tier.FULL_HD -> SurfaceMemoryBudget.cap(request)
+        Tier.LAYOUT -> null
+    }
+}

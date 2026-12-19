@@ -124,7 +124,7 @@ class QuickSettingsNavigationTest {
         assertEquals("en-US",session.read().locale);assertEquals("zh-CN",session.read("game").locale)
         capture(latest(),"global-session-scope")
     }
-    @Test @Config(sdk = [29])
+    @Test @Config(sdk = [24, 28, 29])
     fun rendererSelectionUsesTheExistingPreferenceOnAndroidPhones() {
         val store = PlaybackSettingsStore(activity)
         val original = store.read()
@@ -141,6 +141,10 @@ class QuickSettingsNavigationTest {
         assertTrue(directSession.tryDirectOutput)
         assertEquals(VideoMode.LOW_LATENCY, directSession.videoMode)
 
+        assertFalse(store.read().tryAsyncDirectDecoder)
+        click(latest(), "MediaCodec assíncrono:")
+        assertEquals(original.copy(tryDirectOutput = true, tryAsyncDirectDecoder = true), PlaybackSettingsStore(activity).read())
+        click(latest(), "MediaCodec assíncrono:")
         click(latest(), "Renderizadores: Saída direta")
         assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta" })
         click(latest(), "Renderizador Nativo")

@@ -13,6 +13,59 @@ import org.junit.Test
 import java.net.Proxy
 
 class CatalogTest {
+    @Test fun unchangedPublicArtDoesNotRewriteTheCacheEvenWhenSessionRightsChange() {
+        val directory = kotlin.io.path.createTempDirectory("catalog-identical").toFile()
+        try {
+            val file = java.io.File(directory, "art.json")
+            val game = GameTitle("cloud", "Game", "store", "https://example.com/art.jpg", gamePass = true)
+            CatalogCache(file).save(listOf(game))
+            assertTrue(file.setLastModified(1_600_000_000_000L))
+            val original = file.lastModified()
+            val cache = CatalogCache(file)
+            val fresh = game.copy(gamePass = false, userPrograms = listOf("private-program"))
+            cache.save(listOf(fresh))
+            cache.save(listOf(GameTitle("cloud", "cloud", "store")))
+            assertEquals(original, file.lastModified())
+            assertFalse(file.readText().contains("private-program"))
+            assertEquals(fresh, cache.restore(listOf(fresh)).single())
+            assertTrue(file.delete())
+            cache.save(listOf(game))
+            assertEquals(game.posterUrl, CatalogCache(file).artwork(game.titleId)?.posterUrl)
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun identicalRowsStillRefreshAChangedLanguageTag() {
+        val directory = kotlin.io.path.createTempDirectory("catalog-language").toFile()
+        try {
+            val file = java.io.File(directory, "art.json")
+            val game = GameTitle("a", "Same", "store", "https://example.com/art.jpg")
+            CatalogCache(file).save(listOf(game))
+            val saved = JSONObject(file.readText())
+            val language = saved.getString("Language")
+            file.writeText(saved.put("Language", "other").toString())
+            CatalogCache(file).save(listOf(game))
+            assertEquals(language, JSONObject(file.readText()).getString("Language"))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun changedFieldsAndOrderStillReplacePublicArtAndAnEmptyListClearsIt() {
+        val directory = kotlin.io.path.createTempDirectory("catalog-updates").toFile()
+        try {
+            val file = java.io.File(directory, "art.json")
+            val cache = CatalogCache(file)
+            val a = GameTitle("a", "One", "store-a", "https://example.com/a.jpg")
+            val b = GameTitle("b", "Two", "store-b", "https://example.com/b.jpg")
+            cache.save(listOf(a, b))
+            cache.save(listOf(b, a))
+            assertEquals("b", JSONObject(file.readText()).getJSONArray("Products").getJSONObject(0).getString("XCloudTitleId"))
+            val changed = a.copy(heroUrl = "https://example.com/hero.jpg", englishName = "One EN", seriesOptimized = true)
+            cache.save(listOf(b, changed))
+            assertEquals(changed, CatalogCache(file).restore(listOf(GameTitle("a", "a"))).single())
+            cache.save(emptyList())
+            assertNull(CatalogCache(file).artwork(a.titleId))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun repeatedLookupsParseOnceAndASavePublishesTheNewRevision() {
         val directory = kotlin.io.path.createTempDirectory("catalog-cache").toFile()
         try {

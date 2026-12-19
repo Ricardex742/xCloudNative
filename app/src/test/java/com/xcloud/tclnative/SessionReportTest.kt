@@ -6,6 +6,71 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SessionReportTest {
+    @Test fun intermediateLabTextureIsOptionalAndNeverReplacesTheObservedSurface() {
+        val sample = ImageFilterSample(true, com.xcloud.tclnative.settings.ImageProfile.FSR, 50,
+            com.xcloud.tclnative.settings.FsrMode.FSR1, 0, 3, 1920, 1080, false,
+            labStage = LabStageSample(2400, 1350, 1.25f, 35, false))
+        assertEquals(sample, ImageFilterSample.read(sample.json()))
+        val legacy = sample.copy(labStage = null)
+        assertEquals(legacy, ImageFilterSample.read(legacy.json()))
+        for ((key, invalid) in mapOf("width" to 0, "height" to 16385, "scale" to 4,
+                "restoration" to -1, "neural" to "unknown")) {
+            val data = sample.json()
+            data.getJSONObject("labStage").put(key, invalid)
+            assertEquals(legacy, ImageFilterSample.read(data))
+        }
+    }
+
+    @Test fun directSubmissionsAndPlaybackVersionAreNotReattributedOnExport() {
+        val t = tracker()
+        t.directOutput = true
+        t.sessionVersion = "0.50.56"
+        t.submittedFrames = { 125 }
+        t.begin(0, "private")
+        t.add(1000, sample().copy(rendererRoute = "DIRECT_SYNC_FALLBACK", processCpuMsPerSecond = 1500.0,
+            h264Qp = 24.75), InputMetrics(maxSchedulerDelayMs = 2.5, polls = 243), 5, thermalStatus = 2)
+        t.beginTransport()
+        t.add(3000, sample().copy(rendererRoute = "DIRECT/private", processCpuMsPerSecond = Double.NaN,
+            h264Qp = 60.0), InputMetrics(), 125, thermalStatus = 9)
+        val report = finish(t, 3000)
+        val json = report.shareableJson("0.51.0")
+        assertEquals("0.50.56", json.getString("sessionVersion"))
+        assertEquals("0.51.0", json.getString("exporterVersion"))
+        assertFalse(json.toString().contains("private"))
+        val counts = json.getJSONObject("videoFrames")
+        assertFalse(counts.has("eglSubmissionsTotal"))
+        assertEquals(125L, counts.getLong("directSubmissionsTotal"))
+        assertEquals(report.videoDelivery, VideoDelivery.read(counts))
+        val points = SessionHealth.read(json.getJSONObject("health")).points
+        assertEquals(PresentationRoute.DIRECT_SYNC_FALLBACK, points.first().renderer)
+        assertEquals(1500.0, points.first().cpuMsPerSecond!!, 0.0)
+        assertEquals(24.75, points.first().h264Qp!!, 0.0)
+        assertEquals(2, points.first().thermalStatus)
+        assertEquals(2.5, points.first().inputSchedulerMaxMs!!, 0.0)
+        assertEquals(1L, report.metrics.getValue(ReportMetric.INPUT_DELAY).samples)
+        assertNotEquals(points.first().segment, points.last().segment)
+        assertNull(points.last().displayedFps)
+        assertNull(points.last().renderer)
+        assertNull(points.last().cpuMsPerSecond)
+        assertNull(points.last().thermalStatus)
+        assertNull(points.last().h264Qp)
+        assertNull(points.last().inputSchedulerMaxMs)
+    }
+
+    @Test fun thinningKeepsBothEndsAndDoesNotHideAnEventBetweenRetainedPoints() {
+        for (n in listOf(239, 240, 241, 479, 480, 481, 900, 1800, 7200)) {
+            val recorder = SessionHealthRecorder()
+            repeat(n) { i -> recorder.sample(i * 2000L, sample(rtt = if (i == 17) 120.0 else 7.0), i * 120L) }
+            val health = recorder.snapshot()
+            assertTrue(health.points.size <= SessionHealth.MAX_POINTS)
+            assertEquals(0L, health.points.first().ms)
+            assertEquals((n-1)*2000L, health.points.last().ms)
+            assertTrue(health.points.zipWithNext().all { (a,b) -> b.ms > a.ms && b.ms - a.ms < 4000L * health.sampleStride })
+            assertEquals(HealthEvent(34_000L, HealthEventKind.NETWORK), health.events.single())
+            assertEquals(health, SessionHealth.read(health.json()))
+        }
+    }
+
     @Test fun firstTransportInputSnapshotSurvivesReplacementAndChannelNamesAreRestricted() {
         val t=tracker();t.begin(0,"Wi-Fi")
         val error=java.io.IOException("CHANNELS: input fechado")
@@ -89,14 +154,20 @@ class SessionReportTest {
         assertNull(points.last().generation?.late)
         val detailed = generation.copy(missed = 6, late = 4, unavailable = 2, lateDuringPrepare = 3,
             gpuQueued = 9, gpuDrawn = 8, gpuDiscarded = 1, syncFailures = 0,
-            originalSubmitP95Ms = 10.1, workloadRecoveries = 1)
+            originalSubmitP95Ms = 10.1, workloadRecoveries = 1, inputFrames = 144,
+            queueP95Ms = 1.25, backlogSkips = 3, backlogDiscards = 1)
         assertEquals(detailed, GenerationSample.read(detailed.json()))
+        assertNull(GenerationSample.read(detailed.json().put("queueP95Ms", -1))?.queueP95Ms)
+        assertNull(GenerationSample.read(detailed.json().put("backlogSkips", -1))?.backlogSkips)
         assertNull(GenerationSample.read(detailed.json().put("late", -1))?.late)
         assertNull(GenerationSample.read(detailed.json().put("workloadRecoveries", -1))?.workloadRecoveries)
         assertNull(GenerationSample.read(detailed.json().put("originalSubmitP95Ms", -1))?.originalSubmitP95Ms)
         val paused = generation.copy(phase = com.xcloud.tclnative.renderer.FrameGenerationPhase.THERMAL,
             sourceFps = 30, targetFps = 30, thermalStatus = 2)
         assertEquals(paused, GenerationSample.read(paused.json()))
+        val fractional = generation.copy(sourceFps=30,targetFps=45)
+        assertEquals(fractional, GenerationSample.read(fractional.json()))
+        assertNull(GenerationSample.read(fractional.json().put("sourceFps",60)))
         assertNull(GenerationSample.read(paused.json().put("thermalStatus",99))?.thermalStatus)
         assertEquals(90.0, points.last().displayedFps!!, 0.01)
     }
@@ -285,5 +356,22 @@ class SessionReportTest {
         assertFalse(report(30).findings().any { it.contains("Tempo de decodificação acima") })
         assertTrue(report(60).text().contains("Não some essas medidas para estimar input-to-photon"))
         assertTrue(report(60).text().contains("Alvo do buffer WebRTC: média n/d"))
+    }
+
+    @Test fun unavailableDiagnosticsCannotAbortShutdownOrRetainTheReleasedSession() {
+        val t = tracker()
+        t.begin(0, "network")
+        t.submittedFrames = { throw IllegalStateException("retired surface") }
+        t.inputDetails = { "still available" }
+        t.mediaDetails = { throw SecurityException("permission revoked") }
+        t.add(1_000, sample().copy(receivedFrames = 60), InputMetrics())
+        val report = finish(t, 1_000)
+        assertNull(report.videoDelivery?.eglSubmissions)
+        assertEquals("still available", report.inputDetails)
+        assertNull(report.mediaDetails)
+        assertNull(t.inputDetails)
+        assertNull(t.mediaDetails)
+        assertNull(t.submittedFrames)
+        assertSame(report, t.finish(2_000, SessionEnd.REPLACED))
     }
 }

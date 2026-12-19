@@ -15,6 +15,33 @@ class LocalIceGatheringTest {
     private val ipv6=IceCandidate("1",1,"candidate:v6 1 UDP 1 2001:db8::1 5001 typ host")
     private val reflexive=IceCandidate("0",0,"candidate:srflx1 1 UDP 1 203.0.113.1 6000 typ srflx raddr 192.168.1.2 rport 5000")
 
+    @Test fun singleFamilyEvidenceExpiresWithChangesAndNeverGuessesUnknownAddresses() {
+        val gather = LocalIceGathering()
+        fun route(ip: String) = IceCandidate("0", 0, "candidate:1 1 UDP 100 $ip 1000 typ host")
+        val v4 = route("192.0.2.1")
+        val v6 = route("2001:db8::1")
+        val name = route("host.local")
+        gather.candidate(v4)
+        assertNull(gather.singleFamily())
+        gather.state(IceGatheringState.COMPLETE)
+        assertEquals(4, gather.singleFamily())
+        gather.candidate(name)
+        assertNull(gather.singleFamily())
+        gather.removed(arrayOf(name))
+        gather.candidate(v6)
+        assertNull(gather.singleFamily())
+        gather.removed(arrayOf(v4))
+        assertEquals(6, gather.singleFamily())
+        gather.state(IceGatheringState.GATHERING)
+        assertNull(gather.singleFamily())
+        gather.state(IceGatheringState.COMPLETE)
+        gather.removed(arrayOf(v6))
+        assertNull(gather.singleFamily())
+        gather.candidate(v4)
+        gather.close()
+        assertNull(gather.singleFamily())
+    }
+
     @Test fun emptyCompleteDoesNotAbortAndALateInterfaceCanStillSupplyTheCandidate() = runTest {
         val gathering=LocalIceGathering()
         gathering.state(IceGatheringState.COMPLETE)

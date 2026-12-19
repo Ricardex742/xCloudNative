@@ -122,7 +122,7 @@ class SessionOptionsPanel(private val context: Context,private val store: Sessio
         val current = store.read(selectedGame).dns
         val values = SessionDnsPreference.entries
         return choices(UiText.text("DNS da sessão"),
-            UiText.text("Compara o DNS do sistema e cinco provedores ao iniciar. Escolhe o mais rápido a responder aos dois testes de resolução do servidor."),
+            UiText.text("O modo adaptativo testa o DNS do sistema e, se necessário, até cinco provedores para localizar o servidor da sessão. A escolha vale por até cinco minutos por rede."),
             values.map { it.label to (it == current) }, SessionOptionField.DNS) {
             store.set(selectedGame, SessionOptionField.DNS, values[it])
         }

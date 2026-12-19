@@ -36,6 +36,7 @@ class Fsr1PipelineTest {
             call("rcas");this.strength=strength;this.saturation=saturation;lastX=x;lastY=y;target=42
         }
         override fun end() { calls+="restore";target=42 }
+        override fun releaseTargets() { calls+="releaseTargets";allocated=false }
         override fun release() { calls+="release";allocated=false;target=0 }
     }
     private val identity=floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f)
@@ -231,4 +232,45 @@ class Fsr1PipelineTest {
         }
     }
 
+
+    @Test fun originalComparisonReleasesTheUltraHdTargetOnceAndKeepsProgramsUntilShutdown() {
+        val gpu=Gpu()
+        val drawer=Fsr1Drawer(gpu)
+        drawer.configure(1920,1080,100,125)
+        drawer.setSimpleSharpness(100)
+        assertTrue(drawer.drawRgb(7,identity,1920,1080,0,0,3840,2160))
+        assertEquals(33_177_600L,gpu.lastPlan!!.workingBytes)
+        repeat(60) { drawer.showOriginal() }
+        assertEquals(1,gpu.calls.count { it=="releaseTargets" })
+        assertFalse(gpu.allocated)
+        assertEquals(0,drawer.lastPassCount())
+        assertTrue(drawer.diagnostics().contains("comparação original"))
+        assertTrue(drawer.drawRgb(7,identity,1920,1080,3,5,2560,1440))
+        assertEquals(14_745_600L,gpu.lastPlan!!.workingBytes)
+        assertEquals(2,drawer.lastPassCount())
+        assertEquals(3,gpu.lastX)
+        assertEquals(5,gpu.lastY)
+        assertFalse(drawer.drawRgb(7,identity,1920,1080,0,0,1280,720))
+        assertEquals(2,gpu.calls.count { it=="releaseTargets" })
+        assertFalse(gpu.calls.contains("release"))
+        drawer.release()
+        assertEquals(1,gpu.calls.count { it=="release" })
+    }
+    @Test fun colorOnlyUltraHdKeepsTheRgba8BoundaryAndTheRequestedGrade() {
+        val gpu=Gpu()
+        val drawer=Fsr1Drawer(gpu)
+        drawer.configure(1920,1080,0,125)
+        drawer.setColorAdjustments(-15,120)
+        drawer.setTreatmentFinishing(1,true)
+        assertTrue(drawer.drawRgb(7,identity,1920,1080,3,5,3840,2160))
+        assertEquals(2,drawer.lastPassCount())
+        assertEquals(33_177_600L,gpu.lastPlan!!.workingBytes)
+        assertEquals(0f,gpu.strength,0f)
+        assertEquals(1.25f,gpu.saturation,0f)
+        assertEquals(-15,gpu.brightness)
+        assertEquals(120,gpu.contrast)
+        assertTrue(drawer.drawYuv(intArrayOf(1,2,3),identity,1920,1080,3,5,3840,2160))
+        assertEquals(3,drawer.lastPassCount())
+        assertEquals(41_472_000L,gpu.lastPlan!!.workingBytes)
+    }
 }

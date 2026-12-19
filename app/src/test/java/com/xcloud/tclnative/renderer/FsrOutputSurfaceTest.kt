@@ -8,6 +8,8 @@ import android.view.SurfaceView
 import android.view.View
 import com.xcloud.tclnative.settings.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.robolectric.shadows.ShadowSystemClock
@@ -29,6 +31,252 @@ import org.robolectric.annotation.Implementation
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28],shadows=[RecordingSurfaceShadow::class])
 class FsrOutputSurfaceTest {
+    @Test @Config(sdk = [34])
+    fun pollingNoticesLowMemoryWithoutTrimCallbackAndKeepsTheCapForTheSession() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val manager = shadowOf(context.getSystemService(android.app.ActivityManager::class.java))
+        val owner = AiPqSurfaceRenderer(context, DevicePlatform(true, false, false))
+        val source = StreamMetrics(receivedVideoBytes=100000, packetLossPercent=0.0, intervalSeconds=1.0,
+            receivedFrames=60, decodedFrames=60, droppedFrames=0, decodeMs=5.0, jitterMs=2.0)
+        fun sample() = owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(), source, true)
+        fun buffer() = ReflectionHelpers.getField<VideoViewport?>(owner, "requestedBuffer")
+        fun pressure(low: Boolean) = manager.setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply {
+            lowMemory = low
+            totalMem = 4L shl 30
+            availMem = 512L shl 20
+            threshold = 128L shl 20
+        })
+        try {
+            owner.layout(0, 0, 3840, 2160)
+            ReflectionHelpers.setField(owner, "devicePolicy", DevicePerformancePolicy(false))
+            ReflectionHelpers.setField(owner, "renderer", OutputSurfaceViewRenderer(context))
+            owner.setFsr(true, 80, FsrOutput.UHD_4K)
+            pressure(false)
+            sample()
+            pressure(true)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(4))
+            sample()
+            assertEquals(VideoViewport(3840,2160), buffer())
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            sample()
+            assertEquals(VideoViewport(1920,1080), buffer())
+            pressure(false)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(6))
+            sample()
+            owner.setFsr(true, 80, FsrOutput.QHD_1440)
+            assertEquals(VideoViewport(1920,1080), buffer())
+            assertTrue(owner.memoryDiagnostics().contains("SYSTEM_PRESSURE=true"))
+        } finally { runBlocking { owner.release() } }
+    }
+
+    @Test fun refusalAlwaysLowersTheActualBufferOrReturnsToLayoutWithinThreeAttempts() {
+        for (width in listOf(640, 720, 1080, 1280, 1440, 1920, 2160, 2560, 3200, 3840))
+            for (height in listOf(640, 720, 1080, 1280, 1440, 1920, 2160, 2560, 3200, 3840)) {
+                val request = VideoViewport(width, height)
+                val limit = SurfaceOutputLimit()
+                var last = request
+                repeat(3) {
+                    limit.reject(last)
+                    limit.limit(request)?.let { next ->
+                        assertTrue(next.width <= last.width && next.height <= last.height)
+                        assertNotEquals(last, next)
+                        assertTrue(kotlin.math.abs(next.width * height - next.height * width) <= maxOf(width,height))
+                        last = next
+                    }
+                }
+                assertNull(limit.limit(request))
+                assertEquals(request, SurfaceOutputLimit().limit(request))
+            }
+    }
+
+    @Test @Config(sdk = [28, 34])
+    fun memoryPressureStopsActiveGenerationAcrossDisplayAndImageChanges() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context, DevicePlatform(false, false, false))
+        val scheduler = object : FramePacingScheduler {
+            override fun nowNs() = 0L
+            override fun post(task: Runnable, delayMs: Long) = task.run()
+            override fun remove(task: Runnable) {}
+            override fun close() {}
+        }
+        val sink = MotionFrameSink({}, { error("no video") }, scheduler, sourceFps = 60)
+        try {
+            ReflectionHelpers.setField(owner, "renderer", OutputSurfaceViewRenderer(context))
+            ReflectionHelpers.setField(owner, "frameInterpolation", sink)
+            ReflectionHelpers.setField(owner, "interpolationMode", ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+            ReflectionHelpers.setField(owner, "highRateHint", 120)
+            assertTrue(sink.acceptingGeneration)
+            repeat(2) { owner.onVideoMemoryPressure() }
+            assertFalse(sink.acceptingGeneration)
+            assertEquals(0, ReflectionHelpers.getField<Int>(owner, "highRateHint"))
+            owner.setFrameRateMatching(true, 120f)
+            owner.setImageTreatment(ImageTreatmentSettings(simpleSharpness = 100))
+            assertFalse(sink.acceptingGeneration)
+            assertTrue(sink.diagnostics().contains("memory pressure"))
+            assertTrue(owner.memoryDiagnostics().contains("SYSTEM_PRESSURE=true"))
+        } finally { runBlocking { owner.release() } }
+    }
+
+    @Test fun rejectedManualOutputStepsDownByActualSizeAndDoesNotRearmAfterAnEdit() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context, DevicePlatform(true, false, false))
+        val drawer = AspectVideoDrawer(false)
+        fun buffer() = ReflectionHelpers.getField<VideoViewport?>(owner, "requestedBuffer")
+        fun reject() = ReflectionHelpers.callInstanceMethod<Unit>(owner, "handleOutputBufferFailure",
+            ReflectionHelpers.ClassParameter.from(String::class.java, "rejected"))
+        try {
+            owner.layout(0, 0, 3840, 2160)
+            ReflectionHelpers.setField(owner, "devicePolicy", DevicePerformancePolicy(false))
+            ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+            ReflectionHelpers.setField(owner, "renderer", OutputSurfaceViewRenderer(context))
+            owner.setFsr(true, 80, FsrOutput.UHD_4K)
+            assertEquals(VideoViewport(3840, 2160), buffer())
+            reject()
+            assertEquals(VideoViewport(2560, 1440), buffer())
+            assertTrue(owner.memoryDiagnostics().contains("SURFACE_LIMIT=QHD; REJECTED=3840x2160"))
+            assertTrue(owner.liveImageStatus().contains("2560×1440"))
+            assertTrue(drawer.fsrEnabled)
+            owner.setImageTreatment(ImageTreatmentSettings(simpleSharpness = 100))
+            assertEquals(VideoViewport(2560, 1440), buffer())
+            reject()
+            assertEquals(VideoViewport(1920, 1080), buffer())
+            assertTrue(drawer.fsrEnabled)
+            reject()
+            assertNull(buffer())
+            assertFalse(drawer.fsrEnabled)
+            assertEquals(FsrOutput.UHD_4K, ReflectionHelpers.getField<FsrOutput>(owner, "fsrOutput"))
+        } finally { runBlocking { owner.release() } }
+    }
+
+    @Test fun rapidLabEditsPublishTheLastSelectionAndWaitForAnActualDrawOnEachSurface() {
+        val owner = AiPqSurfaceRenderer(org.robolectric.RuntimeEnvironment.getApplication())
+        ReflectionHelpers.setField(owner, "devicePolicy", DevicePerformancePolicy(false))
+        val settings = PlaybackSettings(imageLab = ImageLabSettings(enabled = true, autoLab = false,
+            restoration = 75, supersampling = ImageSupersampling.X200, neural = true))
+        repeat(2) {
+            val drawer = AspectVideoDrawer(false)
+            ReflectionHelpers.setField(owner, "aspectDrawer", drawer)
+            repeat(25) { index ->
+                val value = settings.copy(imageLab = settings.imageLab.copy(restoration = index + 1),
+                    imageComparison = ImageComparison.entries[index % 3])
+                owner.applyImageSettings(value, false)
+                assertEquals(index + 1, drawer.imageLab.restoration)
+                assertEquals(value.imageComparison.ordinal, drawer.globalImageComparison)
+                assertEquals(3, drawer.imageLabLevel)
+            }
+            owner.applyImageSettings(settings, false)
+            assertEquals(settings.imageLab, drawer.imageLab)
+            assertNull(drawer.effectiveLab())
+            assertTrue(owner.diagnostics().contains("effective level=pending"))
+            assertFalse(owner.liveImageStatus().contains("75%"))
+            owner.applyImageSettings(settings.withImageComparison(ImageComparison.ORIGINAL), false)
+            assertTrue(owner.diagnostics().contains("effective level=0"))
+            owner.applyImageSettings(settings, true)
+            assertEquals(0, drawer.effectiveLab()!!.level)
+            assertEquals(0, drawer.globalImageComparison)
+            drawer.release()
+        }
+    }
+
+    @Test @Config(sdk = [30, 34])
+    fun repeatedSurfaceHintsAreCoalescedButFailuresAndNewSurfacesRetry() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context)
+        val texture = SurfaceTexture(0)
+        val requests = mutableListOf<Float>()
+        var reject = false
+        var valid = true
+        fun newSurface() = object : Surface(texture) {
+            override fun isValid() = valid
+            override fun setFrameRate(rate: Float, compatibility: Int) {
+                requests.add(rate)
+                if (reject) throw IllegalArgumentException("Unsupported rate")
+            }
+        }
+        val first = newSurface()
+        val replacement = newSurface()
+        var active: Surface = first
+        val holder = object : SurfaceHolder by SurfaceView(context).holder {
+            override fun getSurface() = active
+        }
+        fun apply() = ReflectionHelpers.callInstanceMethod<Unit>(owner, "applyFrameRateHint",
+            ReflectionHelpers.ClassParameter.from(SurfaceHolder::class.java, holder))
+        try {
+            repeat(3) { apply() }
+            active = replacement
+            apply()
+            valid = false
+            apply()
+            valid = true
+            apply()
+            owner.setFrameRateMatching(false)
+            reject = true
+            apply()
+            reject = false
+            repeat(2) { apply() }
+            owner.setFrameRateMatching(true)
+            apply()
+            assertEquals(listOf(60f, 60f, 60f, 0f, 0f, 60f), requests)
+        } finally {
+            first.release()
+            replacement.release()
+            texture.release()
+        }
+    }
+
+    @Test @Config(sdk = [34], shadows = [CountingPowerShadow::class])
+    fun generationAndFiltersReadOneFreshPowerSamplePerObservation() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context, DevicePlatform(false, false, false))
+        val power = Shadow.extract<CountingPowerShadow>(context.getSystemService(android.os.PowerManager::class.java))
+        val scheduler = object : FramePacingScheduler {
+            override fun nowNs() = 0L
+            override fun post(task: Runnable, delayMs: Long) = task.run()
+            override fun remove(task: Runnable) {}
+            override fun close() {}
+        }
+        val sink = MotionFrameSink({}, { error("no video") }, scheduler, sourceFps = 60)
+        try {
+            val value = ImageProfiles.apply(PlaybackSettings(), ImageProfile.HDR)
+            owner.setAutomaticFilters(value)
+            owner.setImageTreatment(value.imageTreatment)
+            ReflectionHelpers.setField(owner, "frameInterpolation", sink)
+            ReflectionHelpers.setField(owner, "interpolationMode", ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY)
+            ReflectionHelpers.setField(owner, "interpolationSession", true)
+            val source = StreamMetrics(receivedVideoBytes=100000, packetLossPercent=0.0, intervalSeconds=1.0,
+                receivedFrames=60, decodedFrames=60, droppedFrames=0, decodeMs=5.0, jitterMs=2.0)
+            for (thermal in listOf(0, 2, 4, 0)) {
+                power.setCurrentThermalStatus(thermal)
+                power.thermalReads = 0
+                power.energyReads = 0
+                owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(), source, true)
+                assertEquals(thermal, owner.generationSample()?.thermalStatus)
+                assertEquals(thermal >= 2, ReflectionHelpers.getField<Boolean>(owner, "powerLimitedFilters"))
+                assertEquals(1, power.thermalReads)
+                assertEquals(1, power.energyReads)
+            }
+            power.setIsPowerSaveMode(true)
+            owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(), source, true)
+            assertTrue(ReflectionHelpers.getField<Boolean>(owner, "powerLimitedFilters"))
+        } finally { runBlocking { owner.release() } }
+    }
+
+    @Test @Config(sdk = [28, 34])
+    fun diagnosticsSampleThermalStatusWithoutRequiringFrameGeneration() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context, DevicePlatform(false, false, false))
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            assertNull(owner.diagnosticThermalStatus(0))
+            return
+        }
+        val power = shadowOf(context.getSystemService(android.os.PowerManager::class.java))
+        power.setCurrentThermalStatus(1)
+        assertEquals(1, owner.diagnosticThermalStatus(0))
+        power.setCurrentThermalStatus(2)
+        assertEquals(1, owner.diagnosticThermalStatus(4999))
+        assertEquals(2, owner.diagnosticThermalStatus(5000))
+    }
+
     @Test fun tvRendererScalingCanStillReduceOnlyTheVideoSurface() = checkProfiles(false)
     @Test fun nativeTvRetainsFullHdAndManualSharpnessAcrossSlowWindows() = checkProfiles(true)
 
@@ -245,7 +493,7 @@ class FsrOutputSurfaceTest {
         fun sample(n:Int,rate:Long)=repeat(n) {
             ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
             val now=android.os.SystemClock.elapsedRealtime()
-            ReflectionHelpers.setField(owner,"lastToneMemoryCheck",now)
+            ReflectionHelpers.setField(owner,"lastVideoMemoryCheck",now)
             ReflectionHelpers.setField(owner,"toneCapacity",ToneLabController.Capacity(512,true))
             draws.addAndGet(rate)
             submits.addAndGet(rate)
@@ -262,6 +510,14 @@ class FsrOutputSurfaceTest {
             assertFalse(drawer.temporalUpscale)
             sample(10,60)
             assertTrue(drawer.temporalUpscale)
+            val bright=PlaybackSettings(imageTreatment=ImageTreatmentSettings(tone=SdrTone.CINEMA_BRIGHT,
+                toneIntensity=100,simpleSharpness=100),imageLab=ImageLabSettings())
+            owner.setAutomaticFilters(bright.copy(autoFilters=false))
+            sample(10,60)
+            assertFalse(drawer.temporalUpscale)
+            owner.setAutomaticFilters(bright)
+            sample(10,60)
+            assertTrue(drawer.temporalUpscale)
             sample(2,40)
             assertFalse(drawer.temporalUpscale)
             assertEquals(100,drawer.treatment.toneIntensity)
@@ -269,6 +525,54 @@ class FsrOutputSurfaceTest {
             assertTrue(drawer.imageLab.hasImageEffects)
             sample(15,60)
             assertFalse(drawer.temporalUpscale)
+        } finally {
+            runBlocking { owner.release() }
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test fun adaptiveDetailsReachTheDrawerAndLeaveManualZeroAndInterpolationAlone() {
+        val activity=Robolectric.buildActivity(Activity::class.java).setup()
+        val owner=AiPqSurfaceRenderer(activity.get(),DevicePlatform(false,false,false))
+        val drawer=AspectVideoDrawer(false)
+        val draws=ReflectionHelpers.getField<AtomicLong>(owner,"allDraws")
+        val submits=ReflectionHelpers.getField<AtomicLong>(owner,"eglSubmissions")
+        val good=StreamMetrics(receivedVideoBytes=500000,packetLossPercent=0.0,intervalSeconds=1.0,
+            receivedFrames=60,decodedFrames=60,decodeMs=7.0)
+        fun tick(count:Int)=repeat(count) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            val now=android.os.SystemClock.elapsedRealtime()
+            ReflectionHelpers.setField(owner,"lastVideoMemoryCheck",now)
+            ReflectionHelpers.setField(owner,"toneCapacity",ToneLabController.Capacity(512,true))
+            draws.addAndGet(60)
+            submits.addAndGet(60)
+            owner.observeFsrPerformance(now,good,true)
+        }
+        try {
+            owner.layout(0,0,1920,1080)
+            ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
+            ReflectionHelpers.setField(owner,"renderer",OutputSurfaceViewRenderer(activity.get()))
+            ReflectionHelpers.setField(owner,"devicePolicy",DevicePerformancePolicy(false))
+            val preset=ImageProfiles.apply(PlaybackSettings(imageLab=ImageLabSettings()), ImageProfile.FSR)
+            owner.setAutomaticFilters(preset)
+            owner.setImageTreatment(preset.imageTreatment)
+            owner.setFsr(preset.fsr,preset.fsrSharpness)
+            tick(8)
+            assertEquals(25,drawer.fsrDetailStrength)
+            assertTrue(owner.liveImageStatus().contains("25%"))
+            assertEquals(25,drawer.treatment.temporal)
+            ReflectionHelpers.setField(owner,"interpolationSession",true)
+            tick(1)
+            assertEquals(0,drawer.treatment.temporal)
+            assertEquals(0,drawer.fsrDetailStrength)
+            assertFalse(owner.liveImageStatus().contains("25%"))
+            ReflectionHelpers.setField(owner,"interpolationSession",false)
+            val manual=preset.copy(reconstruction=ReconstructionSettings(automaticStrength=false),autoFilters=false)
+            owner.setAutomaticFilters(manual)
+            owner.setReconstruction(manual.reconstruction)
+            tick(10)
+            assertEquals(0,drawer.fsrDetailLevel)
+            assertEquals(0,drawer.treatment.temporal)
         } finally {
             runBlocking { owner.release() }
             activity.pause().stop().destroy()
@@ -288,7 +592,7 @@ class FsrOutputSurfaceTest {
         fun sample(count: Int, frames: Long) {
             repeat(count) {
                 val now = android.os.SystemClock.elapsedRealtime()
-                ReflectionHelpers.setField(owner,"lastToneMemoryCheck",now)
+                ReflectionHelpers.setField(owner,"lastVideoMemoryCheck",now)
                 ReflectionHelpers.setField(owner,"toneCapacity",ToneLabController.Capacity(512,true))
                 draws.addAndGet(frames)
                 submissions.addAndGet(frames)
@@ -328,6 +632,66 @@ class FsrOutputSurfaceTest {
         } finally {
             runBlocking { owner.release() }
             c.pause().stop().destroy()
+        }
+    }
+
+    @Test fun pendingPixelCopyCannotHoldShutdownOrRecycleWhileAndroidIsWriting() = runTest {
+        for (cancel in listOf(true, false)) {
+            val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+            lateinit var callback: android.view.PixelCopy.OnPixelCopyFinishedListener
+            val job = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                val failure = runCatching { awaitSurfaceCopy(bitmap) { callback = it } }.exceptionOrNull()
+                if (cancel) assertTrue(failure is kotlinx.coroutines.CancellationException)
+                else assertEquals("CAPTURE_TIMEOUT", failure?.message)
+            }
+            if (cancel) job.cancel()
+            job.join()
+            assertFalse(bitmap.isRecycled)
+            callback.onPixelCopyFinished(android.view.PixelCopy.SUCCESS)
+            assertTrue(bitmap.isRecycled)
+        }
+    }
+
+    @Test fun onlyASuccessfulPixelCopyTransfersTheBitmapToTheCaller() = runBlocking {
+        fun image() = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val valid = image()
+        assertSame(valid, awaitSurfaceCopy(valid) { it.onPixelCopyFinished(android.view.PixelCopy.SUCCESS) })
+        assertFalse(valid.isRecycled)
+        valid.recycle()
+        val failed = image()
+        assertTrue(runCatching { awaitSurfaceCopy(failed) { it.onPixelCopyFinished(android.view.PixelCopy.ERROR_TIMEOUT) } }.isFailure)
+        assertTrue(failed.isRecycled)
+        val rejected = image()
+        assertTrue(runCatching { awaitSurfaceCopy(rejected) { throw IllegalArgumentException() } }.isFailure)
+        assertTrue(rejected.isRecycled)
+    }
+
+    @Test fun aFailedEglReleaseStillUnregistersItsSurfaceCallback() = runBlocking {
+        for (rejectDispatch in listOf(false, true)) {
+            val view = SurfaceView(org.robolectric.RuntimeEnvironment.getApplication())
+            lateinit var listener: SurfaceHolder.Callback
+            var removals = 0
+            val original = object : SurfaceHolder by view.holder {
+                override fun addCallback(callback: SurfaceHolder.Callback) { listener = callback }
+                override fun removeCallback(callback: SurfaceHolder.Callback) {
+                    assertSame(listener, callback)
+                    removals++
+                }
+            }
+            val egl = object : SurfaceEglRenderer("test") {
+                override fun releaseEglSurface(completion: Runnable) { error("driver stopped") }
+            }
+            val holder = OutputSurfaceHolder(original, destroyWaitMs = 0, releaseOnWorker = {
+                if (rejectDispatch) throw java.util.concurrent.RejectedExecutionException()
+                it.run()
+            }) { fail("Unexpected buffer failure") }
+            holder.addCallback(egl)
+            listener.surfaceDestroyed(original)
+            assertTrue(runCatching { holder.retireEglSurface() }.isFailure)
+            holder.retireEglSurface()
+            assertEquals(1, removals)
+            assertNull(holder.eglRenderer)
+            assertFalse(holder.acceptsFrames)
         }
     }
 
@@ -662,5 +1026,19 @@ class RecordingSurfaceShadow: ShadowSurfaceView() {
             override fun getSurfaceFrame()=android.graphics.Rect(0,0,lastSize?.width ?: 1920,lastSize?.height ?: 1080)
         }
         return recordingHolder
+    }
+}
+
+@Implements(android.os.PowerManager::class)
+class CountingPowerShadow : org.robolectric.shadows.ShadowPowerManager() {
+    var thermalReads = 0
+    var energyReads = 0
+    @Implementation override fun getCurrentThermalStatus(): Int {
+        thermalReads++
+        return super.getCurrentThermalStatus()
+    }
+    @Implementation override fun isPowerSaveMode(): Boolean {
+        energyReads++
+        return super.isPowerSaveMode()
     }
 }

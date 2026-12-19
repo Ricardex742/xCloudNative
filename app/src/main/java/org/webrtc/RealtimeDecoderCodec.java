@@ -6,9 +6,9 @@ import android.media.MediaCrypto;
 import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Surface;
 import java.nio.ByteBuffer;
-import java.util.LinkedHashMap;
 import java.util.function.Consumer;
 
 /** Configuration hints for the pinned Java decoder; no frame copies or vendor parameters. */
@@ -17,7 +17,8 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
   private final boolean realtime;
   private final boolean lowLatency;
   private final DecoderMeasurements.Inputs inputs;
-  private final LinkedHashMap<Long, Integer> decodeTimes = new LinkedHashMap<>();
+  private final DecoderMeasurements measurements;
+  private final DecoderMeasurements.Timings decodeTimes;
   private final Consumer<String> status;
 
   RealtimeDecoderCodec(MediaCodecWrapper codec, boolean lowLatency, Consumer<String> status) {
@@ -27,6 +28,8 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
   RealtimeDecoderCodec(MediaCodecWrapper codec, boolean realtime, boolean lowLatency, Consumer<String> status,
       DecoderMeasurements measurements) {
     this.codec = codec; this.realtime = realtime; this.lowLatency = lowLatency; this.status = status;
+    this.measurements = measurements;
+    this.decodeTimes = measurements == null ? null : new DecoderMeasurements.Timings(32);
     this.inputs = measurements == null ? null : new DecoderMeasurements.Inputs(measurements);
   }
 
@@ -60,11 +63,17 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
   @Override public void flush() {
     codec.flush();
     if (inputs != null) inputs.clear();
-    synchronized (this) { decodeTimes.clear(); }
+    synchronized (this) { if (decodeTimes != null) decodeTimes.clear(); }
   }
   @Override public void stop() { codec.stop(); }
   @Override public void release() { codec.release(); }
-  @Override public int dequeueInputBuffer(long timeoutUs) { return codec.dequeueInputBuffer(timeoutUs); }
+  @Override public int dequeueInputBuffer(long timeoutUs) {
+    if (measurements == null) return codec.dequeueInputBuffer(timeoutUs);
+    long start = SystemClock.elapsedRealtimeNanos();
+    int index = codec.dequeueInputBuffer(timeoutUs);
+    measurements.recordInputWait(SystemClock.elapsedRealtimeNanos() - start, index >= 0);
+    return index;
+  }
   @Override public void queueInputBuffer(int index, int offset, int size, long timeUs, int flags) {
     if (inputs != null && (flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) inputs.queue(timeUs);
     try { codec.queueInputBuffer(index, offset, size, timeUs, flags); }
@@ -74,12 +83,13 @@ final class RealtimeDecoderCodec implements MediaCodecWrapper {
     }
   }
   synchronized Integer frameDecodeMs(long timestampNs) {
-    return decodeTimes.remove(timestampNs / 1000);
+    if (decodeTimes == null) return null;
+    long duration = decodeTimes.take(timestampNs / 1000);
+    return duration < 0 ? null : (int) duration;
   }
 
   private synchronized void rememberDecodeTime(long ptsUs, Integer duration) {
     if (duration == null) return;
-    if (decodeTimes.size() >= 32) decodeTimes.remove(decodeTimes.keySet().iterator().next());
     decodeTimes.put(ptsUs, duration);
   }
 

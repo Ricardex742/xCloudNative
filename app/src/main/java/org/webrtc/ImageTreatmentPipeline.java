@@ -171,7 +171,12 @@ public final class ImageTreatmentPipeline {
           reference().configure(TreatmentOptions.OFF,0,saturation,brightness,contrast,true);
           reference().setFinalDither(false);input(reference(),kind,texture,textures,matrix,fw,fh,x,y,width,height);
         }
-        passes=1;historyValid=false;lab.invalidate();return true;
+        // Comparison can remain on the original for a whole session. Retain
+        // programs for the return, but no stale history or full-size scratch.
+        releaseTargets();
+        lab.showOriginal();
+        if(fsr!=null)fsr.showOriginal();
+        passes=1;neuralStatus="off";return true;
       }
       long pixels=(long)iw*ih;
       if(pixels>3840L*2160 || pixels*12>MAX_BYTES) throw new IllegalStateException("source exceeds treatment memory limit");
@@ -203,12 +208,16 @@ public final class ImageTreatmentPipeline {
         if(b!=null){b.release();b=null;}
         reserve=pixels*(restoreFsr?8:4);
       }
-      boolean labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1,resolve,restart||resetPair);
-      if(!labActive && labNeural) {
-        labNeural=false;reserve=pixels*(8+(wantsHistory?4:0)+(options.neural>0?16:0)+(fsr!=null?4:0))+motionReserve;
-        labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1);
+      // Only the lab's optional neural textures may be dropped. An independent
+      // neural request still needs its full reservation in either case.
+      long spatialBytes=labNeural && options.neural==0 ? reserve-pixels*16 : -1;
+      boolean labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1,resolve,restart||resetPair,spatialBytes);
+      if(labNeural && (!labActive || lab.spatialFallback())) {
+        labNeural=false;
+        if(options.neural==0)neuralStatus=labActive?"spatial fallback (lab budget)":"lab inactive";
       }
       int neuralAmount=Math.max(options.neural,labActive&&labNeural?lab.restoration():0);
+      int labStrength=0;
       boolean wantsNeural=neuralAmount>0 && neuralAvailable(iw,ih);
       if(comparison==2 && !labActive) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
@@ -329,6 +338,7 @@ public final class ImageTreatmentPipeline {
             restorer=labRestorer;
           }
           int strength=Math.max(restoreFsr?reconstructionStrength:0,restoreLab?lab.restoration():0);
+          if(restoreLab)labStrength=strength;
           mergedRestoration=restoreFsr && restoreLab;
           restorer.configure(strength,100,0,100,false);
           // Restore the decoded-size image once. EASU alone resamples it to the presentation size.
@@ -356,12 +366,15 @@ public final class ImageTreatmentPipeline {
         }
       }
       GlUtil.checkNoGLES2Error("image treatment");
+      // A rejected neural pass can fall back to spatial restoration, possibly merged with FSR.
+      boolean neuralLab=labNeural && usedNeural;
+      lab.completed(neuralLab?usedNeuralAmount:labStrength,neuralLab);
       if (options.tone!=0) lastScene=sceneActive?"GPU":"FALLBACK";
       long elapsed=System.nanoTime()-started;totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
       workingBytes=pixels*4*((a!=null?1:0)+(b!=null?1:0)+(history!=null?1:0))+(featureA!=null?pixels*16:0)+lab.bytes()+(motion!=null?64L*36*4:0);
       return true;
     } catch(RuntimeException error) {
-      lastScene="ERROR";
+      lastScene="ERROR";lab.failed();
       broken=true;failure="image treatment rejected: "+error.getClass().getSimpleName();clearErrors();return false;
     } finally {
       for(int unit=0;unit<3;unit++) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0+unit);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0); }
@@ -411,6 +424,7 @@ public final class ImageTreatmentPipeline {
   public boolean didScaleThisFrame() { return usedScaling; }
   public int effectiveTemporal() { return usedTemporal && !broken ? options.temporal : 0; }
   private void releaseMotionTarget(){if(motion!=null)motion.release();motion=null;usedMotion=false;}
+  public ImageLabPipeline.Applied effectiveLab(){return lab.applied();}
   public int effectiveNeural() { return usedNeural && !broken ? usedNeuralAmount : 0; }
   public String diagnostics() {
     return lab.diagnostics()+"\n"+(reconstructionLevel>0?"FSR detail: level="+reconstructionLevel+" | strength="+reconstructionStrength+"% | comparison="+comparison+" | ":"")+String.format(Locale.US,"Treatment: spatial=%s | sharpen=%d | temporal=%s | neural=%s | passes=%d | storage=%.1f MiB | CPU/GL submission=%.2f/%.2f ms (not GPU/display)",
@@ -419,11 +433,19 @@ public final class ImageTreatmentPipeline {
         (options.tone!=0?" | SDR_SCENE/"+lastScene:"")+
         " | motion="+(usedMotion?motionStatus:"off/local")+" | merged restoration="+mergedRestoration+(failure==null?"":" | "+failure);
   }
+  private void releaseTargets() {
+    if(a!=null)a.release();
+    if(b!=null)b.release();
+    if(history!=null)history.release();
+    a=b=history=null;
+    releaseFeatures();releaseMotionTarget();
+    historyValid=false;resetResolve=true;workingBytes=0;
+  }
   public void release() {
     if(closed)return;closed=true;
-    if(a!=null)a.release();if(b!=null)b.release();if(history!=null)history.release();releaseFeatures();
+    releaseTargets();
     lab.release();if(labRestorer!=null)labRestorer.release();
-    releaseMotionTarget();if(motionPass!=null)motionPass.shader.release();
+    if(motionPass!=null)motionPass.shader.release();
     if (meter!=null) meter.release();
     copy.release();spatial.release();
     if(reference!=null)reference.release();if(finishing!=null)finishing.release();

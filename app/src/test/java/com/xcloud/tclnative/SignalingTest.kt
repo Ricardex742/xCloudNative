@@ -847,4 +847,182 @@ class SignalingTest {
             client.stop()
         }
     }
+
+    @Test fun cancellingCloudPlayStillDeletesTheLateAllocationBeforeAnotherLaunch() = runBlocking {
+        val original = server.dispatcher
+        val posted = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/v5/sessions/cloud/play" && !posted.isCompleted) {
+                    requests.add(request)
+                    posted.complete(Unit)
+                    return response("""{"sessionPath":"/session"}""").setBodyDelay(250, TimeUnit.MILLISECONDS)
+                }
+                return original.dispatch(request)
+            }
+        }
+        val client = signaling()
+        val job = launch { client.startAndConnectWebRtcSession("real-id", peer) {} }
+        withTimeout(3_000) { posted.await() }
+        withTimeout(3_000) { job.cancelAndJoin() }
+        client.stop()
+        assertTrue(job.isCancelled)
+        assertEquals(listOf("POST", "DELETE"), requests.map { it.method })
+        assertEquals("/session", requests.last().path)
+        client.startAndConnectWebRtcSession("real-id", peer) {}.getOrThrow()
+        client.stop()
+        assertEquals(2, requests.count { it.method == "DELETE" })
+    }
+
+    @Test fun aCancelledPlayWithNoReplyIsBoundedAndNeverRetriesBlindly() = runBlocking {
+        val posted = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests.add(request)
+                posted.complete(Unit)
+                return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val client = XCloudSignalingClient(XCloudSession("test", server.url("/").toString(), "hash"),
+            OkHttpClient.Builder().proxy(Proxy.NO_PROXY).callTimeout(20, TimeUnit.SECONDS).build())
+        val job = launch { client.startAndConnectWebRtcSession("real-id", peer) {} }
+        withTimeout(3_000) { posted.await() }
+        withTimeout(4_000) { job.cancelAndJoin(); client.stop() }
+        assertTrue(job.isCancelled)
+        assertEquals(listOf("POST"), requests.map { it.method })
+    }
+
+    @Test fun aLatePlayRejectionCannotRefreshCredentialsOrStartAnotherSessionAfterCancel() = runBlocking {
+        val posted = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests.add(request)
+                posted.complete(Unit)
+                return response("{}", 401).setBodyDelay(200, TimeUnit.MILLISECONDS)
+            }
+        }
+        var renewals = 0
+        val client = XCloudSignalingClient(XCloudSession("test", server.url("/").toString(), "hash"),
+            OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build(), renewCloudAuthorization = { renewals++; it })
+        val job = launch { client.startAndConnectWebRtcSession("real-id", peer) {} }
+        withTimeout(3_000) { posted.await() }
+        withTimeout(3_000) { job.cancelAndJoin() }
+        assertEquals(0, renewals)
+        assertEquals(listOf("POST"), requests.map { it.method })
+    }
+
+    private fun interceptPoll(path: String, fault: (Int) -> MockResponse?): AtomicInteger {
+        val original = server.dispatcher
+        val calls = AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method=="GET" && request.path==path) {
+                    fault(calls.incrementAndGet())?.let { return it }
+                }
+                return original.dispatch(request)
+            }
+        }
+        return calls
+    }
+
+    @Test fun retryableStateReadKeepsAllocationAndHonorsRetryAfter() = runBlocking {
+        val calls = interceptPoll("/session/state") {
+            if (it==1) response("{}",429).setHeader("Retry-After","2") else null
+        }
+        val client = signaling()
+        assertTrue(client.startAndConnectWebRtcSession("real-id",peer) {}.isSuccess)
+        assertEquals(3,calls.get())
+        assertEquals(3500L,now)
+        assertEquals(1,requests.count { it.path=="/v5/sessions/cloud/play" })
+        assertEquals(1,requests.count { it.path=="/session/connect" })
+        client.stop()
+    }
+
+    @Test fun transientAnswerReadDoesNotPostADuplicateOffer() = runBlocking {
+        val calls = interceptPoll("/session/sdp") { if (it<3) response("{}",503) else null }
+        val client = signaling()
+        assertTrue(client.startAndConnectWebRtcSession("real-id",peer) {}.isSuccess)
+        assertEquals(3,calls.get())
+        assertEquals(1,requests.count { it.path=="/session/sdp" && it.method=="POST" })
+        assertEquals(1,requests.count { it.path=="/v5/sessions/cloud/play" })
+        client.stop()
+    }
+
+    @Test fun retryAfterBeyondTheRemainingQueueBudgetIsNotShortened() = runBlocking {
+        val calls = interceptPoll("/session/state") {
+            response("{}",503).setHeader("Retry-After","2")
+        }
+        val client = signaling(queueTimeout=1_900)
+        val error = client.startAndConnectWebRtcSession("real-id",peer) {}.exceptionOrNull()
+        assertEquals(503,(error as com.xcloud.tclnative.net.CloudHttpException).status)
+        assertEquals(1,calls.get())
+        assertEquals(0L,now)
+        assertEquals(1,requests.count { it.method=="DELETE" })
+    }
+
+    @Test fun unauthorizedAnswerIsTerminalEvenAfterNetworkFailure() = runBlocking {
+        val calls = interceptPoll("/session/ice") { response("{}",if (it==1) 502 else 401) }
+        val client = signaling()
+        val error = client.startAndConnectWebRtcSession("real-id",peer) {}.exceptionOrNull()
+        assertEquals(401,(error as com.xcloud.tclnative.net.CloudHttpException).status)
+        assertEquals(2,calls.get())
+        assertEquals(1,requests.count { it.method=="DELETE" })
+        assertTrue(client.startupDiagnostics().contains("SESSION_READ/retries=1; recovered=0; last=ICE_REMOTE"))
+    }
+
+    @Test fun socketInterruptionDuringIceReadRecoversWithTheSameSession() = runBlocking {
+        val calls = AtomicInteger()
+        val client = XCloudSignalingClient(
+            XCloudSession("test-token",server.url("/").toString(),"hash",transferToken="console-token"),
+            OkHttpClient.Builder().proxy(Proxy.NO_PROXY).addInterceptor { chain ->
+                val req=chain.request()
+                if (req.method=="GET" && req.url.encodedPath=="/session/ice" && calls.incrementAndGet()==1)
+                    throw java.net.SocketException("network changed")
+                chain.proceed(req)
+            }.build(),{now+=it},{now})
+        assertTrue(client.startAndConnectWebRtcSession("real-id",peer) {}.isSuccess)
+        assertEquals(2,calls.get())
+        assertTrue(client.startupDiagnostics().contains("SESSION_READ/retries=1; recovered=1; last=ICE_REMOTE"))
+        assertEquals(1,requests.count { it.method=="POST" && it.path=="/session/ice" })
+        client.stop()
+    }
+
+    @Test fun signalingReportsConnectedFamilyAndSeparatesReusedSocketsFromConnects() = runBlocking {
+        val client = signaling()
+        assertTrue(client.startAndConnectWebRtcSession("real-id",peer) {}.isSuccess)
+        val report = client.dnsDiagnostics()
+        assertTrue(report,report.contains("SIGNAL_HTTP/last=IPv"))
+        assertTrue(report,report.contains("endpoint_changes=0"))
+        assertTrue(report,report.contains("connects=1;"))
+        assertFalse(report.contains("127.0.0.1"))
+        assertFalse(report.contains("localhost"))
+        assertFalse(report.contains("test-token"))
+        assertFalse(report.contains("/session"))
+        client.stop()
+    }
+
+    @Test fun signalingEndpointChangesArePrivateAndTheProxyIsNotTheXboxAddress() {
+        val trace = com.xcloud.tclnative.signaling.SignalingRouteTrace()
+        val first = java.net.InetAddress.getByName("192.0.2.2")
+        val next = java.net.InetAddress.getByName("192.0.2.3")
+        val six = java.net.InetAddress.getByName("2001:db8::2")
+        listOf(first, first, next, six).forEach { trace.acquired(it,false) }
+        val report = trace.diagnostics()
+        assertTrue(report, report.contains("last=IPv6; acquisitions=4; endpoint_changes=2"))
+        assertFalse(report.contains("192.0.2"))
+        assertFalse(report.contains("2001:"))
+        trace.acquired(first,true)
+        assertTrue(trace.diagnostics().contains("last=PROXY; acquisitions=5; endpoint_changes=2"))
+    }
+
+    @Test fun persistentIceReadFailureHasOnlyTwoRetriesAndOneCleanup() = runBlocking {
+        val calls = interceptPoll("/session/ice") { response("{}",504) }
+        val client = signaling()
+        val error = client.startAndConnectWebRtcSession("real-id",peer) {}.exceptionOrNull()
+        assertEquals(504,(error as com.xcloud.tclnative.net.CloudHttpException).status)
+        assertEquals(3,calls.get())
+        assertEquals(1,requests.count { it.method=="POST" && it.path=="/session/ice" })
+        assertEquals(1,requests.count { it.method=="DELETE" })
+        assertFalse(events.contains("ready"))
+    }
 }

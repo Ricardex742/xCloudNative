@@ -116,17 +116,30 @@ public final class LowLatencyDecoderFactory implements VideoDecoderFactory {
 
   private VideoDecoder createDirectDecoder(VideoCodecInfo codec) {
     if (!direct.available()) return null;
-    if (!codec.getName().equalsIgnoreCase("H264") || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+    if (!codec.getName().equalsIgnoreCase("H264")) {
       direct.fail("CODEC_UNSUPPORTED");
       return null;
     }
     try {
       VideoDecoder candidate = hardware.createDecoder(codec);
       if (candidate != null) {
-        String name = candidate.getImplementationName();
+        String name;
+        try { name = candidate.getImplementationName(); }
+        finally { candidate.release(); }
         MediaCodecInfo chosen = codecInfo(name);
-        if (chosen != null && chosen.isHardwareAccelerated()) {
-          status.accept("DIRECT_CODEC/" + name);
+        if (chosen != null && HardwareCodecSupport.directAvcCandidate(chosen)) {
+          // Declarations for 60 fps are often incomplete on older TVs. Let the
+          // actual stream and Surface decide instead of rejecting slower sources.
+          String declared = "unknown";
+          try {
+            MediaCodecInfo.VideoCapabilities video = chosen.getCapabilitiesForType("video/avc").getVideoCapabilities();
+            if (video != null && width > 0 && height > 0) {
+              declared = Boolean.toString(video.areSizeAndRateSupported(width, height, 60.0));
+            }
+          } catch (RuntimeException unavailable) { /* best-effort diagnostic */ }
+          status.accept("DIRECT_CODEC/" + name + " identification=" +
+              (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? "ANDROID" : "LEGACY") +
+              " declared_" + width + "x" + height + "_60=" + declared);
           return new RecoverableVideoDecoder(
               () -> new DirectSurfaceVideoDecoder(name, direct, measurements), null, recovery);
         }

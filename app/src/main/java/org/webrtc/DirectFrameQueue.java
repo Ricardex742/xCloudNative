@@ -1,0 +1,123 @@
+package org.webrtc;
+
+/**
+ * Correlates MediaCodec timestamps with WebRTC timestamps. This holds metadata only,
+ * never pixels. One decode producer, one output consumer, occasional diagnostic reads.
+ */
+final class DirectFrameQueue {
+  static final int CAPACITY = 128;
+  private static final long GAP_NS = 250_000_000L;
+  private static final long STALL_NS = 1_800_000_000L;
+  private static final long LATE_NS = 50_000_000L;
+
+  static final class Frame {
+    long captureNs;
+    long ageNs;
+    boolean checkForNewer;
+  }
+
+  private final long[] pts = new long[CAPACITY];
+  private final long[] capture = new long[CAPACITY];
+  private final long[] queued = new long[CAPACITY];
+  private int head, count, peak;
+  private long lastAttemptNs = -1, waitingSinceNs = -1, noSlotSinceNs = -1;
+  private long outputs, totalNs, maxNs, superseded, noInput, evicted, unmatched;
+
+  // No wall-clock timeout while the network is quiet. Also catch a codec which
+  // stops returning input slots after accepting the first access units.
+  synchronized String stallReason(long nowNs) {
+    if (lastAttemptNs < 0 || nowNs - lastAttemptNs > GAP_NS) waitingSinceNs = noSlotSinceNs = -1;
+    lastAttemptNs = nowNs;
+    if (noSlotSinceNs >= 0 && nowNs - noSlotSinceNs >= STALL_NS) return "NO_CODEC_INPUT";
+    if (count == 0) return null;
+    if (waitingSinceNs < 0) waitingSinceNs = nowNs;
+    return nowNs - waitingSinceNs >= STALL_NS ? "NO_CODEC_OUTPUT" : null;
+  }
+
+  synchronized void queue(long ptsUs, long captureNs, long nowNs) {
+    if (count == CAPACITY) {
+      head = (head + 1) % CAPACITY;
+      count--;
+      evicted++;
+    }
+    int slot = (head + count) % CAPACITY;
+    pts[slot] = ptsUs;
+    capture[slot] = captureNs;
+    queued[slot] = nowNs;
+    noSlotSinceNs = -1;
+    if (waitingSinceNs < 0) waitingSinceNs = nowNs;
+    peak = Math.max(peak, ++count);
+  }
+
+  synchronized boolean take(long ptsUs, long nowNs, Frame frame) {
+    if (count == 0) {
+      unmatched++;
+      return false;
+    }
+    // Keep the normal FIFO path constant regardless of queue depth.
+    if (pts[head] == ptsUs) {
+      read(head, nowNs, count > 1, frame);
+      head = (head + 1) % CAPACITY;
+    } else if (!takeReordered(ptsUs, nowNs, frame)) {
+      unmatched++;
+      return false;
+    }
+    count--;
+    waitingSinceNs = -1;
+    outputs++;
+    totalNs += frame.ageNs;
+    maxNs = Math.max(maxNs, frame.ageNs);
+    return true;
+  }
+
+  private void read(int slot, long nowNs, boolean hasLater, Frame frame) {
+    frame.captureNs = capture[slot];
+    frame.ageNs = nowNs - queued[slot];
+    frame.checkForNewer = frame.ageNs >= LATE_NS && hasLater;
+  }
+
+  private boolean takeReordered(long ptsUs, long nowNs, Frame frame) {
+    // Codec PTS are unique. Start at the recent end: some inputs never get an
+    // output. Keep earlier entries for reordering and move only the shorter side.
+    for (int offset = count - 1; offset > 0; offset--) {
+      int slot = (head + offset) % CAPACITY;
+      if (pts[slot] != ptsUs) continue;
+      read(slot, nowNs, offset + 1 < count, frame);
+      if (offset < count / 2) {
+        for (int i = offset; i > 0; i--) copy(i - 1, i);
+        head = (head + 1) % CAPACITY;
+      } else {
+        for (int i = offset; i < count - 1; i++) copy(i + 1, i);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private void copy(int from, int to) {
+    int src = (head + from) % CAPACITY;
+    int dst = (head + to) % CAPACITY;
+    pts[dst] = pts[src];
+    capture[dst] = capture[src];
+    queued[dst] = queued[src];
+  }
+
+  synchronized void superseded() { superseded++; }
+  synchronized void inputTimeout() {
+    if (noSlotSinceNs < 0) noSlotSinceNs = lastAttemptNs;
+    noInput++;
+  }
+
+  synchronized void clear() {
+    head = count = 0;
+    lastAttemptNs = waitingSinceNs = noSlotSinceNs = -1;
+  }
+
+  synchronized String diagnostics() {
+    return "pending=" + count + " peak=" + peak + " outputs=" + outputs
+        + " mean_us=" + (outputs == 0 ? "n/d" : totalNs / outputs / 1000)
+        + " max_us=" + (outputs == 0 ? "n/d" : maxNs / 1000)
+        + " superseded=" + superseded + " input_timeouts=" + noInput
+        + " evicted=" + evicted + " unmatched=" + unmatched;
+  }
+}

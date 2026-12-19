@@ -218,4 +218,56 @@ class RecoverableVideoDecoderTest {
         assertEquals(1, allocated)
         assertEquals(1, hardware.releases)
     }
+
+    @Test fun failedInitializationCannotForwardLateFrames() {
+        val broken = Decoder(initResult = VideoCodecStatus.ERROR)
+        val decoder = RecoverableVideoDecoder({ broken }, null, DecoderRecoveryController())
+        var forwarded = 0
+        assertEquals(VideoCodecStatus.ERROR, decoder.initDecode(settings) { _, _, _ -> forwarded++ })
+        broken.callback!!.onDecodedFrame(null, 1, 0)
+        decoder.release()
+        assertEquals(0, forwarded)
+        assertEquals(1, broken.releases)
+    }
+
+    @Test fun aTimedOutDecoderIsNotFedMoreDeltasWhileWaitingForTheRecoveryKeyframe() {
+        val broken = Decoder(decodeResult = VideoCodecStatus.TIMEOUT)
+        val normal = Decoder()
+        val decoder = RecoverableVideoDecoder({ broken }, { normal }, DecoderRecoveryController())
+        decoder.initDecode(settings, callback)
+        repeat(12) { decoder.decode(image(false), info) }
+        assertEquals(1, broken.frames)
+        assertEquals(0, normal.frames)
+        assertEquals(VideoCodecStatus.OK, decoder.decode(image(true), info))
+        assertEquals(1, normal.frames)
+        decoder.release()
+    }
+
+    @Test fun fallbackReceivesTheOriginalKeyframeRangeEvenWhenTheFirstDecoderConsumedIt() {
+        val first = object : VideoDecoder by Decoder() {
+            override fun decode(image: EncodedImage, info: VideoDecoder.DecodeInfo): VideoCodecStatus {
+                image.buffer.get()
+                image.buffer.clear()
+                return VideoCodecStatus.ERROR
+            }
+        }
+        val second = object : VideoDecoder by Decoder() {
+            override fun decode(image: EncodedImage, info: VideoDecoder.DecodeInfo): VideoCodecStatus {
+                assertEquals(1, image.buffer.position())
+                assertEquals(2, image.buffer.limit())
+                assertEquals(73, image.buffer.get().toInt())
+                return VideoCodecStatus.OK
+            }
+        }
+        val decoder = RecoverableVideoDecoder({ first }, { second }, DecoderRecoveryController())
+        val bytes = ByteBuffer.allocateDirect(4)
+        bytes.put(1, 73)
+        bytes.position(1)
+        bytes.limit(2)
+        val idr = EncodedImage.builder().setBuffer(bytes, null).setEncodedWidth(1920).setEncodedHeight(1080)
+            .setFrameType(EncodedImage.FrameType.VideoFrameKey).createEncodedImage()
+        decoder.initDecode(settings, callback)
+        assertEquals(VideoCodecStatus.OK, decoder.decode(idr, info))
+        decoder.release()
+    }
 }

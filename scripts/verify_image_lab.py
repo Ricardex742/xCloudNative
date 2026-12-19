@@ -270,6 +270,29 @@ verify(all(flat[i:i+3] == [128,128,255] for i in range(0,len(flat),4)),
 display_prefix = '#define FG_DISPLAY_LIMIT 1\n'
 packed = program('fg-signature.frag', display_prefix)
 limit_midpoint = program('fg-interpolate.frag', display_prefix)
+# A moving red marker can uncover green with the same luma. Supply a deliberately
+# overconfident stationary field. Even single-pixel particles must not leave a
+# trail or inherit the previous color when luminance alone would accept a blend.
+def markers(shift):
+    pixels = []
+    for y in range(h):
+        for x in range(w):
+            u = x - shift
+            red = (12 <= u < 40 and 10 <= y < 46) or (u + 11*y) % 73 == 0
+            pixels.extend((255, 0, 0, 255) if red else (0, 130, 0, 255))
+    return pixels
+
+stationary_vectors = texture([128, 128, 255, 255] * (32*18), 32, 18)
+layers = [markers(shift) for shift in (0, 24)]
+textures = [texture(layer, w, h) for layer in layers]
+for midpoint in (interpolate, limit_midpoint):
+    for i in (0, 1):
+        for hud_mode in (0, 1, 2):
+            _, out = draw(midpoint, {'history_tex': textures[1-i], 'source': textures[i],
+                                     'flow_forward': stationary_vectors, 'flow_backward': stationary_vectors},
+                          w, h, {'frame_size': (w,h), 'protection': hud_mode})
+            verify(max(abs(x-y) for x,y in zip(out, layers[i])) <= 1,
+                   'Color from a previous marker crossed a same-luma occlusion')
 for source in (ta, tb, small_a, small_b):
     _, plain = draw(signature, {'source': source}, 32, 18)
     _, cells = draw(packed, {'source': source}, 8, 18)

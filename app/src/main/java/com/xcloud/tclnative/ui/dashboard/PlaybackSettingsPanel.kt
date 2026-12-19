@@ -79,7 +79,7 @@ class PlaybackSettingsPanel(
     private val gameImageScope: (() -> Boolean)? = null,
     private val switchImageScope: (() -> Unit)? = null,
     private val imageStatus: (() -> String)? = null,
-    private val originalPreview: (() -> Boolean)? = null,
+    private val comparisonPreview: () -> ImageComparison? = { null },
     private val soundOptions: ((() -> Unit) -> Unit)? = null,
     private val screenOptions: (() -> Unit)? = null,
     private val phonePad: (() -> Unit)? = null,
@@ -101,12 +101,13 @@ class PlaybackSettingsPanel(
     private fun returnToImage() { open(imagePage) }
     private var gyroBack: () -> Unit = { showControls() }
     private var appearanceBack: (() -> Unit)?=null
-    private fun directOutput(value: PlaybackSettings) = liveDirectOutput ?: (Build.VERSION.SDK_INT >= 29 && value.tryDirectOutput)
+    private fun directOutput(value: PlaybackSettings) = liveDirectOutput ?: value.tryDirectOutput
     private fun directNotice() = UiText.text("A Saída direta usa H.264 por hardware e prioriza o menor atraso. Os filtros salvos ficam inativos.")
     private fun toneHelp() = UiText.text("Simulações em SDR. Dolby Vision Bright abre as sombras para salas claras. Dolby Vision Dark dá mais profundidade à noite. Ambos usam tons quentes. HDR10+ ajusta contraste e cor por cena.")
     private fun compatibility(value: PlaybackSettings)=(liveVideoMode ?: value.videoMode)==VideoMode.COMPATIBILITY
     private fun resetImageLab(value: PlaybackSettings)=if(liveVideoMode==null) ImageLabSettings()
-        else ImageLabSettings(frameGeneration=value.imageLab.frameGeneration)
+        else value.imageLab.copy(enabled=false,restoration=35,protection=HudProtection.AUTO,
+            supersampling=ImageSupersampling.OFF,comparison=ImageComparison.PROCESSED,neural=false,autoToneLab=true,autoLab=true)
     private fun enter(page: SettingsPage) { currentPage=page;onPageEntered(page) }
     fun open(page: SettingsPage): ConsoleDialog = when(page) {
         SettingsPage.ROOT -> show();SettingsPage.VIDEO -> showVideo();SettingsPage.IMAGE -> showImage();SettingsPage.APPEARANCE -> showAppearance()
@@ -218,6 +219,10 @@ class PlaybackSettingsPanel(
                 UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showVideo() } }
         }
         addSection(UiText.text("Testes de desempenho"), body, ConsoleGlyph.SPEED)
+        if (directSelected) addTrial(UiText.text("MediaCodec assíncrono"), value.tryAsyncDirectDecoder,
+            UiText.text("Saída direta — experimental")) {
+            save(value, value.copy(tryAsyncDirectDecoder = !value.tryAsyncDirectDecoder)) { showVideo() }
+        }
         addTrial(UiText.text("Decoder H.264 alternativo"), value.tryAlternateDecoder,
             UiText.text("Requer H.264 e o modo Adaptativo.")) {
             save(value, value.copy(tryAlternateDecoder = !value.tryAlternateDecoder)) { showVideo() }
@@ -392,7 +397,8 @@ class PlaybackSettingsPanel(
                 body.addView(text(scopeLabel(serviceDefault(true)), 18, color = DashboardTheme.muted))
             }
             if (!direct && !compatible && toggleOriginal != null) {
-                val target = if (originalPreview?.invoke() == true) ImageProfiles.label(value) else ImageProfile.ORIGINAL.label
+                val next = value.nextComparisonPreview(comparisonPreview()) ?: value.effectiveImageComparison()
+                val target = if (next == ImageComparison.PROCESSED) ImageProfiles.label(value) else next.label
                 addMenuItem(ConsoleGlyph.IMAGE, "⇄ $target") { toggleOriginal.invoke(); showUpscaling() }
             }
             if(live) addMenuItem(ConsoleGlyph.DISPLAY,UiText.text("Proporção: {0}",UiText.nested(value.aspect.label))) { chooseAspect { showUpscaling() } }
@@ -437,9 +443,8 @@ class PlaybackSettingsPanel(
         enter(imagePage)
         val value=store.read()
         return choices(UiText.text("Comparação da imagem"),UiText.text("Compara o mesmo quadro com e sem tratamento, mantendo as cores e o enquadramento. Dividida mostra o original à esquerda. A comparação suspende a geração de quadros até a próxima partida. O custo de meia tela não representa o de tela inteira."),
-            ImageComparison.entries.map {it.label to (it==value.effectiveImageComparison())},onReturn) {
-            save(value,value.copy(imageComparison=ImageComparison.entries[it],
-                imageLab=value.imageLab.copy(comparison=ImageComparison.PROCESSED)),onReturn)
+            ImageComparison.entries.map {it.label to (it == (comparisonPreview() ?: value.effectiveImageComparison()))},onReturn) {
+            save(value, value.withImageComparison(ImageComparison.entries[it]), onReturn)
         }
     }
     private fun appendImage(dialog: ConsoleDialog, value: PlaybackSettings) = with(dialog) {
@@ -468,7 +473,7 @@ class PlaybackSettingsPanel(
             UiText.text("Intensidade: {0}%",UiText.nested(ImageProfiles.intensity(value)))) { chooseImageIntensity(::returnToImage) }
         addSimpleSharpness(value, ::returnToImage)
         addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cores da imagem")) { showImageAdjustments() }
-        addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested(value.effectiveImageComparison().label))) {
+        addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Comparação: {0}",UiText.nested((comparisonPreview() ?: value.effectiveImageComparison()).label))) {
             chooseGlobalComparison(::returnToImage)
         }
 
@@ -497,24 +502,22 @@ class PlaybackSettingsPanel(
         addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Método de nitidez: {0}",UiText.nested(sharpeningName(value)))) { chooseSharpeningMethod() }
         if (mode == FsrMode.FSR1) {
             addMenuItem(ConsoleGlyph.SPEED,UiText.text("Qualidade do processamento: {0}",UiText.nested(value.reconstruction.quality.label))) { chooseReconstructionQuality() }
-            addMenuItem(ConsoleGlyph.SLIDERS,UiText.text("Intensidade dos detalhes: {0}%",UiText.nested(value.reconstruction.strength))) { chooseReconstructionStrength() }
+            addMenuItem(ConsoleGlyph.SLIDERS,if (value.reconstruction.automaticStrength)
+                UiText.join(UiText.text("Intensidade dos detalhes")," · ",UiText.text("Automático"))
+                else UiText.text("Intensidade dos detalhes: {0}%",UiText.nested(value.reconstruction.strength))) { chooseReconstructionStrength() }
         }
 
         addSection(UiText.text("Filtros e desempenho"), body, ConsoleGlyph.FILTER)
-        val lab = ImageLabPanel(this@PlaybackSettingsPanel.context, store, changed, live = live, back = ::returnToImage)
-        val automatic = value.imageTreatment.toneActive && value.imageLab.autoToneLab
+        val lab = ImageLabPanel(this@PlaybackSettingsPanel.context, store, changed, live = live, preview = comparisonPreview, back = ::returnToImage)
+        val automatic = ImageProfiles.automaticLab(value)
         val status = when {
             automatic -> UiText.text("Automático")
             value.imageLab.enabled -> UiText.text("Ativado")
             else -> UiText.text("Desativado")
         }
         val labTitle = UiText.text("Laboratório de imagem: {0}", UiText.nested(status))
-        if (!live && !automatic && !value.imageLab.enabled) {
-            addSetting(labTitle, UiText.text("Ative o laboratório para configurar a geração de quadros."), ConsoleGlyph.IMAGE) { lab.show() }
-        } else {
-            addMenuItem(ConsoleGlyph.IMAGE, labTitle) { lab.show() }
-            lab.addGeneration(this, value, ::returnToImage)
-        }
+        addMenuItem(ConsoleGlyph.IMAGE, labTitle) { lab.show() }
+        lab.addGeneration(this, value, ::returnToImage)
         val filters = when {
             value.autoFilters -> UiText.text("Automático")
             value.imageTreatment.hasAdditionalFilters -> UiText.text("Ativados")
@@ -665,25 +668,20 @@ class PlaybackSettingsPanel(
     private fun chooseRenderer(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
         val current = store.read()
-        val directSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        val selected = directSupported && current.tryDirectOutput
-        val entries = buildList {
-            add(rendererLabel(false) to !selected)
-            if (directSupported) add(rendererLabel(true) to selected)
-        }
+        val entries = listOf(rendererLabel(false) to !current.tryDirectOutput,
+            rendererLabel(true) to current.tryDirectOutput)
         val dialog = choices(UiText.text("Renderizadores"), UiText.join(
             directNotice(),
             "\n\n", UiText.text("Vale na próxima partida.")), entries) { index ->
             save(current, current.copy(tryDirectOutput = index == 1))
         }
         val activity = context as? android.app.Activity
-        val report = dialog.text("Consultando o decoder H.264…", 18, color = DashboardTheme.muted)
+        val report = dialog.text("H.264…", 18, color = DashboardTheme.muted)
         dialog.body.addView(report)
         val job = CoroutineScope(Dispatchers.Main.immediate).launch {
             val result = when {
-                Build.VERSION.SDK_INT < 29 -> "Saída direta indisponível. Requer Android 10 ou superior."
                 activity?.isInMultiWindowMode == true || activity?.isInPictureInPictureMode == true ->
-                    "Para usar a Saída direta, volte à tela cheia."
+                    UiText.text("Para usar a Saída direta, volte à tela cheia.")
                 else -> withContext(Dispatchers.IO) { directVideoSupport() }
             }
             report.text = result
@@ -692,20 +690,20 @@ class PlaybackSettingsPanel(
         return dialog
     }
 
-    @androidx.annotation.RequiresApi(29)
     private fun directVideoSupport(): String = runCatching {
         val type = android.media.MediaFormat.MIMETYPE_VIDEO_AVC
         val hardware = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { !it.isEncoder && it.isHardwareAccelerated && it.supportedTypes.any { mime -> mime.equals(type, true) } }
-        if (hardware.isEmpty()) return@runCatching "O Android não anunciou decoder H.264 por hardware."
+            .filter { runCatching { org.webrtc.HardwareCodecSupport.directAvcCandidate(it) }.getOrDefault(false) }
+        if (hardware.isEmpty()) return@runCatching UiText.text("Nenhum decoder H.264 de hardware identificado.")
         val modes = listOf(StreamResolution.HD_720, StreamResolution.HD_1080, StreamResolution.QHD_1440)
             .filter { mode -> hardware.any { codec ->
                 runCatching { codec.getCapabilitiesForType(type).videoCapabilities
                     ?.areSizeAndRateSupported(mode.width,mode.height,60.0) == true }.getOrDefault(false)
             } }
-        val sizes = modes.joinToString(" · ") { "${it.height}p" }.ifBlank { "resoluções não informadas" }
-        "H.264 por hardware · 60 FPS declarados · $sizes\nA partida na nuvem confirma a Saída direta. Remote Play exige o Renderizador Nativo."
-    }.getOrDefault("O Android não informou os recursos do decoder.")
+        val sizes = modes.joinToString(" · ") { "${it.height}p" }.ifBlank { "—" }
+        UiText.text("H.264 a 60 FPS segundo o Android · {0}\nA partida confirma a compatibilidade no xCloud e no Remote Play.",
+            UiText.nested(sizes))
+    }.getOrElse { UiText.text("Nenhum decoder H.264 de hardware identificado.") }
 
     private fun sessionCodec(value: PlaybackSettings): VideoCodecMode = when {
         directOutput(value) -> value.forSession().videoCodec
@@ -829,7 +827,11 @@ class PlaybackSettingsPanel(
     private fun chooseReconstructionStrength(): ConsoleDialog {
         enter(imagePage);val value=store.read();val options=value.reconstruction;val levels=listOf(0,25,50,75,100)
         return choices(UiText.text("Intensidade dos detalhes"),UiText.text("Controla o realce antes da ampliação. Em 0%, o FSR aplica apenas a ampliação e a nitidez escolhida."),
-            levels.map { "$it%" to (it==options.strength) }) { save(value,value.copy(reconstruction=options.copy(strength=levels[it]))) }
+            listOf(UiText.text("Automático") to options.automaticStrength) +
+                levels.map { "$it%" to (!options.automaticStrength && it==options.strength) }) {
+            val next=if (it==0) options.copy(automaticStrength=true) else options.copy(strength=levels[it-1],automaticStrength=false)
+            save(value,value.copy(reconstruction=next))
+        }
     }
     fun showTreatment(): ConsoleDialog {
         if (store.read().let { compatibility(it) || directOutput(it) }) return open(imagePage)
@@ -838,7 +840,7 @@ class PlaybackSettingsPanel(
         val plan=filterPlan(value)
         val image=if (value.autoFilters) value.imageTreatment.copy(deband=plan.deband, cleanup=plan.cleanup,
             chroma=plan.chroma, antialias=plan.antialias, temporal=0, neural=0) else value.imageTreatment
-        val help=UiText.text("Automático usa os níveis iniciais do aparelho e pausa os extras se faltar desempenho. Temporal e neural são manuais. Alterar um nível ativa o modo personalizado.")
+        val help=UiText.text("Protege textos e ajusta os detalhes conforme a fluidez, a memória e o aquecimento. Desative o automático para usar seus ajustes salvos.")
         fun level(title: String,current: Int,max: Int=100,change: (ImageTreatmentSettings,Int)->ImageTreatmentSettings) {
             val levels=listOf(0,25,50,75,100).filter { it<=max }
             choices(title,UiText.text("Filtros opcionais. Use intensidades baixas e compare com a imagem original. Temporal pode deixar rastros. A rede neural exige renderização half-float e fonte de até 1080p; o diagnóstico informa quando não há suporte. Compatibilidade desativa o tratamento."),
@@ -862,8 +864,8 @@ class PlaybackSettingsPanel(
             addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Limpeza de compressão: {0}%",UiText.nested(image.cleanup))) { level(UiText.text("Limpeza de compressão"),image.cleanup) { s,n -> s.copy(cleanup=n) } }
             addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cor nas bordas: {0}%",UiText.nested(image.chroma))) { level(UiText.text("Cor nas bordas"),image.chroma) { s,n -> s.copy(chroma=n) } }
             addMenuItem(ConsoleGlyph.FILTER,UiText.text("Antialiasing: {0}%",UiText.nested(image.antialias))) { level("Antialiasing",image.antialias) { s,n -> s.copy(antialias=n) } }
-            addMenuItem(ConsoleGlyph.SPEED,UiText.text("Estabilidade temporal: {0}%",UiText.nested(image.temporal))) { level(UiText.text("Estabilidade temporal"),image.temporal,50) { s,n -> s.copy(temporal=n) } }
-            addMenuItem(ConsoleGlyph.IMAGE,UiText.text("Reconstrução neural: {0}%",UiText.nested(image.neural))) { level(UiText.text("Reconstrução neural"),image.neural) { s,n -> s.copy(neural=n) } }
+            addMenuItem(ConsoleGlyph.SPEED,if (value.autoFilters) UiText.join(UiText.text("Estabilidade temporal")," · ",UiText.text("Automático")) else UiText.text("Estabilidade temporal: {0}%",UiText.nested(image.temporal))) { level(UiText.text("Estabilidade temporal"),image.temporal,50) { s,n -> s.copy(temporal=n) } }
+            addMenuItem(ConsoleGlyph.IMAGE,if (value.autoFilters) UiText.join(UiText.text("Reconstrução neural")," · ",UiText.text("Automático")) else UiText.text("Reconstrução neural: {0}%",UiText.nested(image.neural))) { level(UiText.text("Reconstrução neural"),image.neural) { s,n -> s.copy(neural=n) } }
             addAction(UiText.text("Voltar"), ::returnToImage);setOnCancelListener { returnToImage() };show()
         }
     }

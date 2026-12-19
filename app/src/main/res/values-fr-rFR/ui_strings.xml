@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Débloqué"</string>
     <string name="ui_0fff1ccde9ea237a">"Verrouillé"</string>
     <string name="ui_416b5d8461c1f876">"{0} l’ont débloqué"</string>
-    <string name="ui_b5530fcb2654bb2b">"Compare le DNS système et cinq fournisseurs au lancement. Utilise le plus rapide à répondre aux deux requêtes."</string>
+    <string name="ui_f2478fbbbc85f687">"Le mode adaptatif teste le DNS du système et, si nécessaire, jusqu’à cinq fournisseurs pour trouver le serveur de session. Le choix reste valable cinq minutes au maximum par réseau."</string>
     <string name="ui_5effa1718a78b66c">"Mémoire et dernière fermeture de l’application"</string>
     <string name="ui_a3a97b606731a63c">"Vérification de la mémoire…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Comptes enregistrés"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Désactiver la protection thermique de la génération d’images ?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"L’application pourra continuer à générer des images en cas d’alerte thermique modérée ou grave. L’appareil risque de chauffer davantage, la batterie de se vider plus vite, la cadence de baisser et les commandes de réagir plus lentement. La génération reste suspendue en cas de température critique ou en mode économie d’énergie. Les protections d’Android restent actives."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Désactiver la protection"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"MediaCodec asynchrone"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Repassez en plein écran pour utiliser la sortie directe."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"Aucun décodeur matériel H.264 détecté."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"H.264 à 60 FPS selon Android · {0}\nLancez une session pour vérifier la compatibilité avec xCloud ou Remote Play."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"FPS source"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"FPS cible"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Multiplicateur"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Limite de l’écran"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"Détecte 30 ou 60 FPS et génère au plus une image par paire, dans la limite de l’écran et de 120 FPS. Utilisez la fréquence automatique. Prend effet à la prochaine partie et peut augmenter la latence."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"Si la charge reste élevée, la protection des performances suspend la génération deux secondes puis réessaie."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Suspendue par manque de mémoire jusqu’à la prochaine partie"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Sortie réduite pour assurer la compatibilité. Cible actuelle de {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"En fenêtre, cette partie utilise le rendu natif. La sortie directe nécessite le plein écran."</string>
 </resources>

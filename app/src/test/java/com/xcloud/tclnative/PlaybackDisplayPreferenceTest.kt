@@ -94,7 +94,8 @@ class PlaybackDisplayPreferenceTest {
                 assertEquals(GenerationTarget(mode.targetFps(120f)), target(status))
                 assertEquals(FrameGenerationPhase.POWER_SAVE, target(status,power=true).pause)
                 assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(status,ready=false).pause)
-                if (mode.sourceFps==60) assertEquals(FrameGenerationPhase.WAITING_DISPLAY,target(status,60f).pause)
+                if (mode.detectsSource) assertNull(target(status,60f).pause)
+                else if (mode.sourceFps==60) assertEquals(FrameGenerationPhase.WAITING_DISPLAY,target(status,60f).pause)
                 if (mode==ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY) assertEquals(GenerationTarget(90),target(status,90f))
             }
             for (status in PowerManager.THERMAL_STATUS_CRITICAL..PowerManager.THERMAL_STATUS_SHUTDOWN) {
@@ -116,7 +117,9 @@ class PlaybackDisplayPreferenceTest {
         assertEquals(FrameGenerationPhase.WAITING_DISPLAY, target(60f, moderate).pause)
         assertEquals(FrameGenerationPhase.POWER_SAVE, GenerationTarget.select(auto, 120f, true, true, moderate).pause)
         for (mode in ExperimentalFrameGeneration.entries - auto - ExperimentalFrameGeneration.OFF) {
-            assertEquals(FrameGenerationPhase.THERMAL, GenerationTarget.select(mode, 120f, true, false, moderate).pause)
+            val target = GenerationTarget.select(mode, 120f, true, false, moderate)
+            if (mode.detectsSource) assertEquals(GenerationTarget(90), target)
+            else assertEquals(FrameGenerationPhase.THERMAL, target.pause)
         }
     }
 
@@ -159,9 +162,10 @@ class PlaybackDisplayPreferenceTest {
         val mode = ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
         val settings = PlaybackSettings(imageLab = ImageLabSettings(enabled = true, frameGeneration = mode))
         assertEquals(mode, settings.highRefreshGeneration)
+        assertEquals(mode, settings.copy(imageLab=settings.imageLab.copy(enabled=false)).highRefreshGeneration)
         listOf(settings.copy(tryDirectOutput = true).forSession(), settings.copy(presentationRate = PresentationRate.FPS_60),
             settings.copy(videoMode = VideoMode.COMPATIBILITY), settings.copy(imageComparison = ImageComparison.SPLIT),
-            settings.copy(imageLab = settings.imageLab.copy(enabled = false))).forEach {
+            settings.copy(imageLab = settings.imageLab.copy(destination = com.xcloud.tclnative.settings.GenerationDestination.FPS_60))).forEach {
             assertEquals(ExperimentalFrameGeneration.OFF, it.highRefreshGeneration)
         }
     }

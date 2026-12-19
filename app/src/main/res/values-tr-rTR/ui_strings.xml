@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Açıldı"</string>
     <string name="ui_0fff1ccde9ea237a">"Kilitli"</string>
     <string name="ui_416b5d8461c1f876">"{0} kilidi açtı"</string>
-    <string name="ui_b5530fcb2654bb2b">"Başlangıçta sistem DNS ve beş sağlayıcı karşılaştırılır. Her iki sunucu sorgusuna da yanıt veren en hızlı seçenek kullanılır."</string>
+    <string name="ui_f2478fbbbc85f687">"Uyarlanabilir mod, oturum sunucusunu bulmak için sistem DNS’ini ve gerekirse en fazla beş sağlayıcıyı sınar. Seçim her ağ için en fazla beş dakika geçerlidir."</string>
     <string name="ui_5effa1718a78b66c">"Bellek ve son uygulama çıkışı"</string>
     <string name="ui_a3a97b606731a63c">"Bellek kontrol ediliyor…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Kayıtlı hesaplar"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Kare üretimi için ısı koruması kapatılsın mı?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"Uygulama, orta veya ciddi sıcaklık uyarılarında kare üretmeye devam edebilir. Cihaz daha çok ısınabilir, pil daha hızlı tükenebilir, FPS düşebilir ve komutlar gecikebilir. Kritik sıcaklıkta veya güç tasarrufu açıkken üretim yine duraklatılır. Android korumaları etkin kalır."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Korumayı kapat"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"Eşzamansız MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Doğrudan çıkışı kullanmak için tam ekrana dönün."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"H.264 donanım kod çözücüsü algılanmadı."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"Android tarafından bildirilen 60 FPS H.264 çözünürlükleri · {0}\nxCloud veya Remote Play uyumluluğunu doğrulamak için bir oturum başlatın."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"Kaynak FPS"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"Hedef FPS"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Çarpan"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Ekran sınırı"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"30 veya 60 FPS algılar ve çift başına en fazla bir kare ekler. Ekran hızı ve 120 FPS ile sınırlıdır. Otomatik ekran FPS ayarını kullanın. Sonraki oyunda uygulanır ve gecikmeyi artırabilir."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"Yük yüksek kalırsa performans koruması üretimi iki saniye duraklatır ve yeniden dener."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Yetersiz bellek nedeniyle sonraki oturuma kadar duraklatıldı"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Uyumluluk için çıkış düşürüldü. Geçerli hedef {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"Pencerede bu oturum yerel işleyiciyi kullanır. Doğrudan çıkış tam ekran gerektirir."</string>
 </resources>

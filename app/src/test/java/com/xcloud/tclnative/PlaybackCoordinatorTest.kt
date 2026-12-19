@@ -4,6 +4,8 @@ import com.xcloud.tclnative.diagnostics.PlaybackTimeline.CleanupStage
 import com.xcloud.tclnative.ui.PlaybackCoordinator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -141,5 +143,64 @@ class PlaybackCoordinatorTest {
         playback.start(allocation = "third", prepare = {}) { events += "start third" }
         runCurrent()
         assertEquals(listOf("stop first", "return to catalog", "start third", "stop third"), events)
+    }
+
+    @Test fun repeatedCancellationAndRestartReleaseEachPeerAndAllocationOnce() = runTest {
+        val events = mutableListOf<String>()
+        val playback = playback(clearRenderer = { events += "clear" }, closePeer = { events += it },
+            stopAllocation = { events += it })
+        repeat(20) { n ->
+            playback.start(allocation = "lease $n", prepare = {}) { attempt ->
+                attempt.createPeer { "peer $n" }
+                awaitCancellation()
+            }
+            runCurrent()
+            assertEquals("peer $n", playback.peer)
+            playback.cancel()
+            playback.cancel()
+            runCurrent()
+            assertNull(playback.peer)
+            assertNull(playback.allocation)
+            assertEquals(listOf("clear", "peer $n", "lease $n"), events.takeLast(3))
+        }
+        assertEquals(60, events.size)
+    }
+
+    @Test fun queuedConstructionCannotReviveARetiredTransport() = runTest {
+        val events = mutableListOf<String>()
+        val playback = playback(closePeer = { events += "closed $it" })
+        playback.start(allocation = "session", prepare = {}) { attempt ->
+            val building = launch(start = CoroutineStart.UNDISPATCHED) {
+                attempt.createPeer { events += "built stale"; "stale" }
+                events += "published stale"
+            }
+            attempt.releaseTransport()
+            building.join()
+            assertNull(playback.peer)
+            assertTrue(building.isCancelled)
+            attempt.createPeer { "new" }
+            assertEquals("new", playback.peer)
+        }
+        runCurrent()
+        assertEquals(listOf("closed new"), events)
+    }
+
+    @Test fun retiringDuringTheReturnToMainNeverPublishesTheDisposedPeer() = runTest {
+        val events = mutableListOf<String>()
+        val playback = playback(closePeer = { events += "closed $it" })
+        playback.start(allocation = "session", prepare = {}) { attempt ->
+            val building = launch {
+                val ownerScope = this
+                attempt.createPeer {
+                    ownerScope.launch(start = CoroutineStart.UNDISPATCHED) { attempt.releaseTransport() }
+                    "retired"
+                }
+                events += "published retired"
+            }
+            building.join()
+            assertNull(playback.peer)
+        }
+        runCurrent()
+        assertEquals(listOf("closed retired"), events)
     }
 }

@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Freigeschaltet"</string>
     <string name="ui_0fff1ccde9ea237a">"Gesperrt"</string>
     <string name="ui_416b5d8461c1f876">"{0} haben ihn freigeschaltet"</string>
-    <string name="ui_b5530fcb2654bb2b">"Vergleicht beim Start System-DNS und fünf Anbieter. Verwendet den schnellsten, der beide DNS-Abfragen beantwortet."</string>
+    <string name="ui_f2478fbbbc85f687">"Der adaptive Modus prüft das System-DNS und bei Bedarf bis zu fünf Anbieter, um den Sitzungsserver zu finden. Die Auswahl gilt pro Netzwerk bis zu fünf Minuten."</string>
     <string name="ui_5effa1718a78b66c">"Speicher und letzter App-Abbruch"</string>
     <string name="ui_a3a97b606731a63c">"Speicher wird geprüft…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Gespeicherte Konten"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Hitzeschutz der Bilderzeugung ausschalten?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"Bei mäßigen oder schweren Temperaturwarnungen kann die App weiter Bilder erzeugen. Dadurch können sich das Gerät stärker erwärmen und der Akku schneller entladen. Die Bildrate kann sinken und Eingaben können sich verzögern. Bei kritischer Temperatur oder im Energiesparmodus pausiert die Bilderzeugung weiterhin. Die Schutzfunktionen von Android bleiben aktiv."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Schutz ausschalten"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"Asynchroner MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Wechsle für die direkte Ausgabe in den Vollbildmodus."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"Kein H.264-Hardwaredecoder erkannt."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"H.264 mit 60 FPS laut Android · {0}\nStarte eine Sitzung, um die Kompatibilität mit xCloud oder Remote Play zu prüfen."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"Quell-FPS"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"Ziel-FPS"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Multiplikator"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Bildschirmlimit"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"Erkennt 30 oder 60 FPS und erzeugt bis zu ein Zwischenbild pro Paar, begrenzt auf die Bildwiederholrate und 120 FPS. Automatische Anzeige-FPS verwenden. Gilt ab der nächsten Sitzung und kann die Latenz erhöhen."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"Bleibt die Last hoch, pausiert der Leistungsschutz die Generierung für zwei Sekunden und versucht es erneut."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Wegen Speichermangel bis zur nächsten Sitzung ausgesetzt"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Ausgabe aus Kompatibilitätsgründen reduziert. Aktuelles Ziel ist {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"Im Fenstermodus verwendet diese Sitzung den nativen Renderer. Die direkte Ausgabe erfordert Vollbild."</string>
 </resources>

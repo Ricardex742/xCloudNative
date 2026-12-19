@@ -51,6 +51,14 @@ class LocalIceGathering {
         return snapshot.candidates
     }
 
+    /** Only use one coherent, complete gathering. Never infer a family from an mDNS name. */
+    internal fun singleFamily(): Int? {
+        val current = updates.value
+        if (current.closed || current.gathering != PeerConnection.IceGatheringState.COMPLETE) return null
+        val first = current.candidates.firstOrNull()?.let(IceFamilyPolicy::family) ?: return null
+        return first.takeIf { family -> current.candidates.all { IceFamilyPolicy.family(it) == family } }
+    }
+
     /** Counts and numeric errors only: never include SDP, addresses, STUN URLs or errorText. */
     fun diagnostics(attempt: Int): String {
         val snapshot=updates.value

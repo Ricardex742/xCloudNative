@@ -1,6 +1,8 @@
 package com.xcloud.tclnative.ui
 
+import com.xcloud.tclnative.diagnostics.RenderFailureException
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -9,6 +11,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class PlaybackTransport(val epoch: Int) {
     val firstFrame = CompletableDeferred<Unit>()
     val failure = CompletableDeferred<Exception>()
+
+    // Track arrival is a child coroutine. A renderer exception there would otherwise cancel
+    // the entire owner, including the Xbox session that a reconnect can reuse.
+    suspend fun attachVideo(current: () -> Boolean, attach: suspend () -> Unit) {
+        if (!current()) return
+        try {
+            attach()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (current()) failure.complete(RenderFailureException(error))
+        }
+    }
 
     suspend fun awaitFirstFrame(timeoutMs: Long = 20_000) {
         val opening = epoch == 0

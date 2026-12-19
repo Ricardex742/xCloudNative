@@ -86,7 +86,7 @@ data class PlaybackSettings(
     val presentationPacing: PresentationPacing = PresentationPacing.OFF,
     val reconstruction: ReconstructionSettings = ReconstructionSettings(),
     val audioMode: AudioPlaybackMode = AudioPlaybackMode.STANDARD,
-    val imageLab: ImageLabSettings = ImageLabSettings(),
+    val imageLab: ImageLabSettings = ImageLabSettings(frameGeneration=ExperimentalFrameGeneration.AUTO),
     val imageComparison: ImageComparison = ImageComparison.PROCESSED,
     val gyroSource: GyroSource = GyroSource.DEVICE,
     val matchDisplayMode: Boolean = true,
@@ -100,6 +100,7 @@ data class PlaybackSettings(
     val gyroInvertX: Boolean = false,
     val portraitPlayback: Boolean = false,
     val tryDirectOutput: Boolean = false,
+    val tryAsyncDirectDecoder: Boolean = false,
     // Remember FSR intensity while another preset is active.
     val savedFsrIntensity: Int = 50,
     val neutralOriginal: Boolean = false,
@@ -110,7 +111,7 @@ data class PlaybackSettings(
 
     val highRefreshGeneration: ExperimentalFrameGeneration
         get() = if (!tryDirectOutput && presentationRate == PresentationRate.AUTO &&
-            videoMode != VideoMode.COMPATIBILITY && imageLab.enabled &&
+            videoMode != VideoMode.COMPATIBILITY && imageLab.fpsLimit > 60 &&
             effectiveImageComparison() == ImageComparison.PROCESSED && imageLab.frameGeneration.sourceFps == 60)
             imageLab.frameGeneration else ExperimentalFrameGeneration.OFF
 
@@ -119,6 +120,21 @@ data class PlaybackSettings(
         imageLab.enabled -> imageLab.comparison
         else -> ImageComparison.PROCESSED
     }
+    // Both menus write one preference. Keep reading the old per-lab field until the next selection.
+    fun withImageComparison(mode: ImageComparison) = copy(imageComparison = mode,
+        imageLab = imageLab.copy(comparison = ImageComparison.PROCESSED))
+
+    /** Null ends the temporary comparison and restores even a saved split view. */
+    fun nextComparisonPreview(temporary: ImageComparison?): ImageComparison? = when {
+        temporary != null -> null
+        effectiveImageComparison() == ImageComparison.ORIGINAL -> ImageComparison.PROCESSED
+        else -> ImageComparison.ORIGINAL
+    }
+
+    // Applied to one launch only. Keep the saved renderer, image and codec preferences intact.
+    internal fun forCompatibilityLaunch() = copy(tryDirectOutput = false, tryAsyncDirectDecoder = false,
+        videoMode = VideoMode.COMPATIBILITY, videoCodec = VideoCodecMode.H264_BASELINE)
+
     fun forSession(): PlaybackSettings {
         if (tryDirectOutput) {
             val codec = if (videoCodec == VideoCodecMode.H264_BASELINE) videoCodec else VideoCodecMode.H264
@@ -199,6 +215,19 @@ class PlaybackSettingsStore(context: Context,
     }
     override fun read(): PlaybackSettings {
         val legacy = if (prefs.getBoolean("low_latency_video",true)) VideoMode.LOW_LATENCY else VideoMode.ADAPTIVE
+        val saved = ExperimentalFrameGeneration.entries.firstOrNull {
+            it.name == prefs.getString("image_lab_frame_generation",null)
+        } ?: ExperimentalFrameGeneration.OFF
+        // Old versions gated motion on the laboratory. A disabled legacy choice must stay inactive.
+        val mode = when {
+            !prefs.contains("image_lab_frame_generation") && !prefs.contains("image_lab_enabled") &&
+                !prefs.contains("fsr_mode") -> defaults.imageLab.frameGeneration
+            !prefs.contains("image_lab_generation_destination") && !prefs.getBoolean("image_lab_enabled",false) ->
+                ExperimentalFrameGeneration.OFF
+            saved == ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION -> ExperimentalFrameGeneration.AUTO_30_TO_60
+            saved == ExperimentalFrameGeneration.TRIAL_60_TO_120 -> ExperimentalFrameGeneration.AUTO_60_TO_DISPLAY
+            else -> saved
+        }
         return PlaybackSettings(
             VideoMode.entries.firstOrNull { it.name == prefs.getString("video_mode",null) } ?: legacy,
             StreamResolution.entries.firstOrNull { it.name == prefs.getString("resolution",null) } ?: defaults.resolution,
@@ -228,21 +257,35 @@ class PlaybackSettingsStore(context: Context,
             PresentationPacing.entries.firstOrNull { it.name==prefs.getString("presentation_pacing",null) } ?: PresentationPacing.OFF,
             ReconstructionSettings(
                 ReconstructionQuality.entries.firstOrNull { it.name==prefs.getString("reconstruction_quality",null) } ?: ReconstructionQuality.AUTO,
-                prefs.getInt("reconstruction_strength",defaults.reconstruction.strength)).bounded(),
+                prefs.getInt("reconstruction_strength",defaults.reconstruction.strength),
+                prefs.getBoolean("reconstruction_auto_strength",prefs.getInt("reconstruction_strength",0)==0)).bounded(),
             audioMode = AudioPlaybackMode.entries.firstOrNull { it.name==prefs.getString("audio_mode",null) } ?: AudioPlaybackMode.STANDARD,
             imageLab = ImageLabSettings(prefs.getBoolean("image_lab_enabled",false),prefs.getInt("image_lab_restoration",35),
                 HudProtection.entries.firstOrNull { it.name==prefs.getString("image_lab_protection",null) } ?: HudProtection.AUTO,
                 ImageSupersampling.entries.firstOrNull { it.name==prefs.getString("image_lab_supersampling",null) } ?: ImageSupersampling.OFF,
-                ExperimentalFrameGeneration.entries.firstOrNull { it.name==prefs.getString("image_lab_frame_generation",null) } ?: ExperimentalFrameGeneration.OFF,
+                mode,
                 ImageComparison.entries.firstOrNull { it.name==prefs.getString("image_lab_comparison",null) } ?: ImageComparison.PROCESSED,prefs.getBoolean("image_lab_neural",false),
                 prefs.getBoolean("image_lab_auto_tone",true),
-                generationThermalProtection = prefs.getBoolean("image_lab_generation_thermal_protection",true)).bounded(),
+                generationThermalProtection = prefs.getBoolean("image_lab_generation_thermal_protection",true),
+                autoLab = prefs.getBoolean("image_lab_auto",!prefs.getBoolean("image_lab_enabled",false)),
+                generationPerformanceProtection = prefs.getBoolean("image_lab_generation_performance",
+                    saved != ExperimentalFrameGeneration.TRIAL_30_TO_60_NO_SUSPENSION),
+                destination = GenerationDestination.entries.firstOrNull {
+                    it.name == prefs.getString("image_lab_generation_destination",null)
+                } ?: if (saved == ExperimentalFrameGeneration.TRIAL_60_TO_120) GenerationDestination.FPS_120 else GenerationDestination.DISPLAY,
+                multiplier = GenerationMultiplier.entries.firstOrNull {
+                    it.name == prefs.getString("image_lab_generation_multiplier",null)
+                } ?: GenerationMultiplier.AUTO,
+                customSource = if (mode.custom) mode else ExperimentalFrameGeneration.entries.firstOrNull {
+                    it.custom && !it.name.startsWith("TRIAL_") && it.name == prefs.getString("image_lab_generation_source",null)
+                } ?: ExperimentalFrameGeneration.CUSTOM_AUTO).bounded(),
             imageComparison=ImageComparison.entries.firstOrNull { it.name==prefs.getString("image_comparison_all",null) } ?: ImageComparison.PROCESSED,
             gyroSource=GyroSource.entries.firstOrNull { it.name==prefs.getString("gyro_source",null) } ?: GyroSource.DEVICE,
             matchDisplayMode=prefs.getBoolean("match_display_mode",true),
             tryAlternateDecoder=prefs.getBoolean("try_alternate_decoder",false),
             tryMotionFence=prefs.getBoolean("try_motion_fence",false),
             tryDirectOutput=prefs.getBoolean("try_direct_tv_renderer",false),
+            tryAsyncDirectDecoder=prefs.getBoolean("try_async_direct_decoder",false),
             tryIdleGamepadCadence=prefs.getBoolean("try_idle_gamepad_cadence",false),
             trySkipAudioSamples=prefs.getBoolean("try_skip_audio_samples",false),
             gyroInvertY=prefs.getBoolean("gyro_invert_y",false),
@@ -270,7 +313,14 @@ class PlaybackSettingsStore(context: Context,
             val firstWrite = prefs.all.keys.all { it == "game_hud_migrated" }
             val preservedVertical = if ("gyro_sensitivity" in changes && "gyro_sensitivity_y" !in changes &&
                 !prefs.contains("gyro_sensitivity_y")) mapOf("gyro_sensitivity_y" to read().gyroSensitivityY) else emptyMap()
-            write((if (firstWrite) values(read()) else preservedVertical) + changes)
+            // Snapshot legacy defaults before a lab toggle or strength edit changes their meaning.
+            // Read the current store so a stale editor cannot restore another screen's old settings.
+            val migration = if (!firstWrite && !prefs.contains("image_lab_generation_destination") &&
+                changes.keys.any(::isImageKey)) {
+                values(read()).filterKeys { it.startsWith("image_lab_generation_") ||
+                    it == "image_lab_frame_generation" || it == "image_lab_auto" || it == "reconstruction_auto_strength" }
+            } else emptyMap()
+            write((if (firstWrite) values(read()) else preservedVertical) + migration + changes)
         }
         read()
     }
@@ -296,6 +346,7 @@ class PlaybackSettingsStore(context: Context,
         "try_alternate_decoder" to settings.tryAlternateDecoder,
         "try_motion_fence" to settings.tryMotionFence,
         "try_direct_tv_renderer" to settings.tryDirectOutput,
+        "try_async_direct_decoder" to settings.tryAsyncDirectDecoder,
         "try_idle_gamepad_cadence" to settings.tryIdleGamepadCadence,
         "try_skip_audio_samples" to settings.trySkipAudioSamples,
         "aspect" to settings.aspect.name,
@@ -344,10 +395,16 @@ class PlaybackSettingsStore(context: Context,
         "reconstruction_strength" to settings.reconstruction.strength.coerceIn(0,100),
         "audio_mode" to settings.audioMode.name,
         "image_lab_enabled" to settings.imageLab.enabled,
+        "image_lab_auto" to settings.imageLab.autoLab,
+        "reconstruction_auto_strength" to settings.reconstruction.automaticStrength,
         "image_lab_restoration" to settings.imageLab.restoration.coerceIn(0,100),
         "image_lab_protection" to settings.imageLab.protection.name,
         "image_lab_supersampling" to settings.imageLab.supersampling.name,
         "image_lab_frame_generation" to settings.imageLab.frameGeneration.name,
+        "image_lab_generation_destination" to settings.imageLab.destination.name,
+        "image_lab_generation_multiplier" to settings.imageLab.multiplier.name,
+        "image_lab_generation_source" to settings.imageLab.customSource.name,
+        "image_lab_generation_performance" to settings.imageLab.generationPerformanceProtection,
         "image_lab_generation_thermal_protection" to settings.imageLab.generationThermalProtection,
         "image_lab_comparison" to settings.imageLab.comparison.name,
         "image_lab_neural" to settings.imageLab.neural,

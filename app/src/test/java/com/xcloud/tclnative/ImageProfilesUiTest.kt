@@ -30,7 +30,7 @@ class ImageProfilesUiTest {
             val activity=c.get()
             UiText.apply(activity,AppLanguage.PORTUGUESE)
             val store=PlaybackSettingsStore(activity)
-            store.save(PlaybackSettings())
+            store.save(PlaybackSettings(imageLab=ImageLabSettings()))
             val panel=PlaybackSettingsPanel(activity,store,{},{},{},{})
             panel.showImage()
             click("Perfil de imagem:")

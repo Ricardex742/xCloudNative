@@ -15,12 +15,26 @@ data class DevicePerformancePolicy(val constrainedMemory: Boolean, val compactVi
             return DevicePerformancePolicy(constrained, compactVideo)
         }
 
+        internal fun activityManager(context: Context): ActivityManager? = try {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        } catch (_: RuntimeException) {
+            null
+        }
+
+        internal fun memoryInfo(manager: ActivityManager?): ActivityManager.MemoryInfo? = try {
+            manager?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
+        } catch (_: RuntimeException) {
+            null // Vendor service unavailable. Never infer free memory from an empty reading.
+        }
+
         fun read(context: Context): DevicePerformancePolicy {
-            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                ?: return DevicePerformancePolicy(true)
-            val memory = ActivityManager.MemoryInfo()
-            manager.getMemoryInfo(memory)
-            return forDevice(memory.totalMem, manager.memoryClass, manager.isLowRamDevice)
+            return try {
+                val manager = activityManager(context) ?: return DevicePerformancePolicy(true)
+                val memory = memoryInfo(manager) ?: return DevicePerformancePolicy(true)
+                forDevice(memory.totalMem, manager.memoryClass, manager.isLowRamDevice)
+            } catch (_: RuntimeException) {
+                DevicePerformancePolicy(true)
+            }
         }
     }
 }

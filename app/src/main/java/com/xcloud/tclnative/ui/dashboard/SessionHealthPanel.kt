@@ -53,7 +53,8 @@ internal class SessionHealthPanel(private val context: Context, private val back
                 val values = points.mapNotNull(trend::read)
                 val peak = values.max()
                 val skin = ConsolePanelSkin()
-                val chart = TimelineChart(this.context, points, trend, peak, skin.accent, skin.textColor(DashboardTheme.muted))
+                val chart = TimelineChart(this.context, points, report.health.sampleStride, trend, peak,
+                    skin.accent, skin.textColor(DashboardTheme.muted))
                 chart.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 val range = "${SessionReport.duration(points.first().ms)} – ${SessionReport.duration(points.last().ms)}"
                 val summary = UiText.text("Mín. {0} · Média {1} · Máx. {2}", trend.format(values.min()),
@@ -144,7 +145,8 @@ internal class SessionHealthPanel(private val context: Context, private val back
         HealthEventKind.SESSION_ENDED -> UiText.text("Sessão encerrada") to null
     }
 
-    private class TimelineChart(context: Context, private val points: List<HealthPoint>, private val trend: Trend,
+    private class TimelineChart(context: Context, private val points: List<HealthPoint>, private val stride: Int,
+                                private val trend: Trend,
                                 peak: Double, private val accent: Int, private val axes: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val scale = peak.takeIf { it > 0 } ?: 1.0
@@ -169,7 +171,8 @@ internal class SessionHealthPanel(private val context: Context, private val back
                 if (value == null) { previous = null; continue }
                 val x = (inset + (point.ms - start).toDouble() / span * (right - inset)).toFloat()
                 val y = (bottom - value / scale * (bottom - inset)).toFloat()
-                if (previous?.let { point.ms - it.ms <= 5_000 } == true) canvas.drawLine(previousX, previousY, x, y, paint)
+                if (previous?.let { it.segment == point.segment && point.ms - it.ms <= 5_000L * stride } == true)
+                    canvas.drawLine(previousX, previousY, x, y, paint)
                 else canvas.drawCircle(x, y, 2f, paint)
                 previous = point
                 previousX = x

@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"Получено"</string>
     <string name="ui_0fff1ccde9ea237a">"Заблокировано"</string>
     <string name="ui_416b5d8461c1f876">"{0} игроков получили"</string>
-    <string name="ui_b5530fcb2654bb2b">"При запуске сравнивает системный DNS и пять провайдеров. Выбирает самого быстрого из ответивших на оба запроса."</string>
+    <string name="ui_f2478fbbbc85f687">"В адаптивном режиме для поиска сервера сеанса проверяется системный DNS и при необходимости до пяти провайдеров. Выбор действует до пяти минут для каждой сети."</string>
     <string name="ui_5effa1718a78b66c">"Память и последнее завершение приложения"</string>
     <string name="ui_a3a97b606731a63c">"Проверка памяти…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"Сохранённые аккаунты"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"Отключить тепловую защиту генерации кадров?"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"Приложение сможет продолжать генерацию кадров при умеренном и сильном нагреве. Это может усилить нагрев, ускорить разряд батареи, снизить FPS и увеличить задержку управления. При критическом нагреве или в режиме энергосбережения генерация всё равно приостанавливается. Защита Android остаётся активной."</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"Отключить защиту"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"Асинхронный MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"Для прямого вывода вернитесь в полноэкранный режим."</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"Аппаратный декодер H.264 не обнаружен."</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"H.264 при 60 FPS по данным Android · {0}\nЗапустите игру, чтобы проверить совместимость с xCloud или Remote Play."</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"Исходная частота кадров"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"Целевая частота кадров"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"Множитель"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"Предел экрана"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"Распознаёт 30 или 60 кадров/с и добавляет не более кадра на пару в пределах частоты экрана и 120 кадров/с. Выберите автоматическую частоту показа. Применяется со следующей игры и может увеличить задержку."</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"При длительной высокой нагрузке защита производительности останавливает генерацию на две секунды и повторяет попытку."</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Приостановлена до следующего сеанса из-за нехватки памяти"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Разрешение снижено для совместимости. Текущая цель — {0}"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"В окне этот сеанс использует штатный рендерер. Прямой вывод требует полноэкранного режима."</string>
 </resources>

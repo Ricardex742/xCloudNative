@@ -34,13 +34,8 @@ class NetworkRouteMonitor(private val preference: IpPreference,
     private var lastRemote: RemoteRouteObservation? = null
 
     @Synchronized internal fun remoteObservation() = lastRemote
-    @Synchronized fun collect(samples: Collection<RtcSample>) {
-        val byId=samples.associateBy { it.id }
-        val video=samples.filter { it.type=="inbound-rtp" && it.values["active"]!=false &&
-            (it.values["kind"] ?: it.values["mediaType"])=="video" }.maxByOrNull { (it.values["bytesReceived"] as? Number)?.toLong() ?: 0 }
-        val transport=byId[video?.values?.get("transportId")]
-            ?: samples.firstOrNull { it.type=="transport" && it.values["selectedCandidatePairId"] is String }
-        val selected=byId[transport?.values?.get("selectedCandidatePairId")]?.takeIf { it.type=="candidate-pair" }
+    @Synchronized internal fun observe(byId: Map<String, RtcSample>, transport: RtcSample?,
+                                      selected: RtcSample?, rttMs: Double?) {
         if (selected == null) {
             current = UiText.text("Rota ICE: seleção ainda não informada pelo WebRTC")
             lastRemote = null
@@ -50,13 +45,15 @@ class NetworkRouteMonitor(private val preference: IpPreference,
         pairId=selected.id
         val local=byId[selected.values["localCandidateId"]]
         val remote=byId[selected.values["remoteCandidateId"]]
-        val rttMs = (selected.values["currentRoundTripTime"] as? Number)?.toDouble()
-            ?.times(1000)?.takeIf { it.isFinite() && it >= 0 }
         val rtt = rttMs?.let { String.format(Locale.US, "%.1f ms", it) } ?: "n/d"
         if (remotePrefixes != null) {
             lastRemote = RemoteRouteObservation(remoteMediaRoute(local, remote, remotePrefixes), rttMs, System.currentTimeMillis())
         }
-        val alternatives=samples.count { it.type=="candidate-pair" && it.id!=selected.id && it.values["state"]=="succeeded" }
+        val singleTransport = byId.values.count { it.type == "transport" } == 1
+        val alternatives = byId.values.count {
+            it.type == "candidate-pair" && it.id != selected.id && it.values["state"] == "succeeded" &&
+                (it.values["transportId"]?.let { id -> id == transport?.id } ?: singleTransport)
+        }
         current=UiText.text("Rota ICE: {0} → {1} | RTT {2} | mudanças observadas: {3} | pares alternativos validados: {4}",UiText.nested(family(local)),UiText.nested(family(remote)),UiText.nested(rtt),UiText.nested(changes),UiText.nested(alternatives))
     }
     @Synchronized fun diagnostics(): String = UiText.join(UiText.text("Rede: {0}\n",UiText.nested(preference.label)),current,lastRemote?.let { "\n" + it.route.label }.orEmpty(),if(preference==IpPreference.AUTO) UiText.text("\nAutomático: verificações contínuas de conectividade/RTT; seleção pelo WebRTC e servidor. Alternativas dependem da rede disponível.") else "")

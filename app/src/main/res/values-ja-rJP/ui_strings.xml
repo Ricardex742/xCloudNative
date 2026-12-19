@@ -1381,7 +1381,7 @@
     <string name="ui_9d95e08eefc03547">"解除済み"</string>
     <string name="ui_0fff1ccde9ea237a">"未解除"</string>
     <string name="ui_416b5d8461c1f876">"解除したプレイヤーは {0}"</string>
-    <string name="ui_b5530fcb2654bb2b">"起動時にシステム DNS と 5 つのプロバイダーを比較します。サーバーの名前解決テストに 2 回とも応答したうち最速のものを選びます。"</string>
+    <string name="ui_f2478fbbbc85f687">"自動選択では、システムの DNS と、必要に応じて最大 5 社の DNS をテストし、セッションサーバーを検索します。選択はネットワークごとに最長 5 分間有効です。"</string>
     <string name="ui_5effa1718a78b66c">"メモリと前回のアプリ終了"</string>
     <string name="ui_a3a97b606731a63c">"メモリを確認中…"</string>
     <string name="ui_fc53b2e4bdedd25a" formatted="false">"保存済みアカウント"</string>
@@ -1734,4 +1734,17 @@
     <string name="ui_a409a74c1d22d037" formatted="false" tools:ignore="UnusedResources">"フレーム生成の温度保護をオフにしますか？"</string>
     <string name="ui_28eea0d616c128f3" formatted="false" tools:ignore="UnusedResources">"中程度または深刻な温度警告が出ても、アプリはフレーム生成を続ける場合があります。発熱やバッテリー消費が増え、FPS の低下や操作の遅れが生じることがあります。温度が危険なレベルに達した場合や省電力モードでは生成を一時停止します。Android の保護機能は引き続き有効です。"</string>
     <string name="ui_578fc77f6d376c3f" formatted="false" tools:ignore="UnusedResources">"保護をオフにする"</string>
+    <string name="ui_6491c1df3ea285b9" formatted="false" tools:ignore="UnusedResources">"非同期 MediaCodec"</string>
+    <string name="ui_b93f86b13f8c26cd" formatted="false" tools:ignore="UnusedResources">"直接出力を使うには全画面表示に戻してください。"</string>
+    <string name="ui_0850165405d02e20" formatted="false" tools:ignore="UnusedResources">"H.264 ハードウェアデコーダーを検出できませんでした。"</string>
+    <string name="ui_5a84b2ab98215c85" formatted="false" tools:ignore="UnusedResources">"Android が報告した H.264 の 60 FPS 対応解像度 · {0}\nxCloud または Remote Play でゲームを開始して互換性を確認してください。"</string>
+    <string name="ui_40003b03d0091c17" formatted="false" tools:ignore="UnusedResources">"入力 FPS"</string>
+    <string name="ui_1fa0dfad6d03dd5a" formatted="false" tools:ignore="UnusedResources">"目標 FPS"</string>
+    <string name="ui_6152b608fc050547" formatted="false" tools:ignore="UnusedResources">"倍率"</string>
+    <string name="ui_c8d96538406fe375" formatted="false" tools:ignore="UnusedResources">"画面の上限"</string>
+    <string name="ui_26bf64e16469cd12" formatted="false" tools:ignore="UnusedResources">"30 または 60 FPS を検出し、2 フレームにつき最大 1 枚を生成します。画面のリフレッシュレートと 120 FPS が上限です。表示 FPS は自動にしてください。次のプレイから適用され、遅延が増える場合があります。"</string>
+    <string name="ui_a47bacf77628ab0c" formatted="false" tools:ignore="UnusedResources">"負荷が高い状態が続くと、パフォーマンス保護が生成を 2 秒間停止し、再試行します。"</string>
+    <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"メモリ不足のため次のセッションまで停止中"</string>
+    <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"互換性のため出力を縮小しました。現在の目標は {0} です"</string>
+    <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"ウィンドウ表示ではこのセッションにネイティブレンダラーを使用します。直接出力には全画面表示が必要です。"</string>
 </resources>
