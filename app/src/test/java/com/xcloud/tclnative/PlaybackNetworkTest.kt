@@ -65,7 +65,7 @@ class PlaybackNetworkTest {
         assertEquals(1, sends)
     }
 
-    @Test @Config(sdk = [30, 34])
+    @Test @Config(sdk = [24, 28, 30, 34])
     fun ipv6OnlyAndNat64LeaveDnsSynthesisToAndroid() {
         val props = android.net.LinkProperties()
         // LinkAddress construction is hidden in the SDK stubs. Populate the simulated
@@ -78,7 +78,16 @@ class PlaybackNetworkTest {
         assertTrue(props.requiresSystemDns())
         add.invoke(props, create.newInstance(java.net.InetAddress.getByName("192.0.2.1"),24))
         assertFalse(props.requiresSystemDns())
-        props.nat64Prefix = android.net.IpPrefix(java.net.InetAddress.getByName("64:ff9b::"),96)
-        assertTrue(props.requiresSystemDns())
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val setPrivateDns = props.javaClass.getMethod("setUsePrivateDns", Boolean::class.javaPrimitiveType)
+            setPrivateDns.invoke(props, true)
+            assertTrue(props.requiresSystemDns())
+            setPrivateDns.invoke(props, false)
+            assertFalse(props.requiresSystemDns())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            props.nat64Prefix = android.net.IpPrefix(java.net.InetAddress.getByName("64:ff9b::"),96)
+            assertTrue(props.requiresSystemDns())
+        }
     }
 }

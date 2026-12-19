@@ -80,12 +80,11 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private var requestedTarget = displayTarget
     private var requestedPause = initialPause
     private var pausedSinceNs: Long? = null
-    @Volatile private var moderate = false
     private val fractional get() = multiplier == GenerationMultiplier.X150 ||
         (multiplier == GenerationMultiplier.AUTO && thermalSearch)
     internal val targetFps: Int get() = when {
         !enabled || displayPause != null -> activeSourceFps
-        activeSourceFps == 30 -> minOf(displayTarget, if (fractional || moderate) 45 else 60)
+        activeSourceFps == 30 -> minOf(displayTarget, if (fractional || thermalBudget.moderate) 45 else 60)
         fractional -> minOf(displayTarget, 90)
         else -> displayTarget
     }
@@ -209,7 +208,6 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         flushHeld(true);retireBackend()
     }
     internal fun updateThermalBudget(status: Int?, protection: Boolean, nowMs: Long) {
-        moderate = protection && status != null && status >= android.os.PowerManager.THERMAL_STATUS_MODERATE
         thermalSearch = thermalBudget.observe(status,protection,nowMs)
     }
 

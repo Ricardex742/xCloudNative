@@ -83,6 +83,9 @@ internal data class GenerationTarget(val fps: Int, val pause: FrameGenerationPha
 
 /** Driven by the existing thermal samples on the UI thread, without polling per frame. */
 internal class MotionThermalBudget {
+    // The FPS cap follows the current sample, even while the lighter search is cooling down.
+    @Volatile var moderate = false
+        private set
     private var since = -1L
     private var limited = false
 
@@ -95,9 +98,13 @@ internal class MotionThermalBudget {
     fun observe(status: Int?, protection: Boolean, nowMs: Long): Boolean {
         // Android before API 29 supplies no reading. Moderate pressure already
         // changes the target, so apply the lighter search immediately as well.
+        if (protection && status != null && status >= PowerManager.THERMAL_STATUS_MODERATE) {
+            moderate = true
+            return select(true)
+        }
+        moderate = false
         val warm = when {
             !protection || status == null -> return select(false)
-            status >= PowerManager.THERMAL_STATUS_MODERATE -> return select(true)
             status >= PowerManager.THERMAL_STATUS_LIGHT -> true
             else -> false
         }

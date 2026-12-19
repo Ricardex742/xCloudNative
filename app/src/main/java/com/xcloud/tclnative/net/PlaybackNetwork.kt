@@ -11,10 +11,11 @@ import java.io.IOException
 import java.net.InetAddress
 
 /** Keep Android's DNS64 synthesis on translated networks and respect Private DNS. */
-internal fun LinkProperties.requiresSystemDns(): Boolean =
-    (Build.VERSION.SDK_INT >= 28 && isPrivateDnsActive) ||
-        (Build.VERSION.SDK_INT >= 30 && nat64Prefix != null) ||
-        linkAddresses.none { it.address is java.net.Inet4Address }
+internal fun LinkProperties.requiresSystemDns(): Boolean {
+    if (Build.VERSION.SDK_INT >= 28 && isPrivateDnsActive) return true
+    if (Build.VERSION.SDK_INT >= 30 && nat64Prefix != null) return true
+    return linkAddresses.none { it.address is java.net.Inet4Address }
+}
 
 /** Routes only playback traffic. The rest of the app keeps Android's default networking. */
 class PlaybackNetwork(private val fixedOnly: () -> Boolean, private val fixedNetwork: () -> Network?) {

@@ -692,6 +692,21 @@ class MotionFrameSinkTest {
         sink.close();clock.flush()
     }
 
+    @Test fun moderateCapEndsBeforeSearchRecoversAndClearsOnMissingSampleOrOptOut() {
+        val budget = MotionThermalBudget()
+        assertTrue(budget.observe(PowerManager.THERMAL_STATUS_MODERATE, true, 0))
+        assertTrue(budget.moderate)
+        assertTrue(budget.observe(PowerManager.THERMAL_STATUS_NONE, true, 100))
+        assertFalse(budget.moderate)
+        assertTrue(budget.observe(PowerManager.THERMAL_STATUS_SEVERE, true, 200))
+        assertTrue(budget.moderate)
+        assertFalse(budget.observe(null, true, 300))
+        assertFalse(budget.moderate)
+        assertTrue(budget.observe(PowerManager.THERMAL_STATUS_MODERATE, true, 400))
+        assertFalse(budget.observe(PowerManager.THERMAL_STATUS_MODERATE, false, 500))
+        assertFalse(budget.moderate)
+    }
+
     @Test fun heatLimitsSearchWithoutChangingFrameRateAndRespectsTheUsersSwitch() {
         val clock=Clock()
         val transitions=mutableListOf<Boolean>()
