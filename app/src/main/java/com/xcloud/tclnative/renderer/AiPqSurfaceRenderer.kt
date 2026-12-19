@@ -954,29 +954,19 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val activity=context as? android.app.Activity
         val fullScreen=activity?.let { !it.isInMultiWindowMode && !it.isInPictureInPictureMode } ?: true
         val viewport=VideoScalingPolicy.viewport(width,height,videoWidth,videoHeight,outputAspect)
-        largeMobileSurface = SurfaceMemoryBudget.applyLimit(width, height, tv)
-        val constrained = constrainOptionalEffects
-        constrainedTvSurface = tv && (SurfaceMemoryBudget.applyLimit(width, height, tv, constrained) ||
-            (fullScreen && SurfaceMemoryBudget.applyLimit(mode?.physicalWidth ?: 0, mode?.physicalHeight ?: 0, tv, constrained)))
-        fun targetFor(output: FsrOutput): VideoViewport? {
-            val selected = FsrOutputPolicy.target(output, width, height, viewport,
-                mode?.physicalWidth ?: 0, mode?.physicalHeight ?: 0, tv, fullScreen) ?: return null
-            val maxHeight = treatmentBudget.maxOutputHeight
-            val scale=(maxHeight.toDouble()/minOf(selected.width,selected.height)).coerceAtMost(1.0)
-            val limited = VideoViewport((selected.width*scale).toInt().coerceAtLeast(1),(selected.height*scale).toInt().coerceAtLeast(1))
-            val bounded = if (largeMobileSurface || constrainedTvSurface || constrained || devicePolicy.compactVideo)
-                SurfaceMemoryBudget.cap(limited) else limited
-            return surfaceLimit.limit(bounded)
-        }
+        val geometry = SurfaceGeometry(width, height, viewport, mode?.physicalWidth ?: 0,
+            mode?.physicalHeight ?: 0, tv, fullScreen, constrainOptionalEffects, devicePolicy.compactVideo)
+        largeMobileSurface = geometry.largeMobile
+        constrainedTvSurface = geometry.constrainedTv
+        fun targetFor(output: FsrOutput) = geometry.target(output, treatmentBudget.maxOutputHeight, surfaceLimit)
 
         // Keep real Full HD source pixels on a fullscreen TV, including a 4K panel with
         // a 1080p UI. The 60-to-display sink is a pass-through at 60 Hz and
         // never needs to change the dimensions of an original frame at higher Hz.
         val keepSource = !interpolationSession || interpolationMode.sourceFps == 60
-        val fixed = tv && nativeUpscaling && fullScreen && !directOutputOnly && !compatibility &&
-            keepSource && !layoutOnly && !fixedTvRejected && nominalPresentationFps == 60 &&
-            videoWidth == 1920 && videoHeight == 1080 && fsrOutput == FsrOutput.AUTO &&
-            viewport.width >= 1920 && viewport.height >= 1080 && viewport.width * 9 == viewport.height * 16
+        val fixed = geometry.fitsFullHdSource(videoWidth, videoHeight) &&
+            nativeUpscaling && !directOutputOnly && !compatibility && keepSource && !layoutOnly &&
+            !fixedTvRejected && nominalPresentationFps == 60 && fsrOutput == FsrOutput.AUTO
         if (fixed != fixedTv1080) {
             fixedTv1080 = fixed
             filterCadence.reset()
@@ -991,7 +981,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !fsrEnabled -> null
             !automaticScaling -> targetFor(treatmentBudget.output)
             else -> {
-                fun pixels(value: VideoViewport) = value.width.toLong() * value.height
                 val hd = targetFor(FsrOutput.AUTO)
                 val base = hd?.let {
                     if (devicePolicy.compactVideo || systemMemoryPressure)
@@ -1004,18 +993,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     !treatmentBudget.image.spatial && !treatmentBudget.image.toneActive && treatmentBudget.image.temporal == 0 &&
                     treatmentBudget.image.neural == 0 && !systemMemoryPressure
                 val qhd = if (hd != null && canProbe && qhdMemoryAvailable && !devicePolicy.compactVideo) {
-                    targetFor(FsrOutput.QHD_1440)?.takeIf { pixels(it) > 1920L * 1080 && pixels(it) > pixels(hd) }
+                    targetFor(FsrOutput.QHD_1440)
                 } else null
-                automaticImageQuality.setAvailable(buildList {
-                    add(AutomaticImageQuality.Tier.LIGHT)
-                    if (canProbe && hd != base) add(AutomaticImageQuality.Tier.HD)
-                    if (qhd != null) add(AutomaticImageQuality.Tier.QHD)
-                })
-                when (automaticImageQuality.output) {
-                    AutomaticImageQuality.Tier.LIGHT -> base
-                    AutomaticImageQuality.Tier.HD -> hd
-                    AutomaticImageQuality.Tier.QHD -> qhd
-                }
+                automaticImageQuality.selectBuffer(base, hd, qhd, canProbe)
             }
         }
         val baseTarget = upscaleTarget ?: viewport.takeIf { constrainedTvSurface }?.let(SurfaceMemoryBudget::cap)
@@ -1343,16 +1323,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 view.onFrame(frame)
             }
         }
-        val lab=imageLab.forDevice(constrainOptionalEffects)
-        val requestedGeneration=lab.frameGeneration != ExperimentalFrameGeneration.OFF &&
-            (!lab.enabled || lab.comparison==ImageComparison.PROCESSED) && imageComparison==ImageComparison.PROCESSED &&
-            !compatibility && presentationFps != 30
-        val glVersion=declaredGles()
-        val highRate = lab.frameGeneration.sourceFps == 60
-        // Power, window and panel state can change after the track arrives. Install a
-        // pass-through sink even when paused. Its GPU backend is created only on demand.
-        val eligible = glVersion >= 0x30000 && !constrainOptionalEffects && (!highRate || presentationFps == 0 || lab.frameGeneration.detectsSource)
-        val motion=if(requestedGeneration && eligible) {
+        val lab = imageLab
+        val motion = if (attachmentBlocker() == null) {
+            val highRate = lab.frameGeneration.sourceFps == 60
             val initial = generationTarget(lab.frameGeneration)
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
@@ -1496,6 +1469,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         cleanup.throwIfFailed()
     }
+    private fun attachmentBlocker() = generationBlocker(
+        imageLab, imageComparison, presentationFps, directOutputOnly, compatibility,
+        devicePolicy.constrainedMemory, systemMemoryPressure,
+        if (imageLab.frameGeneration == ExperimentalFrameGeneration.OFF) 0 else declaredGles()
+    )
+
     fun frameGenerationSummary(): String? {
         frameInterpolation?.let {
             val state=it.snapshot()
@@ -1509,18 +1488,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 generationThermalStatus == PowerManager.THERMAL_STATUS_MODERATE
             return state.text(target, thermalLimit)
         }
-        if(imageLab.frameGeneration==ExperimentalFrameGeneration.OFF) return null
-        val gl=declaredGles()
-        val highRate = imageLab.frameGeneration.sourceFps == 60
-        // Without an installed sink a transient sensor reading cannot pause generation.
-        return FrameGenerationSnapshot(when {
-            !directOutputOnly && !compatibility && systemMemoryPressure -> FrameGenerationPhase.MEMORY
-            directOutputOnly || compatibility || constrainOptionalEffects || gl<0x30000 || presentationFps == 30 ||
-                (highRate && presentationFps != 0 && !imageLab.frameGeneration.detectsSource) ->
-                FrameGenerationPhase.UNSUPPORTED
-            imageComparison!=ImageComparison.PROCESSED || imageLab.enabled && imageLab.comparison!=ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
-            else -> FrameGenerationPhase.NEXT_SESSION
-        }).text()
+        val blocker = attachmentBlocker()
+        if (blocker == FrameGenerationPhase.OFF) return null
+        return FrameGenerationSnapshot(blocker ?: FrameGenerationPhase.NEXT_SESSION).text()
     }
     private fun appliedLab() = if (compatibility || directOutputOnly || imageComparison == ImageComparison.ORIGINAL ||
         treatmentFailure != null) ImageLabPipeline.Applied.OFF else aspectDrawer?.effectiveLab()

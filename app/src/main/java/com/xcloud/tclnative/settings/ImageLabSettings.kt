@@ -43,6 +43,10 @@ data class ImageLabSettings(val enabled: Boolean=false,val restoration: Int=35,
     fun selectGeneration(mode: ExperimentalFrameGeneration) = copy(frameGeneration=mode,
         customSource=if (mode.custom) mode else customSource)
 
+    // Explicit global selection wins. Only an enabled lab can supply the legacy value.
+    internal fun effectiveComparison(global: ImageComparison) =
+        if (enabled && global == ImageComparison.PROCESSED) comparison else global
+
     val hasImageEffects get()=enabled && (restoration>0 || supersampling!=ImageSupersampling.OFF)
     fun bounded()=copy(restoration=restoration.coerceIn(0,100))
     fun forDevice(constrainedMemory: Boolean)=if(!constrainedMemory) bounded() else bounded().copy(

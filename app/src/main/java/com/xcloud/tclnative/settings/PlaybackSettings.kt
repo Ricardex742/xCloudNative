@@ -115,11 +115,8 @@ data class PlaybackSettings(
             effectiveImageComparison() == ImageComparison.PROCESSED && imageLab.frameGeneration.sourceFps == 60)
             imageLab.frameGeneration else ExperimentalFrameGeneration.OFF
 
-    fun effectiveImageComparison(): ImageComparison = when {
-        imageComparison!=ImageComparison.PROCESSED -> imageComparison
-        imageLab.enabled -> imageLab.comparison
-        else -> ImageComparison.PROCESSED
-    }
+    fun effectiveImageComparison() = imageLab.effectiveComparison(imageComparison)
+
     // Both menus write one preference. Keep reading the old per-lab field until the next selection.
     fun withImageComparison(mode: ImageComparison) = copy(imageComparison = mode,
         imageLab = imageLab.copy(comparison = ImageComparison.PROCESSED))

@@ -26,6 +26,22 @@ internal class AutomaticImageQuality {
 
     fun resetCadence() = cadence.reset()
 
+    /** Advertise a step only if it can produce a larger buffer after all caps. */
+    fun selectBuffer(base: VideoViewport?, hd: VideoViewport?, qhd: VideoViewport?, canProbe: Boolean): VideoViewport? {
+        fun pixels(value: VideoViewport) = value.width.toLong() * value.height
+        setAvailable(buildList {
+            add(Tier.LIGHT)
+            if (canProbe && hd != null && hd != base) add(Tier.HD)
+            if (canProbe && hd != null && qhd != null &&
+                pixels(qhd) > 1920L * 1080 && pixels(qhd) > pixels(hd)) add(Tier.QHD)
+        })
+        return when (output) {
+            Tier.LIGHT -> base
+            Tier.HD -> hd
+            Tier.QHD -> qhd
+        }
+    }
+
     fun setAvailable(supported: List<Tier>) {
         // LIGHT is always present. When a buffer cannot get larger, there is no tier to test.
         available = supported.filter { it <= limit }

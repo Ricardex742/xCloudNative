@@ -23,6 +23,25 @@ class PlaybackLaunchPlanTest {
     private val phone = InputDeviceProfile(television = false, touchscreen = true)
     private val game = GameTitle("game", "Game", supportedInputTypes = setOf("NativeTouch"), touchBundleIds = listOf("hud"))
 
+    @Test fun remoteLaunchAndResumeShareTheConsoleLimitWithoutOverridingBaseline() {
+        for (choice in RemoteResolution.entries) for (source in StreamResolution.entries) {
+            for (codec in listOf(VideoCodecMode.H264, VideoCodecMode.H264_BASELINE)) {
+                val saved = PlaybackSettings(resolution = source, videoCodec = codec)
+                val plan = PlaybackLaunchPlan.resolve(saved, SessionOptions(), game, phone, remote = true,
+                    remoteProfile = RemotePlayProfile(resolution = choice))
+                val resumed = PlaybackLaunchPlan.resumedVideo(saved, plan.settings, plan.options, remote = true)
+                val expected = when {
+                    codec == VideoCodecMode.H264_BASELINE || choice == RemoteResolution.HD -> StreamResolution.HD_720
+                    choice == RemoteResolution.QHD -> StreamResolution.QHD_1440
+                    choice == RemoteResolution.AUTO && source.width <= 1280 -> StreamResolution.HD_720
+                    else -> StreamResolution.HD_1080
+                }
+                assertEquals(expected, plan.settings.resolution)
+                assertEquals(expected, resumed.resolution)
+            }
+        }
+    }
+
     @Test fun windowFallbackLeavesEveryTransmissionPresetAndBaselineRestrictionIntact() {
         for (options in TransmissionPreset.entries.map { it.apply(SessionOptions()) } + SessionOptions()) {
             for (codec in listOf(VideoCodecMode.H264, VideoCodecMode.H264_BASELINE)) {

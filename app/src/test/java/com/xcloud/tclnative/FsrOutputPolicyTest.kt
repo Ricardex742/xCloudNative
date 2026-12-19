@@ -6,6 +6,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FsrOutputPolicyTest {
+    @Test fun layoutSettingsAndDriverRefusalsConstrainTheSameTarget() {
+        val fullHd = VideoViewport(1920, 1080)
+        val qhd = VideoViewport(2560, 1440)
+        val limit = SurfaceOutputLimit()
+        fun surface(full: Boolean = true, low: Boolean = false, compact: Boolean = false) =
+            SurfaceGeometry(1920, 1080, fullHd, 3840, 2160, true, full, low, compact)
+        val tv = surface()
+        assertTrue(tv.fitsFullHdSource(1920, 1080))
+        assertFalse(tv.fitsFullHdSource(1280, 720))
+        assertFalse(surface(full = false).fitsFullHdSource(1920, 1080))
+        assertTrue(surface(low = true).constrainedTv)
+        assertEquals(fullHd, surface(compact = true).target(FsrOutput.UHD_4K, 2160, limit))
+        assertEquals(fullHd, surface(full = false).target(FsrOutput.UHD_4K, 2160, limit))
+        assertEquals(qhd, tv.target(FsrOutput.UHD_4K, 1440, limit))
+        limit.reject(VideoViewport(3840, 2160))
+        assertEquals(qhd, tv.target(FsrOutput.UHD_4K, 2160, limit))
+        assertEquals(fullHd, tv.target(FsrOutput.UHD_4K, 1080, limit))
+        limit.reject(qhd)
+        assertEquals(fullHd, surface().target(FsrOutput.UHD_4K, 2160, limit))
+        limit.reject(fullHd)
+        assertNull(tv.target(FsrOutput.AUTO, 1080, limit))
+    }
+
+    @Test fun portraitBudgetRoundsDownBeforeTheDriverLimitAndRejectsAnEmptyWindow() {
+        val viewport = VideoViewport(1080, 2353)
+        val portrait = SurfaceGeometry(1080, 2353, viewport, 1080, 2353, false, true, false, false)
+        assertEquals(VideoViewport(720, 1568), portrait.target(FsrOutput.UHD_4K, 720, SurfaceOutputLimit()))
+        val empty = SurfaceGeometry(0, 0, viewport, 1080, 2353, false, true, false, false)
+        assertNull(empty.target(FsrOutput.AUTO, 2160, SurfaceOutputLimit()))
+    }
+
     @Test fun largeTabletWindowLimitsTheBufferWhileTvUsesItsConfiguredOutput() {
         assertTrue(SurfaceMemoryBudget.applyLimit(2880, 1800, false))
         assertTrue(SurfaceMemoryBudget.applyLimit(2560, 1600, false))

@@ -35,7 +35,7 @@ internal data class PlaybackLaunchPlan(
                 tryDirectOutput = false, tryAsyncDirectDecoder = false
             ) else requested
             val settings = if (remote) profile.copy(
-                resolution = if (remoteProfile.resolution == RemoteResolution.QHD) profile.resolution else remoteResolution(profile.resolution),
+                resolution = remoteResolution(profile.resolution, options),
                 videoCodec = if (profile.videoCodec == VideoCodecMode.H264_BASELINE) profile.videoCodec else VideoCodecMode.H264,
                 microphone = remoteProfile.microphone,
                 desktopInput = DesktopInputMode.OFF
@@ -68,10 +68,15 @@ internal data class PlaybackLaunchPlan(
             val base = configured.copy(videoMode = active.videoMode, videoCodec = active.videoCodec,
                 tryDirectOutput = active.tryDirectOutput, tryAsyncDirectDecoder = active.tryAsyncDirectDecoder)
             val video = options?.playback(base) ?: base.forSession()
-            return if (remote && options?.resolution != StreamResolution.QHD_1440) video.copy(resolution = remoteResolution(video.resolution)) else video
+            return if (remote) video.copy(resolution = remoteResolution(video.resolution, options)) else video
         }
 
-        private fun remoteResolution(resolution: StreamResolution) =
-            if (resolution.width <= StreamResolution.HD_720.width) StreamResolution.HD_720 else StreamResolution.HD_1080
+        // Launch and resume use the same console options. QHD is opt-in and must
+        // never override a lower resolution already required by the chosen codec.
+        private fun remoteResolution(resolution: StreamResolution, options: SessionOptions?) = when {
+            options?.resolution == StreamResolution.QHD_1440 -> resolution
+            resolution.width <= StreamResolution.HD_720.width -> StreamResolution.HD_720
+            else -> StreamResolution.HD_1080
+        }
     }
 }

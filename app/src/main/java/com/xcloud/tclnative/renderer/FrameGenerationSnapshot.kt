@@ -3,6 +3,8 @@ package com.xcloud.tclnative.renderer
 import android.os.PowerManager
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.ExperimentalFrameGeneration
+import com.xcloud.tclnative.settings.ImageComparison
+import com.xcloud.tclnative.settings.ImageLabSettings
 import java.util.Locale
 
 enum class FrameGenerationPhase(private val source: String) {
@@ -15,6 +17,33 @@ enum class FrameGenerationPhase(private val source: String) {
     PROTECTED("Suspensa pela proteção de desempenho"), LATE("Quadros gerados fora do prazo"),
     UNAVAILABLE("Quadro intermediário indisponível"), ERROR("Falha no processamento"), COMPARISON("Suspensa durante a comparação");
     val label get()=UiText.text(source)
+}
+
+/**
+ * Shared by track attachment and the status shown before a sink exists.
+ * A null result allows attachment. Temporary power and display limits are
+ * evaluated separately by GenerationTarget so the sink can resume in place.
+ */
+internal fun generationBlocker(
+    lab: ImageLabSettings,
+    comparison: ImageComparison,
+    presentationFps: Int,
+    direct: Boolean,
+    compatibility: Boolean,
+    constrainedMemory: Boolean,
+    memoryPressure: Boolean,
+    glesVersion: Int
+): FrameGenerationPhase? {
+    val mode = lab.frameGeneration
+    return when {
+        mode == ExperimentalFrameGeneration.OFF -> FrameGenerationPhase.OFF
+        direct || compatibility -> FrameGenerationPhase.UNSUPPORTED
+        memoryPressure -> FrameGenerationPhase.MEMORY
+        constrainedMemory || glesVersion < 0x30000 || presentationFps == 30 -> FrameGenerationPhase.UNSUPPORTED
+        mode.sourceFps == 60 && presentationFps != 0 && !mode.detectsSource -> FrameGenerationPhase.UNSUPPORTED
+        lab.effectiveComparison(comparison) != ImageComparison.PROCESSED -> FrameGenerationPhase.COMPARISON
+        else -> null
+    }
 }
 
 /** Only an active display rate can authorize synthesis. The requested mode is just a hint. */

@@ -6,6 +6,7 @@ import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.xcloud.tclnative.renderer.VideoViewport
 import org.junit.Test
 
 class AutomaticImageQualityTest {
@@ -22,6 +23,27 @@ class AutomaticImageQualityTest {
             submissions += frames
             quality.observe(now, submissions, stats, eligible, targetFps)
         }
+    }
+
+    @Test fun driverOrMemoryCapsRemoveDuplicateStepsWithoutClearingPriorRefusals() {
+        val hd = VideoViewport(1920, 1080)
+        val qhd = VideoViewport(2560, 1440)
+        val base = VideoViewport(1280, 720)
+        assertEquals(hd, quality.selectBuffer(hd, hd, hd, true))
+        assertEquals(Tier.LIGHT, quality.ceiling)
+        assertEquals(base, quality.selectBuffer(base, hd, qhd, false))
+        assertEquals(Tier.LIGHT, quality.ceiling)
+        assertEquals(base, quality.selectBuffer(base, hd, qhd, true))
+        sample(10)
+        assertEquals(hd, quality.selectBuffer(base, hd, qhd, true))
+        sample(13)
+        assertEquals(qhd, quality.selectBuffer(base, hd, qhd, true))
+        assertTrue(quality.reduce("refused"))
+        assertEquals(hd, quality.selectBuffer(base, hd, qhd, true))
+        assertEquals(Tier.HD, quality.ceiling)
+        assertEquals(base, quality.selectBuffer(base, hd, null, false))
+        assertEquals(base, quality.selectBuffer(base, hd, qhd, true))
+        assertEquals(Tier.HD, quality.ceiling)
     }
 
     @Test fun testsHigherBuffersAtStable30Fps() {
