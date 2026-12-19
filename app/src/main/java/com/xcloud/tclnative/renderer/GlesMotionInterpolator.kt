@@ -71,8 +71,8 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var flow: LabGlPass?=null
     private var midpoint: LabGlPass?=null
     private var thumbnail: LabGlPass?=null
-    // Auto can switch to the GPU-only 30 fps gate. Its shaders expect unpacked
-    // luma and a scene mask, unlike the packed high-refresh readback path.
+    // The GPU-only 30 fps gate samples two full luma grids. CPU cadence
+    // detection uses a single packed target, including 30 fps in a 60 fps stream.
     private var nativeThumbnail: LabGlPass?=null
     private var nativeFlow: LabGlPass?=null
     private var nativeMidpoint: LabGlPass?=null
@@ -84,12 +84,10 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var fenceFallback = false
     private val displayPath = adaptive && highRate
     private val displayPrefix = if (displayPath) "#define FG_DISPLAY_LIMIT 1\n" else ""
-    // Only the native 30 fps path needs a full-size luma texture for its GPU gate.
-    private val signatureWidth = if (highRate) 8 else 32
-    private val signaturePrefix = if (highRate) "#define FG_DISPLAY_LIMIT 1\n" else ""
-    private val pixels=ByteBuffer.allocateDirect(signatureWidth*18*4)
+    // fg-signature.frag writes four consecutive luma samples per RGBA pixel.
+    private val luma = ByteArray(32 * 18)
+    private val pixels = ByteBuffer.allocateDirect(luma.size)
     private val gatePixel = ByteBuffer.allocateDirect(4)
-    private val luma=ByteArray(32*18)
     private var width=0;private var height=0;private var rotation=0
     private val maximumQuality = if (highRate) MotionQuality.HD else MotionQuality.FULL
     private var quality = maximumQuality
@@ -128,11 +126,10 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, signature!!.frameBufferId)
         }
         pixels.clear()
-        GLES20.glReadPixels(0, 0, signatureWidth, 18, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+        GLES20.glReadPixels(0, 0, 8, 18, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
         pendingSourceRead = false
         pixels.rewind()
-        if (signatureWidth == 8) pixels.get(luma)
-        else repeat(luma.size) { luma[it] = pixels.get(it * 4) }
+        pixels.get(luma)
         GlUtil.checkNoGLES2Error("motion signature readback")
         return luma
     }
@@ -161,20 +158,25 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
             sizedQuality=quality
         }
         val size=workingSize
-        if(signature==null)signature=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        if(previousSignature==null)previousSignature=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        val columns = if (gpuCadence) 32 else signatureWidth
-        signature!!.setSize(columns,18)
-        previousSignature!!.setSize(columns,18)
+        val grid = signature ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { signature = it }
+        val columns = if (gpuCadence) 32 else 8
+        // Keep a previously expanded target when returning to CPU detection. Only the
+        // first eight columns are written and read. A new native pair overwrites all 32.
+        if (grid.width < columns) grid.setSize(columns, 18)
         val signaturePass = if (gpuCadence) {
+            if (previousSignature == null) {
+                previousSignature = GlTextureFrameBuffer(GLES20.GL_RGBA)
+                previousSignature!!.setSize(32, 18)
+            }
             nativeThumbnail ?: LabGlPass(assets,"fg-signature.frag").also { nativeThumbnail=it }
-        } else thumbnail ?: LabGlPass(assets,"fg-signature.frag",signaturePrefix).also { thumbnail=it }
+        } else thumbnail ?: LabGlPass(assets,"fg-signature.frag","#define FG_DISPLAY_LIMIT 1\n")
+            .also { thumbnail=it }
         copyTimer?.begin()
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,current!!.frameBufferId)
             pendingSourceRead = true
             frameDrawer.drawFrame(frame, copy, null, 0, 0, size.width, size.height)
-            signaturePass.draw(signature!!, size.width, size.height, source = current!!.textureId)
+            signaturePass.draw(grid, size.width, size.height, source = current!!.textureId, viewportWidth = columns)
         }finally{copyTimer?.end()}
     }
     override fun interpolate(timestampNs: Long): MotionFrameResult {
@@ -317,9 +319,11 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         val old = previous
         previous = current
         current = old
-        val oldSignature = previousSignature
-        previousSignature = signature
-        signature = oldSignature
+        if (gpuCadence) {
+            val oldSignature = previousSignature
+            previousSignature = signature
+            signature = oldSignature
+        }
         valid = true
     }
     override fun updateProtection(value: Int){protection=value}
@@ -374,7 +378,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional fastSearch=%s thermalSearch=%s | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | rejected before flow=%d | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
         width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,fastSearch || thermalSearch,thermalSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",sceneGate.avoided,
-        if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else if (signatureWidth == 8) "packed 8x18 RGBA, 576 samples" else "readback 32x18",
+        if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else "packed 8x18 RGBA, 576 samples",
         when {
             exchange?.available == true -> "EGL_SERVER_WAIT"
             fenceEnabled -> "FENCE"
@@ -433,9 +437,10 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
     }
     fun draw(target: GlTextureFrameBuffer, w: Int, h: Int, source: Int, history: Int = 0,
              forward: Int = 0, backward: Int = 0, mask: Int = 0, protection: Int = 0,
-             reducedSearch: Boolean = false, reverseFlow: GlTextureFrameBuffer? = null) {
+             reducedSearch: Boolean = false, reverseFlow: GlTextureFrameBuffer? = null,
+             viewportWidth: Int = target.width) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.frameBufferId)
-        GLES20.glViewport(0,0,target.width,target.height)
+        GLES20.glViewport(0,0,viewportWidth,target.height)
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
         shader.useProgram()

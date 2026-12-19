@@ -1,0 +1,128 @@
+package org.webrtc
+
+import android.opengl.GLES20
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], shadows = [FsrUniformTest.RecordingGl::class])
+class FsrUniformTest {
+    private val matrix = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+    private fun draw(drawer: Fsr1Drawer, oes: Boolean = false, x: Int = 0, y: Int = 0, texture: Int = 1,
+                     width: Int = 1920, height: Int = 1080): Set<String> {
+        RecordingGl.writes.clear()
+        RecordingGl.bound.clear()
+        val ok = if (oes) drawer.drawOes(texture, matrix, 1920, 1080, x, y, width, height)
+                 else drawer.drawRgb(texture, matrix, 1920, 1080, x, y, width, height)
+        assertTrue(drawer.diagnostics(), ok)
+        assertTrue(texture in RecordingGl.bound)
+        return RecordingGl.writes.toSet()
+    }
+
+    @Test fun switchingTexturesRebindsTheSourceAndRecreatingTheProgramReloadsEveryValue() {
+        repeat(2) {
+            val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication())
+            fsr.configure(1920, 1080, 80, 100)
+            val first = draw(fsr)
+            assertEquals(16, first.size)
+            assertTrue(first.containsAll(listOf("source_tex", "source_origin", "brightness", "finish_dither")))
+            assertTrue(draw(fsr, texture = 2).isEmpty())
+            assertEquals(first, draw(fsr, oes = true, texture = 3))
+            assertTrue(draw(fsr, texture = 4).isEmpty())
+            fsr.setColorAdjustments(15, 100)
+            assertEquals(setOf("brightness"), draw(fsr))
+            assertEquals(setOf("brightness"), draw(fsr, oes = true))
+            fsr.release()
+        }
+    }
+
+    @Test fun matrixAndViewportAreIndependentOfImageSettings() {
+        val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication(), true)
+        fsr.configure(1920, 1080, 100, 100)
+        fsr.setTreatmentFinishing(1, false)
+        fsr.setSimpleSharpness(100)
+        assertTrue("manual_weight" in draw(fsr))
+        matrix[0] = -1f
+        matrix[12] = 1f
+        assertEquals(setOf("source_origin", "source_step_x"), draw(fsr))
+        assertTrue(draw(fsr).isEmpty())
+        fsr.setSimpleSharpness(25)
+        assertEquals(setOf("manual_weight", "simple_sharpness"), draw(fsr))
+        // An offset selects the regular program on TV. Its uniforms have their own history.
+        assertTrue("sharpening_mode" in draw(fsr, x = 4))
+        assertEquals(setOf("viewport_origin"), draw(fsr, x = 4, y = 8))
+        assertTrue(draw(fsr).isEmpty())
+        fsr.release()
+    }
+
+    @Test fun easuTracksOutputResizingAndResendsTheEffectiveFilter() {
+        val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication())
+        fsr.configure(1920, 1080, 0, 100)
+        val first = draw(fsr, width = 2560, height = 1440)
+        assertEquals(8, first.size)
+        assertTrue(draw(fsr, width = 2560, height = 1440).isEmpty())
+        assertEquals(setOf("output_size"), draw(fsr, width = 3840, height = 2160))
+        fsr.setAutomaticFilter(40)
+        assertEquals(setOf("auto_filter"), draw(fsr, width = 3840, height = 2160))
+        fsr.release()
+    }
+
+    @Test fun combinedFinishUpdatesOnlyTheProgramsThatUseTheEditedSetting() {
+        val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication())
+        fsr.configure(1920, 1080, 100, 100)
+        fsr.setSimpleSharpness(100)
+        fsr.setTreatmentFinishing(1, false)
+        fun enlarged() = draw(fsr, width = 2560, height = 1440)
+        assertTrue("manual_weight" in enlarged())
+        assertEquals(2, fsr.lastPassCount())
+        assertTrue(enlarged().isEmpty())
+        fsr.setAutomaticFilter(65)
+        assertEquals(setOf("auto_filter"), enlarged())
+        assertEquals(2, RecordingGl.writes.size)
+        fsr.configure(1920, 1080, 100, 125)
+        assertEquals(setOf("saturation"), enlarged())
+        fsr.showOriginal()
+        assertTrue(enlarged().isEmpty())
+        fsr.release()
+    }
+
+    /** Records transfers only. Pixel output is covered by verify_fsr1.py. */
+    @Suppress("UNUSED_PARAMETER") // Signatures must match the Android GLES methods.
+    @Implements(GLES20::class)
+    class RecordingGl {
+        companion object {
+            val writes = mutableListOf<String>()
+            private val locations = mutableMapOf<Int, String>()
+            private var id = 0
+            val bound = mutableListOf<Int>()
+            @JvmStatic @Implementation fun glCreateShader(type: Int) = ++id
+            @JvmStatic @Implementation fun glCheckFramebufferStatus(target: Int) = GLES20.GL_FRAMEBUFFER_COMPLETE
+            @JvmStatic @Implementation fun glCreateProgram() = ++id
+            @JvmStatic @Implementation fun glGetShaderiv(shader: Int, pname: Int, result: IntArray, offset: Int) {
+                result[offset] = GLES20.GL_TRUE
+            }
+            @JvmStatic @Implementation fun glGetProgramiv(program: Int, pname: Int, result: IntArray, offset: Int) {
+                result[offset] = GLES20.GL_TRUE
+            }
+            @JvmStatic @Implementation fun glGetShaderPrecisionFormat(type: Int, format: Int, range: IntArray,
+                rangeOffset: Int, precision: IntArray, offset: Int) { precision[offset] = 23 }
+            @JvmStatic @Implementation fun glGetIntegerv(key: Int, result: IntArray, offset: Int) {
+                if (key == GLES20.GL_MAX_TEXTURE_SIZE || key == GLES20.GL_MAX_RENDERBUFFER_SIZE) result[offset] = 4096
+            }
+            @JvmStatic @Implementation fun glGetUniformLocation(program: Int, name: String): Int {
+                locations[++id] = name
+                return id
+            }
+            @JvmStatic @Implementation fun glBindTexture(target: Int, name: Int) { if (name != 0) bound += name }
+            @JvmStatic @Implementation fun glUniform1f(location: Int, value: Float) { writes += locations.getValue(location) }
+            @JvmStatic @Implementation fun glUniform1i(location: Int, value: Int) { writes += locations.getValue(location) }
+            @JvmStatic @Implementation fun glUniform2f(location: Int, x: Float, y: Float) { writes += locations.getValue(location) }
+        }
+    }
+}

@@ -34,8 +34,9 @@ def texture(data,w,h):
     raw=(C.c_ubyte*len(data))(*data) if data is not None else None
     tex_image(0x0DE1,0,0x1908,w,h,0,0x1908,0x1401,raw)
     return t.value
-def draw(p,textures,w,h,params=None):
-    target=texture(None,w,h);f=uint();gen_fbo(1,C.byref(f));bind_fbo(0x8D40,f);attach(0x8D40,0x8CE0,0x0DE1,target,0)
+def draw(p,textures,w,h,params=None,*,target=None):
+    if target is None: target=texture(None,w,h)
+    f=uint();gen_fbo(1,C.byref(f));bind_fbo(0x8D40,f);attach(0x8D40,0x8CE0,0x0DE1,target,0)
     assert status(0x8D40)==0x8CD5
     use_program(p);viewport(0,0,w,h)
     params={'saturation':1.,'brightness':0.,'contrast_adjust':0.,'protection':0,'comparison':0,'gate_scene':0,'graded_sdr':0,'reduced_search':0,
@@ -293,10 +294,18 @@ for midpoint in (interpolate, limit_midpoint):
                           w, h, {'frame_size': (w,h), 'protection': hud_mode})
             verify(max(abs(x-y) for x,y in zip(out, layers[i])) <= 1,
                    'Color from a previous marker crossed a same-luma occlusion')
-for source in (ta, tb, small_a, small_b):
-    _, plain = draw(signature, {'source': source}, 32, 18)
-    _, cells = draw(packed, {'source': source}, 8, 18)
-    verify(cells == plain[::4], 'Display-limit signature changed motion evidence')
+# Native 30 fps keeps the full grid. On returning to CPU detection the renderer
+# writes and reads only the first 8 columns of that same allocation.
+grid = texture([197] * (32*18*4), 32, 18)
+for source in (ta, tb, small_a, small_b, *textures):
+    plain_id, plain = draw(signature, {'source': source}, 32, 18)
+    packed_id, cells = draw(packed, {'source': source}, 8, 18)
+    _, reused = draw(packed, {'source': source}, 8, 18, target=grid)
+    verify(cells == reused == plain[::4], 'Packed signature changed motion evidence')
+    _, full = draw(signature, {'source': source}, 32, 18, target=grid)
+    verify(full == plain, 'Returning to native cadence retained a packed cell')
+    delete_tex(2,(uint*2)(plain_id,packed_id))
+delete_tex(1,C.byref(uint(grid)))
 for reduced, search, previous, current, size in (
         (False, flow, ta, tb, (w, h)), (False, flow, small_a, small_b, (64, 48)),
         (True, fast_flow, small_b, small_a, (64, 48))):

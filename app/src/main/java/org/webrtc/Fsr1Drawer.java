@@ -237,10 +237,40 @@ public final class Fsr1Drawer implements FsrUpscaler {
     out[2]=m[0]/width;out[3]=m[1]/width;out[4]=m[4]/height;out[5]=m[5]/height;
     out[0]=m[12]+out[2]*.5f+out[4]*.5f;out[1]=m[13]+out[3]*.5f+out[5]*.5f;
   }
+  // Private to a single linked program. GLES keeps its uniforms across program
+  // switches, but texture bindings, vertex state and the viewport are context state.
+  private static final class Uniform {
+    private final int location;
+    private float x = Float.NaN, y;
+
+    Uniform(GlShader shader, String name) { location = shader.getUniformLocation(name); }
+
+    void set(float value) {
+      if (x == value) return;
+      GLES20.glUniform1f(location, value);
+      x = value;
+    }
+
+    // Only sampler unit zero, small mode indices and boolean flags use this overload.
+    void set(int value) {
+      if (x == value) return;
+      GLES20.glUniform1i(location, value);
+      x = value;
+    }
+
+    void set(float first, float second) {
+      if (x == first && y == second) return;
+      GLES20.glUniform2f(location, first, second);
+      x = first;
+      y = second;
+    }
+  }
+
   private static final class Pass {
     final GlShader shader;
-    final int position,texture,input,output,origin,strength,saturation,brightness,contrast;
-    final int automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
+    final int position;
+    final Uniform texture,input,output,origin,strength,saturation,brightness,contrast;
+    final Uniform automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
     Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean tvFinish) {
@@ -248,18 +278,25 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if (nativeLuma) fragment = tvFinish ? tvRcasShader(fragment,direct) : TvNativeShader.fragment(fragment,false);
       GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
-        position=s.getAttribLocation("in_pos");texture=s.getUniformLocation("source_tex");input=s.getUniformLocation("input_size");
-        output=rcas?-1:s.getUniformLocation("output_size");origin=s.getUniformLocation("viewport_origin");
-        strength=rcas?s.getUniformLocation("rcas_strength"):-1;saturation=rcas?s.getUniformLocation("saturation"):-1;
-        brightness=rcas?s.getUniformLocation("brightness"):-1;contrast=rcas?s.getUniformLocation("contrast_adjust"):-1;
-        finishingMode=rcas && !nativeLuma?s.getUniformLocation("sharpening_mode"):-1;
-        automaticFilter=s.getUniformLocation("auto_filter");
-        profileAmount=rcas?s.getUniformLocation("profile_amount"):-1;
-        manualWeight=nativeLuma?s.getUniformLocation("manual_weight"):-1;
-        adaptiveAmount=rcas?s.getUniformLocation("adaptive_amount"):-1;
-        simpleAmount=rcas?s.getUniformLocation("simple_sharpness"):-1;dither=rcas?s.getUniformLocation("finish_dither"):-1;
-        sourceOrigin=direct==null?-1:s.getUniformLocation("source_origin");
-        sourceX=direct==null?-1:s.getUniformLocation("source_step_x");sourceY=direct==null?-1:s.getUniformLocation("source_step_y");
+        position=s.getAttribLocation("in_pos");
+        texture=new Uniform(s,"source_tex");
+        input=new Uniform(s,"input_size");
+        output=rcas?null:new Uniform(s,"output_size");
+        origin=new Uniform(s,"viewport_origin");
+        strength=rcas?new Uniform(s,"rcas_strength"):null;
+        saturation=rcas?new Uniform(s,"saturation"):null;
+        brightness=rcas?new Uniform(s,"brightness"):null;
+        contrast=rcas?new Uniform(s,"contrast_adjust"):null;
+        finishingMode=rcas && !nativeLuma?new Uniform(s,"sharpening_mode"):null;
+        automaticFilter=new Uniform(s,"auto_filter");
+        profileAmount=rcas?new Uniform(s,"profile_amount"):null;
+        manualWeight=nativeLuma?new Uniform(s,"manual_weight"):null;
+        adaptiveAmount=rcas?new Uniform(s,"adaptive_amount"):null;
+        simpleAmount=rcas?new Uniform(s,"simple_sharpness"):null;
+        dither=rcas?new Uniform(s,"finish_dither"):null;
+        sourceOrigin=direct==null?null:new Uniform(s,"source_origin");
+        sourceX=direct==null?null:new Uniform(s,"source_step_x");
+        sourceY=direct==null?null:new Uniform(s,"source_step_y");
         shader=s;
       } catch(RuntimeException error) { s.release();throw error; }
     }
@@ -340,7 +377,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glEnableVertexAttribArray(pass.position);
       GLES20.glVertexAttribPointer(pass.position,2,GLES20.GL_FLOAT,false,0,QUAD);
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(target,texture);
-      GLES20.glUniform1i(pass.texture,0);GLES20.glUniform2f(pass.input,iw,ih);GLES20.glViewport(x,y,w,h);
+      pass.texture.set(0);
+      pass.input.set(iw,ih);
+      GLES20.glViewport(x,y,w,h);
     }
     private void bindEasuTarget(Fsr1Plan plan) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,plan.easuOnly?framebuffer[0]:upscaled.getFrameBufferId());
@@ -350,9 +389,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
       // Only use the original sampling grid for enlargement. The native
       // path goes through the existing single-pass finish.
       boolean enlarged=plan.outputWidth>plan.inputWidth || plan.outputHeight>plan.inputHeight;
-      GLES20.glUniform1f(pass.automaticFilter,enlarged?automatic:0f);
-      GLES20.glUniform2f(pass.output,plan.outputWidth,plan.outputHeight);
-      GLES20.glUniform2f(pass.origin,x,y);
+      pass.automaticFilter.set(enlarged?automatic:0f);
+      pass.output.set(plan.outputWidth,plan.outputHeight);
+      pass.origin.set(x,y);
     }
     @Override public void easu(Fsr1Plan p,int x,int y) {
       bindEasuTarget(p);
@@ -371,8 +410,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if(kind==Input.OES) boundOes=true;
       start(pass,texture,target,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight);
       sourceTransform(m,p.inputWidth,p.inputHeight,transform);
-      GLES20.glUniform2f(pass.sourceOrigin,transform[0],transform[1]);
-      GLES20.glUniform2f(pass.sourceX,transform[2],transform[3]);GLES20.glUniform2f(pass.sourceY,transform[4],transform[5]);
+      pass.sourceOrigin.set(transform[0],transform[1]);
+      pass.sourceX.set(transform[2],transform[3]);
+      pass.sourceY.set(transform[4],transform[5]);
     }
     @Override public void easuDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y) {
       bindEasuTarget(p);
@@ -403,15 +443,18 @@ public final class Fsr1Drawer implements FsrUpscaler {
       return directPass(kind,true);
     }
     private void setRcas(Pass pass,int x,int y,float strength,float saturation) {
-      GLES20.glUniform2f(pass.origin,x,y);GLES20.glUniform1f(pass.strength,strength);GLES20.glUniform1f(pass.saturation,saturation);
-      GLES20.glUniform1f(pass.brightness,brightness);GLES20.glUniform1f(pass.contrast,contrast);
-      if(pass.manualWeight>=0) GLES20.glUniform1f(pass.manualWeight,manualWeight(adaptiveAmount,simpleAmount,profileAmount));
-      else GLES20.glUniform1i(pass.finishingMode,finishingMode);
-      GLES20.glUniform1f(pass.adaptiveAmount,adaptiveAmount);
-      GLES20.glUniform1f(pass.profileAmount,profileAmount);
-      GLES20.glUniform1f(pass.automaticFilter,automatic);
-      GLES20.glUniform1f(pass.simpleAmount,simpleAmount);
-      GLES20.glUniform1i(pass.dither,dither?1:0);
+      pass.origin.set(x,y);
+      pass.strength.set(strength);
+      pass.saturation.set(saturation);
+      pass.brightness.set(brightness);
+      pass.contrast.set(contrast);
+      if(pass.manualWeight!=null) pass.manualWeight.set(manualWeight(adaptiveAmount,simpleAmount,profileAmount));
+      else pass.finishingMode.set(finishingMode);
+      pass.adaptiveAmount.set(adaptiveAmount);
+      pass.profileAmount.set(profileAmount);
+      pass.automaticFilter.set(automatic);
+      pass.simpleAmount.set(simpleAmount);
+      pass.dither.set(dither?1:0);
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
