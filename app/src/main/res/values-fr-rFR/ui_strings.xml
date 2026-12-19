@@ -1747,4 +1747,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Suspendue par manque de mémoire jusqu’à la prochaine partie"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Sortie réduite pour assurer la compatibilité. Cible actuelle de {0}"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"En fenêtre, cette partie utilise le rendu natif. La sortie directe nécessite le plein écran."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnostic enregistré."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Impossible de copier le diagnostic."</string>
 </resources>

@@ -1747,4 +1747,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Приостановлена до следующего сеанса из-за нехватки памяти"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Разрешение снижено для совместимости. Текущая цель — {0}"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"В окне этот сеанс использует штатный рендерер. Прямой вывод требует полноэкранного режима."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Диагностика сохранена."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Не удалось скопировать данные диагностики."</string>
 </resources>

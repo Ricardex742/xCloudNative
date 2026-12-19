@@ -1748,4 +1748,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Suspendida por falta de memoria hasta la próxima partida"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Salida reducida por compatibilidad. Objetivo actual de {0}"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"En ventana, esta partida usa el renderizador nativo. La salida directa requiere pantalla completa."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnóstico guardado."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"No se pudo copiar el diagnóstico."</string>
 </resources>

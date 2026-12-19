@@ -338,7 +338,7 @@ open class MainActivity : Activity() {
     private val startupReportStore by lazy { StartupDiagnosticsStore(applicationContext) }
     private var lastSessionReport: SessionReport?=null
     private var reportReadJob: Job? = null
-    private var pendingDiagnosticExport: String?=null
+    private var pendingDiagnosticExport: PendingDiagnostic? = null
     private var diagnosticExportJob: Job? = null
     private var backupPanel: com.xcloud.tclnative.ui.dashboard.BackupPanel? = null
     private var hudLibraryPanel: GameHudLibraryPanel? = null
@@ -400,7 +400,7 @@ open class MainActivity : Activity() {
         com.xcloud.tclnative.i18n.UiText.install(this)
         com.xcloud.tclnative.ui.dashboard.DashboardTheme.install(this)
         super.onCreate(savedInstanceState)
-        pendingDiagnosticExport = savedInstanceState?.getString("diagnostic_export")
+        pendingDiagnosticExport = PendingDiagnostic.restore(savedInstanceState?.getString("diagnostic_export_id"))
         pendingHudExport = savedInstanceState?.getString("hud_export")
         fun restoredCapture(name: String?): File? = name?.takeIf { it.matches(Regex("xCLOUD-[0-9]+\\.(mp4|png)")) }
             ?.let { File(cacheDir, "game-capture/" + it).takeIf(File::isFile) }
@@ -661,7 +661,7 @@ open class MainActivity : Activity() {
             outState.putLong("pending_home_channel", it.id)
             outState.putString("pending_home_channel_kind", it.channel.name)
         }
-        outState.putString("diagnostic_export", pendingDiagnosticExport)
+        outState.putString("diagnostic_export_id", pendingDiagnosticExport?.id)
         outState.putString("hud_export", pendingHudExport)
         outState.putString("capture_document", captureDocumentInFlight?.name)
         outState.putStringArrayList("capture_queue", ArrayList(captureDocuments.map { it.name }))
@@ -1685,8 +1685,13 @@ open class MainActivity : Activity() {
 
     private fun copyDiagnostic(diagnostic: String) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), diagnostic))
-        Toast.makeText(this, UiText.text("Diagnóstico copiado."), Toast.LENGTH_SHORT).show()
+        val message = try {
+            clipboard.setPrimaryClip(ClipData.newPlainText(UiText.text("Diagnóstico xCLOUD"), diagnostic))
+            UiText.text("Diagnóstico copiado.")
+        } catch (_: Exception) {
+            UiText.text("Não foi possível copiar o diagnóstico.")
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun showStartupProblem(game: String, failure: SessionFailure, snapshot: PlaybackTimeline.Snapshot,
@@ -1974,15 +1979,57 @@ open class MainActivity : Activity() {
             saveDiagnosticToDownloads(payload)
             return
         }
-        pendingDiagnosticExport = payload
-        val request = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "xcloud-diagnostics.json")
-        try {
-            startActivityForResult(request, REQUEST_DIAGNOSTIC_EXPORT)
-        } catch (_: android.content.ActivityNotFoundException) {
-            pendingDiagnosticExport = null
-            if (Build.VERSION.SDK_INT >= 29) saveDiagnosticToDownloads(payload)
-            else showDiagnosticCopyFallback(payload)
+        val app = applicationContext
+        diagnosticExportJob = mainScope.launch {
+            var staged: PendingDiagnostic? = null
+            try {
+                withContext(Dispatchers.IO) { staged = PendingDiagnostic.prepare(app, payload) }
+                if (!activityVisible || isFinishing || isDestroyed) return@launch
+                val request = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "xcloud-diagnostics.json")
+                pendingDiagnosticExport = staged
+                startActivityForResult(request, REQUEST_DIAGNOSTIC_EXPORT)
+                staged = null // The picker result now owns the file, even after activity recreation.
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: android.content.ActivityNotFoundException) {
+                pendingDiagnosticExport = null
+                if (Build.VERSION.SDK_INT >= 29) saveDiagnosticToDownloads(payload)
+                else showDiagnosticCopyFallback(payload)
+            } catch (_: Exception) {
+                pendingDiagnosticExport = null
+                showDiagnosticCopyFallback(payload)
+            } finally {
+                staged?.let { withContext(NonCancellable + Dispatchers.IO) { it.discard(app) } }
+            }
+        }
+    }
+
+    private fun completeDiagnosticDocument(accepted: Boolean, uri: Uri?) {
+        val pending = pendingDiagnosticExport
+        pendingDiagnosticExport = null
+        val app = applicationContext
+        // Finish an accepted write even if the user rotates or leaves the activity again.
+        diagnosticExportJob = mainScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var retry: String? = null
+            try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    try {
+                        if (accepted) checkNotNull(pending).writeTo(app, checkNotNull(uri))
+                    } catch (failure: Exception) {
+                        retry = pending?.retryPayload(app)
+                        throw failure
+                    } finally {
+                        pending?.discard(app)
+                    }
+                }
+                if (accepted && !isFinishing && !isDestroyed)
+                    Toast.makeText(this@MainActivity, UiText.text("Diagnóstico salvo."), Toast.LENGTH_SHORT).show()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showDiagnosticCopyFallback(retry)
+            }
         }
     }
 
@@ -2002,11 +2049,13 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun showDiagnosticCopyFallback(payload: String) {
+    private fun showDiagnosticCopyFallback(payload: String?) {
         if (isFinishing || isDestroyed) return
         val actions = listOfNotNull(
-            ConsoleAction(UiText.text("Copiar")) { copyDiagnostic(payload) }
-                .takeIf { getSystemService(ClipboardManager::class.java) != null },
+            payload?.let { ConsoleAction(UiText.text("Tentar novamente")) { exportDiagnostic(it) } },
+            // The clipboard also goes through Binder. Reserve space for other activity transactions.
+            payload?.takeIf { it.length <= 128 * 1024 && getSystemService(ClipboardManager::class.java) != null }
+                ?.let { ConsoleAction(UiText.text("Copiar")) { copyDiagnostic(it) } },
             ConsoleAction(UiText.text("Fechar")) {}
         )
         ConsoleDialogs.message(this, UiText.text("Exportar diagnóstico"),
@@ -2028,20 +2077,7 @@ open class MainActivity : Activity() {
             return
         }
         if (requestCode == REQUEST_DIAGNOSTIC_EXPORT) {
-            val payload = pendingDiagnosticExport
-            pendingDiagnosticExport = null
-            val uri = data?.data
-            if (resultCode == RESULT_OK && payload != null && uri != null) {
-                diagnosticExportJob = mainScope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { writeDiagnostic(contentResolver, uri, payload) }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        showDiagnosticCopyFallback(payload)
-                    }
-                }
-            }
+            completeDiagnosticDocument(resultCode == RESULT_OK, data?.data)
             return
         }
         if(requestCode==REQUEST_HOME_CHANNEL) pendingHomeChannel?.let { verifyHomeChannel(it) }

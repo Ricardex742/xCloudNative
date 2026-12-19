@@ -12,6 +12,8 @@ import android.database.Cursor
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Bundle
+import android.os.Parcel
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
@@ -19,6 +21,7 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.xcloud.tclnative.diagnostics.*
+import com.xcloud.tclnative.renderer.FrameGenerationPhase
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.ui.MainActivity
 import com.xcloud.tclnative.ui.dashboard.*
@@ -169,6 +172,120 @@ class SessionReportUiTest {
             controller.pause().stop().destroy()
         }
     }
+    private fun <T : Any> awaitValue(read: () -> T?): T {
+        val deadline = System.nanoTime() + 8_000_000_000L
+        while (System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            read()?.let { return it }
+            Thread.sleep(5)
+        }
+        error("Timed out waiting for export")
+    }
+
+    @Test @Config(sdk=[28, 34, 35])
+    fun largeSessionExportSurvivesRecreationWithSmallSavedState() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val report = demo().copy(sessionVersion = "test", health = SessionHealth(List(SessionHealth.MAX_POINTS) { i ->
+            val n = i.toLong()
+            HealthPoint(n * 8000, 42.5, 0.0, 12.5, 59.8, 89.0, 2.1, 4.1, 6.2, 0.2, 60.0, 59.8,
+                generation = GenerationSample(90.0, 90, FrameGenerationPhase.ACTIVE, n*240, n*480, n,
+                    workP95Ms = 9.25, sourceFps = 60, thermalStatus = 1, late = n, unavailable = 0,
+                    lateDuringPrepare = 0, gpuQueued = n*240, gpuDrawn = n*240, gpuDiscarded = 0,
+                    syncFailures = 0, originalSubmitP95Ms = 7.25, workloadRecoveries = 0, originals = n*480,
+                    duplicates = 0, idleSkips = 0, overloadSkips = 0, thermalSearch = false, fastSearch = true,
+                    inputFrames = n*480, queueP95Ms = 1.5, backlogSkips = 0, backlogDiscards = 0),
+                imageFilter = ImageFilterSample(false, ImageProfile.HDR, 100, FsrMode.FSR1, 100, 1,
+                    1920, 1080, false, autoStrength = 50, nativeSharpness = 0,
+                    labStage = LabStageSample(1920, 1080, 1f, 35, false)),
+                cpuMsPerSecond = 208.0, inputSchedulerMaxMs = 2.25, thermalStatus = 1, h264Qp = 22.0, segment = 1)
+        }))
+        val activity = c.get()
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        val expected = report.shareableJson(version).toString(2).toByteArray()
+        MainActivity::class.java.getDeclaredMethod("exportSessionHealth", SessionReport::class.java)
+            .apply { isAccessible = true }.invoke(activity, report)
+        val picker = awaitValue { shadowOf(activity).nextStartedActivityForResult }
+        val state = Bundle()
+        c.pause().saveInstanceState(state).stop().destroy()
+        val parcel = Parcel.obtain()
+        val size = try { parcel.writeBundle(state); parcel.dataSize() } finally { parcel.recycle() }
+        assertTrue("Export must exercise a long timeline", expected.size > 400 * 1024)
+        assertTrue("Saved state bytes=$size", size < 64 * 1024)
+        val restored = Robolectric.buildActivity(MainActivity::class.java).setup(state)
+        try {
+            val output = ByteArrayOutputStream()
+            val uri = Uri.parse("content://diagnostic-test/large.json")
+            shadowOf(restored.get().contentResolver).registerOutputStream(uri, output)
+            MainActivity::class.java.getDeclaredMethod("onActivityResult", Integer.TYPE, Integer.TYPE, Intent::class.java)
+                .apply { isAccessible = true }.invoke(restored.get(), picker.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+            val dir = File(activity.noBackupFilesDir, "diagnostic-exports")
+            awaitValue { dir.listFiles()?.takeIf { it.isEmpty() } }
+            assertArrayEquals(expected, output.toByteArray())
+        } finally {
+            restored.pause().stop().destroy()
+        }
+    }
+
+    @Test fun canceledAndMissingExportsNeverReportSuccessOrCopyData() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val dir = File(activity.noBackupFilesDir, "diagnostic-exports")
+        val export = MainActivity::class.java.getDeclaredMethod("exportDiagnostic", String::class.java)
+            .apply { isAccessible = true }
+        val output = ByteArrayOutputStream()
+        val uri = Uri.parse("content://diagnostic-test/missing.json")
+        shadowOf(activity.contentResolver).registerOutputStream(uri, output)
+        try {
+            export.invoke(activity, """{"schema":1}""")
+            val first = awaitValue { shadowOf(activity).nextStartedActivityForResult }
+            assertEquals(1, dir.listFiles()!!.size)
+            shadowOf(activity).receiveResult(first.intent, Activity.RESULT_CANCELED, Intent())
+            awaitValue { dir.listFiles()?.takeIf { it.isEmpty() } }
+            awaitValue { ReflectionHelpers.getField<kotlinx.coroutines.Job>(activity, "diagnosticExportJob").takeIf { it.isCompleted } }
+            export.invoke(activity, """{"schema":2}""")
+            val second = awaitValue { shadowOf(activity).nextStartedActivityForResult }
+            assertTrue(dir.listFiles()!!.single().delete())
+            shadowOf(activity).receiveResult(second.intent, Activity.RESULT_OK, Intent().setData(uri))
+            val error = awaitValue { (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.takeIf { it.isShowing } }
+            label(error.panel, "Não foi possível salvar o diagnóstico neste aparelho.")
+            assertEquals(0, output.size())
+            assertFalse(activity.getSystemService(ClipboardManager::class.java)!!.hasPrimaryClip())
+            assertFalse(all(error.panel).filterIsInstance<TextView>().any { it.text.toString() == "COPIAR" })
+            error.dismiss()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun failedProviderCanRetryLargeExportWithoutSendingItToClipboard() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val payload = """{"text":"${"vídeo".repeat(40000)}"}"""
+        val uri = Uri.parse("content://diagnostic-test/retry.json")
+        val output = ByteArrayOutputStream()
+        try {
+            MainActivity::class.java.getDeclaredMethod("exportDiagnostic", String::class.java)
+                .apply { isAccessible = true }.invoke(activity, payload)
+            val first = awaitValue { shadowOf(activity).nextStartedActivityForResult }
+            shadowOf(activity.contentResolver).registerOutputStream(uri, object : java.io.OutputStream() {
+                override fun write(b: Int) { throw java.io.IOException("write failed") }
+            })
+            shadowOf(activity).receiveResult(first.intent, Activity.RESULT_OK, Intent().setData(uri))
+            val error = awaitValue { (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.takeIf { it.isShowing } }
+            assertFalse(all(error.panel).filterIsInstance<TextView>().any { it.text.toString() == "COPIAR" })
+            label(error.panel, "TENTAR NOVAMENTE").performClick()
+            val second = awaitValue { shadowOf(activity).nextStartedActivityForResult }
+            shadowOf(activity.contentResolver).registerOutputStream(uri, output)
+            shadowOf(activity).receiveResult(second.intent, Activity.RESULT_OK, Intent().setData(uri))
+            val dir = File(activity.noBackupFilesDir, "diagnostic-exports")
+            awaitValue { dir.listFiles()?.takeIf { it.isEmpty() } }
+            assertEquals(payload, output.toString("UTF-8"))
+            assertFalse(activity.getSystemService(ClipboardManager::class.java)!!.hasPrimaryClip())
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun exportRequestsAFileAndWritesOnlyTheStructuredStartupDiagnostic() {
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = c.get()
@@ -181,7 +298,7 @@ class SessionReportUiTest {
             }.invoke(activity, null)
             val dialog = ShadowDialog.getLatestDialog() as ConsoleDialog
             label(dialog.panel, "EXPORTAR DIAGNÓSTICO").performClick()
-            val picker = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+            val picker = awaitValue { shadowOf(activity).nextStartedActivityForResult }
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.intent.action)
             assertEquals("application/json", picker.intent.type)
             val output = ByteArrayOutputStream()
@@ -276,7 +393,7 @@ class SessionReportUiTest {
             label(timing.panel, "EXPORTAR DIAGNÓSTICO").performClick()
             val clipboard = activity.getSystemService(ClipboardManager::class.java)!!
             assertFalse(clipboard.hasPrimaryClip())
-            val fallback = ShadowDialog.getLatestDialog() as ConsoleDialog
+            val fallback = awaitValue { (ShadowDialog.getLatestDialog() as? ConsoleDialog)?.takeIf { it !== timing } }
             label(fallback.panel, "COPIAR").performClick()
             val copied = clipboard.primaryClip!!.getItemAt(0).text.toString()
             assertEquals("REMOTE_PLAY", JSONObject(copied).getString("origin"))

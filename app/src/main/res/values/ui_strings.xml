@@ -1749,4 +1749,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Suspensa por pouca memória até a próxima partida"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Saída reduzida por incompatibilidade. Alvo atual de {0}"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"Em janela, esta partida usa o Renderizador Nativo. A Saída direta requer tela cheia."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnóstico salvo."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Não foi possível copiar o diagnóstico."</string>
 </resources>

@@ -1747,4 +1747,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"Sospesa per memoria insufficiente fino alla prossima partita"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"Uscita ridotta per compatibilità. Obiettivo attuale di {0}"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"In finestra questa partita usa il rendering nativo. L’uscita diretta richiede lo schermo intero."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnostica salvata."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Impossibile copiare la diagnostica."</string>
 </resources>

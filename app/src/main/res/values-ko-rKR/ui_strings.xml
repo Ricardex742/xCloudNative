@@ -1747,4 +1747,6 @@
     <string name="ui_2c685120ec7b60e4" formatted="false" tools:ignore="UnusedResources">"메모리 부족으로 다음 세션까지 중지됨"</string>
     <string name="ui_1d553a116d84617e" formatted="false" tools:ignore="UnusedResources">"호환성을 위해 출력을 낮췄습니다. 현재 목표는 {0}입니다"</string>
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"창 모드에서는 이번 세션에 기본 렌더러를 사용합니다. 직접 출력에는 전체 화면이 필요합니다."</string>
+    <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"진단 결과가 저장되었습니다."</string>
+    <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"진단 결과를 복사할 수 없습니다."</string>
 </resources>
