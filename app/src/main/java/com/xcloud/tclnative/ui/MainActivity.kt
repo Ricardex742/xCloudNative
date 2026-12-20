@@ -3541,6 +3541,7 @@ open class MainActivity : Activity() {
                 }
                 timeline.mark(0, PlaybackStage.RENDERER_READY)
                 timeline.enableFilterTiming()
+                surfaceRenderer.imagePerformance = tracker.imagePerformance.takeUnless { tracker.directOutput }
                 surfaceRenderer.onShaderPreparation = org.webrtc.ImageShaderPreparation.Observer(timeline::recordFilterCompile)
                 val sessionTime = SessionTimeLimit()
                 if (!remote) activeSessionTime = sessionTime
@@ -3628,6 +3629,12 @@ open class MainActivity : Activity() {
                     onStatistics = { rtcMetrics, input ->
                         if(current()) {
                             val now=android.os.SystemClock.elapsedRealtime()
+                            if (tracker.imagePerformance.probeDue(now)) {
+                                mainScope.launch(Dispatchers.IO) {
+                                    val resources = com.xcloud.tclnative.diagnostics.ImageResources.read(applicationContext)
+                                    tracker.imagePerformance.resources(now, resources)
+                                }
+                            }
                             val submissions = surfaceRenderer.probeVideoHealth().submittedToken
                             val state = surfaceRenderer.directOutputState()
                             val route = if (state == "DIRECT") directTarget?.activeRoute() ?: state else state
@@ -4275,6 +4282,7 @@ open class MainActivity : Activity() {
     // cancel() advances the generation. The old coroutine's finally must not clear a newer
     // game's UI, so the cancelling owner drops its own callbacks and settings immediately.
     private fun clearPlaybackBindings() {
+        if (::surfaceRenderer.isInitialized) surfaceRenderer.imagePerformance = null
         transmissionRecovery?.close()
         transmissionRecovery = null
         transmissionReady = false

@@ -50,6 +50,9 @@ public final class ImageTreatmentPipeline {
   private volatile boolean usedTemporal,usedNeural;
   private volatile boolean usedScaling;
   private volatile long frames,totalNs,maxNs,workingBytes;
+  private ImageGpuTimer timer;
+  public void setGpuTimer(ImageGpuTimer timer) { this.timer=timer; }
+  public long estimatedTargetBytes() { return workingBytes; }
 
   public ImageTreatmentPipeline(Context context) { this(context,false); }
   public ImageTreatmentPipeline(Context context,boolean television) {
@@ -202,8 +205,11 @@ public final class ImageTreatmentPipeline {
       if(transformChanged) {
         System.arraycopy(matrix,0,lastTransform,0,16);transformKnown=true;
       }
-      if (options.tone!=0 && !meterRejected)
+      if (options.tone!=0 && !meterRejected) {
+        if (timer!=null && sampleScene) timer.stage(ImageGpuTimer.Stage.SCENE);
         updateScene(kind,texture,textures,matrix,fw,fh,started,restart,sampleScene);
+        if (timer!=null && sampleScene) timer.stage(ImageGpuTimer.Stage.IMAGE);
+      }
       lastW=iw;lastH=ih;lastFrameNs=started;
       boolean wantsHistory=options.temporal>0;
       boolean labNeural=lab.neural();
@@ -336,6 +342,7 @@ public final class ImageTreatmentPipeline {
         }
         boolean restoreLab=labActive && lab.restoration()>0 && !usedNeural;
         if(restoreFsr || restoreLab) {
+          if(timer!=null) timer.stage(ImageGpuTimer.Stage.RECONSTRUCTION);
           GlTextureFrameBuffer restored=target(a!=null && finalTexture==a.getTextureId(),iw,ih);
           GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);bind(restored);
           ReconstructionDrawer restorer;
@@ -364,6 +371,7 @@ public final class ImageTreatmentPipeline {
         if(fsr!=null && drawFsr(fsr,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight)) {
           passes+=fsr.lastPassCount();usedScaling=true;
         } else {
+          if(timer!=null) timer.stage(ImageGpuTimer.Stage.IMAGE);
           if(finishing==null) finishing=new TreatmentShaderDrawer(context);
           finishing.setAutomaticFilter(fsr==null ? automaticFilter : 0);
           finishing.configure(fsr==null ? finishWithTone : finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
@@ -372,6 +380,7 @@ public final class ImageTreatmentPipeline {
           input(finishing,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight);passes++;
         }
         if(labActive) {
+          if(timer!=null) timer.stage(ImageGpuTimer.Stage.COMPOSITE);
           original();lab.composite(framebuffer[0],x,y,width,height,iw,ih,saturation,brightness,contrast,comparison,options.tone!=0);passes++;
         }
       }

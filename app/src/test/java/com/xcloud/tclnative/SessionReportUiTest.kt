@@ -208,6 +208,18 @@ class SessionReportUiTest {
             1920,1080,false,autoStrength=50,nativeSharpness=0,
             labStage=LabStageSample(1920,1080,1f,35,false),requested=request,
             fsrStage=org.webrtc.FsrUpscaler.Stage.RCAS,sourceWidth=1920,sourceHeight=1080)
+        val performance = ImagePerformance().apply {
+            begin(0)
+            repeat(ImageMinute.LIMIT) { i ->
+                val ms = i * 60000L + 100
+                val ns = ms * 1_000_000
+                submitted(ns, ns - 4500000, ns - 2000000, i * 1024L, org.webrtc.ImageGpuTimer.State.ACTIVE)
+                for (stage in org.webrtc.ImageGpuTimer.Stage.entries) result(ns, stage, 1500000L + i * 11000)
+                sample(ms, StreamMetrics(receivedFrames=60, decodedFrames=59, droppedFrames=1,
+                    processCpuMsPerSecond=170.0, decodeMs=7.75), 2)
+                resources(ms, ImageResources(150000L + i, 80000L + i, 9000, 550, false, 0.75f))
+            }
+        }
         val report = demo().copy(sessionVersion = "test", health = SessionHealth(List(SessionHealth.MAX_POINTS) { i ->
             val n = i.toLong()
             HealthPoint(n * 8000, 42.5, 0.0, 12.5, 59.8, 89.0, 2.1, 4.1, 6.2, 0.2, 60.0, 59.8,
@@ -222,7 +234,7 @@ class SessionReportUiTest {
         }, profileChanges = List(SessionHealth.MAX_PROFILE_CHANGES) { i ->
             val selection = request.copy(intensity=i)
             ImageProfileChange(i*1500L,selection,filter.copy(intensity=i,requested=selection))
-        }))
+        }, imageMinutes = performance.finish()))
         val activity = c.get()
         val store = SessionReportStore(activity)
         store.save(report)

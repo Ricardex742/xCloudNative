@@ -63,6 +63,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     val eglBase: EglBase get()=egl.value
     /** Timestamp from the renderer thread in elapsed-realtime nanoseconds. */
     var onFirstFrameSubmitted: ((Long) -> Unit)? = null
+    internal var imagePerformance: com.xcloud.tclnative.diagnostics.ImagePerformance? = null
+        set(value) {
+            field = value
+            aspectDrawer?.imagePerformance = value
+        }
     internal var onShaderPreparation: org.webrtc.ImageShaderPreparation.Observer? = null
         set(value) {
             field = value
@@ -829,6 +834,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
         }).also {
+            it.imagePerformance = imagePerformance
             it.onShaderPreparation = onShaderPreparation
             it.onFsrDraw={ if(!released && generation==id) fsrDraws.incrementAndGet();Unit }
             it.onDraw={ if(!released && generation==id) allDraws.incrementAndGet();Unit }
@@ -882,6 +888,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 if (!released && generation == id) {
                     val submittedAtNs = SystemClock.elapsedRealtimeNanos()
                     cadence.observe(submittedAtNs)
+                    drawer.submitted(submittedAtNs)
                     submittedToken.incrementAndGet()
                     eglSubmissions.incrementAndGet()
                     firstSubmission.begin()?.let { epoch ->
@@ -902,6 +909,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     firstSubmission.surfaceChanged()
                     cadence.surfaceChanged()
                     if (!released && generation == id) {
+                        imagePerformance?.reset()
                         resetFrameRateHint()
                         applyFrameRateHint(holder)
                         updateOutputBuffer()
@@ -914,7 +922,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
                     firstSubmission.surfaceChanged()
                     cadence.surfaceChanged()
-                    if (generation == id) { resetFrameRateHint();cancelBufferVerification() }
+                    if (generation == id) { imagePerformance?.reset();resetFrameRateHint();cancelBufferVerification() }
                 }
             })
             addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
@@ -966,6 +974,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun onVideoMemoryPressure() {
         if (renderer == null || systemMemoryPressure) return
         systemMemoryPressure = true
+        imagePerformance?.pressure(SystemClock.elapsedRealtime())
         qhdMemoryAvailable = false
         // Keep the track attached. The GL worker submits a held original before
         // retiring interpolation textures and forwarding subsequent originals.

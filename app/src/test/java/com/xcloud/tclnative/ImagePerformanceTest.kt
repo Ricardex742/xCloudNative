@@ -1,0 +1,129 @@
+package com.xcloud.tclnative
+
+import com.xcloud.tclnative.diagnostics.*
+import com.xcloud.tclnative.webrtc.StreamMetrics
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.webrtc.ImageGpuTimer
+
+class ImagePerformanceTest {
+    private fun ImagePerformance.frame(ms: Long, bytes: Long = 0) {
+        val ns = ms * 1_000_000
+        submitted(ns, ns - 5_000_000, ns - 3_000_000, bytes, ImageGpuTimer.State.ACTIVE)
+    }
+
+    @Test fun thresholdsAreStrictAndDrawIsSeparateFromSubmission() {
+        val p = ImagePerformance()
+        p.begin(100)
+        var time = 100L
+        p.frame(time)
+        for (gap in listOf(25, 26, 33, 34, 50, 51)) {
+            time += gap
+            p.frame(time)
+        }
+        val row = p.finish().single()
+        assertEquals(7, row.submissions)
+        assertEquals(listOf(0,0,0,0,1,2,2,1,0), row.gapBins)
+        assertEquals(5L, row.metrics["over25Ms"])
+        assertEquals(3L, row.metrics["over33Ms"])
+        assertEquals(1L, row.metrics["over50Ms"])
+        assertEquals(2000L, row.metrics["drawMeanUs"])
+        assertEquals(3000L, row.metrics["drawToSubmitMaxUs"])
+        assertEquals(51000L, row.metrics["gapP99Us"])
+    }
+
+    @Test fun longSessionsRetainTailSpikesAndMinuteBoundariesAfterExport() {
+        val p = ImagePerformance()
+        p.begin(500)
+        repeat(121) { minute ->
+            val base = 500L + 60000L * minute
+            var now = base
+            p.frame(now)
+            repeat(3599) frame@{ i ->
+                now = base + (i + 1) * 1000L / 60
+                if (minute == 90 && i in 500..810) return@frame
+                p.frame(now)
+            }
+            p.result((base + 90) * 1_000_000, ImageGpuTimer.Stage.RCAS, 1200000)
+            p.result((base + 120) * 1_000_000, ImageGpuTimer.Stage.RCAS, 1600000)
+            p.resources(base, ImageResources(12000L + minute, 2000, 100, 450, false, 0.75f))
+            p.sample(base, StreamMetrics(receivedFrames=60, decodedFrames=59, droppedFrames=1,
+                decodeMs=8.5, processCpuMsPerSecond=170.0), 2)
+        }
+        val data = SessionHealth(imageMinutes = p.finish())
+        val points = data.imageMinutes
+        assertEquals(121, points.size)
+        assertEquals(7200000, points.last().ms)
+        assertEquals(1L, points[90].metrics["over50Ms"])
+        assertTrue(points[90].metrics.getValue("gapMaxUs") > 5000000)
+        assertEquals(17000L, points[90].metrics["gapP95Us"])
+        assertEquals(3599, points.first().gapBins.sum())
+        assertEquals(3600, points[1].gapBins.sum())
+        assertEquals(750L, points[1].metrics["maxThermalHeadroomMilli"])
+        assertEquals(8500L, points[1].metrics["decodeMeanUs"])
+        assertEquals(ImageStageTime(2,1400,1600), points[1].stages["RCAS"])
+        assertEquals(data, SessionHealth.read(JSONObject(data.json().toString())))
+    }
+
+    @Test fun freezesAfterFinishAndSkipsBackgroundAndTransportGaps() {
+        val tracker = SessionReportTracker("Game", "Device", "1080p", 60)
+        val p = tracker.imagePerformance
+        p.frame(10)
+        tracker.begin(100,"LAN")
+        p.frame(110, 8192)
+        p.frame(126, 4096)
+        tracker.setVisible(false)
+        p.frame(20100)
+        tracker.setVisible(true)
+        p.frame(50000)
+        tracker.beginTransport()
+        p.frame(59000)
+        p.frame(59016)
+        val report = tracker.finish(59500, SessionEnd.USER)!!
+        p.frame(59501)
+        val exported = report.shareableJson("test").getJSONObject("health")
+        val row = SessionHealth.read(exported).imageMinutes.single()
+        assertEquals(5, row.submissions)
+        assertEquals(2, row.gapBins.sum())
+        assertEquals(16000L, row.metrics["gapMaxUs"])
+        assertEquals(8L, row.metrics["peakTargetsKiB"])
+        assertEquals(1L, row.metrics["targetShrinks"])
+        assertEquals("UNAVAILABLE", exported.getString("physicalPresentation"))
+        assertFalse(p.probeDue(100000))
+    }
+
+    @Test fun missingReadingsAndLegacyReportsDoNotInventNumbers() {
+        val p = ImagePerformance()
+        p.begin(100)
+        assertTrue(p.probeDue(100))
+        assertFalse(p.probeDue(30099))
+        assertTrue(p.probeDue(30100))
+        p.resources(30100, ImageResources(null, 1, null, null, true, Float.NaN))
+        val row = p.finish().single()
+        assertFalse(row.metrics.containsKey("maxThermalHeadroomMilli"))
+        assertEquals(1L, row.metrics["memoryPressure"])
+        assertTrue(row.stages.isEmpty())
+        assertTrue(SessionHealth.read(JSONObject()).imageMinutes.isEmpty())
+        val malformed = row.json().put("gapBins", JSONArray(listOf(-1)))
+        assertNull(ImageMinute.read(malformed))
+        val tracker = SessionReportTracker("Game", "Device", "1080p", 60)
+        tracker.directOutput = true
+        tracker.begin(100,"LAN")
+        tracker.imagePerformance.frame(400)
+        assertTrue(tracker.finish(500, SessionEnd.USER)!!.health.imageMinutes.isEmpty())
+    }
+
+    @Test fun retentionIsBoundedAndLateGpuResultsStayWithTheirOriginalMinute() {
+        val p = ImagePerformance()
+        p.begin(0)
+        repeat(ImageMinute.LIMIT + 1) { p.frame(it * 60000L + 10) }
+        p.result((ImageMinute.LIMIT * 60000L - 1) * 1000000, ImageGpuTimer.Stage.IMAGE, 10_000)
+        val rows = p.finish()
+        assertEquals(ImageMinute.LIMIT, rows.size)
+        assertEquals(60000L, rows.first().ms)
+        assertTrue(rows.last().stages.isEmpty())
+        assertEquals(10L, rows[rows.lastIndex - 1].stages.getValue("IMAGE").meanUs)
+    }
+}

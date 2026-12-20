@@ -120,6 +120,11 @@ data class SessionReport(
         interruptionDetails?.let { append(UiText.text("Estado anterior da transmissão: {0}\n",UiText.nested(it))) }
         timeline?.let { append(it.text()).append('\n') }
         videoDelivery?.let { append(it.text()).append('\n') }
+        health.imageMinutes.filter { it.submissions > 0 }.maxByOrNull { it.metrics["over33Ms"] ?: 0 }?.let { worst ->
+            append("IMAGE_EGL/minutes=").append(health.imageMinutes.size).append(" worst_minute_start_ms=").append(worst.ms)
+                .append(" over33ms=").append(worst.metrics["over33Ms"] ?: 0)
+                .append(" gpu=").append(worst.gpuState).append(" physical=n/d\n")
+        }
         inputDetails?.let { append("$it\n") }
         mediaDetails?.let { append("$it\n") }
         append(UiText.text("Recebido: {0} | {1} | {2}\n",UiText.nested(resolution ?: "n/d"),UiText.nested(codec ?: "n/d"),UiText.nested(decoder ?: "n/d")))
@@ -175,6 +180,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
     private var interruption: SessionFailure?=null
     private var interruptionDetails: String?=null
     private val health = SessionHealthRecorder()
+    internal val imagePerformance = ImagePerformance()
     @Synchronized fun noteHealth(now: Long, kind: HealthEventKind) {
         val began = start ?: return
         if (!frozen) health.event((now - began).coerceAtLeast(0), kind)
@@ -189,6 +195,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Synchronized fun beginTransport() {
         video.resetSource(); down.resetSource(); up.resetSource()
         health.resetObservation()
+        imagePerformance.reset()
     }
     @Synchronized fun transportBytes(): Long? {
         val received = down.value()
@@ -260,12 +267,14 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Synchronized fun begin(now: Long, network: String, cloudRegion: String? = null) {
         if (start == null && !frozen) {
             start = now
+            if (!directOutput) imagePerformance.begin(now)
             this.network = network.take(180)
             this.cloudRegion = cloudRegion?.take(100)
         }
     }
     @Synchronized fun setVisible(value: Boolean) {
         if(value && !visible) resumed=true
+        if (value != visible) imagePerformance.reset(value)
         visible=value
         if(!value) { probeAt=null; token=null; stalled=false; health.resetObservation() }
     }
@@ -289,6 +298,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         observed+=seconds
         val scheduler = i.maxSchedulerDelayMs.takeIf { i.polls > 0 }
         health.sample(now - start!!, m, submittedToken, generation, imageFilter, scheduler, thermalStatus)
+        if (!directOutput) imagePerformance.sample(now, m, thermalStatus)
         fun add(k: ReportMetric,v: Double?,w: Double=seconds)=values.getValue(k).add(v,w)
         add(ReportMetric.RTT,m.rttMs); add(ReportMetric.LOSS,m.packetLossPercent); add(ReportMetric.JITTER,m.jitterMs)
         add(ReportMetric.FPS,m.fps); add(ReportMetric.BITRATE,m.bitrateMbps)
@@ -355,7 +365,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             optionalDetail(readMedia)?.let(SessionReport::boundMediaDetails),
             VideoDelivery(receivedFrames, decodedFrames, submissions.takeUnless { directOutput }, submissions.takeIf { directOutput })
                 .takeIf { receivedFrames != null || decodedFrames != null || submissions != null },
-            health.snapshot(), cloudRegion, sessionVersion)
+            health.snapshot().copy(imageMinutes = imagePerformance.finish()), cloudRegion, sessionVersion)
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

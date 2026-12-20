@@ -1,6 +1,10 @@
 package com.xcloud.tclnative.renderer
 
+import android.os.SystemClock
+import com.xcloud.tclnative.diagnostics.ImagePerformance
 import com.xcloud.tclnative.i18n.UiText
+import org.webrtc.Fsr1Drawer
+import org.webrtc.ImageGpuTimer
 
 import org.webrtc.GlRectDrawer
 import org.webrtc.TextureDrawers
@@ -79,6 +83,20 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             else selection.applied
     }
     @Volatile var onDraw: (() -> Unit)?=null
+    @Volatile internal var imagePerformance: ImagePerformance? = null
+    private val gpuTimer = ImageGpuTimer()
+    private var drawStartNs = 0L
+    private var drawEndNs = 0L
+
+    // Called on the same EGL thread, just after WebRTC returns from swapBuffers.
+    internal fun submitted(nowNs: Long) {
+        val recorder = imagePerformance ?: return
+        val targetBytes = (pipeline?.estimatedTargetBytes() ?: 0L) + ((fsr as? Fsr1Drawer)?.estimatedTargetBytes() ?: 0L)
+        recorder.submitted(nowNs, drawStartNs, drawEndNs, targetBytes, gpuTimer.state)
+        drawStartNs = 0
+        drawEndNs = 0
+    }
+
     @Volatile internal var onShaderPreparation: ImageShaderPreparation.Observer? = null
     @Volatile private var pipeline: ImageTreatmentPipeline?=null
     private var lastTreatment: ImageTreatmentSettings?=null
@@ -121,7 +139,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             fsr?.release();fsr=null;drawerMode=mode;failureReported=false
         }
         if(mode==FsrMode.OFF) return null
-        if(fsr==null) fsr=fsrFactory?.invoke()
+        if(fsr==null) fsr=fsrFactory?.invoke()?.also { (it as? Fsr1Drawer)?.setGpuTimer(gpuTimer) }
         return fsr?.also {
             it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
             // The selected SDR curve already owns contrast when combined with an upscaler.
@@ -146,7 +164,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             value.temporal==0 && value.neural==0 && !value.spatial && !imageLab.neural &&
             (value.toneActive && imageLab.hasImageEffects || upscaler!=null && !value.toneActive)
         if(!resolve && !hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
-        val engine=pipeline ?: treatmentFactory?.invoke()?.also { pipeline=it } ?: return false
+        val engine=pipeline ?: treatmentFactory?.invoke()?.also { it.setGpuTimer(gpuTimer);pipeline=it } ?: return false
         val detail = toneDetail && value.toneActive
         if(lastTreatment!=value || treatmentOptions.toneDetail!=detail) {
             lastTreatment=value
@@ -185,9 +203,21 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private inline fun observeShaders(draw: () -> Unit) {
         val edit = ticket
         val observer = onShaderPreparation
-        if (observer == null) draw() else {
-            val previous = ImageShaderPreparation.swap(observer)
-            try { draw() } finally { ImageShaderPreparation.swap(previous) }
+        val recorder = imagePerformance
+        if (recorder != null) {
+            drawStartNs = SystemClock.elapsedRealtimeNanos()
+            gpuTimer.start(drawStartNs, recorder)
+        }
+        try {
+            if (observer == null) draw() else {
+                val previous = ImageShaderPreparation.swap(observer)
+                try { draw() } finally { ImageShaderPreparation.swap(previous) }
+            }
+        } finally {
+            if (recorder != null) {
+                gpuTimer.end()
+                drawEndNs = SystemClock.elapsedRealtimeNanos()
+            }
         }
         if (edit != null && !edit.complete && edit === ticket) {
             edit.complete = true
@@ -231,6 +261,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     }
     override fun release() {
         ticket = null
+        gpuTimer.release()
+        imagePerformance = null
         labSelection.applied = null
         try { pipeline?.release();pipeline=null;fsr?.release() } finally {
             fsr=null

@@ -42,6 +42,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile int finishingMode,simpleSharpness;
   private volatile boolean finishDither,profileContrast;
   private volatile Fsr1Plan plan;
+  private ImageGpuTimer timer;
+  public void setGpuTimer(ImageGpuTimer timer) { this.timer=timer; }
+  public long estimatedTargetBytes() {
+    Fsr1Plan p=plan;
+    return !broken && !closed && p!=null && p.active() ? p.workingBytes : 0;
+  }
   private volatile String status="aguardando vídeo";
   private volatile long frames,totalNs,maxNs;
   public Fsr1Drawer(Context context) { this(context, false); }
@@ -133,6 +139,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private void render(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y) {
     Fsr1Plan p=plan;
     backend.prepare(p);
+    if(timer!=null) timer.stage(p.nativeRcas ? ImageGpuTimer.Stage.RCAS : ImageGpuTimer.Stage.EASU);
     if(p.easuOnly) {
       if(p.directInput) backend.easuDirect(kind,texture,matrix,p,x,y);
       else {
@@ -146,10 +153,15 @@ public final class Fsr1Drawer implements FsrUpscaler {
     float strength=Fsr1Plan.rcasStrength(sharpness),sat=saturation/100f;
     if(p.directInput) {
       if(p.nativeRcas) backend.rcasDirect(kind,texture,matrix,p,x,y,strength,sat);
-      else { backend.easuDirect(kind,texture,matrix,p,0,0);backend.rcas(p,x,y,strength,sat); }
+      else {
+        backend.easuDirect(kind,texture,matrix,p,0,0);
+        if(timer!=null) timer.stage(ImageGpuTimer.Stage.RCAS);
+        backend.rcas(p,x,y,strength,sat);
+      }
     } else {
       backend.copy(kind,texture,textures,matrix,fw,fh,p);
       if(!p.nativeRcas) backend.easu(p,0,0);
+      if(timer!=null) timer.stage(ImageGpuTimer.Stage.RCAS);
       backend.rcas(p,x,y,strength,sat);
     }
   }
