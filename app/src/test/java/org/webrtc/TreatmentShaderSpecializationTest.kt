@@ -11,6 +11,26 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TreatmentShaderSpecializationTest {
+    @Test fun onlySinglePassColorWithAnExistingSceneCanSkipTargetStateQueries() {
+        for (tone in 1..3) {
+            fun reuses(sample: Boolean = false, lab: Boolean = false, fsr: Boolean = false,
+                       resolve: Boolean = false, comparison: Int = 0, temporal: Int = 0, neural: Int = 0) =
+                ImageTreatmentPipeline.reuseColorTarget(
+                    TreatmentOptions(0,0,0,0,0,temporal,neural,tone,100,false),
+                    sample,lab,fsr,resolve,comparison)
+            assertTrue(reuses())
+            assertFalse(reuses(sample=true))
+            assertFalse(reuses(lab=true))
+            assertFalse(reuses(fsr=true))
+            assertFalse(reuses(resolve=true))
+            assertFalse(reuses(comparison=1))
+            assertFalse(reuses(comparison=2))
+            assertFalse(reuses(temporal=25))
+            assertFalse(reuses(neural=25))
+        }
+        assertFalse(ImageTreatmentPipeline.reuseColorTarget(TreatmentOptions.OFF,false,false,false,false,0))
+    }
+
     @Test fun onlyFullStrengthCompactPresetsWithNeutralAdjustmentsAreConstant() {
         for (mode in 1..3) {
             val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)

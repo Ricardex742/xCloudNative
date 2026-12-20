@@ -124,11 +124,11 @@ public final class ImageTreatmentPipeline {
     if(scissor) { x=Math.max(x,scissorBox[0]);y=Math.max(y,scissorBox[1]);right=Math.min(right,scissorBox[0]+scissorBox[2]);top=Math.min(top,scissorBox[1]+scissorBox[3]); }
     GLES20.glEnable(GLES20.GL_SCISSOR_TEST);GLES20.glScissor(x,y,Math.max(0,right-x),Math.max(0,top-y));
   }
-  private void updateScene(Input kind,int texture,int[] planes,float[] matrix,int fw,int fh,long now,boolean restart,boolean interpolated) {
+  private void updateScene(Input kind,int texture,int[] planes,float[] matrix,int fw,int fh,long now,boolean restart,boolean sampleScene) {
     try {
       if (meter==null) meter=new SceneLuminance(context);
       if (restart) meter.reset();
-      if (meter.due(now, interpolated)) {
+      if (sampleScene) {
         meter.measure(kind,texture,planes,matrix,fw,fh,now);
         passes++;
       }
@@ -143,18 +143,33 @@ public final class ImageTreatmentPipeline {
       clearErrors();
     } finally {
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-      GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
+      if (sampleScene) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
     }
+  }
+  // The one-pass color shader never changes the render target, scissor or blend state.
+  // Reusing a scene measurement therefore needs no driver queries for those states.
+  static boolean reuseColorTarget(TreatmentOptions options, boolean sampleScene, boolean lab,
+      boolean scaler, boolean resolve, int comparison) {
+    return options.tone!=0 && !options.history() && !sampleScene && !lab && !scaler && !resolve && comparison==0;
   }
   public boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int iw,int ih,
       int x,int y,int width,int height,FsrUpscaler fsr,boolean interpolated) {
     if(closed || broken || iw<=0 || ih<=0) return false;
     Input rawKind=kind;long started=System.nanoTime();
-    GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
+    boolean changed=iw!=lastW || ih!=lastH;
+    // The generated RGB texture already has the decoder crop and rotation applied.
+    // Alternating with the OES transform must not reset exposure on every single pair.
+    boolean transformChanged=!interpolated && (!transformKnown || !java.util.Arrays.equals(matrix,lastTransform));
+    boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
+    boolean sampleScene=restart || meter==null || meter.due(started,interpolated);
+    boolean reuseTarget=reuseColorTarget(options,sampleScene,lab.enabled(),fsr!=null,resolveRequested,globalComparison);
+    if (!reuseTarget) {
+      GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
+      GLES20.glGetIntegerv(GLES20.GL_SCISSOR_BOX,scissorBox,0);
+      scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
+    }
     GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
     GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
-    GLES20.glGetIntegerv(GLES20.GL_SCISSOR_BOX,scissorBox,0);
-    scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
     finalX=x;finalY=y;finalWidth=width;finalHeight=height;
     try {
       passes=0;usedTemporal=false;usedNeural=false;usedNeuralAmount=0;usedScaling=false;usedMotion=false;mergedRestoration=false;
@@ -181,19 +196,14 @@ public final class ImageTreatmentPipeline {
       long pixels=(long)iw*ih;
       if(pixels>3840L*2160 || pixels*12>MAX_BYTES) throw new IllegalStateException("source exceeds treatment memory limit");
       boolean restoreFsr=fsr!=null && reconstructionLevel>0 && reconstructionStrength>0 && pixels<=NEURAL_PIXELS;
-      boolean changed=iw!=lastW || ih!=lastH;
-      // The generated RGB texture already has the decoder crop and rotation applied.
-      // Alternating with the OES transform must not reset exposure on every single pair.
-      boolean transformChanged=!interpolated && (!transformKnown || !java.util.Arrays.equals(matrix,lastTransform));
       boolean resetPair=resetResolve || rawKind!=lastInput || started-lastFrameNs>TemporalResolvePlan.MAX_GAP_NS;
       resetResolve=false;lastInput=rawKind;
-      boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
       if(restart) historyValid=false;
       if(transformChanged) {
         System.arraycopy(matrix,0,lastTransform,0,16);transformKnown=true;
       }
       if (options.tone!=0 && !meterRejected)
-        updateScene(kind,texture,textures,matrix,fw,fh,started,restart,interpolated);
+        updateScene(kind,texture,textures,matrix,fw,fh,started,restart,sampleScene);
       lastW=iw;lastH=ih;lastFrameNs=started;
       boolean wantsHistory=options.temporal>0;
       boolean labNeural=lab.neural();
@@ -245,7 +255,7 @@ public final class ImageTreatmentPipeline {
       }
       if(!labActive && !wantsHistory && !wantsNeural && fsr==null) {
         // Common 1080p case: selective cleanup + colors + sharpening in the existing input pass.
-        original();
+        if (!reuseTarget) original();
         TreatmentShaderDrawer filter=spatial.get(kind==Input.RGB);
         filter.setAutomaticFilter(automaticFilter);
         filter.setEconomyFinish(economyFinish);
@@ -383,11 +393,14 @@ public final class ImageTreatmentPipeline {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0);
       }
       if(rawKind==Input.OES) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,0); }
-      GLES20.glActiveTexture(activeTexture[0]);GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
+      GLES20.glActiveTexture(activeTexture[0]);
+      if (!reuseTarget) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
+        if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);else GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+        GLES20.glScissor(scissorBox[0],scissorBox[1],scissorBox[2],scissorBox[3]);
+        if(blend) GLES20.glEnable(GLES20.GL_BLEND);else GLES20.glDisable(GLES20.GL_BLEND);
+      }
       GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
-      if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);else GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
-      GLES20.glScissor(scissorBox[0],scissorBox[1],scissorBox[2],scissorBox[3]);
-      if(blend) GLES20.glEnable(GLES20.GL_BLEND);else GLES20.glDisable(GLES20.GL_BLEND);
     }
   }
   private static boolean drawFsr(FsrUpscaler f,Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {

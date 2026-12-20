@@ -433,6 +433,7 @@ open class MainActivity : Activity() {
 
         surfaceRenderer = AiPqSurfaceRenderer(this, devicePlatform).apply {
             onOutputModesChanged = ::validateVideoOutput
+            onImageApplied = { reportTracker?.confirmImage(it) }
         }
         surfaceRenderer.minimalPostProcessingRequested = playbackSettings.videoMode.lowLatency && Build.VERSION.SDK_INT >= 30
         surfaceRenderer.nativeUpscaling = playbackSettings.nativeUpscaling
@@ -1716,7 +1717,8 @@ open class MainActivity : Activity() {
 
     private fun showSessionReport(report: SessionReport, back: (() -> Unit)? = null,
                                   disableAutomatic: (() -> Unit)? = null) {
-        val timeline = if (report.health.points.isNotEmpty() || report.health.events.isNotEmpty()) {
+        val timeline = if (report.health.points.isNotEmpty() || report.health.events.isNotEmpty() ||
+            report.health.profileChanges.isNotEmpty()) {
             { SessionHealthPanel(this, {}, ::exportSessionHealth).details(report) { showSessionReport(report, back, disableAutomatic) }; Unit }
         } else null
         postSessionDialog = SessionReportPanel.show(this, report, onBack = back,
@@ -2127,6 +2129,7 @@ open class MainActivity : Activity() {
         val settings = previewComparison?.let(saved::withImageComparison) ?: saved
         val direct = sessionSettings?.tryDirectOutput ?: settings.tryDirectOutput
         surfaceRenderer.applyImageSettings(settings, direct)
+        surfaceRenderer.requestedImage?.let { reportTracker?.noteImageRequest(android.os.SystemClock.elapsedRealtime(), it) }
     }
     protected open fun prepareSessionRenderer(settings: PlaybackSettings): org.webrtc.EglBase? {
         com.xcloud.tclnative.ui.dashboard.ArtworkBackend.get(this).trimForInactiveCatalog()
@@ -3550,6 +3553,8 @@ open class MainActivity : Activity() {
                         surfaceRenderer.onShaderPreparation = null
                         sessionStartedAtMs = android.os.SystemClock.elapsedRealtime()
                         tracker.begin(sessionStartedAtMs, NetworkSnapshot.read(this@MainActivity), signaling.activeCloudRegion())
+                        surfaceRenderer.requestedImage?.let { tracker.noteImageRequest(sessionStartedAtMs, it) }
+                        surfaceRenderer.imageFilterSample?.let(tracker::confirmImage)
                         runCatching { startupReportStore.clear() }
                         finishLoading(forPlayback = true)
                         updateJoystickDispatch()

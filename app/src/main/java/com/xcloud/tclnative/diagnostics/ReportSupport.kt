@@ -155,7 +155,8 @@ class SessionReportStore(context: Context) {
     private companion object {
         val archiveLock = Any()
         const val MAX_ROW_CHARS = 100_000
-        const val MAX_HEALTH_BYTES = 512 * 1024
+        // Uncompressed timeline including 240 detailed samples and 96 independent profile edits.
+        const val MAX_HEALTH_BYTES = 768 * 1024
     }
     private object VideoRecoveryValues {
         fun read(json: JSONObject?)=com.xcloud.tclnative.webrtc.VideoRecoveryAction.entries.mapNotNull { key ->

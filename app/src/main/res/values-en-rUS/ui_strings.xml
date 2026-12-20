@@ -1749,4 +1749,6 @@
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"This windowed session uses the Native Renderer. Direct Output requires full screen."</string>
     <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnostics saved."</string>
     <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Could not copy diagnostics."</string>
+    <string name="ui_d1ed78994e1c97a0" formatted="false" tools:ignore="UnusedResources">"Requested profile: {0}"</string>
+    <string name="ui_396c9d2e7fa1d64f" formatted="false" tools:ignore="UnusedResources">"Profile changes"</string>
 </resources>

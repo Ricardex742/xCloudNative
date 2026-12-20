@@ -148,6 +148,46 @@ class FsrOutputSurfaceTest {
         } finally { runBlocking { owner.release() } }
     }
 
+    @Test fun wideAutoWaitsForARealPassAndAcceptsOnlyNativeAlignmentOnTheSurface() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val owner = AiPqSurfaceRenderer(context,DevicePlatform(false,false,false))
+        val view = OutputSurfaceViewRenderer(context)
+        val drawer = AspectVideoDrawer(true, { org.webrtc.Fsr1PipelineTest.testUpscaler(tv=false) })
+        val surface = Shadow.extract<RecordingSurfaceShadow>(view)
+        fun checkSize(height: Int): Boolean {
+            surface.lastSize = VideoViewport(2112,height)
+            ReflectionHelpers.callInstanceMethod<Unit>(owner,"verifyOutputBuffer")
+            return ReflectionHelpers.getField<Runnable?>(owner,"bufferVerification") == null
+        }
+        try {
+            owner.layout(0,0,2340,1080)
+            owner.aspect = VideoAspect.STRETCH
+            ReflectionHelpers.setField(owner,"devicePolicy",DevicePerformancePolicy(false))
+            ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
+            ReflectionHelpers.setField(owner,"renderer",view)
+            ReflectionHelpers.setField(owner,"videoWidth",2112)
+            ReflectionHelpers.setField(owner,"videoHeight",976)
+            drawer.sourceWidth = 2112
+            drawer.sourceHeight = 976
+            val fsr = ImageProfiles.apply(PlaybackSettings(),ImageProfile.FSR)
+            owner.applyImageSettings(ImageProfiles.withIntensity(fsr,100),false)
+            assertEquals(VideoViewport(2112,976),surface.lastSize)
+            assertTrue(owner.liveImageStatus().contains("aguardando amostras"))
+            assertNull(owner.imageFilterSample)
+            assertFalse(checkSize(973))
+            assertTrue(checkSize(974))
+            val matrix = floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f)
+            drawer.drawOes(1,matrix,2112,976,0,0,2112,974)
+            owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),StreamMetrics(),true)
+            val filter = checkNotNull(owner.imageFilterSample)
+            assertEquals(ImageProfile.FSR,filter.requested?.profile)
+            assertEquals(org.webrtc.FsrUpscaler.Stage.RCAS,filter.fsrStage)
+            assertEquals(976,filter.sourceHeight)
+            assertEquals(974,filter.height)
+            assertTrue(owner.liveImageStatus().contains("RCAS"))
+        } finally { runBlocking { owner.release() } }
+    }
+
     @Test fun rapidLabEditsPublishTheLastSelectionAndWaitForAnActualDrawOnEachSurface() {
         val owner = AiPqSurfaceRenderer(org.robolectric.RuntimeEnvironment.getApplication())
         ReflectionHelpers.setField(owner, "devicePolicy", DevicePerformancePolicy(false))
@@ -283,7 +323,7 @@ class FsrOutputSurfaceTest {
     private fun checkProfiles(native: Boolean) {
         val c = Robolectric.buildActivity(Activity::class.java).setup()
         val owner = AiPqSurfaceRenderer(c.get(), DevicePlatform(true,false,false))
-        val drawer = AspectVideoDrawer(false)
+        val drawer = AspectVideoDrawer(false, { org.webrtc.Fsr1PipelineTest.testUpscaler(tv=true) })
         val view = OutputSurfaceViewRenderer(c.get())
         owner.layout(0,0,1920,1080)
         ReflectionHelpers.setField(owner,"aspectDrawer",drawer)
@@ -301,6 +341,11 @@ class FsrOutputSurfaceTest {
             owner.setFsr(image.fsr,image.fsrSharpness,image.fsrOutput)
         }
         fun sample(rate: Long, count: Int) = repeat(count) {
+            // A surface and frame counters alone are insufficient to confirm an FSR pass.
+            if (drawer.fsrEnabled) {
+                val size = view.holder.surfaceFrame
+                drawer.drawOes(1, floatArrayOf(1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f,0f,0f,0f,0f,1f), 1920,1080,0,0,size.width(),size.height())
+            }
             draws.addAndGet(rate)
             submitted.addAndGet(rate)
             owner.observeFsrPerformance(android.os.SystemClock.elapsedRealtime(),source,true)

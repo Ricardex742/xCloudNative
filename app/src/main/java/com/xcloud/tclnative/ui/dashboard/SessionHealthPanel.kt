@@ -65,6 +65,9 @@ internal class SessionHealthPanel(private val context: Context, private val back
             } else {
                 body.addView(text(UiText.text("Sem amostras para o gráfico nesta sessão."), 18, color = DashboardTheme.muted))
             }
+            if (report.health.profileChanges.isNotEmpty()) {
+                addMenuItem(ConsoleGlyph.VIDEO, UiText.text("Mudanças de perfil")) { showProfileChanges(report, reopen) }
+            }
             if (report.health.events.isEmpty()) {
                 body.addView(text(UiText.text("Sem eventos registrados nesta sessão."), 18, color = DashboardTheme.muted))
             }
@@ -94,6 +97,42 @@ internal class SessionHealthPanel(private val context: Context, private val back
             addMenuItem(ConsoleGlyph.DIAGNOSTICS, UiText.text("Exportar diagnóstico")) { export(report); reopen() }
             addAction(UiText.text("Voltar"), returnTo)
             setOnCancelListener { returnTo() }
+            show()
+        }
+
+    private fun showProfileChanges(report: SessionReport, back: () -> Unit): ConsoleDialog =
+        settingsPanel(context, UiText.text("Mudanças de perfil"), ConsoleGlyph.VIDEO,
+            ConsolePanelPurpose.SETTINGS_LIST).apply {
+            report.health.profileChanges.asReversed().forEach { change ->
+                val requested = change.requested.label()
+                val observed = change.applied
+                val applied = observed?.let {
+                    val stage = when (it.fsrStage) {
+                        org.webrtc.FsrUpscaler.Stage.RCAS -> "RCAS"
+                        org.webrtc.FsrUpscaler.Stage.EASU -> "EASU"
+                        org.webrtc.FsrUpscaler.Stage.EASU_RCAS -> "EASU + RCAS"
+                        else -> null
+                    }
+                    listOfNotNull(it.profile.label, if (it.profile.adjustable) "${it.intensity}%" else null,
+                        stage, UiText.text("Nitidez simples: {0}%", it.simpleSharpness)).joinToString(" · ")
+                } ?: UiText.text("não confirmado")
+                val time = SessionReport.duration(change.ms)
+                val title = "$time · " + UiText.text("Perfil solicitado: {0}", UiText.nested(requested))
+                val description = UiText.text("Tratamento aplicado: {0}", UiText.nested(applied))
+                addSetting(title, description, ConsoleGlyph.VIDEO) {
+                    val size = observed?.let {
+                        val source = if (it.sourceWidth != null && it.sourceHeight != null)
+                            "${it.sourceWidth}×${it.sourceHeight} → " else ""
+                        "\n$source${it.width}×${it.height}"
+                    }.orEmpty()
+                    val sharpness = UiText.text("Nitidez simples: {0}%", change.requested.simpleSharpness)
+                    val reopen = { showProfileChanges(report, back); Unit }
+                    ConsoleDialogs.message(context, title, "$sharpness\n$description$size",
+                        listOf(ConsoleAction(UiText.text("Voltar"), reopen)), onCancel = reopen)
+                }
+            }
+            addAction(UiText.text("Voltar"), back)
+            setOnCancelListener { back() }
             show()
         }
 

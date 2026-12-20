@@ -4,6 +4,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class Fsr1PipelineTest {
+    companion object {
+        internal fun testUpscaler(tv: Boolean): FsrUpscaler = Fsr1Drawer(Gpu(),tv)
+    }
     private class Gpu(var fail: String?=null,var precision: Int=23): Fsr1Drawer.Backend {
         val calls=mutableListOf<String>()
         var target=42;var allocated=false;var allocations=0
@@ -56,6 +59,28 @@ class Fsr1PipelineTest {
         tv.setTreatmentFinishing(0,false)
         assertTrue(tv.drawOes(1,identity,1920,1080,0,0,1920,1080))
         assertEquals(0f,gpu.profileAmount,0f)
+    }
+
+    @Test fun mobileRcasToleratesOnlyChromaAlignmentWithoutAllocatingAnUpscalePass() {
+        val gpu=Gpu()
+        val phone=Fsr1Drawer(gpu,false)
+        phone.configure(2112,976,100,100)
+        for ((w,h) in listOf(2112 to 974,2111 to 976,2112 to 976,2114 to 978)) {
+            gpu.calls.clear()
+            assertTrue(phone.drawOes(1,identity,2112,976,0,0,w,h))
+            assertTrue("missing RCAS",gpu.calls.contains("directRcas:OES"))
+            assertEquals(1,phone.lastPassCount())
+            assertEquals(FsrUpscaler.Stage.RCAS,phone.stage())
+            assertEquals(0L,gpu.lastPlan!!.workingBytes)
+        }
+        assertFalse(phone.drawRgb(1,identity,2112,976,0,0,2112,973))
+        assertTrue(phone.isBypassed())
+        assertEquals(FsrUpscaler.Stage.BYPASSED,phone.stage())
+        assertTrue(phone.drawRgb(1,identity,2112,976,0,0,2340,1080))
+        assertEquals(2,phone.lastPassCount())
+        assertEquals(FsrUpscaler.Stage.EASU_RCAS,phone.stage())
+        phone.configure(2112,976,0,100)
+        assertFalse(phone.drawRgb(1,identity,2112,976,0,0,2112,974))
     }
 
     @Test fun tvRetainsRcasOnReducedOutputWithoutAllocatingAnUpscalePass() {

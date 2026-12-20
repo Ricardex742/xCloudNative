@@ -1749,4 +1749,6 @@
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"ウィンドウ表示ではこのセッションにネイティブレンダラーを使用します。直接出力には全画面表示が必要です。"</string>
     <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"診断結果を保存しました。"</string>
     <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"診断結果をコピーできませんでした。"</string>
+    <string name="ui_d1ed78994e1c97a0" formatted="false" tools:ignore="UnusedResources">"要求したプロファイル：{0}"</string>
+    <string name="ui_396c9d2e7fa1d64f" formatted="false" tools:ignore="UnusedResources">"プロファイルの変更"</string>
 </resources>

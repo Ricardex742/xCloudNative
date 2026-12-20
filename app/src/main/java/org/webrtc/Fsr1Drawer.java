@@ -84,7 +84,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
     // RCAS samples the full decoded texture on the output grid. A smaller TV Surface
     // needs neither an EASU upscale nor a full-resolution intermediate texture.
     boolean reduced=allowReducedRcas && w<=sourceWidth && h<=sourceHeight && w>0 && h>0;
-    int gridWidth=reduced?w:sourceWidth,gridHeight=reduced?h:sourceHeight;
+    // Surface and decoder rounding can disagree by a chroma pair. Sharpen on
+    // the output grid without turning genuine phone downscaling into RCAS.
+    boolean aligned=(sharpness>0 || simpleSharpness>0) && Fsr1Plan.matchesNativeGrid(sourceWidth,sourceHeight,w,h);
+    int gridWidth=reduced||aligned?w:sourceWidth,gridHeight=reduced||aligned?h:sourceHeight;
     boolean nativeRcas=(sharpness>0 || simpleSharpness>0) && gridWidth==w && gridHeight==h;
     boolean easuOnly=sharpness==0 && simpleSharpness==0 && saturation==100 && brightness==0 && contrast==100 && !finishDither;
     boolean changed=plan==null || lastWidth!=sourceWidth || lastHeight!=sourceHeight || lastOutputWidth!=w ||
@@ -149,6 +152,13 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if(!p.nativeRcas) backend.easu(p,0,0);
       backend.rcas(p,x,y,strength,sat);
     }
+  }
+  @Override public Stage stage() {
+    Fsr1Plan p=plan;
+    if (broken) return Stage.FAILED;
+    if (p==null || closed) return Stage.PENDING;
+    if (!p.active()) return isBypassed() ? Stage.BYPASSED : Stage.FAILED;
+    return p.nativeRcas ? Stage.RCAS : p.easuOnly ? Stage.EASU : Stage.EASU_RCAS;
   }
   @Override public boolean isBypassed() {
     Fsr1Plan p=plan;

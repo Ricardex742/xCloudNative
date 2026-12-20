@@ -58,6 +58,23 @@ internal class SurfaceGeometry(
         return limit.limit(if (capFullHd) SurfaceMemoryBudget.cap(bounded) else bounded)
     }
 
+    /** Keep decoded pixels on wide displays. A Full HD pixel budget is not a 1920px width limit. */
+    fun automaticTarget(sourceWidth: Int, sourceHeight: Int, stretch: Boolean, maxShortEdge: Int,
+                        limit: SurfaceOutputLimit, qhdHeadroom: Boolean): VideoViewport? {
+        val hd = target(FsrOutput.AUTO, maxShortEdge, limit) ?: return null
+        if (capFullHd || !fullScreen || sourceWidth <= 0 || sourceHeight <= 0 ||
+            sourceWidth <= hd.width && sourceHeight <= hd.height) return hd
+        // Only recover a loss caused by the automatic cap, never a driver rejection,
+        // a smaller viewport, a manual aspect conversion or a performance rollback.
+        val pixels = sourceWidth.toLong() * sourceHeight
+        if (pixels > 1920L * 1080 && (!qhdHeadroom || maxShortEdge <= 1080)) return hd
+        val available = target(FsrOutput.QHD_1440, maxShortEdge, limit) ?: return hd
+        if (sourceWidth > available.width || sourceHeight > available.height) return hd
+        if (!stretch && kotlin.math.abs(sourceWidth.toLong() * viewport.height -
+                sourceHeight.toLong() * viewport.width) > 2L * max(viewport.width, viewport.height)) return hd
+        return VideoViewport(sourceWidth, sourceHeight)
+    }
+
     fun fitsFullHdSource(sourceWidth: Int, sourceHeight: Int) =
         tv && fullScreen && sourceWidth == 1920 && sourceHeight == 1080 &&
             viewport.width >= 1920 && viewport.height >= 1080 && viewport.width * 9 == viewport.height * 16

@@ -28,6 +28,8 @@ import com.xcloud.tclnative.settings.ImageTreatmentSettings
 import com.xcloud.tclnative.settings.ImageProfiles
 import com.xcloud.tclnative.settings.ImageProfile
 import com.xcloud.tclnative.diagnostics.ImageFilterSample
+import com.xcloud.tclnative.diagnostics.ImageRequest
+import org.webrtc.FsrUpscaler.Stage
 import com.xcloud.tclnative.diagnostics.LabStageSample
 import com.xcloud.tclnative.settings.PresentationPacing
 import com.xcloud.tclnative.settings.ReconstructionSettings
@@ -237,6 +239,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var pacedSink: FramePacedVideoSink?=null
     @Volatile private var frameInterpolation: MotionFrameSink?=null
     @Volatile private var activeDisplayHz: Float? = null
+    private val generationRamp = GenerationThermalRamp()
     @Volatile private var generationThermalStatus: Int? = null
     @Volatile internal var imageFilterSample: ImageFilterSample? = null
         private set
@@ -325,8 +328,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             GenerationTarget.effectiveHz(it.refreshRate, it.mode.refreshRate)
         }
         val ready = windowVisibility == VISIBLE && (mode.sourceFps != 60 || highRateWindow())
-        return GenerationTarget.select(mode, activeDisplayHz, ready, power.saving,
-            generationThermalStatus, imageLab.thermalProtection, if (presentationFps == 60) 60 else imageLab.fpsLimit)
+        val limit = if (presentationFps == 60) 60 else imageLab.fpsLimit
+        val target = GenerationTarget.select(mode, activeDisplayHz, ready, power.saving,
+            generationThermalStatus, imageLab.thermalProtection, limit)
+        return generationRamp.apply(target, minOf(mode.targetFps(activeDisplayHz ?: 0f), limit),
+            power.thermal, mode.displayAdaptive && imageLab.thermalProtection, SystemClock.elapsedRealtime())
     }
 
     // Reuse only within this observation. A new callback always sees the latest Android state.
@@ -465,6 +471,24 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             interpolationSession, tonePowerLimited || constrainOptionalEffects))
     }
 
+    internal var requestedImage: ImageRequest? = null
+        private set
+    internal var onImageApplied: ((ImageFilterSample) -> Unit)? = null
+
+    private fun watchImage(drawer: AspectVideoDrawer) {
+        val request = requestedImage ?: return
+        drawer.onNextImageDraw {
+            post {
+                if (!released && aspectDrawer === drawer && requestedImage === request) {
+                    currentFilterSample()?.let {
+                        imageFilterSample = it
+                        onImageApplied?.invoke(it)
+                    }
+                }
+            }
+        }
+    }
+
     // UI thread. Flush synchronously at the end of one edit, without queuing intermediate
     // surface sizes or postponing the last slider value to another frame.
     private var applyingImage = false
@@ -491,6 +515,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             pendingBuffer = false
             if (budget) applyTreatmentBudget()
             if (buffer) updateOutputBuffer()
+        }
+        val request = ImageRequest.from(settings)
+        if (request != requestedImage) {
+            requestedImage = request
+            imageFilterSample = null
+            aspectDrawer?.let(::watchImage)
         }
     }
 
@@ -804,6 +834,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             it.onDraw={ if(!released && generation==id) allDraws.incrementAndGet();Unit }
             it.sharpness=sharpness;it.saturation=saturation;it.brightness=brightness;it.contrast=contrast;it.fsrSharpness=fsrSharpness;aspectDrawer=it
             applyTreatmentBudget()
+            watchImage(it)
         }
         val newView = object : OutputSurfaceViewRenderer(context) {
             override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -958,7 +989,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             mode?.physicalHeight ?: 0, tv, fullScreen, constrainOptionalEffects, devicePolicy.compactVideo)
         largeMobileSurface = geometry.largeMobile
         constrainedTvSurface = geometry.constrainedTv
-        fun targetFor(output: FsrOutput) = geometry.target(output, treatmentBudget.maxOutputHeight, surfaceLimit)
+        fun targetFor(output: FsrOutput) = if (output == FsrOutput.AUTO && fsrOutput == FsrOutput.AUTO)
+            geometry.automaticTarget(videoWidth, videoHeight, outputAspect.stretch,
+                treatmentBudget.maxOutputHeight, surfaceLimit, qhdMemoryAvailable && !interpolationSession)
+        else geometry.target(output, treatmentBudget.maxOutputHeight, surfaceLimit)
 
         // Keep real Full HD source pixels on a fullscreen TV, including a 4K panel with
         // a 1080p UI. The 60-to-display sink is a pass-through at 60 Hz and
@@ -1020,18 +1054,26 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         verifyOutputBuffer()
     }
     private fun cancelBufferVerification() { bufferVerification?.let(::removeCallbacks);bufferVerification=null }
+    private fun outputMatches(target: VideoViewport, frame: android.graphics.Rect): Boolean {
+        if (frame.width() == target.width && frame.height() == target.height) return true
+        // A chroma-aligned native RCAS frame is also valid at the delayed driver check.
+        return fsrEnabled && fsrOutput == FsrOutput.AUTO && !fixedTv1080 &&
+            target.width == videoWidth && target.height == videoHeight &&
+            org.webrtc.Fsr1Plan.matchesNativeGrid(videoWidth,videoHeight,frame.width(),frame.height())
+    }
+
     private fun verifyOutputBuffer() {
         val target=requestedBuffer ?: return
         val view=renderer ?: return
         val actual=view.holder.surfaceFrame
-        if(actual.width()==target.width && actual.height()==target.height) { cancelBufferVerification();return }
+        if(outputMatches(target,actual)) { cancelBufferVerification();return }
         if(bufferVerification!=null) return
         val id=generation
         bufferVerification=Runnable {
             bufferVerification=null
             if(released || generation!=id || requestedBuffer!=target || !view.isAttachedToWindow || view.holder.surface?.isValid != true) return@Runnable
             val frame=view.holder.surfaceFrame
-            if(frame.width()!=target.width || frame.height()!=target.height) {
+            if(!outputMatches(target,frame)) {
                 handleOutputBufferFailure(UiText.text("Surface não confirmou {0}x{1}; mantendo escala padrão",UiText.nested(target.width),UiText.nested(target.height)))
             }
         }.also { postDelayed(it,2000) }
@@ -1072,7 +1114,13 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val frame = renderer?.holder?.surfaceFrame ?: return null
         if (frame.isEmpty || compatibility || imageComparison != ImageComparison.PROCESSED) return null
         val drawer = aspectDrawer ?: return null
-        val scale = if (fsrEnabled && !drawer.isFsrBypassed()) fsrMode else FsrMode.OFF
+        if (drawer.awaitingImageDraw) return null
+        val stage = if (fsrFailure != null) Stage.FAILED else drawer.fsrStage()
+        val scale = when (stage) {
+            Stage.RCAS, Stage.EASU, Stage.EASU_RCAS -> fsrMode
+            Stage.PENDING -> return null
+            else -> FsrMode.OFF
+        }
         val image = drawer.treatment
         val lab = drawer.effectiveLab() ?: return null
         val profile = when {
@@ -1093,7 +1141,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             fixedTv1080 && frame.width() == 1920 && frame.height() == 1080,
             drawer.economyFinish, drawer.automaticFilter, drawer.sharpness,
             if (lab.level == 0) null else LabStageSample(
-                lab.width, lab.height, lab.scale, lab.restoration, lab.neural))
+                lab.width, lab.height, lab.scale, lab.restoration, lab.neural),
+            requestedImage, stage, videoWidth, videoHeight)
     }
 
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
@@ -1417,6 +1466,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val paced = pacedSink
         frameInterpolation = null
         generationThermalStatus = null
+        generationRamp.reset()
         activeDisplayHz = null
         interpolationMode = ExperimentalFrameGeneration.OFF
         updateHighRateHint(false)
@@ -1484,8 +1534,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 return state.copy(phase = FrameGenerationPhase.NEXT_SESSION).text()
             val target = it.targetFps.takeIf { fps -> it.acceptingGeneration && fps > it.activeSourceFps }
             val thermalLimit = imageLab.thermalProtection && Build.VERSION.SDK_INT >= 29 &&
-                interpolationMode.displayAdaptive &&
-                generationThermalStatus == PowerManager.THERMAL_STATUS_MODERATE
+                interpolationMode.displayAdaptive && generationRamp.limited
             return state.text(target, thermalLimit)
         }
         val blocker = attachmentBlocker()
@@ -1501,7 +1550,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             neural=aspectDrawer?.effectiveNeural() ?: 0,temporal=aspectDrawer?.effectiveTemporal() ?: 0)
         fun describe(value: ImageTreatmentSettings)="${value.sharpening.name}; deband=${value.deband}%; cleanup=${value.cleanup}%; chroma=${value.chroma}%; AA=${value.antialias}%; temporal=${value.temporal}%; neural=${value.neural}%; simple_sharpness=${value.simpleSharpness}%" +
             if (value.toneActive) "; sdr_tone=${value.tone}/${value.toneIntensity}%" else ""
-        return (frameGenerationSummary()?.let { "$it\n" } ?: "")+UiText.join(UiText.text("Tratamento solicitado: {0}",UiText.nested(describe(requestedTreatment))),"\n",
+        return (requestedImage?.let { "IMAGE_PROFILE/requested=${it.profile}; scaling=${it.scaling}; intensity=${it.intensity}; sharpness=${it.simpleSharpness}\n" } ?: "") +
+            (currentFilterSample()?.let { "IMAGE_PROFILE/applied=${it.profile}; fsrStage=${it.fsrStage}; intensity=${it.intensity}; sharpness=${it.simpleSharpness}\n" } ?: "") +
+            (frameGenerationSummary()?.let { "$it\n" } ?: "")+UiText.join(UiText.text("Tratamento solicitado: {0}",UiText.nested(describe(requestedTreatment))),"\n",
             UiText.text("Tratamento aplicado: {0}",UiText.nested(describe(active))),"\n",
             if (active.toneActive) "SDR_TONE/detail=${if(aspectDrawer?.toneDetail == true) "full" else "compact"}\n" else "",
             if (active.toneActive && autoToneLab) {
@@ -1552,14 +1603,24 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun liveImageStatus(): String {
         val applied = appliedLab()
         val original = directOutputOnly || compatibility || imageComparison == ImageComparison.ORIGINAL
+        val stage = if (fsrFailure != null) Stage.FAILED else aspectDrawer?.fsrStage()
+        val scaled = when (stage) {
+            Stage.RCAS -> "${fsrMode.label} · RCAS"
+            Stage.EASU -> "${fsrMode.label} · EASU"
+            Stage.EASU_RCAS -> "${fsrMode.label} · EASU + RCAS"
+            else -> null
+        }
         val method = when {
             original -> UiText.text("Imagem original")
+            aspectDrawer?.awaitingImageDraw == true || stage == Stage.PENDING -> UiText.text("aguardando amostras")
             treatmentFailure == null && treatmentBudget.image.toneActive -> {
                 val image = treatmentBudget.image
                 val tone = ImageProfiles.toneProfile(image.tone).label + " " + image.toneIntensity + "%"
-                if (fsrEnabled) "$tone • ${fsrMode.label}" else tone
+                if (scaled != null) "$tone • $scaled" else tone
             }
-            fsrEnabled -> fsrMode.label + " " + fsrSharpness + "%"
+            scaled != null -> "$scaled $fsrSharpness%"
+            stage == Stage.BYPASSED || stage == Stage.FAILED ->
+                currentFilterSample()?.profile?.label ?: UiText.text("não confirmado")
             treatmentFailure == null && treatmentBudget.image.simpleSharpness == 0 && !treatmentBudget.image.active &&
                 sharpness == 0 && saturation == 100 && brightness == 0 && contrast == 100 &&
                 (applied?.level ?: 0) == 0 -> UiText.text("Imagem original")
@@ -1570,7 +1631,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val amount = if (original || treatmentFailure != null) 0 else treatmentBudget.image.simpleSharpness
         return listOfNotNull(compactDiagnostics(),
             if (directTarget?.active() == true) UiText.text("Saída direta — experimental") else null,
+            requestedImage?.let { UiText.text("Perfil solicitado: {0}", UiText.nested(it.label())) },
             UiText.text("Tratamento aplicado: {0}", UiText.nested(method)),
+            if (!original && requestedImage?.scaling == FsrMode.FSR1 && scaled == null && stage != Stage.PENDING)
+                UiText.text("AMD FSR 1.0.2: desligado") else null,
             if (!original && surfaceLimit.lastRejected != null) UiText.text("Saída reduzida por incompatibilidade. Alvo atual de {0}",
                 UiText.nested(requestedBuffer?.let { "${it.width}×${it.height}" } ?: UiText.text("escala padrão"))) else null,
             if (!original && treatmentFailure == null && (imageLab.hasImageEffects || autoToneLab ||

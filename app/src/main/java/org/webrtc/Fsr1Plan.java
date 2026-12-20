@@ -14,6 +14,10 @@ public final class Fsr1Plan {
     this.directInput=directInput;this.nativeRcas=nativeRcas;this.easuOnly=easuOnly;
     workingBytes=bypass!=null?0:4L*((directInput?0:(long)iw*ih)+(nativeRcas || easuOnly?0:(long)ow*oh));
   }
+  /** Some decoders and surfaces round a native video edge to the next chroma pair. */
+  public static boolean matchesNativeGrid(int iw,int ih,int ow,int oh) {
+    return iw>0 && ih>0 && ow>0 && oh>0 && Math.abs(ow-iw)<=2 && Math.abs(oh-ih)<=2;
+  }
   public boolean active() { return bypass==null; }
   public int passes() { return (nativeRcas || easuOnly?1:2)+(directInput?0:1); }
   public static Fsr1Plan create(int iw,int ih,int ow,int oh,int maxTexture,int maxRenderbuffer,int precision) {

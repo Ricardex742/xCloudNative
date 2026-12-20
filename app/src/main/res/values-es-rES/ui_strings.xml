@@ -1750,4 +1750,6 @@
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"En ventana, esta partida usa el renderizador nativo. La salida directa requiere pantalla completa."</string>
     <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Diagnóstico guardado."</string>
     <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"No se pudo copiar el diagnóstico."</string>
+    <string name="ui_d1ed78994e1c97a0" formatted="false" tools:ignore="UnusedResources">"Perfil solicitado: {0}"</string>
+    <string name="ui_396c9d2e7fa1d64f" formatted="false" tools:ignore="UnusedResources">"Cambios de perfil"</string>
 </resources>

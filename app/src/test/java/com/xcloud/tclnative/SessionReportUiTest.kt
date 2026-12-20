@@ -143,6 +143,24 @@ class SessionReportUiTest {
         }
         c.pause().stop().destroy()
     }
+    @Test fun imageHistoryShowsRequestedAndObservedStageEvenWithoutChartPoints() {
+        val c = Robolectric.buildActivity(Activity::class.java).setup()
+        val request = ImageRequest.from(ImageProfiles.apply(PlaybackSettings(), ImageProfile.FSR))
+        val filter = ImageFilterSample(false, ImageProfile.FSR, 100, FsrMode.FSR1, 100, 0,
+            2112,974,false,requested=request,fsrStage=org.webrtc.FsrUpscaler.Stage.RCAS,
+            sourceWidth=2112,sourceHeight=976)
+        val report = demo().copy(health = SessionHealth(profileChanges = listOf(
+            ImageProfileChange(500,request,filter), ImageProfileChange(3500,request.copy(profile=ImageProfile.HDR)))))
+        try {
+            val dialog = SessionHealthPanel(c.get(), {}, {}).details(report) {}
+            assertTrue(label(dialog.body,"Mudanças de perfil").performClick())
+            val changes = ShadowDialog.getLatestDialog() as ConsoleDialog
+            val text = all(changes.body).filterIsInstance<TextView>().joinToString { it.text }
+            for (part in listOf("0:00:03","Perfil solicitado","HDR10+","não confirmado","Tratamento aplicado","RCAS"))
+                assertTrue("Missing $part in $text",text.contains(part))
+        } finally { c.pause().stop().destroy() }
+    }
+
     @Test fun theTimelineCanGraphSavedLossAndKeepsTheChoiceAfterOpeningAnEvent() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val legacy = demo().copy(health = SessionHealth(listOf(
@@ -185,6 +203,11 @@ class SessionReportUiTest {
     @Test @Config(sdk=[28, 34, 35])
     fun largeSessionExportSurvivesRecreationWithSmallSavedState() {
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val request = ImageRequest(ImageProfile.HDR,100,100,FsrMode.FSR1,FsrOutput.AUTO,ImageComparison.PROCESSED)
+        val filter = ImageFilterSample(false, ImageProfile.HDR, 100, FsrMode.FSR1, 100, 1,
+            1920,1080,false,autoStrength=50,nativeSharpness=0,
+            labStage=LabStageSample(1920,1080,1f,35,false),requested=request,
+            fsrStage=org.webrtc.FsrUpscaler.Stage.RCAS,sourceWidth=1920,sourceHeight=1080)
         val report = demo().copy(sessionVersion = "test", health = SessionHealth(List(SessionHealth.MAX_POINTS) { i ->
             val n = i.toLong()
             HealthPoint(n * 8000, 42.5, 0.0, 12.5, 59.8, 89.0, 2.1, 4.1, 6.2, 0.2, 60.0, 59.8,
@@ -194,12 +217,16 @@ class SessionReportUiTest {
                     syncFailures = 0, originalSubmitP95Ms = 7.25, workloadRecoveries = 0, originals = n*480,
                     duplicates = 0, idleSkips = 0, overloadSkips = 0, thermalSearch = false, fastSearch = true,
                     inputFrames = n*480, queueP95Ms = 1.5, backlogSkips = 0, backlogDiscards = 0),
-                imageFilter = ImageFilterSample(false, ImageProfile.HDR, 100, FsrMode.FSR1, 100, 1,
-                    1920, 1080, false, autoStrength = 50, nativeSharpness = 0,
-                    labStage = LabStageSample(1920, 1080, 1f, 35, false)),
+                imageFilter = filter,
                 cpuMsPerSecond = 208.0, inputSchedulerMaxMs = 2.25, thermalStatus = 1, h264Qp = 22.0, segment = 1)
+        }, profileChanges = List(SessionHealth.MAX_PROFILE_CHANGES) { i ->
+            val selection = request.copy(intensity=i)
+            ImageProfileChange(i*1500L,selection,filter.copy(intensity=i,requested=selection))
         }))
         val activity = c.get()
+        val store = SessionReportStore(activity)
+        store.save(report)
+        assertEquals(report.health,store.read()?.health)
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
         val expected = report.shareableJson(version).toString(2).toByteArray()
         MainActivity::class.java.getDeclaredMethod("exportSessionHealth", SessionReport::class.java)

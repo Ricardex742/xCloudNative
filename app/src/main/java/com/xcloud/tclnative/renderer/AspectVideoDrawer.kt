@@ -96,6 +96,19 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             if(onScaleFailure!=null) onScaleFailure.invoke(drawerMode,it) else onFsrFailure(it)
         }
     }
+    // Capture the ticket before drawing. An in-flight frame cannot acknowledge a later edit.
+    private class DrawTicket(val onComplete: () -> Unit) {
+        @Volatile var complete = false
+    }
+    @Volatile private var ticket: DrawTicket? = null
+    internal fun onNextImageDraw(notify: () -> Unit) { ticket = DrawTicket(notify) }
+    internal val awaitingImageDraw get() = ticket?.complete == false
+    internal fun fsrStage() = when {
+        !fsrEnabled -> FsrUpscaler.Stage.OFF
+        awaitingImageDraw -> FsrUpscaler.Stage.PENDING
+        else -> fsr?.stage() ?: FsrUpscaler.Stage.PENDING
+    }
+
     fun isFsrBypassed(): Boolean = fsr?.isBypassed()==true
     fun treatmentDiagnostics(): String = pipeline?.diagnostics() ?: "Treatment: off"
     fun effectiveNeural(): Int = pipeline?.effectiveNeural() ?: 0
@@ -170,21 +183,24 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         return transformed
     }
     private inline fun observeShaders(draw: () -> Unit) {
+        val edit = ticket
         val observer = onShaderPreparation
-        if (observer == null) {
-            draw()
-            return
+        if (observer == null) draw() else {
+            val previous = ImageShaderPreparation.swap(observer)
+            try { draw() } finally { ImageShaderPreparation.swap(previous) }
         }
-        val previous = ImageShaderPreparation.swap(observer)
-        try { draw() } finally { ImageShaderPreparation.swap(previous) }
+        if (edit != null && !edit.complete && edit === ticket) {
+            edit.complete = true
+            edit.onComplete()
+        }
     }
 
     override fun drawOes(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
                          x: Int, y: Int, width: Int, height: Int) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.OES,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
-        if(f?.drawOes(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return }
+        if(enhanced(ImageTreatmentPipeline.Input.OES,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return@observeShaders }
+        if(f?.drawOes(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
         checkFailure()
         drawer(frameWidth,frameHeight).drawOes(texture,m,frameWidth,frameHeight,x,y,width,height)
         onDraw?.invoke()
@@ -197,8 +213,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
                           x: Int, y: Int, width: Int, height: Int, interpolated: Boolean) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f,interpolated)) { onDraw?.invoke();return }
-        if(f?.drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return }
+        if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f,interpolated)) { onDraw?.invoke();return@observeShaders }
+        if(f?.drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
         checkFailure()
         drawer(frameWidth,frameHeight,rgb=true).drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)
         onDraw?.invoke()
@@ -207,13 +223,14 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
                          x: Int, y: Int, width: Int, height: Int) = observeShaders {
         val m=matrix(texMatrix)
         val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.YUV,0,textures,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return }
-        if(f?.drawYuv(textures,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return }
+        if(enhanced(ImageTreatmentPipeline.Input.YUV,0,textures,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return@observeShaders }
+        if(f?.drawYuv(textures,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
         checkFailure()
         drawer(frameWidth,frameHeight).drawYuv(textures,m,frameWidth,frameHeight,x,y,width,height)
         onDraw?.invoke()
     }
     override fun release() {
+        ticket = null
         labSelection.applied = null
         try { pipeline?.release();pipeline=null;fsr?.release() } finally {
             fsr=null

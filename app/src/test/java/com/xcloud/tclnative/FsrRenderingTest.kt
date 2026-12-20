@@ -45,6 +45,25 @@ class FsrRenderingTest {
         drawers.release()
     }
 
+    @Test fun onlyTheLatestEditIsConfirmedOnceAndNeverByAnOlderDraw() {
+        val drawer = AspectVideoDrawer(false, { Fsr1PipelineTest.testUpscaler(tv=true) }, Ordinary())
+        drawer.fsrEnabled = true
+        var confirmations = 0
+        drawer.onNextImageDraw { fail("superseded edit") }
+        drawer.onDraw = {
+            drawer.onDraw = null
+            drawer.onNextImageDraw { confirmations++ }
+        }
+        drawer.drawOes(1,identity,1920,1080,0,0,1920,1080)
+        assertTrue(drawer.awaitingImageDraw)
+        assertEquals(FsrUpscaler.Stage.PENDING, drawer.fsrStage())
+        repeat(3) { drawer.drawRgb(1,identity,1920,1080,0,0,1920,1080) }
+        assertEquals(1,confirmations)
+        assertFalse(drawer.awaitingImageDraw)
+        assertEquals(FsrUpscaler.Stage.RCAS, drawer.fsrStage())
+        drawer.release()
+    }
+
     @Test fun offUsesOnlyTheOrdinaryDrawerAndNeverCreatesGpuUpscalingResources() {
         val base=Ordinary();var factories=0
         val drawer=AspectVideoDrawer(false,{ factories++;Upscaler() },base)

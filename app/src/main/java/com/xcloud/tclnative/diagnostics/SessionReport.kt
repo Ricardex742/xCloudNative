@@ -179,6 +179,13 @@ class SessionReportTracker(private val game: String,private val device: String,p
         val began = start ?: return
         if (!frozen) health.event((now - began).coerceAtLeast(0), kind)
     }
+    @Synchronized fun noteImageRequest(now: Long, request: ImageRequest) {
+        val began = start ?: return
+        if (!frozen) health.requestImage((now - began).coerceAtLeast(0), request)
+    }
+    @Synchronized fun confirmImage(sample: ImageFilterSample) {
+        if (!frozen) health.confirmImage(sample)
+    }
     @Synchronized fun beginTransport() {
         video.resetSource(); down.resetSource(); up.resetSource()
         health.resetObservation()

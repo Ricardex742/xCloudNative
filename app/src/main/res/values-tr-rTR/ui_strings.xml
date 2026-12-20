@@ -1749,4 +1749,6 @@
     <string name="ui_03abf452b4b5896f" formatted="false" tools:ignore="UnusedResources">"Pencerede bu oturum yerel işleyiciyi kullanır. Doğrudan çıkış tam ekran gerektirir."</string>
     <string name="ui_fd5679bbc43b6a8f" formatted="false" tools:ignore="UnusedResources">"Tanılama kaydedildi."</string>
     <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Tanılama kopyalanamadı."</string>
+    <string name="ui_d1ed78994e1c97a0" formatted="false" tools:ignore="UnusedResources">"İstenen profil: {0}"</string>
+    <string name="ui_396c9d2e7fa1d64f" formatted="false" tools:ignore="UnusedResources">"Profil değişiklikleri"</string>
 </resources>

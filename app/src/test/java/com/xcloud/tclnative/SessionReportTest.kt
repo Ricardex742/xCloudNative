@@ -1,11 +1,48 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.diagnostics.*
+import com.xcloud.tclnative.settings.*
+import org.webrtc.FsrUpscaler
 import com.xcloud.tclnative.webrtc.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class SessionReportTest {
+    @Test fun rapidImageChangesSurviveSamplingAndKeepTheActualFilterSeparate() {
+        val tracker = tracker()
+        val fsr = ImageRequest.from(ImageProfiles.apply(PlaybackSettings(),ImageProfile.FSR))
+        val hdr = ImageRequest.from(ImageProfiles.apply(PlaybackSettings(),ImageProfile.HDR))
+        val observed = ImageFilterSample(false, ImageProfile.ORIGINAL, 0, FsrMode.OFF, 0, 0,
+            1920,886,false,requested=fsr,fsrStage=FsrUpscaler.Stage.BYPASSED,sourceWidth=2112,sourceHeight=976)
+        tracker.begin(100,"Ethernet")
+        tracker.noteImageRequest(100,fsr)
+        tracker.noteImageRequest(110,fsr)
+        tracker.noteImageRequest(120,hdr)
+        tracker.confirmImage(observed)
+        tracker.noteImageRequest(140,fsr)
+        tracker.confirmImage(observed)
+        repeat(900) { tracker.add(1000+it*2000L,sample(),InputMetrics(),it*120L,imageFilter=observed) }
+        val health = finish(tracker,1_800_000).shareableJson("test").getJSONObject("health")
+        val saved = SessionHealth.read(health)
+        assertTrue(saved.sampleStride > 1)
+        assertEquals(listOf(ImageProfileChange(0,fsr),ImageProfileChange(20,hdr),
+            ImageProfileChange(40,fsr,observed)),saved.profileChanges)
+        assertEquals(observed,saved.points.last().imageFilter)
+        health.remove("profileChanges")
+        assertTrue(SessionHealth.read(health).profileChanges.isEmpty())
+    }
+
+    @Test fun boundedImageHistoryRetainsTheLatestAndIgnoresInvalidEntries() {
+        val recorder = SessionHealthRecorder()
+        val request = ImageRequest.from(ImageProfiles.apply(PlaybackSettings(),ImageProfile.FSR))
+        repeat(SessionHealth.MAX_PROFILE_CHANGES+10) { recorder.requestImage(it.toLong(), request.copy(intensity=it%101)) }
+        val history = recorder.snapshot()
+        assertEquals(10L,history.profileChanges.first().ms)
+        val data = history.json()
+        data.getJSONArray("profileChanges").getJSONObject(0).getJSONObject("requested").put("profile","unknown")
+        assertEquals(history.profileChanges.drop(1),SessionHealth.read(data).profileChanges)
+    }
+
     @Test fun intermediateLabTextureIsOptionalAndNeverReplacesTheObservedSurface() {
         val sample = ImageFilterSample(true, com.xcloud.tclnative.settings.ImageProfile.FSR, 50,
             com.xcloud.tclnative.settings.FsrMode.FSR1, 0, 3, 1920, 1080, false,

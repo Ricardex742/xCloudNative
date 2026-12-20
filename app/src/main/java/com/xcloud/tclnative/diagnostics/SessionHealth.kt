@@ -6,6 +6,7 @@ import com.xcloud.tclnative.settings.FsrMode
 import com.xcloud.tclnative.settings.ImageProfile
 import org.json.JSONArray
 import org.json.JSONObject
+import org.webrtc.FsrUpscaler
 
 /** Optional per-transport counters. Only typed values are shared, never GL logs or device identifiers. */
 data class GenerationSample(val displayHz: Double?, val targetFps: Int, val phase: FrameGenerationPhase,
@@ -84,12 +85,16 @@ data class ImageFilterSample(val television: Boolean, val profile: ImageProfile,
                              val scaling: FsrMode, val simpleSharpness: Int, val labLevel: Int,
                              val width: Int, val height: Int, val reduced: Boolean, val fixed1080p: Boolean = false,
                              val economy: Boolean = false, val autoStrength: Int? = null,
-                             val nativeSharpness: Int? = null, val labStage: LabStageSample? = null) {
+                             val nativeSharpness: Int? = null, val labStage: LabStageSample? = null,
+                             val requested: ImageRequest? = null, val fsrStage: FsrUpscaler.Stage? = null,
+                             val sourceWidth: Int? = null, val sourceHeight: Int? = null) {
     internal fun json() = JSONObject().put("tv", television).put("profile", profile.name)
         .put("intensity", intensity).put("scaling", scaling.name).put("simpleSharpness", simpleSharpness)
         .put("labLevel", labLevel).put("surfaceWidth", width).put("surfaceHeight", height).put("reduced", reduced)
         .put("fixed1080p", fixed1080p).put("economy", economy).put("autoStrength", autoStrength)
         .put("nativeSharpness", nativeSharpness).put("labStage", labStage?.json())
+        .put("requested",requested?.json()).put("fsrStage",fsrStage?.name)
+        .put("sourceWidth",sourceWidth).put("sourceHeight",sourceHeight)
 
     companion object {
         internal fun read(value: JSONObject?): ImageFilterSample? {
@@ -103,7 +108,11 @@ data class ImageFilterSample(val television: Boolean, val profile: ImageProfile,
                 width, height, value.optBoolean("reduced"), value.optBoolean("fixed1080p"),
                 value.optBoolean("economy"), value.optInt("autoStrength", -1).takeIf { it in 0..100 },
                 value.optInt("nativeSharpness", -1).takeIf { it in 0..100 },
-                LabStageSample.read(value.optJSONObject("labStage")))
+                LabStageSample.read(value.optJSONObject("labStage")),
+                ImageRequest.read(value.optJSONObject("requested")),
+                FsrUpscaler.Stage.values().firstOrNull { it.name == value.optString("fsrStage") },
+                value.optInt("sourceWidth").takeIf { it in 1..16384 },
+                value.optInt("sourceHeight").takeIf { it in 1..16384 })
         }
     }
 }
@@ -135,14 +144,16 @@ enum class HealthEventKind { DECODER_STALL, PRESENTATION_SLOW, NETWORK, WITH_VID
 data class HealthEvent(val ms: Long, val kind: HealthEventKind)
 
 data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events: List<HealthEvent> = emptyList(),
-                         val sampleStride: Int = 1) {
+                         val sampleStride: Int = 1, val profileChanges: List<ImageProfileChange> = emptyList()) {
     fun json() = JSONObject().put("samples", JSONArray(points.map { it.json() }))
         .put("sampleStride", sampleStride)
+        .put("profileChanges", JSONArray(profileChanges.map { it.json() }))
         .put("events", JSONArray(events.map { JSONObject().put("ms", it.ms).put("kind", it.kind.name) }))
 
     companion object {
         internal const val MAX_POINTS = 240
         internal const val MAX_EVENTS = 48
+        internal const val MAX_PROFILE_CHANGES = 96
 
         internal fun read(value: JSONObject?): SessionHealth {
             fun <T> readList(name: String, max: Int, decode: (JSONObject) -> T?): List<T> {
@@ -166,7 +177,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
                     ?.takeIf { ms >= 0 }?.let { HealthEvent(ms, it) }
-            }, value?.optInt("sampleStride", 1)?.takeIf { it > 0 && it.countOneBits() == 1 } ?: 1)
+            }, value?.optInt("sampleStride", 1)?.takeIf { it > 0 && it.countOneBits() == 1 } ?: 1,
+                readList("profileChanges", MAX_PROFILE_CHANGES, ImageProfileChange::read))
         }
     }
 }
@@ -181,6 +193,21 @@ internal class SessionHealthRecorder {
     private var latest: HealthPoint? = null
     private var segment = 0
     private val events = ArrayDeque<HealthEvent>()
+    private val profileChanges = ArrayDeque<ImageProfileChange>()
+
+    // Edits use their own bounded history. Graph thinning must not erase brief selections.
+    fun requestImage(ms: Long, request: ImageRequest) {
+        if (profileChanges.lastOrNull()?.requested == request) return
+        if (profileChanges.size == SessionHealth.MAX_PROFILE_CHANGES) profileChanges.removeFirst()
+        profileChanges.addLast(ImageProfileChange(ms, request))
+    }
+
+    fun confirmImage(sample: ImageFilterSample) {
+        val last = profileChanges.lastOrNull() ?: return
+        if (last.applied == null && last.requested == sample.requested) {
+            profileChanges[profileChanges.lastIndex] = last.copy(applied = sample)
+        }
+    }
     private var lastAt: Long? = null
     private var lastToken: Long? = null
     private var networkWarning = false
@@ -199,6 +226,7 @@ internal class SessionHealthRecorder {
     fun sample(ms: Long, m: StreamMetrics, submitted: Long?, generation: GenerationSample? = null,
                imageFilter: ImageFilterSample? = null, inputSchedulerMaxMs: Double? = null,
                thermalStatus: Int? = null) {
+        if (imageFilter != null) confirmImage(imageFilter)
         val previous = lastAt
         val token = lastToken
         val delta = previous?.let { ms - it }
@@ -264,6 +292,6 @@ internal class SessionHealthRecorder {
             if (retained.size == SessionHealth.MAX_POINTS) retained.removeAt(retained.lastIndex)
             retained.add(it)
         }
-        return SessionHealth(retained, events.toList(), stride)
+        return SessionHealth(retained, events.toList(), stride, profileChanges.toList())
     }
 }
