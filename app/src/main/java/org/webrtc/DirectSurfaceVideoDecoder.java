@@ -74,10 +74,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         boolean lowLatency = false;
         if (hints) {
           format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-          if (supportsLowLatency(codec)) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-            lowLatency = true;
-          }
+          lowLatency = requestLowLatency(codec, format);
         }
         codec.configure(format, target.surface(), null, 0);
         running = true;
@@ -100,15 +97,17 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     return fail("CODEC_INIT");
   }
 
-  private static boolean supportsLowLatency(MediaCodec decoder) {
+  private static boolean requestLowLatency(MediaCodec decoder, MediaFormat format) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
     try {
-      return decoder.getCodecInfo().getCapabilitiesForType("video/avc")
-          .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency);
+      if (!decoder.getCodecInfo().getCapabilitiesForType("video/avc")
+          .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) return false;
     } catch (RuntimeException unavailable) {
       // An incomplete codec list only rules out this optional hint, not callback mode.
       return false;
     }
+    format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+    return true;
   }
 
   private void observeRendering(MediaCodec decoder) {
