@@ -12,6 +12,10 @@ public final class ImageLabPipeline {
   private final Context context;
   private GlTextureFrameBuffer base,stage;
   private Program normal,temporal;
+  private GlShader restore;
+  private boolean restoreRejected;
+  private int restorePos,restoreSize,restoreStrength,restoreProtection,restoreComparison;
+  private int sentW,sentH,sentStrength,sentProtection,sentComparison;
   private GlShader flow;
   private int flowPos,flowSize,flowWidth,flowHeight;
   private final TemporalResolvePlan pair=new TemporalResolvePlan();
@@ -23,7 +27,7 @@ public final class ImageLabPipeline {
   private boolean enabled,active,neural;
   private int restoration,protection,comparison,level=3,stageW,stageH;
   private float requestedScale=1,appliedScale;
-  private volatile String reason="off";
+  private volatile String reason="off",composition="OFF";
   private volatile long targetBytes;
   /** Last successful Lab composition, independent of driver objects and requested quality. */
   public static final class Applied {
@@ -61,7 +65,7 @@ public final class ImageLabPipeline {
     return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,-1,false);
   }
   boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies,boolean request,boolean reset,
-                long spatialBytes,boolean identityFinish){
+                long spatialBytes,boolean omitNativeStage){
     active=false;
     scalerOnly=!enabled();
     aligned=accumulating=false;
@@ -91,7 +95,6 @@ public final class ImageLabPipeline {
           GLES20.glUniform1i(flow.getUniformLocation("source"),0);
           GLES20.glUniform1i(flow.getUniformLocation("history_tex"),1);
         }
-        if(temporal==null)temporal=new Program(context,true);
         if(previous==null)previous=new GlTextureFrameBuffer(GLES20.GL_RGBA);
         previous.setSize(iw,ih);
         if(vectors==null)vectors=new GlTextureFrameBuffer(GLES20.GL_RGBA);
@@ -110,9 +113,9 @@ public final class ImageLabPipeline {
       try {
         if(base==null)base=new GlTextureFrameBuffer(GLES20.GL_RGBA);
         base.setSize(iw,ih);
-        // The source has already been transformed and quantized to RGBA8. For
-        // an identity finish on the same grid, sample this private texture directly.
-        if(identityFinish && plan.width==iw && plan.height==ih && ow==iw && oh==ih) {
+        // A native-grid finish can run in the composite. The full allocation
+        // remains budgeted in case a driver rejects the combined program.
+        if(omitNativeStage && plan.width==iw && plan.height==ih && ow==iw && oh==ih) {
           if(stage!=null){stage.release();stage=null;}
         } else {
           if(stage==null)stage=new GlTextureFrameBuffer(GLES20.GL_RGBA);
@@ -122,7 +125,7 @@ public final class ImageLabPipeline {
       } catch(RuntimeException failure){
         if(!accumulating)throw failure;
         rejectHistory();releaseTargets();
-        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,spatialBytes,identityFinish);
+        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,spatialBytes,omitNativeStage);
       }
       updateBytes();
       reason=plan.scale<wanted?"supersampling reduced by texture/memory budget":"active";
@@ -179,7 +182,67 @@ public final class ImageLabPipeline {
     base=spare;
     return captured;
   }
-  boolean needsFinish(){return stage!=null;}
+  boolean hasStage(){return stage!=null;}
+  void allocateStage(){
+    if(stage==null)stage=new GlTextureFrameBuffer(GLES20.GL_RGBA);
+    stage.setSize(stageW,stageH);
+    updateBytes();
+  }
+  void finishNative(TreatmentShaderDrawer output,int texture,float[] identity,int x,int y,int frameComparison) {
+    try {
+      bind(1,base.getTextureId());
+      if(accumulating) {
+        bind(2,previous.getTextureId());
+        bind(4,vectors.getTextureId());
+      }
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+      output.drawLabFinish(texture,identity,x,y,stageW,stageH,protection,frameComparison,accumulating,aligned);
+      GlUtil.checkNoGLES2Error("native lab finish");
+    } finally {
+      if(accumulating)bind(4,0);
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+    }
+    composition="NATIVE_FINISH";
+    commitHistory();
+  }
+  // For a neutral level-one restoration, the composite and the restorer
+  // read exactly the same source cross. No previous, filtered or scaled input.
+  boolean restoreNative(int x,int y,int frameComparison) {
+    if(restoreRejected || accumulating)return false;
+    try {
+      if(restore==null) {
+        String prefix="precision highp float;\n#define LAB_RESTORE 1\n#define RECON_LEVEL 1\n";
+        restore=ImageShaderPreparation.compile(VERTEX,prefix+
+            TreatmentShaderDrawer.asset(context,"reconstruction.glsl")+"\n"+
+            TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
+        restorePos=restore.getAttribLocation("pos");
+        restoreSize=restore.getUniformLocation("frame_size");
+        restoreStrength=restore.getUniformLocation("reconstruction_strength");
+        restoreProtection=restore.getUniformLocation("protection");
+        restoreComparison=restore.getUniformLocation("comparison");
+        sentW=sentH=sentStrength=sentProtection=sentComparison=-1;
+        restore.useProgram();
+        GLES20.glUniform1i(restore.getUniformLocation("source"),0);
+      } else restore.useProgram();
+      if(sentW!=stageW || sentH!=stageH)GLES20.glUniform2f(restoreSize,stageW,stageH);
+      if(sentStrength!=restoration)GLES20.glUniform1f(restoreStrength,restoration/100f);
+      if(sentProtection!=protection)GLES20.glUniform1i(restoreProtection,protection);
+      if(sentComparison!=frameComparison)GLES20.glUniform1i(restoreComparison,frameComparison);
+      sentW=stageW;sentH=stageH;sentStrength=restoration;
+      sentProtection=protection;sentComparison=frameComparison;
+      bind(0,baseTexture());
+      GLES20.glViewport(x,y,stageW,stageH);
+      quad(restorePos);
+      GlUtil.checkNoGLES2Error("native lab restoration");
+      composition="NATIVE_RESTORE";
+      return true;
+    } catch(RuntimeException unsupported) {
+      restoreRejected=true;
+      if(restore!=null){restore.release();restore=null;}
+      for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++){}
+      return false;
+    }
+  }
   public int baseFramebuffer(){return base.getFrameBufferId();}
   public int baseTexture(){return base.getTextureId();}
   int stageTexture(){return stage.getTextureId();}
@@ -201,6 +264,7 @@ public final class ImageLabPipeline {
                  int frameComparison,boolean gradedSdr,int processed){
     if(aligned){
       try {
+        if(temporal==null)temporal=new Program(context,true);
         bind(2,previous.getTextureId());bind(3,vectors.getTextureId());
         composite(temporal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr,processed);
       } catch(RuntimeException unsupported){rejectHistory();}
@@ -210,6 +274,10 @@ public final class ImageLabPipeline {
       if(normal==null)normal=new Program(context,false);
       composite(normal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr,processed);
     }
+    composition=hasStage()?"STAGED":"IDENTITY";
+    commitHistory();
+  }
+  private void commitHistory(){
     if(accumulating){
       // Retain only the raw source. Neither the temporal result nor the grade feeds back.
       GlTextureFrameBuffer spare=previous;previous=base;base=spare;pair.commit();
@@ -261,20 +329,21 @@ public final class ImageLabPipeline {
     }
     private int u(String name){return shader.getUniformLocation(name);}
   }
-  void failed(){applied=Applied.OFF;reason="draw failed";}
+  void failed(){composition="OFF";applied=Applied.OFF;reason="draw failed";}
   private void releaseTargets(){
     releasePair();
     if(base!=null)base.release();
     if(stage!=null)stage.release();
     base=stage=null;active=false;applied=Applied.OFF;
-    stageW=stageH=0;appliedScale=0;targetBytes=0;
+    stageW=stageH=0;appliedScale=0;targetBytes=0;composition="OFF";
   }
-  public String diagnostics(){return String.format(Locale.US,"Image lab: %s | planned level=%d | requested restoration=%d%% | protection=%d | supersampling requested/applied=%.2fx/%.2fx | stage=%dx%d | storage=%.1f MiB | temporal resolve=%s",reason,level,restoration,protection,requestedScale,appliedScale,stageW,stageH,bytes()/1048576.,resolveState);}
+  public String diagnostics(){return String.format(Locale.US,"Image lab: %s | planned level=%d | requested restoration=%d%% | protection=%d | supersampling requested/applied=%.2fx/%.2fx | stage=%dx%d | storage=%.1f MiB | temporal resolve=%s | LAB_COMPOSITE/%s",reason,level,restoration,protection,requestedScale,appliedScale,stageW,stageH,bytes()/1048576.,resolveState,composition);}
   public void release(){
     maxTexture=0;releaseTargets();reason="off";
     if(normal!=null)normal.shader.release();
     if(temporal!=null)temporal.shader.release();
     if(flow!=null)flow.release();
-    normal=temporal=null;flow=null;
+    if(restore!=null)restore.release();
+    normal=temporal=null;flow=restore=null;
   }
 }

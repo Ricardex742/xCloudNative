@@ -107,7 +107,7 @@ public final class ImageTreatmentPipeline {
     reconstructionLevel=Math.max(0,Math.min(3,level));reconstructionStrength=Math.max(0,Math.min(100,strength));
   }
   private int automaticFilter;
-  private boolean economyFinish;
+  private boolean economyFinish,nativeFinishRejected;
   public void configureAutomaticFilter(int percent,boolean economy) {
     automaticFilter=percent;
     economyFinish=economy;
@@ -291,8 +291,12 @@ public final class ImageTreatmentPipeline {
       long spatialBytes=labNeural && options.neural==0 ? reserve-pixels*16 : -1;
       boolean identityFinish=fsr==null && options.tone==0 && options.deband==0 && sharpness==0 &&
           simpleSharpness==0 && automaticFilter==0 && saturation==100 && brightness==0 && contrast==100;
+      // The old finish always started at (0,0). Keep its texture if moving
+      // the dither to the output would change its gl_FragCoord phase.
+      boolean samePhase=options.deband==0 || (x==0 && y==0);
+      boolean combineFinish=fsr==null && samePhase && !nativeFinishRejected;
       boolean labActive=lab.begin(iw,ih,width,height,reserve,fsr!=null?2:1,resolve,restart||resetPair,
-          spatialBytes,identityFinish);
+          spatialBytes,identityFinish || combineFinish);
       if(labNeural && (!labActive || lab.spatialFallback())) {
         labNeural=false;
         if(options.neural==0)neuralStatus=labActive?"spatial fallback (lab budget)":"lab inactive";
@@ -433,7 +437,18 @@ public final class ImageTreatmentPipeline {
           finalKind=Input.RGB;finalTexture=current.getTextureId();finalTextures=null;finalMatrix=IDENTITY;finalW=iw;finalH=ih;
         }
         boolean restoreLab=labActive && lab.restoration()>0 && !usedNeural;
-        if(restoreFsr || restoreLab) {
+        boolean composed=false;
+        if(restoreLab && identityFinish && !lab.hasStage() && !wantsHistory && finalTexture==lab.baseTexture()) {
+          if(timer!=null)timer.stage(ImageGpuTimer.Stage.COMPOSITE);
+          original();
+          if(lab.restoreNative(x,y,comparison)) {
+            passes++;
+            labStrength=lab.restoration();
+            composed=true;
+            if(a!=null){a.release();a=null;}
+          }
+        }
+        if(!composed && (restoreFsr || restoreLab)) {
           if(timer!=null) timer.stage(ImageGpuTimer.Stage.RECONSTRUCTION);
           GlTextureFrameBuffer restored=target(a!=null && finalTexture==a.getTextureId(),iw,ih);
           GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);bind(restored);
@@ -455,7 +470,22 @@ public final class ImageTreatmentPipeline {
           finalKind=Input.RGB;finalTexture=restored.getTextureId();finalTextures=null;finalMatrix=IDENTITY;finalW=iw;finalH=ih;
         }
         int processed=finalTexture;
-        if(!labActive || lab.needsFinish()) {
+        if(labActive && !lab.hasStage() && !identityFinish) {
+          if(timer!=null)timer.stage(ImageGpuTimer.Stage.COMPOSITE);
+          original();
+          try {
+            lab.finishNative(prepareFinish(false),finalTexture,IDENTITY,x,y,comparison);
+            passes++;
+            composed=true;
+          } catch(RuntimeException unsupported) {
+            // Retry this very frame via the independent shaders. Avoid another
+            // expensive link attempt on this EGL context.
+            nativeFinishRejected=true;
+            clearErrors();
+            lab.allocateStage();
+          }
+        }
+        if(!labActive || lab.hasStage()) {
           int drawX=x,drawY=y,drawWidth=width,drawHeight=height;
           if(labActive) {
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
@@ -481,22 +511,18 @@ public final class ImageTreatmentPipeline {
             passes+=fsr.lastPassCount();usedScaling=true;
           } else {
             if(timer!=null) timer.stage(ImageGpuTimer.Stage.IMAGE);
-            TreatmentShaderDrawer output=finishing();
-            output.setAutomaticFilter(fsr==null ? automaticFilter : 0);
-            output.configure(fsr==null ? finishWithTone : finishingOptions,sharpness,saturation,brightness,contrast,true,simpleSharpness);
-            output.setSceneActive(sceneActive);
-            output.setFinalDither(options.deband>0);
+            TreatmentShaderDrawer output=prepareFinish(fsr!=null);
             input(output,finalKind,finalTexture,finalTextures,finalMatrix,finalW,finalH,drawX,drawY,drawWidth,drawHeight);passes++;
           }
           if(labActive)processed=lab.stageTexture();
         }
-        if(labActive) {
+        if(labActive && !composed) {
           if(timer!=null)timer.stage(ImageGpuTimer.Stage.COMPOSITE);
           original();
           lab.composite(framebuffer[0],x,y,width,height,iw,ih,saturation,brightness,contrast,comparison,options.tone!=0,processed);
           passes++;
-          if(retainRaw)history=lab.exchangeRaw(history);
         }
+        if(retainRaw)history=lab.exchangeRaw(history);
       }
       GlUtil.checkNoGLES2Error("image treatment");
       // A rejected neural pass can fall back to spatial restoration, possibly merged with FSR.
@@ -533,6 +559,14 @@ public final class ImageTreatmentPipeline {
       }
       GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
     }
+  }
+  private TreatmentShaderDrawer prepareFinish(boolean scaled) {
+    TreatmentShaderDrawer output=finishing();
+    output.setAutomaticFilter(scaled ? 0 : automaticFilter);
+    output.configure(scaled ? finishingOptions : finishWithTone,sharpness,saturation,brightness,contrast,true,simpleSharpness);
+    output.setSceneActive(sceneActive);
+    output.setFinalDither(options.deband>0);
+    return output;
   }
   private static boolean drawFsr(FsrUpscaler f,Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     if(kind==Input.OES) return f.drawOes(texture,matrix,fw,fh,x,y,w,h);

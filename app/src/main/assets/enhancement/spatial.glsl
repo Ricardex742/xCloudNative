@@ -209,6 +209,9 @@ vec3 tvSample(vec2 p,vec2 offset){
 }
 /* TV_CROSS */
 #endif
+#ifdef LAB_FINISH
+void labFinish(vec3 enhanced);
+#endif
 void main(){
  #ifdef TV_GRADE_ONLY
  // Color before RCAS. Keep the HUD mask and the detail term of the original grade.
@@ -398,5 +401,10 @@ void main(){
   result=(result-.5)*(1.+contrast_adjust)+.5+brightness;
  }
  #endif
+ #ifdef LAB_FINISH
+ // Reproduce the old RGBA8 intermediate before applying the residual limits.
+ labFinish(floor(clamp(result,0.,1.)*255.+.5)/255.);
+ #else
  gl_FragColor=vec4(clamp(result,0.,1.),1.);
+ #endif
 }

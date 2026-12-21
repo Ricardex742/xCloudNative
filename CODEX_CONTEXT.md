@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Laboratório e tratamentos adicionais no Nativo
+
+- Com entrada, estágio e saída do mesmo tamanho, `LAB_COMPOSITE/NATIVE_FINISH` combina o acabamento com a proteção do HUD. A restauração simples em `NATIVE_RESTORE` reaproveita cinco amostras do original. A reconstrução só reenvia parâmetros que mudaram, inclusive ao mudar o recorte na mesma matriz.
+- `STAGED` mantém a etapa intermediária para FSR, reamostragem e redução de faixas com origem deslocada. `IDENTITY` reaproveita a textura processada sem acabamento extra. O limite de memória ainda reserva espaço para repetir o quadro pelo caminho anterior se o driver rejeitar a combinação. Só a fonte original alimenta o histórico do Laboratório.
+- Os testes fora da tela comparam a composição com e sem a textura intermediária. Ainda falta validar em TV física a cadência após uma hora com cada perfil a 100%, a nitidez em movimento e as trocas de proteção do HUD e comparação.
+
 ## Cadência e saída de vídeo 0.50.62
 
 - Na TV com Saída direta, Start ou Menu permite recentralizar o painel mesmo se o Android já informou o desenho. O decoder síncrono aguarda nova entrada após um timeout sem quadros pendentes. O encerramento acorda essa espera.

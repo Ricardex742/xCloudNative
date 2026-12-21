@@ -48,6 +48,61 @@ for mode in (1,2):
     verify(both!=simple and both!=adaptive, "One sharpening control replaced the other")
     verify(max(abs((a+4*b)/5-c) for a,b,c in zip(adaptive,simple,both))<=1,
            "Combined sharpness must stay between both edge estimates")
+# Use the real RGBA8 intermediate as the reference for both native Lab paths.
+# Lab protection always compares against the raw capture, including after a grade.
+def verify_native_lab():
+    lab = (ASSETS / "lab-composite.frag").read_text()
+    recon = "\n#define RECON_LEVEL 1\n" + (ASSETS / "reconstruction.glsl").read_text()
+    restore = program(recon, True)
+    direct = program("precision highp float;\n#define LAB_RESTORE 1\n" + recon + "\n" + lab)
+    normal = program(lab)
+    w,h=32,24
+    fixture = [(3*x+5*y+v)%256 if x!=13 else 238
+               for y in range(h) for x in range(w) for v in (16,44,87,0)]
+    fixture[3::4]=[255]*(w*h)
+    raw = texture(fixture,w,h)
+    stage = texture(None,w,h)
+    target = framebuffer(stage)
+    uniform = {"reconstruction_strength":.35}
+    draw(restore,{"rgb_tex":raw},w,h,uniform,target=target,read=False)
+    for mask in (0,1,2):
+        for comparison in (0,2):
+            opts = uniform | {"protection":mask,"comparison":comparison}
+            ref = draw(normal,{"source":raw,"processed":stage},w,h,opts)
+            out = draw(direct,{"source":raw},w,h,opts)
+            verify(max(abs(a-b) for a,b in zip(ref,out))<=2, "Native Lab restoration changed edges or HUD")
+            if comparison==2:
+                verify(all(ref[i]==out[i] for i in range(len(ref)) if i//4%w<w//2),
+                       "Native restoration touched the reference half")
+
+    # Exercise all three grades and the transition from priming to aligned history.
+    grade = "\n#define SDR_TONE 1\n" + spatial_source
+    finishing = program(grade, True)
+    history = texture([max(0,v-1) if i%4!=3 else 255 for i,v in enumerate(fixture)],w,h)
+    field = texture([128,128,255,0]*4,2,2)
+    meter = texture([128,8,25,255],1,1)
+    # Use an input distinct from the raw texture and the output stage.
+    src = texture([min(255,v+4) for v in fixture],w,h)
+    for temporal in (False,True):
+        prefix = "#define LAB_TEMPORAL 1\n" if temporal else ""
+        merged = program("\n" + prefix + "#define LAB_FINISH 1\n" + grade + "\n" + lab,True)
+        separate = program(prefix + lab)
+        for tone, dither in ((0.,0),(1.,0),(2.,0),(0.,1)):
+            opts = {"cinema":tone,"tone_amount":1.,"use_scene":1,"graded_sdr":1,"comparison":0,
+                    "finish_image":1,"sharpness":1.,"auto_filter":.30,"protection":1,
+                    "quantize":1,"finish_dither":dither}
+            draw(finishing,{"rgb_tex":src,"scene_key":meter},w,h,opts,target=target,read=False)
+            for ready in range(1+int(temporal)):
+                mix = {"history_tex":history,"flow_tex":field} if ready else {}
+                ref = draw(separate if ready else normal,{"source":raw,"processed":stage}|mix,w,h,opts)
+                textures = {"rgb_tex":src,"source":raw,"history_tex":history,"scene_key":meter,"flow_tex":field}
+                out = draw(merged,textures,w,h,opts|{"history_ready":ready})
+                error = max(abs(a-b) for a,b in zip(ref,out))
+                verify(error<=2, f"Native Lab difference {error} (tone={tone}, dither={dither}, history={ready})")
+
+
+verify_native_lab()
+
 # True bypass and transformed input at zero sharpening.
 plain=draw(spatial,{"rgb_tex":edge_tex},16,16,{"finish_image":1,"sharpen_mode":0,"quantize":0})
 verify(plain==pattern,"Zero treatment must preserve all pixels")

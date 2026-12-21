@@ -1,11 +1,16 @@
 // xCloudNative spatial reconstruction, MIT. Not an implementation of DLSS or temporal FSR.
 // One input pass: conservative luma restoration, directional detail and optional cubic sampling.
 // RECON_LEVEL is specialized before shader compilation: 1=5 taps, 2=9, 3=13 (+13 for enlargement).
+#ifdef LAB_RESTORE
+uniform float reconstruction_strength;
+#else
 uniform vec2 step_x,step_y,source_size,output_size,viewport_origin;
 uniform vec2 bounds_min,bounds_max;
 uniform float reconstruction_strength,saturation,brightness,contrast_adjust;
 uniform bool finish_dither;
+#endif
 float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+#ifndef LAB_RESTORE
 vec3 readAt(vec2 p){return sample(clamp(p,bounds_min,bounds_max)).rgb;}
 vec3 offsetAt(vec2 d){return readAt(tc+d.x*step_x+d.y*step_y);}
 // Catmull-Rom expressed as 9 bilinear fetches. Middle positive weights can share a fetch.
@@ -33,11 +38,11 @@ vec3 cubicSample(){
  return clamp(color,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
 }
 #endif
-void main(){
- vec3 original=readAt(tc),result=original;
- if(reconstruction_strength>0.){
-  vec3 west=offsetAt(vec2(-1,0)),east=offsetAt(vec2(1,0));
-  vec3 north=offsetAt(vec2(0,1)),south=offsetAt(vec2(0,-1));
+#endif
+// Shared by standalone reconstruction and the Lab composite on the same grid.
+// In the latter, the HUD guard already has all five RGB samples.
+vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
+  vec3 result=original;
   float y=luminance(original),w=luminance(west),e=luminance(east),n=luminance(north),s=luminance(south);
   float lower=min(min(w,e),min(n,s)),upper=max(max(w,e),max(n,s));
   float lo=min(y,lower),hi=max(y,upper);
@@ -91,9 +96,18 @@ void main(){
   float delta=clamp(combined-reconstructedY,-.08,.08);
   delta=clamp(delta,-min(min(result.r,result.g),result.b),1.-max(max(result.r,result.g),result.b));
   result+=vec3(delta); // Luma change keeps chroma differences unchanged.
+  return result;
+}
+#ifndef LAB_RESTORE
+void main(){
+ vec3 result=readAt(tc);
+ if(reconstruction_strength>0.){
+  result=restoreCross(result,offsetAt(vec2(-1,0)),offsetAt(vec2(1,0)),
+                      offsetAt(vec2(0,1)),offsetAt(vec2(0,-1)));
  }
  float y=dot(result,vec3(.299,.587,.114));result=mix(vec3(y),result,saturation);
  result=(result-.5)*(1.+contrast_adjust)+.5+brightness;
  if(finish_dither)result+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
  gl_FragColor=vec4(clamp(result,0.,1.),1.);
 }
+#endif

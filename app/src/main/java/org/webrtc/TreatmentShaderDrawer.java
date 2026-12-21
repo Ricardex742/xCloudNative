@@ -27,6 +27,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static final int PEAK_PROFILE = 1 << 13;
   static final int GRADE_ONLY = 1 << 14;
   static final int LIGHT_RCAS = 1 << 15;
+  private static final int LAB_FINISH=1 << 16, LAB_HISTORY=1 << 17;
+  private final Context context;
+  private String labSource;
   private final boolean television;
   private boolean economyFinish;
   void setEconomyFinish(boolean enabled) { economyFinish=enabled; }
@@ -40,6 +43,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   public TreatmentShaderDrawer(Context context) { this(context,false,1); }
   TreatmentShaderDrawer(Context context,boolean television) { this(context,television,NORMAL_LIMIT); }
   TreatmentShaderDrawer(Context context,boolean television,int capacity) {
+    this.context=context;
     this.television=television;
     limit=capacity;
     variants=new Variant[capacity];
@@ -159,6 +163,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   }
 
   private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid) {
+    return drawer(input,nativeGrid,0);
+  }
+  private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid,int labMask) {
     int mask=featureMask(values.options,television,values.finish,values.sharpness);
     // Phones can share the per-vertex scene key and fixed color curve even when
     // the video is scaled. Always sample source neighbors explicitly in that case.
@@ -169,6 +176,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
+    boolean optimized=desired!=mask;
+    desired|=labMask;
     // The hot case touches only the first entry, with no allocation or keyed map.
     Variant first=variants[0];
     if(first!=null && first.input==input && first.features==desired) return first;
@@ -185,7 +194,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         count--;
       }
       pos=count;
-      selected=new Variant(new Parameters(),specialize(source,desired),input,desired,desired!=mask,nativeGrid);
+      String fragment=specialize(source,desired);
+      if(labMask!=0) {
+        if(labSource==null) labSource=asset(context,"lab-composite.frag");
+        String history=(labMask&LAB_HISTORY)==0 ? "" : "#define LAB_TEMPORAL 1\n";
+        fragment="#define LAB_FINISH 1\n"+history+fragment+"\n"+labSource;
+      }
+      selected=new Variant(new Parameters(),fragment,input,desired,optimized,nativeGrid);
       misses++;
     }
     if(pos>0) System.arraycopy(variants,0,variants,1,pos);
@@ -232,6 +247,15 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   @Override public void drawRgb(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     drawer(GlGenericDrawer.ShaderType.RGB,TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawRgb(texture,matrix,fw,fh,x,y,w,h);
   }
+  void drawLabFinish(int texture,float[] matrix,int x,int y,int w,int h,int protection,int comparison,
+                     boolean history,boolean aligned) {
+    GlGenericDrawer combined=drawer(GlGenericDrawer.ShaderType.RGB,false,LAB_FINISH|(history?LAB_HISTORY:0));
+    values.lab=true;
+    values.protection=protection;
+    values.comparison=comparison;
+    values.aligned=aligned;
+    combined.drawRgb(texture,matrix,w,h,x,y,w,h);
+  }
   @Override public void drawYuv(int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
     drawer(GlGenericDrawer.ShaderType.YUV,false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
   }
@@ -247,6 +271,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     boolean finish,dither,sceneActive;
     GlShader shader;
     private final TextureSteps steps=new TextureSteps();
+    // A lab variant has a distinct program key. Store its state locally so
+    // changing the HUD or priming history does not upload the grade again.
+    private boolean lab,aligned,sentAligned;
+    private int protection,comparison,sentProtection,sentComparison,sentW,sentH;
     private TreatmentOptions sentOptions;
     private float sentAutomatic,sentSharpness,sentSimple,sentSaturation,sentBrightness,sentContrast;
     private int sentMode;
@@ -285,6 +313,21 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       if(this.shader!=shader) onNewShader(shader);
       // Crop, orientation and input dimensions can change independently of the preset.
       steps.upload(m,fw,fh);
+      if(lab) {
+        if(sentOptions==null) {
+          i("source",1);
+          i("history_tex",2);
+          i("flow_tex",4); // Unit 3 remains the scene meter.
+        }
+        if(sentOptions==null || sentW!=fw || sentH!=fh) {
+          GLES20.glUniform2f(u("frame_size"),fw,fh);
+          sentW=fw;sentH=fh;
+        }
+        if(sentOptions==null || sentProtection!=protection) i("protection",protection);
+        if(sentOptions==null || sentComparison!=comparison) i("comparison",comparison);
+        if(sentOptions==null || sentAligned!=aligned) i("history_ready",aligned?1:0);
+        sentProtection=protection;sentComparison=comparison;sentAligned=aligned;
+      }
       if(!needsUpload()) return;
       // Constants for the whole image. Keep the generic uniform path intact
       // if the driver rejected specialization or another filter is enabled.

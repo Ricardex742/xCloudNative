@@ -1,4 +1,28 @@
 // xCloudNative image laboratory, MIT. Independent implementation; no vendor models.
+#ifdef LAB_RESTORE
+varying vec2 tc;
+uniform sampler2D source;
+uniform vec2 frame_size;
+uniform int protection,comparison;
+#define output_size frame_size
+const float saturation=1.,brightness=0.,contrast_adjust=0.;
+const int graded_sdr=0;
+#elif defined(LAB_FINISH)
+// The finish already runs on the output grid. Its RGB input is independent
+// of the unmodified capture used by the HUD and temporal guards.
+uniform sampler2D source;
+uniform vec2 frame_size;
+#define output_size frame_size
+const bool scaler_only=false;
+const int graded_sdr=SDR_TONE;
+uniform int protection,comparison;
+#ifdef TV_PEAK_PROFILE
+const float saturation=1.,brightness=0.,contrast_adjust=0.;
+#endif
+#ifdef LAB_TEMPORAL
+uniform bool history_ready;
+#endif
+#else
 precision highp float;
 varying vec2 tc;
 uniform sampler2D source,processed;
@@ -6,8 +30,9 @@ uniform vec2 frame_size,stage_size,output_size;
 uniform float saturation,brightness,contrast_adjust;
 uniform int protection,comparison,graded_sdr;
 uniform bool scaler_only;
+#endif
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
-vec3 at(vec2 p){return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;}
+vec3 labAt(vec2 p){return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;}
 float box(vec2 p,vec2 lo,vec2 hi){
  vec2 a=smoothstep(lo-.015,lo+.015,p),b=1.-smoothstep(hi-.015,hi+.015,p);
  return a.x*a.y*b.x*b.y;
@@ -21,6 +46,9 @@ uniform sampler2D history_tex,flow_tex;
 // may provide a closer sample than the two interpolated current pixels.
 // Only carry a bounded change in luminance across the SDR color transform.
 float reconstruct(vec3 raw,float c,float lo,float hi,float residual,float ridge){
+ #ifdef LAB_FINISH
+ if(!history_ready)return 0.;
+ #endif
  vec4 motion=texture2D(flow_tex,tc);
  vec2 offset=(motion.xy*255.-128.)/16.;
  vec2 uv=tc+offset/frame_size;
@@ -74,9 +102,14 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual,float ridge)
  return trust*.40*stable;
 }
 #endif
+#ifdef LAB_FINISH
+void labFinish(vec3 enhanced){
+#else
 void main(){
- vec3 raw=at(tc),base=colors(raw);
+#endif
+ vec3 raw=labAt(tc),base=colors(raw);
  if(comparison==1||(comparison==2&&tc.x<.5)){gl_FragColor=vec4(base,1.);return;}
+ #if !defined(LAB_FINISH) && !defined(LAB_RESTORE)
  vec2 d=.25/output_size;
  // Four bilinear samples resolve the intermediate image; at 2x this is the
  // exact 2x2 linear-light average. Never sharpen again after reducing the image.
@@ -88,8 +121,15 @@ void main(){
  #ifndef LAB_TEMPORAL
  if(scaler_only){gl_FragColor=vec4(enhanced,1.);return;}
  #endif
+ #endif
  vec2 px=1./frame_size;
- float c=y(raw),w=y(at(tc-vec2(px.x,0))),e=y(at(tc+vec2(px.x,0))),n=y(at(tc+vec2(0,px.y))),s=y(at(tc-vec2(0,px.y)));
+ vec3 west=labAt(tc-vec2(px.x,0)),east=labAt(tc+vec2(px.x,0));
+ vec3 north=labAt(tc+vec2(0,px.y)),south=labAt(tc-vec2(0,px.y));
+ #ifdef LAB_RESTORE
+ vec3 restored=restoreCross(raw,west,east,north,south);
+ vec3 enhanced=floor(clamp(restored,0.,1.)*255.+.5)/255.;
+ #endif
+ float c=y(raw),w=y(west),e=y(east),n=y(north),s=y(south);
  float upper=max(max(w,e),max(n,s)),lower=min(min(w,e),min(n,s));
  float hi=max(c,upper),lo=min(c,lower);
  float range=hi-lo;
