@@ -15,13 +15,18 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       return new String(out.toByteArray(),StandardCharsets.UTF_8);
     } catch(IOException error) { throw new IllegalStateException("Image shader unavailable: "+name,error); }
   }
-  private final Parameters values;
+  // One bounded pool per spatial pass, owned exclusively by its EGL thread.
+  // Recently used decoder and interpolated variants keep distinct uniform locations.
+  static final int NORMAL_LIMIT=6, COMPACT_LIMIT=3;
+  private final Variant[] variants;
+  private volatile int limit, size, misses, reuses, evictions;
+  private Parameters values=new Parameters();
   private final String source;
-  private GlGenericDrawer drawer;
-  private int features=-1;
   static final int NATIVE=128, SIMPLE=256, FULL_SHARPNESS=512, TONE_SHIFT=10;
   private static final int ECONOMY = 1 << 12;
   static final int PEAK_PROFILE = 1 << 13;
+  static final int GRADE_ONLY = 1 << 14;
+  static final int LIGHT_RCAS = 1 << 15;
   private final boolean television;
   private boolean economyFinish;
   void setEconomyFinish(boolean enabled) { economyFinish=enabled; }
@@ -31,10 +36,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // a manual operation, a wide detail pass, or the no-sharpness single read.
     return enabled && (mask & (NATIVE|SIMPLE|48)) == (NATIVE|SIMPLE|16) ? mask|ECONOMY : mask;
   }
-  public TreatmentShaderDrawer(Context context) { this(context,false); }
-  TreatmentShaderDrawer(Context context,boolean television) {
+  // The comparison reference only requires its current program.
+  public TreatmentShaderDrawer(Context context) { this(context,false,1); }
+  TreatmentShaderDrawer(Context context,boolean television) { this(context,television,NORMAL_LIMIT); }
+  TreatmentShaderDrawer(Context context,boolean television,int capacity) {
     this.television=television;
-    values=new Parameters();
+    limit=capacity;
+    variants=new Variant[capacity];
     source=LabDetailShader.expand(asset(context,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",asset(context,"adaptive.glsl")));
   }
   static int featureMask(TreatmentOptions options) {
@@ -79,7 +87,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // The 1x1 meter and its exposure terms are uniform across the entire frame.
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
-    if ((mask & 16) == 0) return Fsr1Drawer.copyVertexShader();
+    if ((mask & 16) == 0 || (mask & GRADE_ONLY) != 0) return Fsr1Drawer.copyVertexShader();
     String exposure = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR ? "" :
         "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
     return """
@@ -100,7 +108,16 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     return specializedFragment(code,type,mask,true);
   }
   static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
+    if ((mask & GRADE_ONLY) != 0) return "#define TV_GRADE_ONLY 1\n" + fragment(code,type,false);
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
+    if ((mask & LIGHT_RCAS) != 0) {
+      prefix += "#define LIGHT_RCAS 1\n";
+      if (reuseQuad) prefix += "#define TV_FLAT_SKIP 1\n";
+    }
+    if (reuseQuad && (mask & (SIMPLE|ECONOMY|48)) == (SIMPLE|16)) {
+      prefix += "#define TV_FLAT_SKIP 1\n";
+      if (type == GlGenericDrawer.ShaderType.OES) prefix += "#define TV_EXTERNAL_EDGE 1\n";
+    }
     // The economy variant runs only after a sustained local deficit on a
     // native-grid TV. Allow half-float color ALU but never round video coordinates.
     if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n#define SPATIAL_PRECISION mediump\n";
@@ -113,33 +130,86 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // derivative branches, including the fallback reads on coarse-derivative GPUs.
     return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&SIMPLE)==0) : shader;
   }
-  private GlGenericDrawer drawer(boolean nativeGrid) {
+  private static final class Variant extends GlGenericDrawer {
+    final Parameters parameters;
+    final int features;
+    final ShaderType input;
+    final boolean specialized, nativeGrid;
+    final String code;
+
+    Variant(Parameters parameters, String code, ShaderType input, int features, boolean specialized, boolean nativeGrid) {
+      super(Fsr1Drawer.copyVertexShader(),code,parameters);
+      this.parameters=parameters;
+      this.features=features;
+      this.input=input;
+      this.specialized=specialized;
+      this.nativeGrid=nativeGrid;
+      this.code=code;
+    }
+    @Override GlShader createShader(ShaderType type) {
+      if (specialized) {
+        try {
+          return ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
+        } catch (RuntimeException unsupported) {
+          // Keep the working generic program for this key if specialization failed.
+        }
+      }
+      return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment(code,type,(features&64)!=0));
+    }
+  }
+
+  private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid) {
     int mask=featureMask(values.options,television,values.finish,values.sharpness);
     // Phones can share the per-vertex scene key and fixed color curve even when
     // the video is scaled. Always sample source neighbors explicitly in that case.
     boolean simpleTone=!television && values.options.tone!=0 && values.sharpeningMode==0;
     int specialized=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
         values.sharpeningMode,values.sharpness) : mask;
+    if(nativeGrid && mask==16 && !values.finish && !values.dither) specialized|=GRADE_ONLY;
     int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
         values.saturation,values.brightness,values.contrast);
-    if(drawer==null || desired!=features) {
-      if(drawer!=null) drawer.release();
-      features=desired;final String code=specialize(source,desired);
-      drawer=new GlGenericDrawer(Fsr1Drawer.copyVertexShader(),code,values) {
-        @Override GlShader createShader(ShaderType type) {
-          if (desired != mask) {
-            try {
-              return ImageShaderPreparation.compile(nativeVertex(desired),specializedFragment(code,type,desired,nativeGrid));
-            } catch (RuntimeException unsupported) {
-              // Cache the standard program for this variant if the driver rejects specialization.
-            }
-          }
-          String fragment=TreatmentShaderDrawer.fragment(code,type,(desired&64)!=0);
-          return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment);
-        }
-      };
+    if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
+    // The hot case touches only the first entry, with no allocation or keyed map.
+    Variant first=variants[0];
+    if(first!=null && first.input==input && first.features==desired) return first;
+    int count=size;
+    int pos=1;
+    while(pos<count && (variants[pos].input!=input || variants[pos].features!=desired)) pos++;
+    Variant selected;
+    if(pos<count) {
+      selected=variants[pos];
+      reuses++;
+    } else {
+      if(count==limit) {
+        removeLast();
+        count--;
+      }
+      pos=count;
+      selected=new Variant(new Parameters(),specialize(source,desired),input,desired,desired!=mask,nativeGrid);
+      misses++;
     }
-    return drawer;
+    if(pos>0) System.arraycopy(variants,0,variants,1,pos);
+    variants[0]=selected;
+    if(pos==count) size=count+1;
+    selected.parameters.copySettings(values);
+    values=selected.parameters;
+    return selected;
+  }
+  private void removeLast() {
+    int last=size-1;
+    Variant retired=variants[last];
+    variants[last]=null;
+    size=last;
+    evictions++;
+    retired.release();
+  }
+  void trim() {
+    limit=1;
+    while(size>1) removeLast();
+  }
+  String diagnostics(String label) {
+    return label+"/resident="+size+" limit="+limit+" misses="+misses+
+        " reuses="+reuses+" evictions="+evictions;
   }
   public void configure(TreatmentOptions options,int sharpness,int saturation,int brightness,int contrast,boolean finish) {
     configure(options,sharpness,saturation,brightness,contrast,finish,0);
@@ -157,15 +227,17 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
   @Override public void drawOes(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawOes(texture,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.OES,TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawOes(texture,matrix,fw,fh,x,y,w,h);
   }
   @Override public void drawRgb(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawRgb(texture,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.RGB,TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawRgb(texture,matrix,fw,fh,x,y,w,h);
   }
   @Override public void drawYuv(int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.YUV,false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
   }
-  @Override public void release() { if(drawer!=null) drawer.release();drawer=null;features=-1; }
+  @Override public void release() {
+    while(size>0) removeLast();
+  }
   // GLES uniforms belong to a linked program and survive program switches.
   // Keep one snapshot per drawer. Never share it between source and generated textures.
   static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
@@ -174,10 +246,19 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     int sharpeningMode;
     boolean finish,dither,sceneActive;
     GlShader shader;
+    private final TextureSteps steps=new TextureSteps();
     private TreatmentOptions sentOptions;
     private float sentAutomatic,sentSharpness,sentSimple,sentSaturation,sentBrightness,sentContrast;
     private int sentMode;
     private boolean sentFinish,sentDither,sentScene;
+    // Only requested values move between variants. Each program owns its sent
+    // snapshot, locations and source axes, including after a decoder transform.
+    void copySettings(Parameters from) {
+      options=from.options;automatic=from.automatic;sharpness=from.sharpness;
+      simpleSharpness=from.simpleSharpness;saturation=from.saturation;
+      brightness=from.brightness;contrast=from.contrast;sharpeningMode=from.sharpeningMode;
+      finish=from.finish;dither=from.dither;sceneActive=from.sceneActive;
+    }
     boolean needsUpload() {
       return options!=sentOptions || automatic!=sentAutomatic || sharpness!=sentSharpness ||
           simpleSharpness!=sentSimple || saturation!=sentSaturation || brightness!=sentBrightness ||
@@ -196,13 +277,23 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     }
     private void f(String name,float v) { int loc=u(name);if(loc>=0) GLES20.glUniform1f(loc,v); }
     private void i(String name,int v) { int loc=u(name);if(loc>=0) GLES20.glUniform1i(loc,v); }
-    @Override public void onNewShader(GlShader shader) { this.shader=shader;uniforms.clear();sentOptions=null; }
+    @Override public void onNewShader(GlShader shader) {
+      this.shader=shader;uniforms.clear();sentOptions=null;
+      steps.linked(u("step_x"),u("step_y"));
+    }
     @Override public void onPrepareShader(GlShader shader,float[] m,int fw,int fh,int vw,int vh) {
       if(this.shader!=shader) onNewShader(shader);
       // Crop, orientation and input dimensions can change independently of the preset.
-      GLES20.glUniform2f(u("step_x"),m[0]/fw,m[1]/fw);
-      GLES20.glUniform2f(u("step_y"),m[4]/fh,m[5]/fh);
+      steps.upload(m,fw,fh);
       if(!needsUpload()) return;
+      // Constants for the whole image. Keep the generic uniform path intact
+      // if the driver rejected specialization or another filter is enabled.
+      if(sharpeningMode==1 && (sentOptions==null || sentMode!=1 ||
+          sharpness!=sentSharpness || simpleSharpness!=sentSimple)) {
+        int loc=u("light_params");
+        if(loc>=0) GLES20.glUniform2f(loc,(float)Math.pow(2.,-2f*(1f-sharpness)),
+            simpleSharpness/(sharpness+simpleSharpness));
+      }
       f("auto_filter",automatic);
       f("sharpness",sharpness);f("simple_sharpness",simpleSharpness);
       f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);

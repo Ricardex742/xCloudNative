@@ -6,6 +6,7 @@ import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.SystemClock;
 import java.nio.ByteBuffer;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -15,6 +16,12 @@ import java.util.concurrent.TimeUnit;
 public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // A dequeue wait is an upper bound, not a delay added to each frame.
   private static final long INPUT_WAIT_US = 8_000;
+  // The first input callback can still be starting on a cold HandlerThread.
+  // Poll returns on arrival. Only the first keyframe gets this larger upper bound.
+  private static final long FIRST_CALLBACK_US = 64_000;
+  // Never starve the Surface under sustained load. Only supersede late pictures
+  // when a later decoded output (not just another input) has been reserved.
+  private static final int MAX_SKIPS = 3;
   private final String codecName;
   private final DirectVideoTarget target;
   private final DecoderMeasurements measurements;
@@ -67,8 +74,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         boolean lowLatency = false;
         if (hints) {
           format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && codec.getCodecInfo()
-              .getCapabilitiesForType("video/avc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+          if (supportsLowLatency(codec)) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
             lowLatency = true;
           }
@@ -82,6 +88,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           output.start();
         }
         target.decoderStarted(queue, callbacks, hints, lowLatency);
+        if (target.measurements != null) observeRendering(codec);
         return VideoCodecStatus.OK;
       } catch (java.io.IOException | RuntimeException rejected) {
         if (release() != VideoCodecStatus.OK) return fail("CODEC_RELEASE");
@@ -91,6 +98,31 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       }
     }
     return fail("CODEC_INIT");
+  }
+
+  private static boolean supportsLowLatency(MediaCodec decoder) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
+    try {
+      return decoder.getCodecInfo().getCapabilitiesForType("video/avc")
+          .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency);
+    } catch (RuntimeException unavailable) {
+      // An incomplete codec list only rules out this optional hint, not callback mode.
+      return false;
+    }
+  }
+
+  private void observeRendering(MediaCodec decoder) {
+    try {
+      // The system can batch these callbacks. Use the supplied monotonic timestamp,
+      // never the time the UI thread happened to process the message.
+      decoder.setOnFrameRenderedListener((source, pts, nanoTime) -> {
+        if (!running || codec != source || !target.acceptsRenderTiming()) return;
+        long delay = System.nanoTime() - nanoTime;
+        if (nanoTime > 0 && delay >= 0) target.measurements.rendered(SystemClock.elapsedRealtimeNanos() - delay);
+      }, new Handler(Looper.getMainLooper()));
+    } catch (RuntimeException unsupported) {
+      // Some drivers do not provide render notifications. Keep submission timing available.
+    }
   }
 
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
@@ -109,11 +141,13 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     String stall = queue.stallReason(SystemClock.elapsedRealtimeNanos());
     if (stall != null) return fail(stall);
     try {
-      long start = measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
+      long start = measurements == null && target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
+      if (target.measurements != null) target.measurements.input(start);
       int index = async == null ? codec.dequeueInputBuffer(INPUT_WAIT_US) : async.input();
       if (measurements != null) measurements.recordInputWait(SystemClock.elapsedRealtimeNanos() - start, index >= 0);
       if (index < 0) {
         queue.inputTimeout();
+        if (target.measurements != null) target.measurements.inputTimeout(SystemClock.elapsedRealtimeNanos());
         // This access unit may be a reference. Ask WebRTC for recovery.
         return VideoCodecStatus.REQUEST_SLI;
       }
@@ -152,27 +186,47 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       decoder.releaseOutputBuffer(index, false);
       return;
     }
-    // Only synchronous mode can prove a newer decoded picture is already available.
-    // Reserve its metadata before releasing either output: a slow driver may let the
-    // input thread wrap the queue. Never wait for a replacement or chain two skips.
-    int following = next != null && frame.checkForNewer ? decoder.dequeueOutputBuffer(next, 0) : -1;
-    boolean paired = following >= 0 && picture(next)
-        && queue.take(next.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), followingFrame);
-    boolean skip = paired && next.presentationTimeUs > info.presentationTimeUs;
-    submit(decoder, index, frame, skip);
-    if (following == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged(decoder.getOutputFormat());
-    if (paired) submit(decoder, following, followingFrame, false);
-    else if (following >= 0) decoder.releaseOutputBuffer(following, false);
+    DirectFrameQueue.Frame current = frame;
+    long pts = info.presentationTimeUs;
+    for (int skipped = 0; next != null && current.checkForNewer && running && skipped < MAX_SKIPS; skipped++) {
+      int following = decoder.dequeueOutputBuffer(next, 0);
+      if (following < 0) {
+        submit(decoder, index, current, false);
+        if (following == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged(decoder.getOutputFormat());
+        return;
+      }
+      // Reserve before release: the input producer can wrap the queue during a driver call.
+      DirectFrameQueue.Frame candidate = current == frame ? followingFrame : frame;
+      if (!picture(next) || !queue.take(next.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), candidate)) {
+        submit(decoder, index, current, false);
+        decoder.releaseOutputBuffer(following, false);
+        return;
+      }
+      boolean newer = next.presentationTimeUs > pts;
+      submit(decoder, index, current, newer);
+      current = candidate;
+      index = following;
+      pts = next.presentationTimeUs;
+      if (!newer) break;
+    }
+    submit(decoder, index, current, false);
   }
 
   private void submit(MediaCodec decoder, int index, DirectFrameQueue.Frame picture, boolean skip) {
     Integer decodeMs = measurements == null ? null : measurements.recordDuration(picture.ageNs);
     boolean render = !skip && running && target.available();
+    long before = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
     decoder.releaseOutputBuffer(index, render);
+    long after = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
     if (skip) queue.superseded();
     // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
     if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
+      if (target.measurements != null) {
+        target.measurements.output(after, picture.ageNs, after - before, false);
+      }
       callback.onDecodedFrame(new VideoFrame(dimensions, 0, picture.captureNs), decodeMs, null);
+    } else if (skip && running && target.measurements != null) {
+      target.measurements.output(after, picture.ageNs, after - before, true);
     }
   }
 
@@ -184,7 +238,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         int index = decoder.dequeueOutputBuffer(info, 20_000);
         if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) formatChanged(decoder.getOutputFormat());
         if (index >= 0) present(decoder, index, info, next);
+        else if (index == MediaCodec.INFO_TRY_AGAIN_LATER) queue.awaitInputIfEmpty();
       }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      if (running) fail("CODEC_INTERRUPTED");
     } catch (RuntimeException rejected) {
       if (running) fail("CODEC_OUTPUT");
     } finally {
@@ -203,8 +261,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       handler = new Handler(thread.getLooper());
     }
 
+    private boolean firstInput = true;
     int input() throws InterruptedException {
-      Integer index = available.poll(INPUT_WAIT_US, TimeUnit.MICROSECONDS);
+      long timeout = firstInput ? FIRST_CALLBACK_US : INPUT_WAIT_US;
+      firstInput = false;
+      Integer index = available.poll(timeout, TimeUnit.MICROSECONDS);
       return index == null ? -1 : index;
     }
 
@@ -212,16 +273,65 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       if (running && !available.offer(index)) fail("CODEC_INPUT_SLOTS");
     }
 
+    // Callback mode forbids dequeueOutputBuffer. If the looper already has work,
+    // keep at most one late slot until the end of this burst. No timer or extra pixel copy.
+    private int heldIndex = -1, skipped;
+    private long heldPts;
+    private DirectFrameQueue.Frame held;
+    private boolean flushPosted;
+    private final Runnable flush = () -> {
+      flushPosted = false;
+      if (running) {
+        try { finishHeld(codec, false); }
+        catch (RuntimeException failure) { if (running) fail("CODEC_OUTPUT"); }
+      }
+    };
+
+    private void finishHeld(MediaCodec decoder, boolean superseded) {
+      int index = heldIndex;
+      if (index < 0) return;
+      heldIndex = -1;
+      submit(decoder, index, held, superseded);
+    }
+
     @Override public void onOutputBufferAvailable(MediaCodec decoder, int index, MediaCodec.BufferInfo info) {
       if (!running) return;
-      try { present(decoder, index, info, null); }
-      catch (RuntimeException failure) { if (running) fail("CODEC_OUTPUT"); }
+      try {
+        DirectFrameQueue.Frame current = heldIndex >= 0 && held == frame ? followingFrame : frame;
+        if (!picture(info) || !queue.take(info.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), current)) {
+          finishHeld(decoder, false);
+          decoder.releaseOutputBuffer(index, false);
+          return;
+        }
+        if (heldIndex >= 0) {
+          boolean newer = info.presentationTimeUs > heldPts;
+          finishHeld(decoder, newer);
+          if (!newer || ++skipped >= MAX_SKIPS) {
+            submit(decoder, index, current, false);
+            return;
+          }
+        } else {
+          skipped = 0;
+        }
+        if (current.checkForNewer && running && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
+          if (!flushPosted) flushPosted = handler.post(flush);
+          if (flushPosted) {
+            heldIndex = index;
+            heldPts = info.presentationTimeUs;
+            held = current;
+            return;
+          }
+        }
+        submit(decoder, index, current, false);
+      } catch (RuntimeException failure) { if (running) fail("CODEC_OUTPUT"); }
     }
 
     @Override public void onOutputFormatChanged(MediaCodec decoder, MediaFormat format) {
       if (!running) return;
-      try { formatChanged(format); }
-      catch (RuntimeException failure) { if (running) fail("CODEC_FORMAT"); }
+      try {
+        finishHeld(decoder, false);
+        formatChanged(format);
+      } catch (RuntimeException failure) { if (running) fail("CODEC_FORMAT"); }
     }
 
     @Override public void onError(MediaCodec decoder, MediaCodec.CodecException error) {
@@ -247,6 +357,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
   @Override public VideoCodecStatus release() {
     running = false;
+    queue.stopWaiting();
     MediaCodec decoder = codec;
     if (async != null) {
       // Serialize shutdown after any in-flight callback and join before reuse.

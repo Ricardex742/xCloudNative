@@ -37,17 +37,15 @@ final class SceneLuminance {
   }
 
   private final class Params implements GlGenericDrawer.ShaderCallbacks {
-    private int x, y, previous, amount;
+    private final TextureSteps axes = new TextureSteps();
+    private int amount;
     @Override public void onNewShader(GlShader program) {
-      x = program.getUniformLocation("scene_x");
-      y = program.getUniformLocation("scene_y");
-      previous = program.getUniformLocation("previous_scene");
+      axes.linked(program.getUniformLocation("scene_x"), program.getUniformLocation("scene_y"));
+      GLES20.glUniform1i(program.getUniformLocation("previous_scene"), 3); // Units 0–2 belong to WebRTC.
       amount = program.getUniformLocation("response");
     }
     @Override public void onPrepareShader(GlShader program, float[] m, int fw, int fh, int vw, int vh) {
-      GLES20.glUniform2f(x, m[0], m[1]);
-      GLES20.glUniform2f(y, m[4], m[5]);
-      GLES20.glUniform1i(previous, 3); // WebRTC reserves units 0–2 for YUV.
+      axes.upload(m, 1, 1); // The meter spans the full transformed image.
       GLES20.glUniform1f(amount, response);
     }
   }
@@ -85,8 +83,17 @@ final class SceneLuminance {
     lastNs = nowNs;
   }
 
+  void releaseTargets() {
+    reset();
+    index=0;
+    for (int i=0; i<targets.length; i++) {
+      if (targets[i]!=null) targets[i].release();
+      targets[i]=null;
+    }
+  }
+
   void release() {
     meters.release();
-    for (GlTextureFrameBuffer target : targets) if (target != null) target.release();
+    releaseTargets();
   }
 }

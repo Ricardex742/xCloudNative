@@ -90,7 +90,12 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         else -> (if(skin.enabled) consoleReferenceScale(screenWidth, screenHeight) else screenWidth/1280f)
             .coerceAtLeast(if(skin.scene.playStation) .5f else maxOf(.5f,context.resources.displayMetrics.density*.65f))
     }
+    internal var onPanelDraw: (() -> Unit)? = null
     val panel: LinearLayout = object : LinearLayout(context) {
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            super.dispatchDraw(canvas)
+            onPanelDraw?.invoke()
+        }
         override fun dispatchTouchEvent(event: android.view.MotionEvent)=ConsoleHitTargets.dispatch(this,event) || super.dispatchTouchEvent(event)
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val limit = if(compactNetwork) (screenHeight-networkCutout.top-networkCutout.bottom-px(16)).coerceAtLeast(1)

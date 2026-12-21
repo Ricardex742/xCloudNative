@@ -99,8 +99,40 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
 
     @Volatile internal var onShaderPreparation: ImageShaderPreparation.Observer? = null
     @Volatile private var pipeline: ImageTreatmentPipeline?=null
-    private var lastTreatment: ImageTreatmentSettings?=null
+    // On original video keep only reusable programs, never a previous frame.
+    // The UI only posts the pressure flag. GL objects belong to this EGL thread.
+    @Volatile private var idlePipeline: ImageTreatmentPipeline? = null
+    @Volatile private var idleFsr: Fsr1Drawer? = null
+    @Volatile private var trimRequested = false
+    private var memoryPressure = false
+    internal val hasImagePrograms get() = pipeline != null || idlePipeline != null || fsr != null || idleFsr != null
+    internal fun onMemoryPressure() { trimRequested = true }
+
+    private fun releaseIdle() {
+        val engine = idlePipeline
+        val scaler = idleFsr
+        idlePipeline = null
+        idleFsr = null
+        try { engine?.release() } finally { scaler?.release() }
+    }
+
+    private fun trimPrograms() {
+        trimRequested = false
+        memoryPressure = true
+        releaseIdle()
+        pipeline?.trimPrograms()
+    }
+    // EGL-only snapshots. The settings are immutable, while texture IDs, geometry,
+    // scene exposure and the Lab's applied result are still evaluated on each draw.
+    private class TreatmentConfig(val image: ImageTreatmentSettings, val detail: Boolean,
+        val sharpness: Int, val saturation: Int, val brightness: Int, val contrast: Int,
+        val automatic: Int, val economy: Boolean, val level: Int, val strength: Int,
+        val motion: Boolean, val resolve: Boolean, val lab: LabSelection)
+    private var appliedConfig: TreatmentConfig? = null
     private var treatmentOptions=org.webrtc.TreatmentOptions.OFF
+    private class ScaleConfig(val image: ImageTreatmentSettings, val width: Int, val height: Int, val sharpness: Int,
+                              val saturation: Int, val brightness: Int, val contrast: Int, val automatic: Int)
+    private var scaleConfig: ScaleConfig? = null
     private var treatmentFailureReported=false
     @Volatile var onFsrDraw: (() -> Unit)?=null
     @Volatile private var fsr: FsrUpscaler?=null
@@ -128,7 +160,11 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     }
 
     fun isFsrBypassed(): Boolean = fsr?.isBypassed()==true
-    fun treatmentDiagnostics(): String = pipeline?.diagnostics() ?: "Treatment: off"
+    fun treatmentDiagnostics(): String {
+        val engine = pipeline ?: return "Treatment: off"
+        val programs = engine.programDiagnostics()
+        return if (programs.isEmpty()) engine.diagnostics() else engine.diagnostics() + "\n" + programs
+    }
     fun effectiveNeural(): Int = pipeline?.effectiveNeural() ?: 0
     fun effectiveTemporal(): Int = pipeline?.effectiveTemporal() ?: 0
     fun fsrDiagnostics(): String = if(!fsrEnabled) UiText.text("AMD FSR 1.0.2: desligado")
@@ -136,19 +172,44 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private fun upscaler(width: Int,height: Int): FsrUpscaler? {
         val mode=if(fsrEnabled) fsrMode else FsrMode.OFF
         if(drawerMode!=mode) {
-            fsr?.release();fsr=null;drawerMode=mode;failureReported=false
+            val previous = fsr
+            fsr = null
+            if (!memoryPressure && mode == FsrMode.OFF && previous is Fsr1Drawer && previous.failureReason() == null) {
+                previous.showOriginal()
+                idleFsr = previous
+            } else {
+                previous?.release()
+            }
+            scaleConfig=null;drawerMode=mode;failureReported=false
         }
         if(mode==FsrMode.OFF) return null
-        if(fsr==null) fsr=fsrFactory?.invoke()?.also { (it as? Fsr1Drawer)?.setGpuTimer(gpuTimer) }
-        return fsr?.also {
-            it.configure(if(stretch) sourceWidth else width,if(stretch) sourceHeight else height,fsrSharpness,saturation)
-            // The selected SDR curve already owns contrast when combined with an upscaler.
-            it.setProfileContrast(!treatment.toneActive && treatment.sharpening == ImageSharpening.RCAS_LUMA)
-            it.setAutomaticFilter(automaticFilter)
-            it.setSimpleSharpness(treatment.simpleSharpness)
-            it.setColorAdjustments(brightness,contrast)
-            it.setTreatmentFinishing(treatment.sharpening.ordinal,treatment.deband>0)
+        if (fsr == null) {
+            fsr = idleFsr ?: fsrFactory?.invoke()?.also { (it as? Fsr1Drawer)?.setGpuTimer(gpuTimer) }
+            idleFsr = null
         }
+        val scaler = fsr ?: return null
+        val image = treatment
+        val w = if (stretch) sourceWidth else width
+        val h = if (stretch) sourceHeight else height
+        val sharp = fsrSharpness
+        val sat = saturation
+        val bright = brightness
+        val colorContrast = contrast
+        val automatic = automaticFilter
+        val last = scaleConfig
+        if (last != null && last.image == image && last.width == w && last.height == h &&
+            last.sharpness == sharp && last.saturation == sat && last.brightness == bright &&
+            last.contrast == colorContrast && last.automatic == automatic) return scaler
+
+        scaler.configure(w, h, sharp, sat)
+        // The selected SDR curve already owns contrast when combined with an upscaler.
+        scaler.setProfileContrast(!image.toneActive && image.sharpening == ImageSharpening.RCAS_LUMA)
+        scaler.setAutomaticFilter(automatic)
+        scaler.setSimpleSharpness(image.simpleSharpness)
+        scaler.setColorAdjustments(bright, colorContrast)
+        scaler.setTreatmentFinishing(image.sharpening.ordinal, image.deband > 0)
+        scaleConfig = ScaleConfig(image, w, h, sharp, sat, bright, colorContrast, automatic)
+        return scaler
     }
     private fun enhanced(kind: ImageTreatmentPipeline.Input,texture: Int,textures: IntArray?,matrix: FloatArray,
         fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int,upscaler: FsrUpscaler?, interpolated: Boolean = false): Boolean {
@@ -163,20 +224,25 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         val resolve = temporalUpscale && motionTemporalAllowed && globalImageComparison==0 &&
             value.temporal==0 && value.neural==0 && !value.spatial && !imageLab.neural &&
             (value.toneActive && imageLab.hasImageEffects || upscaler!=null && !value.toneActive)
-        if(!resolve && !hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) { pipeline?.release();pipeline=null;return false }
-        val engine=pipeline ?: treatmentFactory?.invoke()?.also { it.setGpuTimer(gpuTimer);pipeline=it } ?: return false
-        val detail = toneDetail && value.toneActive
-        if(lastTreatment!=value || treatmentOptions.toneDetail!=detail) {
-            lastTreatment=value
-            treatmentOptions=value.glOptions(detail)
+        if(!resolve && !hasTreatment && !restoreDetail && globalImageComparison==0 && (!imageLab.hasImageEffects || imageLabLevel==0)) {
+            val previous = pipeline ?: return false
+            pipeline=null
+            appliedConfig=null
+            if (!memoryPressure && previous.failureReason() == null) {
+                previous.showOriginal()
+                idlePipeline = previous
+            } else {
+                previous.release()
+            }
+            return false
         }
-        engine.configure(treatmentOptions,sharpness,saturation,brightness,contrast,value.simpleSharpness)
-        engine.configureAutomaticFilter(automaticFilter,economyFinish)
-        engine.configureFsrDetails(fsrDetailLevel,fsrDetailStrength)
-        engine.configureComparison(globalImageComparison)
-        engine.configureMotionHistory(motionTemporalAllowed)
-        engine.configureTemporalResolve(resolve)
-        engine.configureLab(imageLab.hasImageEffects,imageLab.restoration,imageLab.protection.ordinal,imageLab.supersampling.scale,imageLab.comparison.ordinal,imageLabLevel,imageLab.neural)
+        val engine = pipeline ?: (idlePipeline ?: treatmentFactory?.invoke())?.also {
+            idlePipeline = null
+            it.setGpuTimer(gpuTimer)
+            if (memoryPressure) it.trimPrograms()
+            pipeline = it
+        } ?: return false
+        applyConfig(engine, value, selection, resolve)
         val drawn=engine.draw(kind,texture,textures,matrix,fw,fh,if(stretch) sourceWidth else fw,
             if(stretch) sourceHeight else fh,x,y,w,h,upscaler,interpolated)
         val applied = if (drawn) engine.effectiveLab() else ImageLabPipeline.Applied.OFF
@@ -185,6 +251,41 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         if(!treatmentFailureReported) engine.failureReason()?.let { treatmentFailureReported=true;onTreatmentFailure(it) }
         checkFailure()
         return drawn
+    }
+    private fun applyConfig(engine: ImageTreatmentPipeline, image: ImageTreatmentSettings, lab: LabSelection, resolve: Boolean) {
+        val detail = toneDetail && image.toneActive
+        val sharp = sharpness
+        val sat = saturation
+        val bright = brightness
+        val colorContrast = contrast
+        val automatic = automaticFilter
+        val economy = economyFinish
+        val level = fsrDetailLevel
+        val strength = fsrDetailStrength
+        val motion = motionTemporalAllowed
+        val last = appliedConfig
+        val changed = last == null || last.image != image || last.detail != detail
+        if (!changed && last != null && last.lab === lab && last.resolve == resolve &&
+            last.sharpness == sharp && last.saturation == sat && last.brightness == bright &&
+            last.contrast == colorContrast && last.automatic == automatic && last.economy == economy &&
+            last.level == level && last.strength == strength && last.motion == motion) return
+
+        // Keep the same GL options object for intensity-independent edits. The
+        // pipeline uses its identity to invalidate temporal history and exposure.
+        if (changed) treatmentOptions = image.glOptions(detail)
+        engine.configure(treatmentOptions, sharp, sat, bright, colorContrast, image.simpleSharpness)
+        engine.configureAutomaticFilter(automatic, economy)
+        engine.configureFsrDetails(level, strength)
+        engine.configureMotionHistory(motion)
+        engine.configureTemporalResolve(resolve)
+        if (last?.lab !== lab) {
+            val options = lab.options
+            engine.configureComparison(lab.comparison)
+            engine.configureLab(options.hasImageEffects, options.restoration, options.protection.ordinal,
+                options.supersampling.scale, options.comparison.ordinal, lab.level, options.neural)
+        }
+        appliedConfig = TreatmentConfig(image, detail, sharp, sat, bright, colorContrast, automatic,
+            economy, level, strength, motion, resolve, lab)
     }
     private fun drawer(width: Int,height: Int,rgb: Boolean = false): RendererCommon.GlDrawer {
         val appliedSharpness = treatment.simpleSharpness.takeIf { it > 0 } ?: sharpness
@@ -202,6 +303,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     }
     private inline fun observeShaders(draw: () -> Unit) {
         val edit = ticket
+        if (trimRequested) trimPrograms()
         val observer = onShaderPreparation
         val recorder = imagePerformance
         if (recorder != null) {
@@ -263,10 +365,19 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         ticket = null
         gpuTimer.release()
         imagePerformance = null
+        scaleConfig = null
         labSelection.applied = null
-        try { pipeline?.release();pipeline=null;fsr?.release() } finally {
-            fsr=null
-            try { adjusted.release() } finally { plain.release();delegate?.release() }
+        appliedConfig = null
+        val engine = pipeline
+        val scaler = fsr
+        pipeline = null
+        fsr = null
+        try {
+            try { engine?.release() } finally { scaler?.release() }
+        } finally {
+            try { releaseIdle() } finally {
+                try { adjusted.release() } finally { plain.release();delegate?.release() }
+            }
         }
     }
 }

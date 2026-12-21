@@ -197,6 +197,16 @@ def verify_native_tv():
     keys=[texture(data,1,1) for data in ([40,171,19,255],[192,9,148,255])]
     plain=program((folder/"spatial-0.glsl").read_text(),True)
     for kind,source in (("rgb",rgb),("oes",(0x8D65,oes))):
+        # The color pass preceding RCAS must keep the scene and HUD terms,
+        # leaving the actual sharpening to the final pass.
+        grade_only=program((folder/f"grade-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        for cinema in (0.,1.,2.):
+            for mat,key,amount in zip((IDENTITY,flip),keys,(.5,1.)):
+                params=dict(finish_image=0,use_scene=1,sharpness=amount,tone_amount=amount,cinema=cinema)
+                expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
+                actual=draw(grade_only,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,
+                       f"Color pass before RCAS changed for {kind} cinema {cinema} strength {amount}")
         for mode in range(4):
             vertex=(folder/f"native-{mode}.vert").read_text()
             if mode:

@@ -52,6 +52,15 @@ class DirectSurfaceVideoDecoderTest {
     @Test fun synchronousSurfacePreservesWebRtcTimestamps() = submit(false)
     @Test fun asynchronousSurfacePreservesWebRtcTimestamps() = submit(true)
 
+    @Test @Config(sdk = [34], shadows = [MissingCodecInfo::class])
+    fun unavailableLowLatencyCapabilityKeepsAsyncMode() = submit(true)
+
+    @Implements(MediaCodec::class)
+    class MissingCodecInfo : ShadowMediaCodec() {
+        @Implementation
+        protected fun getCodecInfo(): MediaCodecInfo = throw IllegalStateException("Incomplete codec list")
+    }
+
     @Test @Config(shadows = [RejectCallbacks::class])
     fun rejectedCallbacksRetryWithFreshSynchronousCodec() = submit(true, "SYNC_FALLBACK")
 
@@ -65,12 +74,20 @@ class DirectSurfaceVideoDecoderTest {
 
     @Implements(MediaCodec::class)
     class OutputDriver : ShadowMediaCodec() {
+        val ready = ArrayDeque<Int>()
+        var polls = 0
         var nextPts: Long? = null
         var onRelease: (Int) -> Unit = {}
         val released = mutableListOf<Pair<Int, Boolean>>()
         @Implementation
         protected fun dequeueOutputBuffer(info: MediaCodec.BufferInfo, timeoutUs: Long): Int {
             check(timeoutUs == 0L)
+            polls++
+            if (ready.isNotEmpty()) {
+                val index = ready.removeFirst()
+                info.set(0, 8, index.toLong(), 0)
+                return index
+            }
             val pts = nextPts ?: return MediaCodec.INFO_TRY_AGAIN_LATER
             info.set(0, 8, pts, 0)
             nextPts = null
@@ -152,6 +169,80 @@ class DirectSurfaceVideoDecoderTest {
         assertEquals(listOf(1 to true, 2 to true) to listOf(100L, 50L), presentPair(5))
         assertEquals(listOf(1 to true) to listOf(100L), presentPair(20, callbackMode = true))
         assertEquals(listOf(1 to false, 2 to true) to listOf(200L), presentPair(20))
+    }
+
+    // A single callback turn can contain multiple outputs after the TV stalls.
+    private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
+                      order: List<Int> = (1..availableCount).toList()): List<Int> {
+        val texture = SurfaceTexture(0)
+        val surface = object : Surface(texture) { override fun isValid() = true }
+        val target = DirectVideoTarget(surface, async, object : DirectVideoTarget.Listener {
+            override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+            override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
+                                                 width: Int, height: Int) = Unit
+            override fun onFailure(target: DirectVideoTarget, reason: String) = fail(reason)
+        })
+        val codec = MediaCodec.createByCodecName("OMX.test.avc")
+        val driver = Shadow.extract<OutputDriver>(codec)
+        val decoder = DirectSurfaceVideoDecoder("OMX.test.avc", target, null)
+        val delivered = mutableListOf<Int>()
+        try {
+            decoder.initDecode(VideoDecoder.Settings(2, 1920, 1080)) { video, _, _ -> delivered += video.timestampNs.toInt() }
+            ReflectionHelpers.setField(decoder, "codec", codec)
+            ReflectionHelpers.setField(decoder, "running", true)
+            ReflectionHelpers.callInstanceMethod<Unit>(decoder, "formatChanged",
+                ReflectionHelpers.ClassParameter.from(MediaFormat::class.java,
+                    MediaFormat.createVideoFormat("video/avc",1920,1080)))
+            val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
+            val now = SystemClock.elapsedRealtimeNanos()
+            agesMs.forEachIndexed { i, age -> queue.queue(i+1L, i+1L, now-age*1_000_000L) }
+            fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
+            if (async) {
+                val constructor = decoder.javaClass.declaredClasses.single { it.simpleName == "AsyncOutput" }
+                    .getDeclaredConstructor(decoder.javaClass).apply { isAccessible = true }
+                val callbacks = constructor.newInstance(decoder) as MediaCodec.Callback
+                ReflectionHelpers.setField(decoder, "async", callbacks)
+                val handler = ReflectionHelpers.getField<Handler>(callbacks, "handler")
+                val drained = java.util.concurrent.CountDownLatch(1)
+                handler.post {
+                    order.forEach { i -> handler.post { callbacks.onOutputBufferAvailable(codec, i, info(i)) } }
+                    // A single pending slot must also be flushed without a further picture.
+                    handler.post { handler.post { drained.countDown() } }
+                }
+                assertTrue(drained.await(3, TimeUnit.SECONDS))
+                assertEquals(0, driver.polls)
+            } else {
+                driver.ready.addAll(order)
+                while (driver.ready.isNotEmpty()) {
+                    val i = driver.ready.removeFirst()
+                    ReflectionHelpers.callInstanceMethod<Unit>(decoder, "present",
+                        ReflectionHelpers.ClassParameter.from(MediaCodec::class.java, codec),
+                        ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, i),
+                        ReflectionHelpers.ClassParameter.from(MediaCodec.BufferInfo::class.java, info(i)),
+                        ReflectionHelpers.ClassParameter.from(MediaCodec.BufferInfo::class.java, MediaCodec.BufferInfo()))
+                }
+                if (agesMs.all { it < 50 }) assertEquals(0, driver.polls)
+            }
+            assertEquals(order, driver.released.map { it.first })
+            assertEquals(driver.released.filter { it.second }.map { it.first }, delivered)
+            return delivered
+        } finally {
+            assertEquals(VideoCodecStatus.OK, decoder.release())
+            surface.release()
+            texture.release()
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun boundedCatchUpPreservesNormalFramesAndLastKnownPicture() {
+        for (async in listOf(false, true)) {
+            assertEquals(listOf(1,2,3), burst(async, listOf(45,28,11)))
+            assertEquals(listOf(1), burst(async, listOf(95,78,61), 1))
+            assertEquals(listOf(2,1), burst(async, listOf(95,78,61), order = listOf(2,1)))
+            assertEquals(listOf(3,4), burst(async, listOf(82,65,48,31)))
+            assertEquals(listOf(4), burst(async, listOf(107,90,73,56)))
+            assertEquals(listOf(4,6), burst(async, listOf(148,131,114,97,80,63)))
+        }
     }
 
     private fun submit(async: Boolean, expectedMode: String = if (async) "ASYNC" else "SYNC") {

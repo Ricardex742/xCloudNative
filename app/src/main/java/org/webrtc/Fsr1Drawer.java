@@ -13,6 +13,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   enum Input { OES, RGB, YUV }
   interface Backend {
     void begin();
+    default void beginTreatment(int framebuffer,boolean scissor) { begin(); }
     int[] capabilities(); // max texture, max renderbuffer, highp mantissa bits
     void prepare(Fsr1Plan plan);
     void copy(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,Fsr1Plan plan);
@@ -39,6 +40,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private final boolean allowReducedRcas;
   private int[] caps;
   private volatile int sharpness=50,saturation=100,brightness=0,contrast=100;
+  private float rcasStrength=Fsr1Plan.rcasStrength(sharpness);
   private volatile int finishingMode,simpleSharpness;
   private volatile boolean finishDither,profileContrast;
   private volatile Fsr1Plan plan;
@@ -61,7 +63,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
   }
   @Override public void configure(int width,int height,int sharpness,int saturation) {
     sourceWidth=width;sourceHeight=height;
-    this.sharpness=Math.max(0,Math.min(100,sharpness));this.saturation=Math.max(0,Math.min(200,saturation));
+    int amount=Math.max(0,Math.min(100,sharpness));
+    if(this.sharpness!=amount) {
+      this.sharpness=amount;
+      rcasStrength=Fsr1Plan.rcasStrength(amount);
+    }
+    this.saturation=Math.max(0,Math.min(200,saturation));
   }
   @Override public void setAutomaticFilter(int percent) { backend.automaticFilter(percent/100f); }
   @Override public void setProfileContrast(boolean enabled) { profileContrast=enabled; }
@@ -85,6 +92,24 @@ public final class Fsr1Drawer implements FsrUpscaler {
     return draw(Input.YUV,0,t,m,fw,fh,x,y,w,h);
   }
   private boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
+    return draw(kind,texture,textures,matrix,fw,fh,x,y,w,h,false,0,false);
+  }
+
+  // Only the treatment's own aligned RGBA8 buffer qualifies. The two-pixel tolerance
+  // for selecting an RCAS plan is not a guarantee of sample-center alignment.
+  boolean alignedRcas(int iw,int ih,int x,int y,int w,int h) {
+    return !closed && !broken && !directRejected && (sharpness>0 || simpleSharpness>0)
+        && sourceWidth==iw && sourceHeight==ih && TvNativeShader.eligible(allowReducedRcas,iw,ih,x,y,w,h);
+  }
+
+  // The caller owns the framebuffer and restores GL state in its finally block.
+  boolean drawTreatedRgb(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h,
+                         int framebuffer,boolean scissor) {
+    return draw(Input.RGB,texture,null,matrix,fw,fh,x,y,w,h,true,framebuffer,scissor);
+  }
+
+  private boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,
+                       int x,int y,int w,int h,boolean nested,int target,boolean clipped) {
     if(closed || broken) return false;
     boolean direct=kind!=Input.YUV && !directRejected;
     // RCAS samples the full decoded texture on the output grid. A smaller TV Surface
@@ -102,7 +127,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     boolean begun=false;
     long start=System.nanoTime();
     try {
-      backend.begin();begun=true;
+      if(nested) backend.beginTreatment(target,clipped);else backend.begin();
+      begun=true;
       if(caps==null) caps=backend.capabilities();
       if(changed) {
         lastWidth=sourceWidth;lastHeight=sourceHeight;lastOutputWidth=w;lastOutputHeight=h;
@@ -150,7 +176,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     backend.profileContrast(profileContrast && finishingMode==1 ? sharpness/100f : 0f);
     backend.colors(brightness,contrast);backend.finishing(finishingMode,finishDither,sharpness,simpleSharpness);
-    float strength=Fsr1Plan.rcasStrength(sharpness),sat=saturation/100f;
+    float strength=rcasStrength,sat=saturation/100f;
     if(p.directInput) {
       if(p.nativeRcas) backend.rcasDirect(kind,texture,matrix,p,x,y,strength,sat);
       else {
@@ -336,7 +362,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private static final FloatBuffer QUAD=GlUtil.createFloatBuffer(new float[]{-1,-1,1,-1,-1,1,1,1});
     private final Context context;
     private final int[] framebuffer=new int[1],viewport=new int[4],activeTexture=new int[1];
-    private boolean scissor,blend,boundOes;
+    private boolean scissor,blend,boundOes,treatmentTarget;
     private final float[] transform=new float[6];
     private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
@@ -346,7 +372,14 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private Pass easu,rcas,combined;
     private volatile boolean combinedRejected,usedCombined;
     GlesBackend(Context context,boolean television) { this.context=context;this.television=television; }
+    @Override public void beginTreatment(int target,boolean clipped) {
+      treatmentTarget=true;
+      framebuffer[0]=target;
+      scissor=clipped;
+      boundOes=false;
+    }
     @Override public void begin() {
+      treatmentTarget=false;
       GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
       GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
       GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
@@ -515,6 +548,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR RCAS");
     }
     @Override public void end() {
+      if(treatmentTarget) return;
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0);
       if(boundOes) GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,0);

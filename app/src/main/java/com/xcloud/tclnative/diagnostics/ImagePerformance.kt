@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import com.xcloud.tclnative.webrtc.InputMetrics
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,7 +31,8 @@ data class ImageMinute internal constructor(
             "gapTotalUs", "drawMeanUs", "drawMaxUs", "drawToSubmitMeanUs", "drawToSubmitMaxUs", "drawSamples",
             "gpuRejected", "maxThermalStatus", "maxThermalHeadroomMilli", "maxPssKiB", "maxHeapKiB",
             "maxNativeHeapKiB", "minAvailableMiB", "memoryPressure", "peakTargetsKiB", "targetGrowths",
-            "targetShrinks", "received", "decoded", "dropped", "cpuMeanMsPerSecond", "decodeMeanUs")
+            "targetShrinks", "pacingSamples", "pacingMeanUs", "pacingMaxUs", "pacingReplaced",
+            "localFpsLimited", "inputSchedulerMaxUs", "inputEdges", "inputQueueMeanUs", "received", "decoded", "dropped", "cpuMeanMsPerSecond", "decodeMeanUs")
 
         fun read(row: JSONObject): ImageMinute? {
             val ms = row.optLong("ms", -1)
@@ -104,6 +106,11 @@ private class Window(val ms: Long) {
     private var gapTotal = 0L
     val draw = Timing()
     val toSubmit = Timing()
+    val pacing = Timing()
+    var replaced = 0L
+    var limited = 0L
+    var edges = 0L
+    var edgeNs = 0L
     var state = ImageGpuTimer.State.PENDING
     val gpu = Array(ImageGpuTimer.Stage.entries.size) { Timing() }
     var rejected = 0
@@ -166,6 +173,18 @@ private class Window(val ms: Long) {
             metrics["drawToSubmitMeanUs"] = toSubmit.summary().meanUs
             metrics["drawToSubmitMaxUs"] = toSubmit.summary().maxUs
         }
+        if (pacing.n > 0) {
+            val t = pacing.summary()
+            metrics["pacingSamples"] = pacing.n.toLong()
+            metrics["pacingMeanUs"] = t.meanUs
+            metrics["pacingMaxUs"] = t.maxUs
+            metrics["pacingReplaced"] = replaced
+        }
+        if (limited > 0) metrics["localFpsLimited"] = limited
+        if (edges > 0) {
+            metrics["inputEdges"] = edges
+            metrics["inputQueueMeanUs"] = edgeNs / edges / 1000
+        }
         if (cpu.n > 0) metrics["cpuMeanMsPerSecond"] = cpu.summary().meanUs / 1000
         if (decode.n > 0) metrics["decodeMeanUs"] = decode.summary().meanUs
         metrics["gpuRejected"] = rejected.toLong()
@@ -190,12 +209,15 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
     private var lastNs = -1L
     private var bytes = 0L
     private var nextProbe = 0L
+    private var lastEdges = -1L
+    private var lastEdgeNs = 0L
 
     @Synchronized fun begin(nowMs: Long) { startMs = nowMs }
 
     @Synchronized fun reset(foreground: Boolean? = null) {
         if (foreground != null) visible = foreground
         lastNs = -1
+        lastEdges = -1
         bytes = 0
     }
 
@@ -233,8 +255,34 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
         window(atNs / 1_000_000)?.let { it.rejected++ }
     }
 
-    @Synchronized fun sample(nowMs: Long, metrics: StreamMetrics, thermal: Int?) {
-        window(nowMs)?.sample(metrics, thermal)
+    // Local residence in the optional pacer only. Never subtract an RTP timestamp
+    // from the device clock, or add this interval to a controller measurement.
+    @Synchronized fun paced(nowMs: Long, waitNs: Long, replaced: Long) {
+        val w = window(nowMs) ?: return
+        w.pacing.add(waitNs)
+        w.replaced += replaced
+    }
+
+    @Synchronized fun limited(nowMs: Long) {
+        val w = window(nowMs) ?: return
+        w.limited++
+    }
+
+    @Synchronized fun sample(nowMs: Long, metrics: StreamMetrics, thermal: Int?, input: InputMetrics? = null) {
+        val w = window(nowMs) ?: return
+        w.sample(metrics, thermal)
+        if (input == null || input.polls <= 0) return
+        input.maxSchedulerDelayMs.takeIf { it.isFinite() && it >= 0 }?.let {
+            w.peak("inputSchedulerMaxUs", (it * 1000).roundToLong())
+        }
+        // The pump reports cumulative accepted button edges. Rebase after a
+        // transport change, a hidden window or a new pump.
+        if (lastEdges >= 0 && input.acceptedEdges > lastEdges && input.edgeTotalNs >= lastEdgeNs) {
+            w.edges += input.acceptedEdges - lastEdges
+            w.edgeNs += input.edgeTotalNs - lastEdgeNs
+        }
+        lastEdges = input.acceptedEdges
+        lastEdgeNs = input.edgeTotalNs
     }
 
     @Synchronized fun probeDue(nowMs: Long): Boolean {

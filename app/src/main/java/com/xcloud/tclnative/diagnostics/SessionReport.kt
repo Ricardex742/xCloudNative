@@ -120,6 +120,20 @@ data class SessionReport(
         interruptionDetails?.let { append(UiText.text("Estado anterior da transmissão: {0}\n",UiText.nested(it))) }
         timeline?.let { append(it.text()).append('\n') }
         videoDelivery?.let { append(it.text()).append('\n') }
+        health.directMinutes.takeIf { it.isNotEmpty() }?.let { rows ->
+            val rendered = rows.sumOf { it.rendered.count }
+            append("DIRECT_SURFACE/windows=").append(rows.size)
+                .append(" input_over33ms=").append(rows.sumOf { it.input.over33Ms })
+                .append(" submitted=").append(rows.sumOf { it.submitted.count })
+                .append(" over33ms=").append(rows.sumOf { it.submitted.over33Ms })
+                .append(" superseded=").append(rows.sumOf { it.superseded })
+                .append(" codec_callbacks=").append(rendered.takeIf { it > 0 } ?: "n/d")
+                .append(" callback_over33ms=").append(if (rendered > 0) rows.sumOf { it.rendered.over33Ms } else "n/d")
+                .append(" menu_open=").append(rows.sumOf { it.menuOpened })
+                .append(" menu_draw=").append(rows.sumOf { it.menuDrawn })
+                .append(" menu_timeout=").append(rows.sumOf { it.menuTimeouts })
+                .append(" physical=n/d\n")
+        }
         health.imageMinutes.filter { it.submissions > 0 }.maxByOrNull { it.metrics["over33Ms"] ?: 0 }?.let { worst ->
             append("IMAGE_EGL/minutes=").append(health.imageMinutes.size).append(" worst_minute_start_ms=").append(worst.ms)
                 .append(" over33ms=").append(worst.metrics["over33Ms"] ?: 0)
@@ -181,6 +195,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
     private var interruptionDetails: String?=null
     private val health = SessionHealthRecorder()
     internal val imagePerformance = ImagePerformance()
+    internal val directPerformance = DirectPerformance()
     @Synchronized fun noteHealth(now: Long, kind: HealthEventKind) {
         val began = start ?: return
         if (!frozen) health.event((now - began).coerceAtLeast(0), kind)
@@ -196,6 +211,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         video.resetSource(); down.resetSource(); up.resetSource()
         health.resetObservation()
         imagePerformance.reset()
+        directPerformance.reset()
     }
     @Synchronized fun transportBytes(): Long? {
         val received = down.value()
@@ -267,14 +283,17 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Synchronized fun begin(now: Long, network: String, cloudRegion: String? = null) {
         if (start == null && !frozen) {
             start = now
-            if (!directOutput) imagePerformance.begin(now)
+            if (directOutput) directPerformance.begin(now) else imagePerformance.begin(now)
             this.network = network.take(180)
             this.cloudRegion = cloudRegion?.take(100)
         }
     }
     @Synchronized fun setVisible(value: Boolean) {
         if(value && !visible) resumed=true
-        if (value != visible) imagePerformance.reset(value)
+        if (value != visible) {
+            imagePerformance.reset(value)
+            directPerformance.reset(value)
+        }
         visible=value
         if(!value) { probeAt=null; token=null; stalled=false; health.resetObservation() }
     }
@@ -298,7 +317,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
         observed+=seconds
         val scheduler = i.maxSchedulerDelayMs.takeIf { i.polls > 0 }
         health.sample(now - start!!, m, submittedToken, generation, imageFilter, scheduler, thermalStatus)
-        if (!directOutput) imagePerformance.sample(now, m, thermalStatus)
+        if (!directOutput) imagePerformance.sample(now, m, thermalStatus, i)
         fun add(k: ReportMetric,v: Double?,w: Double=seconds)=values.getValue(k).add(v,w)
         add(ReportMetric.RTT,m.rttMs); add(ReportMetric.LOSS,m.packetLossPercent); add(ReportMetric.JITTER,m.jitterMs)
         add(ReportMetric.FPS,m.fps); add(ReportMetric.BITRATE,m.bitrateMbps)
@@ -365,7 +384,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             optionalDetail(readMedia)?.let(SessionReport::boundMediaDetails),
             VideoDelivery(receivedFrames, decodedFrames, submissions.takeUnless { directOutput }, submissions.takeIf { directOutput })
                 .takeIf { receivedFrames != null || decodedFrames != null || submissions != null },
-            health.snapshot().copy(imageMinutes = imagePerformance.finish()), cloudRegion, sessionVersion)
+            health.snapshot().copy(imageMinutes = imagePerformance.finish(), directMinutes = directPerformance.finish()), cloudRegion, sessionVersion)
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

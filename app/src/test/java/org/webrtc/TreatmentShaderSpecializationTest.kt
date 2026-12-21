@@ -11,11 +11,11 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TreatmentShaderSpecializationTest {
-    @Test fun onlySinglePassColorWithAnExistingSceneCanSkipTargetStateQueries() {
+    @Test fun onlySinglePassFiltersWithoutMeterWorkCanSkipTargetStateQueries() {
         for (tone in 1..3) {
             fun reuses(sample: Boolean = false, lab: Boolean = false, fsr: Boolean = false,
                        resolve: Boolean = false, comparison: Int = 0, temporal: Int = 0, neural: Int = 0) =
-                ImageTreatmentPipeline.reuseColorTarget(
+                ImageTreatmentPipeline.reuseSinglePassTarget(
                     TreatmentOptions(0,0,0,0,0,temporal,neural,tone,100,false),
                     sample,lab,fsr,resolve,comparison)
             assertTrue(reuses())
@@ -28,7 +28,17 @@ class TreatmentShaderSpecializationTest {
             assertFalse(reuses(temporal=25))
             assertFalse(reuses(neural=25))
         }
-        assertFalse(ImageTreatmentPipeline.reuseColorTarget(TreatmentOptions.OFF,false,false,false,false,0))
+        for (mode in 1..2) {
+            val light=TreatmentOptions(mode,0,0,0,0,0,0)
+            for (first in listOf(true,false)) {
+                assertTrue(ImageTreatmentPipeline.reuseSinglePassTarget(light,first,false,false,false,0))
+                assertFalse(ImageTreatmentPipeline.reuseSinglePassTarget(light,first,true,false,false,0))
+                assertFalse(ImageTreatmentPipeline.reuseSinglePassTarget(light,first,false,true,false,0))
+                assertFalse(ImageTreatmentPipeline.reuseSinglePassTarget(light,first,false,false,true,0))
+                assertFalse(ImageTreatmentPipeline.reuseSinglePassTarget(light,first,false,false,false,2))
+            }
+        }
+        assertFalse(ImageTreatmentPipeline.reuseSinglePassTarget(TreatmentOptions.OFF,false,false,false,false,0))
     }
 
     @Test fun onlyFullStrengthCompactPresetsWithNeutralAdjustmentsAreConstant() {
@@ -117,6 +127,10 @@ class TreatmentShaderSpecializationTest {
         assertEquals(17,TreatmentShaderDrawer.nativeMask(17,tone,true,false,0,1f))
         assertEquals(80 or (tone.tone shl TreatmentShaderDrawer.TONE_SHIFT),TreatmentShaderDrawer.nativeMask(80,tone,true,false,0,0f))
         for (kind in listOf(GlGenericDrawer.ShaderType.RGB,GlGenericDrawer.ShaderType.OES)) {
+            val grade = 16 or TreatmentShaderDrawer.GRADE_ONLY
+            val beforeRcas = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,grade),kind,grade)
+            assertTrue(beforeRcas.contains("#define TV_GRADE_ONLY"))
+            File(folder,"grade-${kind.name.lowercase()}.frag").writeText(beforeRcas)
             for (mode in 1..3) {
                 val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)
                 val native=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,1f)

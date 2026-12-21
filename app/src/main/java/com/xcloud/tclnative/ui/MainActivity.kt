@@ -67,6 +67,7 @@ import com.xcloud.tclnative.ui.dashboard.GameLoadingView
 import com.xcloud.tclnative.ui.dashboard.GameMediaPanel
 import com.xcloud.tclnative.ui.dashboard.AppControllerWindows
 import com.xcloud.tclnative.ui.dashboard.GameMenuPanel
+import com.xcloud.tclnative.ui.dashboard.guardDirectMenu
 import com.xcloud.tclnative.ui.dashboard.GameShortcutBar
 import com.xcloud.tclnative.ui.dashboard.GameShortcutEditor
 import com.xcloud.tclnative.ui.dashboard.GameNetworkPanel
@@ -2306,9 +2307,15 @@ open class MainActivity : Activity() {
             shortcutSettings.menuOrder(menuItems).map(available::getValue)
         val slots = shortcutSettings.slots()
         fun editor() = GameShortcutEditor(this, shortcutSettings, back, menuItems).also { shortcutEditor = it }
+        val directTv = device.television && sessionSettings?.tryDirectOutput == true
         val dialog = if (barPosition == null) {
             GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining,
-                slots, editShortcuts = { editor().show() }) { editor().showMenuOrder() }
+                slots, editShortcuts = { editor().show() }, directTv = directTv) { editor().showMenuOrder() }
+                .also { menu ->
+                    if (directTv) menu.guardDirectMenu(reportTracker?.directPerformance) {
+                        generation == playbackGeneration && activityVisible && gameMenuDialog === menu
+                    }
+                }
         } else {
             GameShortcutBar(this, orderedShortcuts, barPosition, displayCutout, ::cancelPlayback, back,
                 slots, remote, remaining) { editor().show() }.also {
@@ -2323,6 +2330,11 @@ open class MainActivity : Activity() {
                 gameMenuDialog=null
                 touchView.setMenuCovered(false)
                 resumeAuxiliaryInput()
+                // Some TVs restore Activity focus before delivering the dialog dismissal.
+                if (directTv && activityVisible && generation == playbackGeneration) {
+                    updateJoystickDispatch()
+                    resynchronizeUsbInput()
+                }
             }
         }
     }
@@ -3595,7 +3607,7 @@ open class MainActivity : Activity() {
                         if (isInMultiWindowMode || isInPictureInPictureMode) {
                             throw DirectVideoUnavailableException("WINDOW_MODE")
                         }
-                        surfaceRenderer.prepareDirectOutput(settings.tryAsyncDirectDecoder) { reason ->
+                        surfaceRenderer.prepareDirectOutput(settings.tryAsyncDirectDecoder, tracker.directPerformance) { reason ->
                             if (transportIsCurrent(connection)) {
                                 connection.failure.complete(DirectVideoUnavailableException(reason))
                             }
@@ -4512,12 +4524,21 @@ open class MainActivity : Activity() {
             if (!AndroidGamepadPolicy.supportsGamepad(source)) return 0
             return if (register) controllers.slot(deviceId, InputDevice.getDevice(deviceId)?.descriptor).also { if(it==0) refreshControllerGyro() } else null
         }
-        val hasPrimary=controllers.sourceFor(0)!=null
-        if(hasPrimary && !controllers.coOp) return null
+        val primary = controllers.sourceFor(0)
+        if (primary != null && !controllers.coOp) {
+            // A TV can miss the disconnect callback while another window has focus.
+            // Reclaim only an absent Android device, never a connected player or USB slot.
+            if (primary !is ControllerSource.Android || !confirmedGamepad || !register || deviceId < 0 ||
+                sessionSettings?.tryDirectOutput != true || InputDevice.getDevice(primary.deviceId) != null) return null
+            val connected = InputDevice.getDeviceIds()
+            if (primary.deviceId in connected || deviceId !in connected) return null
+            removeController(primary.deviceId)
+            if (preferredControllerId == primary.deviceId) preferredControllerId = null
+        }
         if(deviceId>=0 && confirmedGamepad && register) {
             return controllers.slot(deviceId, InputDevice.getDevice(deviceId)?.descriptor).also { if(it==0) refreshControllerGyro() }
         }
-        return 0.takeUnless { hasPrimary }
+        return 0.takeUnless { primary != null }
     }
     private fun removeController(deviceId: Int) {
         if (recoveryMenuDeviceId == deviceId) {

@@ -20,6 +20,7 @@ final class DirectFrameQueue {
   private final long[] capture = new long[CAPACITY];
   private final long[] queued = new long[CAPACITY];
   private int head, count, peak;
+  private boolean waitingForInput, stopping;
   private long lastAttemptNs = -1, waitingSinceNs = -1, noSlotSinceNs = -1;
   private long outputs, totalNs, maxNs, superseded, noInput, evicted, unmatched;
 
@@ -47,6 +48,7 @@ final class DirectFrameQueue {
     noSlotSinceNs = -1;
     if (waitingSinceNs < 0) waitingSinceNs = nowNs;
     peak = Math.max(peak, ++count);
+    if (waitingForInput) notifyAll();
   }
 
   synchronized boolean take(long ptsUs, long nowNs, Frame frame) {
@@ -108,7 +110,25 @@ final class DirectFrameQueue {
     noInput++;
   }
 
+  // Only called after a codec timeout. Never delay the first dequeue or
+  // wait on the input producer while an output could still be pending.
+  synchronized void awaitInputIfEmpty() throws InterruptedException {
+    if (count != 0 || stopping) return;
+    waitingForInput = true;
+    try {
+      while (count == 0 && !stopping) wait();
+    } finally {
+      waitingForInput = false;
+    }
+  }
+
+  synchronized void stopWaiting() {
+    stopping = true;
+    notifyAll();
+  }
+
   synchronized void clear() {
+    stopping = false;
     head = count = 0;
     lastAttemptNs = waitingSinceNs = noSlotSinceNs = -1;
   }

@@ -32,9 +32,18 @@ uniform bool finish_image,finish_dither;
 #ifdef TV_SIMPLE
 const int sharpen_mode=0;
 const float simple_sharpness=0.;
+#elif defined(LIGHT_RCAS)
+const int sharpen_mode=1;
+uniform float simple_sharpness;
+uniform vec2 light_params;
 #else
 uniform int sharpen_mode;
 uniform float simple_sharpness;
+#endif
+#ifdef LIGHT_RCAS
+#define SIMPLE_WEIGHT light_params.y
+#else
+#define SIMPLE_WEIGHT (simple_sharpness/(sharpness+simple_sharpness))
 #endif
 #ifdef TV_PEAK_PROFILE
 const float sharpness=1.,tone_amount=1.;
@@ -189,20 +198,41 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
 }
 #endif
 #ifdef TV_NATIVE
-vec3 tvSample(vec2 p,vec2 offset){return at(offset);}
+vec3 tvSample(vec2 p,vec2 offset){
+ #ifdef TV_EXTERNAL_EDGE
+ // External OES requires CLAMP_TO_EDGE. Preserve the decoder transform and
+ // linear filtering, including for a fractional crop.
+ return sample(tc+offset.x*step_x+offset.y*step_y).rgb;
+ #else
+ return at(offset);
+ #endif
+}
 /* TV_CROSS */
 #endif
 void main(){
- #ifdef TV_NATIVE
+ #ifdef TV_GRADE_ONLY
+ // Color before RCAS. Keep the HUD mask and the detail term of the original grade.
+ vec3 c=at(vec2(0.));
+ vec3 result=gradeSdr(c,c,at(vec2(-1.,0.)),at(vec2(1.,0.)),at(vec2(0.,1.)),at(vec2(0.,-1.)));
+ #elif defined(TV_NATIVE)
  vec3 c=sample(tc).rgb,west,east,south,north;
  tvCross(vec2(0.),c,west,east,south,north);
- vec3 result=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
+ vec3 result=c;
+ #ifdef TV_FLAT_SKIP
+ // Strict RGB equality only. Sharpening and cleanup have zero residual here.
+ if(any(notEqual(c,west)) || any(notEqual(c,east)) ||
+    any(notEqual(c,north)) || any(notEqual(c,south))){
+ #endif
+ result=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
  if(simple_sharpness>0.){
   vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
-  result=mix(result,simple,simple_sharpness/(sharpness+simple_sharpness));
+  result=mix(result,simple,SIMPLE_WEIGHT);
  }
  #ifndef TV_ECONOMY
  result=autoFinish(result,c,west,east,north,south);
+ #endif
+ #ifdef TV_FLAT_SKIP
+ }
  #endif
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);
@@ -352,7 +382,7 @@ void main(){
    // Applying one after the other would sharpen halos twice.
    if(simple_sharpness>0.){
     vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
-    sharpened=mix(sharpened,simple,simple_sharpness/(sharpness+simple_sharpness));
+    sharpened=mix(sharpened,simple,SIMPLE_WEIGHT);
    }
    result+=(sharpened-c)*untouched;
   }
@@ -362,7 +392,7 @@ void main(){
  result=gradeSdr(result,c,west,east,north,south);
  #endif
  #endif
- #ifndef TV_PEAK_PROFILE
+ #if !defined(TV_PEAK_PROFILE) && !defined(TV_GRADE_ONLY)
  if(finish_image){
   float y=dot(result,vec3(.299,.587,.114));result=mix(vec3(y),result,saturation);
   result=(result-.5)*(1.+contrast_adjust)+.5+brightness;

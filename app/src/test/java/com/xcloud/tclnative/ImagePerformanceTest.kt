@@ -1,6 +1,7 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.diagnostics.*
+import com.xcloud.tclnative.webrtc.InputMetrics
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +93,45 @@ class ImagePerformanceTest {
         assertEquals(1L, row.metrics["targetShrinks"])
         assertEquals("UNAVAILABLE", exported.getString("physicalPresentation"))
         assertFalse(p.probeDue(100000))
+    }
+
+    @Test fun pacingReplacementsRateLimitAndControllerWindowsStaySeparateInJson() {
+        val p = ImagePerformance()
+        p.begin(100)
+        fun input(at: Long, count: Long, ns: Long, delayMs: Double) =
+            p.sample(at, StreamMetrics(), null, InputMetrics(polls = 100, maxSchedulerDelayMs = delayMs,
+                acceptedEdges = count, edgeTotalNs = ns))
+        input(200, 4, 8_000_000, 2.25)
+        input(300, 6, 11_000_000, 1.0)
+        p.paced(400, 1_000_000, 2)
+        p.paced(500, 5_000_000, 0)
+        p.limited(600)
+        input(60120, 7, 14_000_000, 1.0)
+        p.reset(false)
+        input(60130, 8, 18_000_000, 20.0)
+        p.paced(60140, 9_000_000, 1)
+        p.reset(true)
+        input(60150, 12, 32_000_000, 2.0)
+        input(60160, 1, 800_000, 1.5)
+        input(60170, 2, 1_800_000, 1.5)
+        val data = SessionHealth(imageMinutes = p.finish())
+        val rows = SessionHealth.read(JSONObject(data.json().toString())).imageMinutes
+        assertEquals(data.imageMinutes, rows)
+        val first = rows.first().metrics
+        assertEquals(2L, first["pacingSamples"])
+        assertEquals(3000L, first["pacingMeanUs"])
+        assertEquals(5000L, first["pacingMaxUs"])
+        assertEquals(2L, first["pacingReplaced"])
+        assertEquals(1L, first["localFpsLimited"])
+        assertEquals(2250L, first["inputSchedulerMaxUs"])
+        assertEquals(2L, first["inputEdges"])
+        assertEquals(1500L, first["inputQueueMeanUs"])
+        val second = rows.last().metrics
+        assertFalse(second.containsKey("pacingSamples"))
+        assertFalse(second.containsKey("localFpsLimited"))
+        assertEquals(2000L, second["inputSchedulerMaxUs"])
+        assertEquals(2L, second["inputEdges"])
+        assertEquals(2000L, second["inputQueueMeanUs"])
     }
 
     @Test fun missingReadingsAndLegacyReportsDoNotInventNumbers() {

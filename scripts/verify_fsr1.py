@@ -624,6 +624,25 @@ for pattern in ("noise","bands","edges"):
                 checks+=1
     delete_textures(1,C.byref(base));delete_textures(1,C.byref(prepared))
 
+# A tone pass already rendered the decoder transform to a private RGBA8 target.
+# On the TV grid RCAS must sample pixel centers, including the last row/column.
+# Exercise both the specialized and the regular finish on a high-contrast pattern.
+pattern=bytes(channel for v in (0,255,24,188,94,220,32) for channel in (v,255-v,v//2,255))
+size=1920*1080*4
+graded=texture(1920,1080,(pattern*(size//len(pattern)+1))[:size])
+probes=[(x,y) for y in (0,1,539,540,1078,1079) for x in (0,1,959,960,1918,1919)]
+for shader in (compact_programs["rgb"][0],direct_programs["rgb"]["rcas"]):
+    results=[]
+    for sampling in (0x2601,0x2600):  # LINEAR, NEAREST
+        bind_texture(0x0DE1,graded)
+        for key in (0x2800,0x2801):
+            tex_parameter(0x0DE1,key,sampling)
+        results.append(draw(shader,graded,1920,1080,1920,1080,source_matrix=identity,sample_points=probes,
+                            strength=1.,adaptive=True,simple_sharpness=1.))
+    assert len(set(results[0][::4]))>1 and results[0]==results[1], "TV RCAS sample centers moved"
+    checks+=1
+delete_textures(1,C.byref(graded))
+
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.
 # Small-pattern tests above compare the kernel to AMD; these also check real 1440p/4K allocation.
 full_resolution=[]

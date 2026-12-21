@@ -39,7 +39,12 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   vec3 hitMin=min(mn,e)/max(4.*mx,vec3(1.e-6));
   vec3 hitMax=(1.-max(mx,e))/min(4.*mn-4.,vec3(-1.e-6));
   vec3 hit=max(-hitMin,hitMax);
-  float lobe=max(-.1875,min(max(max(hit.r,hit.g),hit.b),0.))*pow(2.,-2.*(1.-amount))*noise;
+  #ifdef LIGHT_RCAS
+  float scale=light_params.x;
+  #else
+  float scale=pow(2.,-2.*(1.-amount));
+  #endif
+  float lobe=max(-.1875,min(max(max(hit.r,hit.g),hit.b),0.))*scale*noise;
   delta=Y((lobe*(n+s+w+r)+e)/(4.*lobe+1.))-y;
  }
  delta*=smoothstep(4./255.,9./255.,highTap-lowTap);

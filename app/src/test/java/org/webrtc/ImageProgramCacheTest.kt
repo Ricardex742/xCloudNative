@@ -1,0 +1,251 @@
+package org.webrtc
+
+import com.xcloud.tclnative.renderer.AspectVideoDrawer
+import com.xcloud.tclnative.settings.ImageTreatmentSettings
+import com.xcloud.tclnative.settings.SdrTone
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.webrtc.FsrUniformTest.RecordingGl as Gl
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], shadows = [FsrUniformTest.RecordingGl::class])
+class ImageProgramCacheTest {
+    private val matrix = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    // The first Robolectric draw may spend longer than the live 200 ms reset
+    // threshold loading classes. Model consecutive frames independently of host load.
+    private val lastFrame = ImageTreatmentPipeline::class.java.getDeclaredField("lastFrameNs").apply {
+        isAccessible = true
+    }
+    private fun nextFrame(pipeline: ImageTreatmentPipeline) {
+        lastFrame.setLong(pipeline,System.nanoTime()-16_666_666L)
+    }
+
+    @Test fun sixNativeAndEconomyProgramsStaySeparateAndAreReleasedWithTheirOwner() {
+        val filter = TreatmentShaderDrawer(context,true)
+        val known = mutableSetOf<Int>()
+        repeat(10) { cycle ->
+            for (eco in listOf(false,true)) for (tone in 1..3) {
+                filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,100,false),100,100,0,100,true)
+                filter.setEconomyFinish(eco)
+                filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
+                if (cycle == 0) assertTrue(known.add(Gl.currentProgram))
+                else assertTrue(Gl.currentProgram in known)
+            }
+        }
+        assertEquals(6,known.size)
+        assertTrue(filter.diagnostics("test").contains("misses=6 reuses=54"))
+        filter.trim()
+        assertEquals(setOf(Gl.currentProgram),Gl.programs)
+        filter.release()
+        assertTrue(Gl.programs.isEmpty())
+    }
+
+    @Test fun compactCacheEvictsTheLeastRecentSourceAndUploadsChangesOnAHistoricalProgram() {
+        val filter = TreatmentShaderDrawer(context,true,3)
+        fun draw(tone: Int, intensity: Int = 55, rgb: Boolean = false): Int {
+            filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,intensity,false),50,100,0,100,true)
+            Gl.writes.clear()
+            if (rgb) filter.drawRgb(83,matrix,1920,1080,0,0,1920,1080)
+            else filter.drawOes(85,matrix,1920,1080,0,0,1920,1080)
+            return Gl.currentProgram
+        }
+        val hdr = draw(1)
+        val bright = draw(2)
+        val generated = draw(1,rgb=true)
+        assertNotEquals(hdr,generated)
+        matrix[5] = -1f
+        assertEquals(hdr,draw(1,85))
+        assertTrue("step_y" in Gl.writes)
+        assertFalse("step_x" in Gl.writes)
+        assertEquals(.85f,Gl.floats.getValue(hdr to "tone_amount"),.0001f)
+        val dark = draw(3)
+        assertEquals(setOf(hdr,generated,dark),Gl.programs)
+        assertNotEquals(bright,draw(2))
+        assertFalse(generated in Gl.programs)
+        filter.release()
+        assertTrue(Gl.programs.isEmpty())
+    }
+
+    @Test fun thermalModeOriginalAndFsrReturnWithoutRecompilingOrKeepingFrameTextures() {
+        var engines=0
+        var scalers=0
+        val drawer = AspectVideoDrawer(false,fsrFactory={ scalers++; Fsr1Drawer(context,true) },
+            treatmentFactory={ engines++; ImageTreatmentPipeline(context,true) })
+        fun draw(tone: SdrTone, scale: Boolean, economy: Boolean = false) {
+            drawer.fsrEnabled = scale
+            drawer.economyFinish = economy
+            drawer.treatment = if (tone == SdrTone.OFF) ImageTreatmentSettings() else
+                ImageTreatmentSettings(tone=tone,toneIntensity=100,simpleSharpness=100)
+            drawer.drawOes(453,matrix,1920,1080,0,0,1920,1080)
+            if (scale) assertEquals(FsrUpscaler.Stage.RCAS,drawer.fsrStage())
+        }
+        var warm = emptySet<Int>()
+        repeat(8) { cycle ->
+            draw(SdrTone.HDR,false)
+            draw(SdrTone.HDR,false,true)
+            draw(SdrTone.CINEMA_DARK,true)
+            assertTrue(Gl.textures.size >= 3)
+            draw(SdrTone.OFF,false)
+            assertEquals("Treatment: off",drawer.treatmentDiagnostics())
+            assertEquals(FsrUpscaler.Stage.OFF,drawer.fsrStage())
+            assertTrue(Gl.textures.isEmpty())
+            if (cycle==0) warm=Gl.programs.toSet() else assertEquals(warm,Gl.programs)
+        }
+        assertEquals(1,engines)
+        assertEquals(1,scalers)
+        drawer.onMemoryPressure()
+        assertEquals(warm,Gl.programs)
+        draw(SdrTone.OFF,false)
+        assertEquals(1,Gl.programs.size) // Only the stock original-video program.
+        assertFalse(drawer.hasImagePrograms)
+        draw(SdrTone.HDR,true)
+        assertEquals(2,engines)
+        assertEquals(2,scalers)
+        assertTrue(drawer.treatmentDiagnostics().contains("limit=1"))
+        draw(SdrTone.OFF,false)
+        assertTrue(Gl.textures.isEmpty())
+        assertEquals(1,Gl.programs.size)
+        drawer.release()
+        assertTrue(Gl.programs.isEmpty())
+    }
+
+    @Test fun labRetiresUnusedScratchAndKeepsSeparateOutputPrograms() {
+        val pipeline = ImageTreatmentPipeline(context,true)
+        val frameBytes=1920L*1080*4
+        fun draw(tone:Int, cleanup:Int, restoration:Int):Long {
+            pipeline.configure(TreatmentOptions(0,0,cleanup,0,0,0,0,tone,100,false),100,100,0,100,100)
+            pipeline.configureLab(true,restoration,1,1f,0,1,false)
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1920,1080,
+                1920,1080,0,0,1920,1080,null,false))
+            return pipeline.estimatedTargetBytes()
+        }
+        assertEquals(4*frameBytes,draw(1,25,35))
+        val full=Gl.textures.toSet()
+        assertEquals(3*frameBytes,draw(2,0,35))
+        val reduced=Gl.textures.toSet()
+        assertEquals(1,(full-reduced).size)
+        assertTrue(full.containsAll(reduced))
+        assertEquals(2*frameBytes,draw(3,0,0))
+        assertEquals(1,(reduced-Gl.textures).size)
+        val active=Gl.programs.toSet()
+        repeat(3) { for(tone in 1..3) assertEquals(2*frameBytes,draw(tone,0,0)) }
+        assertEquals(active,Gl.programs)
+        assertTrue(pipeline.programDiagnostics().contains("FINISH_PROGRAMS/resident=3"))
+        pipeline.trimPrograms()
+        assertTrue(pipeline.programDiagnostics().contains("FINISH_PROGRAMS/resident=1"))
+        draw(1,25,35)
+        val pair=Gl.programs.toSet()
+        draw(1,25,35)
+        assertEquals(pair,Gl.programs)
+        pipeline.release()
+        assertTrue(Gl.textures.isEmpty())
+        assertTrue(Gl.programs.isEmpty())
+    }
+
+    @Test fun historyAndLabTargetsAreRetiredBeforeReturningToTheSameProgram() {
+        val pipeline = ImageTreatmentPipeline(context,true,true)
+        pipeline.configure(TreatmentOptions(0,0,0,0,0,25,0,1,100,false),50,100,0,100,0)
+        pipeline.configureLab(true,35,1,1f,0,1,false)
+        fun draw() {
+            nextFrame(pipeline)
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1280,720,
+                1280,720,0,0,1280,720,null,false))
+            assertTrue(pipeline.estimatedTargetBytes()>0)
+        }
+        draw()
+        draw()
+        assertEquals(25,pipeline.effectiveTemporal())
+        val linked=Gl.programs.toSet()
+        pipeline.showOriginal()
+        assertEquals(0L,pipeline.estimatedTargetBytes())
+        assertEquals(0,pipeline.effectiveTemporal())
+        assertEquals(0,pipeline.effectiveLab().level)
+        assertTrue(Gl.textures.isEmpty())
+        draw()
+        assertEquals(0,pipeline.effectiveTemporal())
+        draw()
+        assertEquals(25,pipeline.effectiveTemporal())
+        assertEquals(linked,Gl.programs)
+        pipeline.release()
+        assertTrue(Gl.textures.isEmpty())
+        assertTrue(Gl.programs.isEmpty())
+    }
+
+    @Test fun labReusesOnlyANeutralSameSizeFinishAndReleasesItOnReturn() {
+        val pipeline = ImageTreatmentPipeline(context,true)
+        val frame = 1280L*720*4
+        fun draw(sharp: Int=0, auto: Int=0, color: Int=100, deband: Int=0, scale: Float=1f,
+                 restore: Int=35, width: Int=1280): Long {
+            pipeline.configure(TreatmentOptions(0,deband,0,0,0,0,0),0,color,0,100,sharp)
+            pipeline.configureAutomaticFilter(auto,false)
+            pipeline.configureLab(true,restore,1,scale,0,3,false)
+            Gl.targets.clear()
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1280,720,
+                1280,720,0,0,width,720,null,false))
+            assertEquals(restore,pipeline.effectiveLab().restoration)
+            return pipeline.estimatedTargetBytes()
+        }
+        assertEquals(2*frame,draw())
+        assertEquals(3,Gl.targets.size)
+        assertEquals(3*frame,draw(sharp=100))
+        assertEquals(4,Gl.targets.size)
+        assertEquals(3*frame,draw(auto=25))
+        assertEquals(3*frame,draw(color=110))
+        assertEquals(4*frame,draw(deband=25))
+        assertEquals(2*frame+1600L*900*4,draw(scale=1.25f))
+        assertEquals(1.25f,pipeline.effectiveLab().scale,0f)
+        assertTrue(draw(width=1024)>2*frame)
+        assertEquals(frame,draw(restore=0))
+        assertEquals(2,Gl.targets.size)
+        assertEquals(1,Gl.textures.size)
+        pipeline.release()
+        assertTrue(Gl.textures.isEmpty())
+    }
+
+    @Test fun rawLabHistoryRotatesAfterCompositionWithoutAliasingOrRetainingUnusedScratch() {
+        val pipeline = ImageTreatmentPipeline(context,true)
+        val options = TreatmentOptions(0,0,0,0,0,25,0)
+        val frame = 1280L*720*4
+        pipeline.configureMotionHistory(false)
+        pipeline.configure(options,0,100,0,100,0)
+        fun draw() {
+            Gl.targets.clear()
+            nextFrame(pipeline)
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1280,720,
+                1280,720,0,0,1280,720,null,false))
+        }
+        draw()
+        draw()
+        pipeline.configureLab(true,0,1,1f,0,1,false)
+        draw()
+        assertEquals(0,pipeline.effectiveTemporal())
+        val first=Gl.targets.first()
+        draw()
+        val second=Gl.targets.first()
+        assertNotEquals(first,second)
+        val live=Gl.textures.toSet()
+        repeat(8) {
+            draw()
+            assertEquals(if(it%2==0) first else second,Gl.targets.first())
+            assertEquals(3,Gl.targets.distinct().size)
+            assertEquals(3*frame,pipeline.estimatedTargetBytes())
+            assertEquals(25,pipeline.effectiveTemporal())
+            assertEquals(live,Gl.textures)
+        }
+        pipeline.configure(options,0,100,0,100,100)
+        draw()
+        assertEquals(4*frame,pipeline.estimatedTargetBytes())
+        pipeline.showOriginal()
+        assertTrue(Gl.textures.isEmpty())
+        draw()
+        assertEquals(0,pipeline.effectiveTemporal())
+        pipeline.release()
+        assertTrue(Gl.textures.isEmpty())
+    }
+}

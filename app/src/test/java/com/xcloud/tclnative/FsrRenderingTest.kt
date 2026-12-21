@@ -20,7 +20,8 @@ class FsrRenderingTest {
     private class Upscaler(var succeeds: Boolean=true,var rejection: String?=null): FsrUpscaler {
         var width=0;var height=0;var sharpness=0;var saturation=0;var released=false;var calls=0
         var matrix: FloatArray?=null
-        override fun configure(w: Int,h: Int,s: Int,c: Int) { width=w;height=h;sharpness=s;saturation=c }
+        var configurations=0
+        override fun configure(w: Int,h: Int,s: Int,c: Int) { configurations++;width=w;height=h;sharpness=s;saturation=c }
         private fun draw(m: FloatArray): Boolean { calls++;matrix=m.copyOf();return succeeds }
         override fun drawOes(t: Int,m: FloatArray,fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int)=draw(m)
         override fun drawRgb(t: Int,m: FloatArray,fw: Int,fh: Int,x: Int,y: Int,w: Int,h: Int)=draw(m)
@@ -70,6 +71,33 @@ class FsrRenderingTest {
         repeat(10) { drawer.drawRgb(1,identity,1280,720,0,0,1920,1080) }
         assertEquals(10,base.draws);assertEquals(0,factories);assertTrue(drawer.fsrDiagnostics().contains("desligado"))
         drawer.release();assertTrue(base.released)
+    }
+    @Test fun unchangedSettingsSkipConfigurationButNeverSkipADraw() {
+        var fsr = Upscaler()
+        val drawer = AspectVideoDrawer(false,{fsr},Ordinary()).apply { fsrEnabled=true }
+        fun render(w: Int = 1920) = drawer.drawOes(1,identity,w,1080,0,0,1920,1080)
+        repeat(60) { render() }
+        assertEquals(1,fsr.configurations)
+        assertEquals(60,fsr.calls)
+        drawer.fsrSharpness = 75
+        render()
+        assertEquals(75,fsr.sharpness)
+        render(1440)
+        assertEquals(1440,fsr.width)
+        drawer.automaticFilter = 25
+        render(1440)
+        assertEquals(4,fsr.configurations)
+        drawer.fsrEnabled = false
+        render(1440)
+        assertTrue(fsr.released)
+        fsr = Upscaler()
+        drawer.fsrEnabled = true
+        render(1440)
+        assertEquals(1,fsr.configurations)
+        drawer.treatment = drawer.treatment.copy(simpleSharpness=50)
+        render(1440)
+        assertEquals(2,fsr.configurations)
+        drawer.release()
     }
     @Test fun activeFsrGetsTheImageControlsWithoutDrawingASecondUnsharpPass() {
         val base=Ordinary();val fsr=Upscaler()

@@ -63,7 +63,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     val eglBase: EglBase get()=egl.value
     /** Timestamp from the renderer thread in elapsed-realtime nanoseconds. */
     var onFirstFrameSubmitted: ((Long) -> Unit)? = null
-    internal var imagePerformance: com.xcloud.tclnative.diagnostics.ImagePerformance? = null
+    @Volatile internal var imagePerformance: com.xcloud.tclnative.diagnostics.ImagePerformance? = null
         set(value) {
             field = value
             aspectDrawer?.imagePerformance = value
@@ -154,7 +154,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal fun directOutputState() =
         directTarget?.state() ?: directSetupStatus ?: if (directOutputOnly) "DIRECT/WAITING" else "EGL"
 
-    internal suspend fun prepareDirectOutput(asynchronous: Boolean = false, onFailure: (String) -> Unit): DirectVideoTarget? {
+    internal suspend fun prepareDirectOutput(
+        asynchronous: Boolean = false,
+        measurements: DirectVideoTarget.Measurements? = null,
+        onFailure: (String) -> Unit
+    ): DirectVideoTarget? {
         retireDirectOutput()
         // The decoder owns the only video surface. Use the normal media layer below the app window,
         // so the compositor can draw the HUD and other windows over the video.
@@ -167,7 +171,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (directView !== view || ready.isCompleted) return
                 val surface = holder.surface ?: return
-                val target = DirectVideoTarget(surface, asynchronous, object : DirectVideoTarget.Listener {
+                val target = DirectVideoTarget(surface, asynchronous, measurements, object : DirectVideoTarget.Listener {
                     override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) {
                         if (directTarget === target) {
                             submittedToken.incrementAndGet()
@@ -290,8 +294,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     var minimalPostProcessingRequested = false
     private var matchFrameRate = true
     internal var presentationFps = 0
-    private val eglFpsLimit get() = if (compatibility) 30 else presentationFps
-    private val nominalPresentationFps get() = eglFpsLimit.takeIf { it > 0 } ?: 60
+    private val nominalPresentationFps get() = if (compatibility) 30 else presentationFps.takeIf { it > 0 } ?: 60
     private var highRateHint = 0
     private var requestedHz = 0f
     private fun highRateWindow() = (presentationFps == 0 || presentationFps == 60 && imageLab.frameGeneration.detectsSource) &&
@@ -453,7 +456,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         try { manager?.deviceConfigurationInfo?.reqGlEsVersion ?: 0 } catch (_: RuntimeException) { 0 }
 
     // Newer Android versions may omit running-low callbacks. Share the existing
-    // stats interval, including when only interpolation or a large surface is active.
+    // stats interval, including while recent programs are idle on original video.
     private fun refreshVideoCapacity(now: Long) {
         lastVideoMemoryCheck = now
         val manager = DevicePerformancePolicy.activityManager(context)
@@ -829,13 +832,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val id = generation
         val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context,platform.television) },
             onScaleFailure={ mode,reason -> post { if(!released && generation==id && fsrMode==mode) fallbackFsr(reason) } },
-            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context,platform.television) },onTreatmentFailure={ reason ->
+            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context,platform.television,devicePolicy.constrainedMemory) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
         }).also {
             it.imagePerformance = imagePerformance
             it.onShaderPreparation = onShaderPreparation
+            if (systemMemoryPressure) it.onMemoryPressure()
             it.onFsrDraw={ if(!released && generation==id) fsrDraws.incrementAndGet();Unit }
             it.onDraw={ if(!released && generation==id) allDraws.incrementAndGet();Unit }
             it.sharpness=sharpness;it.saturation=saturation;it.brightness=brightness;it.contrast=contrast;it.fsrSharpness=fsrSharpness;aspectDrawer=it
@@ -902,8 +906,6 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
             view.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             view.setEnableHardwareScaler(useHardwareScaler)
-            val fpsCap = eglFpsLimit
-            if (fpsCap > 0) view.setFpsReduction(fpsCap.toFloat()) else view.disableFpsReduction()
             view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                     firstSubmission.surfaceChanged()
@@ -974,6 +976,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     fun onVideoMemoryPressure() {
         if (renderer == null || systemMemoryPressure) return
         systemMemoryPressure = true
+        aspectDrawer?.onMemoryPressure()
         imagePerformance?.pressure(SystemClock.elapsedRealtime())
         qhdMemoryAvailable = false
         // Keep the track attached. The GL worker submits a held original before
@@ -1194,7 +1197,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             powerLimitedFilters = limited
             applyTreatmentBudget()
         }
-        val monitorMemory = !systemMemoryPressure && (frameInterpolation?.acceptingGeneration == true ||
+        val monitorMemory = !systemMemoryPressure && (aspectDrawer?.hasImagePrograms == true ||
+            frameInterpolation?.acceptingGeneration == true ||
             requestedBuffer?.let { it.width.toLong() * it.height > 1920L * 1080 } == true)
         if ((automatic || canResolve || adaptiveOptions != null || monitorMemory) &&
             lastVideoMemoryCheck?.let { now - it in 0L until 5_000L } != true) refreshVideoCapacity(now)
@@ -1400,21 +1404,26 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 adaptiveCadence = adaptive, detectSource = lab.frameGeneration.detectsSource,
                 multiplier = lab.effectiveMultiplier)
         }else null
-        // The interpolator already schedules 60 fps. A second WebRTC time gate can drop
-        // the original if a generated frame finished a few milliseconds late.
-        if (eglFpsLimit == 60) {
-            if (motion != null) view.disableFpsReduction() else view.setFpsReduction(60f)
-        }
+        val limit = PresentationLimit(presentationFps, motion != null, compatibility)
+        if (limit.webRtcFps > 0) view.setFpsReduction(limit.webRtcFps.toFloat()) else view.disableFpsReduction()
+        val beforePacing = limit.beforePacing
         frameInterpolation=motion
         interpolationSession = motion != null
         interpolationMode = if (motion != null) lab.frameGeneration else ExperimentalFrameGeneration.OFF
         updateOutputBuffer()
         refreshGenerationRate()
         applyTreatmentBudget()
-        val paced=if(motion==null && pacingMode==PresentationPacing.SMOOTH && !compatibility) FramePacedVideoSink(delivery,failed={ error ->
-            post { if (acceptsDelivery()) onRenderError?.invoke(error) }
-        }) else null
-        pacedSink=paced
+        val paced = if (motion == null && pacingMode == PresentationPacing.SMOOTH && !compatibility) {
+            FramePacedVideoSink(delivery, failed = { error ->
+                post { if (acceptsDelivery()) onRenderError?.invoke(error) }
+            }).apply {
+                observer = PacingObserver { waited, replaced ->
+                    if (acceptsDelivery()) imagePerformance?.paced(SystemClock.elapsedRealtime(), waited, replaced)
+                }
+            }
+        } else null
+        pacedSink = paced
+        val output = motion ?: paced ?: delivery
         val sink = VideoSink { frame ->
             if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
@@ -1424,7 +1433,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     if (!request.trySend(frame).isSuccess) frame.release()
                 }
                 recordingSink?.onFrame(frame)
-                (motion ?: paced ?: delivery).onFrame(frame)
+                if (beforePacing == null || beforePacing.accept(System.nanoTime(), frame.timestampNs)) {
+                    output.onFrame(frame)
+                } else {
+                    imagePerformance?.limited(now)
+                }
             }
         }
         try {

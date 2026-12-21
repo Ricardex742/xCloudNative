@@ -100,10 +100,51 @@ class FsrUniformTest {
             val writes = mutableListOf<String>()
             private val locations = mutableMapOf<Int, String>()
             private var id = 0
+            val programs = mutableSetOf<Int>()
+            val textures = mutableSetOf<Int>()
+            var currentProgram = 0
+            val floats = mutableMapOf<Pair<Int,String>,Float>()
+            @JvmStatic @Implementation fun glUseProgram(program: Int) {
+                check(program == 0 || program in programs)
+                currentProgram = program
+            }
+            @JvmStatic @Implementation fun glDeleteProgram(program: Int) {
+                check(programs.remove(program))
+            }
+            @JvmStatic @Implementation fun glDeleteTextures(n: Int, names: IntArray, offset: Int) {
+                repeat(n) { check(textures.remove(names[offset + it])) }
+            }
             val bound = mutableListOf<Int>()
+            val queries = mutableListOf<Int>()
+            val filters = mutableListOf<Pair<Int, Int>>()
+            val targets = mutableListOf<Int>()
+            var framebuffer = 0
+            private var texture = 0
+            @JvmStatic @Implementation fun glGenTextures(n: Int, names: IntArray, offset: Int) {
+                repeat(n) { names[offset + it] = ++id; textures.add(id) }
+            }
+            @JvmStatic @Implementation fun glGenFramebuffers(n: Int, names: IntArray, offset: Int) {
+                repeat(n) { names[offset + it] = ++id }
+            }
+            @JvmStatic @Implementation fun glBindFramebuffer(target: Int, name: Int) { framebuffer = name }
+            var failTarget = -1
+            var failuresLeft = 0
+            @JvmStatic @Implementation fun glDrawArrays(mode: Int, first: Int, count: Int) {
+                targets += framebuffer
+                if (framebuffer == failTarget && failuresLeft > 0) {
+                    failuresLeft--
+                    throw IllegalStateException("Rejected draw")
+                }
+            }
+            @JvmStatic @Implementation fun glTexParameteri(target: Int, key: Int, value: Int) {
+                if (key == GLES20.GL_TEXTURE_MIN_FILTER || key == GLES20.GL_TEXTURE_MAG_FILTER) filters += texture to value
+            }
             @JvmStatic @Implementation fun glCreateShader(type: Int) = ++id
             @JvmStatic @Implementation fun glCheckFramebufferStatus(target: Int) = GLES20.GL_FRAMEBUFFER_COMPLETE
-            @JvmStatic @Implementation fun glCreateProgram() = ++id
+            @JvmStatic @Implementation fun glCreateProgram(): Int {
+                programs.add(++id)
+                return id
+            }
             @JvmStatic @Implementation fun glGetShaderiv(shader: Int, pname: Int, result: IntArray, offset: Int) {
                 result[offset] = GLES20.GL_TRUE
             }
@@ -112,17 +153,36 @@ class FsrUniformTest {
             }
             @JvmStatic @Implementation fun glGetShaderPrecisionFormat(type: Int, format: Int, range: IntArray,
                 rangeOffset: Int, precision: IntArray, offset: Int) { precision[offset] = 23 }
+            @JvmStatic @Implementation fun glIsEnabled(key: Int): Boolean {
+                queries += key
+                return false
+            }
             @JvmStatic @Implementation fun glGetIntegerv(key: Int, result: IntArray, offset: Int) {
+                queries += key
+                if (key == GLES20.GL_FRAMEBUFFER_BINDING) result[offset] = framebuffer
+                if (key == GLES20.GL_ACTIVE_TEXTURE) result[offset] = GLES20.GL_TEXTURE0
                 if (key == GLES20.GL_MAX_TEXTURE_SIZE || key == GLES20.GL_MAX_RENDERBUFFER_SIZE) result[offset] = 4096
             }
             @JvmStatic @Implementation fun glGetUniformLocation(program: Int, name: String): Int {
                 locations[++id] = name
                 return id
             }
-            @JvmStatic @Implementation fun glBindTexture(target: Int, name: Int) { if (name != 0) bound += name }
-            @JvmStatic @Implementation fun glUniform1f(location: Int, value: Float) { writes += locations.getValue(location) }
+            @JvmStatic @Implementation fun glBindTexture(target: Int, name: Int) {
+                if (target == GLES20.GL_TEXTURE_2D) texture = name
+                if (name != 0) bound += name
+            }
+            @JvmStatic @Implementation fun glUniform1f(location: Int, value: Float) {
+                val name = locations.getValue(location)
+                writes += name
+                floats[currentProgram to name] = value
+            }
             @JvmStatic @Implementation fun glUniform1i(location: Int, value: Int) { writes += locations.getValue(location) }
-            @JvmStatic @Implementation fun glUniform2f(location: Int, x: Float, y: Float) { writes += locations.getValue(location) }
+            var lightParams: Pair<Float, Float>? = null
+            @JvmStatic @Implementation fun glUniform2f(location: Int, x: Float, y: Float) {
+                val name = locations.getValue(location)
+                writes += name
+                if (name == "light_params") lightParams = x to y
+            }
         }
     }
 }

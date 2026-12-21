@@ -37,19 +37,17 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
         volatile float brightness = 0, contrast = 0;
         volatile int width = 1920;
         volatile int height = 1080;
-        private int sharpnessLocation, saturationLocation, stepXLocation, stepYLocation, brightnessLocation, contrastLocation;
+        private int sharpnessLocation, saturationLocation, brightnessLocation, contrastLocation;
         // Uniforms belong to the linked program. Invalidate on re-link or texture type change.
         private float lastAutomatic, lastSharpness, lastSaturation, lastBrightness, lastContrast;
-        private float lastX, lastY, lastU, lastV;
+        private final TextureSteps steps = new TextureSteps();
         public void onNewShader(GlShader shader) {
             lastAutomatic = lastSharpness = lastSaturation = lastBrightness = lastContrast = Float.NaN;
-            lastX = lastY = lastU = lastV = Float.NaN;
             automaticLocation=shader.getUniformLocation("auto_filter");
             sharpnessLocation=shader.getUniformLocation("sharpness");
             saturationLocation=shader.getUniformLocation("saturation");
             brightnessLocation=shader.getUniformLocation("brightness");contrastLocation=shader.getUniformLocation("contrast_adjust");
-            stepXLocation=shader.getUniformLocation("step_x");
-            stepYLocation=shader.getUniformLocation("step_y");
+            steps.linked(shader.getUniformLocation("step_x"), shader.getUniformLocation("step_y"));
         }
         public void onPrepareShader(GlShader shader, float[] matrix, int frameWidth, int frameHeight, int viewportWidth, int viewportHeight) {
             float a = automatic, s = sharpness, sat = saturation, b = brightness, c = contrast;
@@ -59,10 +57,7 @@ public final class ImageAdjustmentDrawer extends GlGenericDrawer {
             if (b != lastBrightness) GLES20.glUniform1f(brightnessLocation, lastBrightness = b);
             if (c != lastContrast) GLES20.glUniform1f(contrastLocation, lastContrast = c);
             if (s == 0) return;
-            int w = Math.max(1, width), h = Math.max(1, height);
-            float x = matrix[0] / w, y = matrix[1] / w, u = matrix[4] / h, v = matrix[5] / h;
-            if (x != lastX || y != lastY) GLES20.glUniform2f(stepXLocation, lastX = x, lastY = y);
-            if (u != lastU || v != lastV) GLES20.glUniform2f(stepYLocation, lastU = u, lastV = v);
+            steps.upload(matrix, Math.max(1, width), Math.max(1, height));
         }
     }
     private final Adjustments adjustments;

@@ -8,6 +8,30 @@ class DirectFrameQueueTest {
     private val frame = DirectFrameQueue.Frame()
     private val ms = 1_000_000L
 
+    @Test fun emptyDecoderSleepsUntilInputOrShutdownAndSurvivesAReconfiguration() {
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val seconds = java.util.concurrent.TimeUnit.SECONDS
+        try {
+            val awake = pool.submit { queue.awaitInputIfEmpty() }
+            queue.queue(1, 10, 0)
+            awake.get(2, seconds)
+            pool.submit { queue.awaitInputIfEmpty() }.get(2, seconds)
+            assertTrue(queue.take(1, 1, frame))
+            val pending = pool.submit { queue.awaitInputIfEmpty() }
+            queue.stopWaiting()
+            pending.get(2, seconds)
+            pool.submit { queue.awaitInputIfEmpty() }.get(2, seconds)
+            queue.clear()
+            val resumed = pool.submit { queue.awaitInputIfEmpty() }
+            queue.queue(2, 20, 2)
+            resumed.get(2, seconds)
+            assertTrue(queue.take(2, 3, frame))
+        } finally {
+            queue.stopWaiting()
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun quietNetworkCannotExpireTheCodecAndAContinuousStallStillTrips() {
         assertNull(queue.stallReason(0))
         queue.queue(1, 10, 0)

@@ -126,7 +126,16 @@ class RendererStartupFailureTest {
             assertEquals(GamepadState(),router.physical(0))
             assertNull(slot(down))
             assertEquals(0,slot(key(8,InputDevice.SOURCE_DPAD,KeyEvent.KEYCODE_DPAD_LEFT)))
-            router.remove(8)
+            ReflectionHelpers.setField(activity, "sessionSettings", PlaybackSettings(tryDirectOutput = true))
+            val otherPad = key(1, gamepadSource, KeyEvent.KEYCODE_BUTTON_X)
+            assertNull(slot(otherPad))
+            assertEquals(8, router.deviceFor(0))
+            installed.remove(8) // disconnect notification was lost
+            assertNull(slot(down))
+            assertNull(slot(otherPad, register = false))
+            assertEquals(0, slot(otherPad))
+            assertEquals(1, router.deviceFor(0))
+            router.remove(1)
             assertEquals(0,slot(down))
         } finally {
             ReflectionHelpers.setField(inputManager,"mInputDevices",previousDevices)

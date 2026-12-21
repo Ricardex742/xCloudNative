@@ -145,11 +145,17 @@ data class HealthEvent(val ms: Long, val kind: HealthEventKind)
 
 data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events: List<HealthEvent> = emptyList(),
                          val sampleStride: Int = 1, val profileChanges: List<ImageProfileChange> = emptyList(),
-                         val imageMinutes: List<ImageMinute> = emptyList()) {
+                         val imageMinutes: List<ImageMinute> = emptyList(),
+                         val directMinutes: List<DirectMinute> = emptyList()) {
     fun json() = JSONObject().put("samples", JSONArray(points.map { it.json() }))
         .put("sampleStride", sampleStride)
         .put("profileChanges", JSONArray(profileChanges.map { it.json() }))
         .apply {
+            if (directMinutes.isNotEmpty()) {
+                put("directMinutes", JSONArray(directMinutes.map { it.json() }))
+                put("directMeasurement", "SURFACE_SUBMISSION_AND_CODEC_RENDER_CALLBACK")
+                put("physicalPresentation", "UNAVAILABLE")
+            }
             if (imageMinutes.isNotEmpty()) {
                 put("imageMinutes", JSONArray(imageMinutes.map { it.json() }))
                 put("imageGapUpperBoundsMs", JSONArray(ImageMinute.boundsMs))
@@ -188,7 +194,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                     ?.takeIf { ms >= 0 }?.let { HealthEvent(ms, it) }
             }, value?.optInt("sampleStride", 1)?.takeIf { it > 0 && it.countOneBits() == 1 } ?: 1,
                 readList("profileChanges", MAX_PROFILE_CHANGES, ImageProfileChange::read),
-                readList("imageMinutes", ImageMinute.LIMIT, ImageMinute::read))
+                readList("imageMinutes", ImageMinute.LIMIT, ImageMinute::read),
+                readList("directMinutes", DirectMinute.LIMIT, DirectMinute::read))
         }
     }
 }

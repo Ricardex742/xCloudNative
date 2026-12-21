@@ -58,14 +58,20 @@ public final class ImageLabPipeline {
   public int restoration(){return enabled()?restoration:0;}
   public boolean neural(){return enabled()&&level>=2&&restoration>0&&neural;}
   public boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies){
-    return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,-1);
+    return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,-1,false);
   }
   boolean begin(int iw,int ih,int ow,int oh,long otherBytes,int stageCopies,boolean request,boolean reset,
-                long spatialBytes){
+                long spatialBytes,boolean identityFinish){
     active=false;
     scalerOnly=!enabled();
     aligned=accumulating=false;
-    if(scalerOnly && (!request || rejected)){releaseTargets();reason="off";return false;}
+    if(scalerOnly && (!request || rejected)) {
+      // A disabled Lab commonly stays idle for an entire game. Retire the
+      // previous targets once, including history from a scaler-only resolve.
+      if(base!=null || stage!=null || previous!=null || vectors!=null) releaseTargets();
+      if(!"off".equals(reason)) reason="off";
+      return false;
+    }
     if(maxTexture==0) {
       int[] max=new int[1];
       GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE,max,0);
@@ -103,13 +109,20 @@ public final class ImageLabPipeline {
     if(plan!=null){
       try {
         if(base==null)base=new GlTextureFrameBuffer(GLES20.GL_RGBA);
-        if(stage==null)stage=new GlTextureFrameBuffer(GLES20.GL_RGBA);
-        base.setSize(iw,ih);stage.setSize(plan.width,plan.height);
+        base.setSize(iw,ih);
+        // The source has already been transformed and quantized to RGBA8. For
+        // an identity finish on the same grid, sample this private texture directly.
+        if(identityFinish && plan.width==iw && plan.height==ih && ow==iw && oh==ih) {
+          if(stage!=null){stage.release();stage=null;}
+        } else {
+          if(stage==null)stage=new GlTextureFrameBuffer(GLES20.GL_RGBA);
+          stage.setSize(plan.width,plan.height);
+        }
         stageW=plan.width;stageH=plan.height;appliedScale=plan.scale;active=true;
       } catch(RuntimeException failure){
         if(!accumulating)throw failure;
         rejectHistory();releaseTargets();
-        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,spatialBytes);
+        return begin(iw,ih,ow,oh,otherBytes,stageCopies,false,true,spatialBytes,identityFinish);
       }
       updateBytes();
       reason=plan.scale<wanted?"supersampling reduced by texture/memory budget":"active";
@@ -157,8 +170,19 @@ public final class ImageLabPipeline {
     } catch(RuntimeException unsupported){rejectHistory();}
   }
   boolean aligned(){return aligned;}
+  // Owned here until composition has consumed the raw frame. Treatment history
+  // and the Lab's own temporal resolve are mutually exclusive.
+  GlTextureFrameBuffer rawSource(){return base;}
+  GlTextureFrameBuffer exchangeRaw(GlTextureFrameBuffer spare){
+    if(accumulating || spare==null || spare==base) throw new IllegalStateException("Invalid raw history exchange");
+    GlTextureFrameBuffer captured=base;
+    base=spare;
+    return captured;
+  }
+  boolean needsFinish(){return stage!=null;}
   public int baseFramebuffer(){return base.getFrameBufferId();}
   public int baseTexture(){return base.getTextureId();}
+  int stageTexture(){return stage.getTextureId();}
   public int stageFramebuffer(){return stage.getFrameBufferId();}
   public int width(){return stageW;}
   public int height(){return stageH;}
@@ -166,21 +190,25 @@ public final class ImageLabPipeline {
   public boolean active(){return active;}
   // Diagnostics run off the EGL thread and must never follow a released GL object.
   private void updateBytes(){
-    targetBytes=base==null?0:4L*base.getWidth()*base.getHeight()+4L*stageW*stageH+
+    targetBytes=base==null?0:4L*base.getWidth()*base.getHeight()+(stage==null?0:4L*stageW*stageH)+
         (previous==null?0:4L*previous.getWidth()*previous.getHeight()+TemporalResolvePlan.FLOW_BYTES);
   }
   public long bytes(){return targetBytes;}
   public void composite(int framebuffer,int x,int y,int width,int height,int iw,int ih,int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr){
+    composite(framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr,stage.getTextureId());
+  }
+  void composite(int framebuffer,int x,int y,int width,int height,int iw,int ih,int saturation,int brightness,int contrast,
+                 int frameComparison,boolean gradedSdr,int processed){
     if(aligned){
       try {
         bind(2,previous.getTextureId());bind(3,vectors.getTextureId());
-        composite(temporal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr);
+        composite(temporal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr,processed);
       } catch(RuntimeException unsupported){rejectHistory();}
       finally {bind(3,0);}
     }
     if(!aligned){
       if(normal==null)normal=new Program(context,false);
-      composite(normal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr);
+      composite(normal,framebuffer,x,y,width,height,iw,ih,saturation,brightness,contrast,frameComparison,gradedSdr,processed);
     }
     if(accumulating){
       // Retain only the raw source. Neither the temporal result nor the grade feeds back.
@@ -188,11 +216,11 @@ public final class ImageLabPipeline {
     }
   }
   private void composite(Program p,int framebuffer,int x,int y,int width,int height,int iw,int ih,
-                         int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr){
+                         int saturation,int brightness,int contrast,int frameComparison,boolean gradedSdr,int processed){
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer);GLES20.glViewport(x,y,width,height);p.shader.useProgram();
     p.configure(iw,ih,stageW,stageH,width,height,saturation,brightness,contrast,gradedSdr,
         scalerOnly,scalerOnly?1:protection,frameComparison);
-    bind(0,base.getTextureId());bind(1,stage.getTextureId());
+    bind(0,base.getTextureId());bind(1,processed);
     quad(p.pos);GlUtil.checkNoGLES2Error("image lab composite");
   }
   private static final class Program {

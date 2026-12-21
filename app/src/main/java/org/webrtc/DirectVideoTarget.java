@@ -13,6 +13,16 @@ public final class DirectVideoTarget {
     void onFailure(DirectVideoTarget target, String reason);
   }
 
+  /** Optional session counters. All times are monotonic, in elapsedRealtime nanoseconds. */
+  public interface Measurements {
+    void input(long atNs);
+    void started(String route);
+    void output(long atNs, long ageNs, long releaseNs, boolean superseded);
+    void rendered(long atNs);
+    void inputTimeout(long atNs);
+  }
+
+  final Measurements measurements;
   final boolean requestAsync;
   private volatile DirectFrameQueue currentQueue;
   private volatile String mode = "WAITING";
@@ -29,6 +39,11 @@ public final class DirectVideoTarget {
   }
 
   public DirectVideoTarget(Surface surface, boolean requestAsync, Listener listener) {
+    this(surface, requestAsync, null, listener);
+  }
+
+  public DirectVideoTarget(Surface surface, boolean requestAsync, Measurements measurements, Listener listener) {
+    this.measurements = measurements;
     this.requestAsync = requestAsync;
     this.surface = surface;
     this.listener = listener;
@@ -39,6 +54,7 @@ public final class DirectVideoTarget {
     activeRoute = "DIRECT_" + actual;
     mode = actual + " priority_requested=" + hints + " low_latency_requested=" + lowLatency;
     currentQueue = queue;
+    if (measurements != null) measurements.started(activeRoute);
   }
 
   public String activeRoute() { return activeRoute; }
@@ -52,6 +68,7 @@ public final class DirectVideoTarget {
   public boolean available() { return failure.get() == null && surface.isValid(); }
   public boolean hasSubmitted() { return submitted.get() > 0; }
   public boolean active() { return available() && hasSubmitted(); }
+  boolean acceptsRenderTiming() { return failure.get() == null && hasSubmitted(); }
   public String state() {
     String reason = failure.get();
     return reason != null ? "DIRECT/" + reason : active() ? "DIRECT" : "DIRECT/WAITING";
