@@ -28,6 +28,10 @@ float cost(vec2 v){
  vec4 delta=abs(crossY-vec4(b(p+dx),b(p-dx),b(p+dy),b(p-dy)));
  return (abs(centerY-b(p))+delta.x+delta.y+delta.z+delta.w)*.2;
 }
+void consider(vec2 v, inout vec2 best, inout float score, inout float bestCost){
+ float c=cost(v),rank=c+length(v)*.000025;
+ if(rank<score){score=rank;bestCost=c;best=v;}
+}
 void main(){
 #ifndef FG_DISPLAY_LIMIT
  if(gate_scene!=0 && texture2D(scene_mask,vec2(.5)).r<.5){
@@ -38,13 +42,25 @@ void main(){
  centerY=a(tc);crossY=vec4(a(tc+dx),a(tc-dx),a(tc+dy),a(tc-dy));
  vec2 best=vec2(0);float score=cost(best),bestCost=score;
  if(score==0.){gl_FragColor=vec4(vec2(128./255.),1.,1.);return;}
- for(int y=-4;y<=4;y++)for(int x=-4;x<=4;x++){
-  if(x==0 && y==0)continue;
-  // A single linked program can return to the full grid after cooling.
-  // Keep the central search and long axial/diagonal pans out to 32 px.
-  if(reduced_search && (x>2 || x< -2 || y>2 || y< -2) && x!=0 && y!=0 && x!=y && x!= -y)continue;
-  vec2 v=vec2(float(x),float(y))*8.;float c=cost(v),rank=c+length(v)*.000025;
-  if(rank<score){score=rank;bestCost=c;best=v;}
+ // In the reduced grid only the three vertical/diagonal positions
+ // survive in each outer row. Preserve row order and tie breaking.
+ // A nonzero coarse candidate costs at least 8 *.000025 in distance alone.
+ // Fine steps still run even if no coarse candidate can beat zero motion.
+ if(score>8.*.000025){
+  for(int y=-4;y<=4;y++){
+   float yy=float(y)*8.;
+   if(reduced_search && y!=0) {
+    if(abs(yy)>16.) {
+     consider(vec2(-abs(yy),yy),best,score,bestCost);
+     consider(vec2(0.,yy),best,score,bestCost);
+     consider(vec2(abs(yy),yy),best,score,bestCost);
+    } else {
+     for(int x=-2;x<=2;x++)consider(vec2(float(x)*8.,yy),best,score,bestCost);
+    }
+   } else {
+    for(int x=-4;x<=4;x++)if(x!=0 || y!=0)consider(vec2(float(x)*8.,yy),best,score,bestCost);
+   }
+  }
  }
  for(int step=0;step<3;step++){
   float s=step==0?4.:step==1?2.:1.;vec2 center=best;

@@ -5,7 +5,7 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
                            private val detectSource: Boolean = false) {
     var detectedFps = sourceFps
         private set
-    enum class Action { PASS, PRESERVE, DUPLICATE, INTERPOLATE, RESET }
+    enum class Action { PASS, PRESERVE, DUPLICATE, INTERPOLATE, RESET, PRIME }
     private val displayCadence = if (detectSource || adaptive && sourceFps == 60) DisplayLimitCadence() else null
     data class Decision(val action: Action,val intervalNs: Long=0,val difference: Double=0.0,
                         val uniqueFastFrame: Boolean=false, val carryTiming: Boolean=false)
@@ -20,14 +20,39 @@ class ContentFrameCadence(private val sourceFps: Int = 30, adaptive: Boolean = f
     private var nativeRun=0
     private val nativeThirty = NativeThirtyCadence()
     var duplicateCadence=false;private set
-    fun reset(){hasPrevious=false;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
+    private var needsReference = false
+    internal val steadyMotion get() = !duplicateCadence && displayCadence?.steadyMotion == true
+
+    // Retain only the evidence of earlier measured intervals. Never infer
+    // motion, duplicates or a usable texture from a skipped input.
+    internal fun omitUnpaired(timestampNs: Long) {
+        hasPrevious = false
+        needsReference = true
+        previousTimestamp = timestampNs
+        previousDuplicate = null
+        alternations = 0
+        nativeThirty.reset()
+    }
+
+    fun reset(){needsReference=false;hasPrevious=false;previousTimestamp=0;contentTimestamp=0;previousDuplicate=null;alternations=0;resetNativeCadence();duplicateCadence=false}
+    // Only the idle gate may inspect the bytes of a retired reference. They
+    // cannot qualify motion: observe() always primes afresh after a gap.
+    internal fun identicalIdleProbe(signature: ByteArray) =
+        !hasPrevious && signature.isNotEmpty() && previous.contentEquals(signature)
+
     fun observe(timestampNs: Long,signature: ByteArray, arrivalTimed: Boolean = false): Decision {
         val old=previous;val delta=timestampNs-previousTimestamp
         previousTimestamp = timestampNs
         val intervalRange = if (displayCadence != null) DisplayLimitCadence.HISTORY_RANGE else 10_000_000L..70_000_000L
         if (!hasPrevious || old.size != signature.size || signature.isEmpty() || delta !in intervalRange) {
+            val prime = needsReference && delta in FAST_INTERVAL_NS && old.size == signature.size && signature.isNotEmpty()
+            needsReference = false
             if (old.size == signature.size) signature.copyInto(old) else previous = signature.clone()
             hasPrevious = true
+            if (prime) {
+                contentTimestamp = timestampNs
+                return Decision(Action.PRIME, delta)
+            }
             contentTimestamp=timestampNs;alternations=0;resetNativeCadence();duplicateCadence=false;previousDuplicate=null
             return Decision(Action.RESET)
         }
@@ -128,6 +153,8 @@ private class DisplayLimitCadence {
     private var count = 0
     private var totalNs = 0L
     private var movingCount = 0
+    val steadyMotion get() = count == intervals.size && movingCount == count &&
+        totalNs in 15_000_000L * count..18_000_000L * count
 
     fun reset() {
         next = 0

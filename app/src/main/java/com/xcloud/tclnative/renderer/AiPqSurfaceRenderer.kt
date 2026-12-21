@@ -1392,7 +1392,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             val scheduler=ImageLabGlScheduler()
             val useFence = tryMotionFence
             val adaptive = lab.frameGeneration.displayAdaptive
-            val exchange = if (adaptive && !useFence && Build.VERSION.SDK_INT >= 29) drawer?.motionTextures else null
+            val exchange = if ((adaptive || !highRate) && !useFence && Build.VERSION.SDK_INT >= 29)
+                drawer?.motionTextures else null
             MotionFrameSink(delivery, {
                 GlesMotionInterpolator(context, eglBase.eglBaseContext, scheduler.handler,
                     (drawer?.imageLab ?: lab).protection.ordinal, useFence = useFence, highRate = highRate,

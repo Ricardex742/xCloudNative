@@ -23,7 +23,9 @@ def verify(ok,message):
     assert ok,message
     checks+=1
 def program(name,prefix=""):
-    p=create_program();attach_shader(p,compile_source(0x8B31,vertex));attach_shader(p,compile_source(0x8B30,prefix+(assets/name).read_text()))
+    return fragment_program(prefix+(assets/name).read_text())
+def fragment_program(source):
+    p=create_program();attach_shader(p,compile_source(0x8B31,vertex));attach_shader(p,compile_source(0x8B30,source))
     bind_attribute(p,0,b'pos');link_program(p);ok=integer();program_status(p,0x8B82,C.byref(ok))
     if not ok.value:
         log=C.create_string_buffer(8192);program_log(p,len(log),None,log);raise AssertionError(log.value.decode())
@@ -326,11 +328,34 @@ for reduced, search, previous, current, size in (
 # Switching the thermal budget must not require a new program or leave the
 # next full search stuck on the limited grid. Use off-axis motion so the
 # reference fields actually differ. Check both source orders and both paths.
+# Keep the exhaustive coarse search as a test oracle. Both compiled variants
+# must agree with it, including the winning vector on tied costs.
+flow_source = (assets/'fg-flow.frag').read_text()
+begin = flow_source.index("\n",flow_source.index(" if(score==0.)"))
+end = flow_source.index(" for(int step=", begin)
+grid_reference = flow_source[:begin] + """
+ for(int y=-4;y<=4;y++)for(int x=-4;x<=4;x++){
+  if(x==0 && y==0)continue;
+  if(reduced_search && (x>2 || x< -2 || y>2 || y< -2) && x!=0 && y!=0 && x!=y && x!= -y)continue;
+  vec2 v=vec2(float(x),float(y))*8.;
+  float c=cost(v),rank=c+length(v)*.000025;
+  if(rank<score){score=rank;bestCost=c;best=v;}
+ }
+""" + flow_source[end:]
 oblique = texture(image(24,8),w,h)
+diagonal = texture(image(-24,24),w,h)
+axial = texture(image(0,-32),w,h)
 for prefix in ("", display_prefix):
     dynamic = program("fg-flow.frag", prefix)
     compact = program("fg-flow.frag", prefix + "#define FG_FAST_SEARCH 1\n")
-    full = program("fg-flow.frag", prefix)
+    full = fragment_program(prefix + grid_reference)
+    for other in (oblique,diagonal,axial,ta):
+        for reduced in (0,1):
+            params = {"frame_size":(w,h),"reduced_search":reduced}
+            textures = {"source":other,"history_tex":ta}
+            _, expected = draw(full,textures,48,27,params)
+            _, actual = draw(dynamic,textures,48,27,params)
+            verify(expected == actual, "Motion grid disagrees with exhaustive reference")
     for before, after in ((ta, oblique), (oblique, ta)):
         params = {"frame_size": (w,h)}
         textures = {"source": after, "history_tex": before}

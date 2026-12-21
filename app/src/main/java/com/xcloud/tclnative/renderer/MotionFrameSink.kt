@@ -132,6 +132,9 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private val adaptive get() = variableCadence && activeSourceFps == 60
     private var movingPair = false
     private var consecutiveLate = 0
+    private var retryingOverload = false
+    @Volatile private var overloadRests = 0L
+    @Volatile private var thermalSkips = 0L
     private val probeGate = FrameSignatureProbeGate()
     private val waiting get() = if (activeSourceFps == 60) FrameGenerationPhase.WAITING_60 else FrameGenerationPhase.WAITING
     private val workBudgetMs get() = if (activeSourceFps == 60) minOf(8.0, 600.0 / targetFps) else 8.0
@@ -282,6 +285,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         lastTimelyNs = 0L
         recoveryMs = 0L
         retryAtNs = 0L
+        retryingOverload = false
     }
 
     private fun originalDue(arrival: Long, afterMidpoint: Boolean): Long {
@@ -313,6 +317,24 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         if (extraCredit < slotThreshold()) return false
         extraCredit = (extraCredit - 1_000_000_000L).coerceAtMost(1_000_000_000L)
         return true
+    }
+
+    // At a thermal cap of 68 or 75 Hz some originals cannot belong to
+    // either adjacent midpoint. Only skip a copy if even a 20 ms next
+    // interval would leave us short of a slot. Keep the presentation clock.
+    private fun canOmitCopy(interval: Long, start: Long): Boolean {
+        if (!thermalSearch || !adaptive || targetFps !in 61..75 ||
+            interval !in 14_500_000L..18_500_000L || !cadence.steadyMotion ||
+            lastTimelyNs == 0L || start - lastTimelyNs !in 0L..60_000_000L ||
+            pending != null || consecutiveLate != 0) return false
+        val next = ContentFrameCadence.FAST_INTERVAL_NS.last * targetFps - 1_000_000_000L
+        return projectedCredit(interval) + next + 100L < slotThreshold()
+    }
+
+    private fun plannedOriginal(frame: VideoFrame, arrival: Long, interval: Long) {
+        extraCredit = projectedCredit(interval).coerceIn(-1_000_000_000L, 1_000_000_000L)
+        plannedPasses++
+        holdOriginal(frame, originalDue(arrival, afterMidpoint = false))
     }
 
     private fun highRateWindowNs() = minOf(1_000_000_000L / targetFps, HIGH_HOLD_LIMIT_NS)
@@ -445,6 +467,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     probeGate.reset()
                     nativeThirtyCadence.reset()
                     timingTimestampNs = 0L
+                    retryingOverload = false
                     lastTimestamp = Long.MIN_VALUE
                     if (targetFps > activeSourceFps) {
                         phase = waiting
@@ -512,6 +535,15 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
             val nativeCatchUp = useGpuCadence && useArrival && !recovered &&
                 (intervalNs <= ContentFrameCadence.FAST_INTERVAL_NS.last || intervalNs > 58_000_000L)
             if (nativeCatchUp) timingSkips++
+            if (!useGpuCadence && canOmitCopy(intervalNs, start)) {
+                engine.reset()
+                cadence.omitUnpaired(frame.timestampNs)
+                movingPair = false
+                thermalSkips++
+                plannedOriginal(frame,arrival,intervalNs)
+                return
+            }
+            var identicalProbe = false
             var decision = if (useGpuCadence && nativeBackend != null) {
                 gpuCadenceFrames++
                 val ready = nativeBackend.prepareNativeThirty(frame)
@@ -528,6 +560,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     projectedCredit(intervalNs) >= slotThreshold() && start - arrival < highRateWindowNs() - HANDOFF_MARGIN_NS &&
                     pending == null
                 val signature = if (planAhead) engine.prepareExpectedPair(frame) else engine.prepare(frame)
+                identicalProbe = probeGate.primingStill && cadence.identicalIdleProbe(signature)
                 cadence.observe(frame.timestampNs, signature, arrivalTimed = useArrival)
             }
             if (detectSource) {
@@ -549,11 +582,15 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     decision = decision.copy(action = ContentFrameCadence.Action.PRESERVE)
             }
             movingPair = decision.action == ContentFrameCadence.Action.INTERPOLATE
-            if (!movingPair) {
+            if (!movingPair && decision.action != ContentFrameCadence.Action.PRIME) {
                 expectedMidpointNs = 0L
                 consecutiveLate = 0
             }
             when(decision.action){
+                ContentFrameCadence.Action.PRIME -> {
+                    engine.commit()
+                    plannedOriginal(frame,arrival,decision.intervalNs)
+                }
                 ContentFrameCadence.Action.RESET -> {
                     flushHeld(true)
                     extraCredit = 0
@@ -657,12 +694,16 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                                     reason = "midpoint unavailable"
                                 }
                                 if (useGpuCadence) consecutiveNativeMisses++
-                                if (adaptive && ++consecutiveLate % 4 == 0 &&
-                                    !reduceWorkload("repeated high-rate midpoint misses") && consecutiveLate >= 12) {
-                                    // A run of late frames at minimum cost is wasted work.
-                                    // Pass originals directly and restart from fresh history.
+                                if (adaptive && ++consecutiveLate % (if (retryingOverload) 2 else 4) == 0 &&
+                                    !reduceWorkload("repeated high-rate midpoint misses") &&
+                                    (consecutiveLate >= 12 || retryingOverload)) {
+                                    // A repeated failure at the workload floor merits only
+                                    // two probes per retry. Do not lengthen the rest or
+                                    // interpolate across the gap. A good pair clears it.
                                     engine.reset()
                                     resetWorkWindow()
+                                    retryingOverload = true
+                                    overloadRests++
                                     retryAtNs = scheduler.nowNs() + 120_000_000L
                                     phase = FrameGenerationPhase.LATE
                                     reason = "synthesis overloaded; originals only until next probe"
@@ -670,6 +711,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                             }else{
                                 consecutiveNativeMisses = 0
                                 consecutiveLate = 0
+                                retryingOverload = false
                                 try {deliver(synthesized,true)}finally{synthesized.release()}
                                 // Space the pair from actual synthesis completion. Limit the extra
                                 // wait so a decoder texture is returned before the next normal input.
@@ -685,7 +727,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                     }
                 }
             }
-            if (activeSourceFps == 60 && probeGate.observeStill(decision)) {
+            if (activeSourceFps == 60 && probeGate.observeStill(decision, identicalProbe)) {
                 engine.reset()
                 cadence.reset()
                 resetPacing()
@@ -803,8 +845,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         else -> phase
     }
     fun snapshot()=FrameGenerationSnapshot(reportedPhase(),generated,submittedRate,drawRate,generatedRate)
-    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | idleSkips=%d overloadSkips=%d backlogSkips=%d backlogDiscards=%d | GPU cadence frames=%d | preserved originals=%d | synthesis misses=%d | late=%d (preparation=%d) unavailable=%d | arrival-timed frames=%d | workload reductions=%d recoveries=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | target=%d fps planned passes=%d | counts are submissions, not physical FPS/input latency\n%s",
-        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,idleSkips,overloadSkips,backlogSkips,backlogDiscards,gpuCadenceFrames,preservedOriginals,synthesisMisses,latePairs,skippedLatePairs,unavailablePairs,arrivalTimedFrames,workloadReductions,workloadRecoveries,workMeanMs,workP95Ms,targetFps,plannedPasses,backendInfo)
+    fun diagnostics()=String.format(Locale.US,"Frame generation: %s | enabled=%s | performance suspension=%s | input=%d real=%d generated=%d duplicate=%d replaced=%d expired=%d errors=%d | signature probes=%d bypassed=%d | idleSkips=%d overloadSkips=%d backlogSkips=%d backlogDiscards=%d overloadRests=%d thermalSkips=%d | GPU cadence frames=%d | preserved originals=%d | synthesis misses=%d | late=%d (preparation=%d) unavailable=%d | arrival-timed frames=%d | workload reductions=%d recoveries=%d | GL work incl. waits mean/P95=%.2f/%.2f ms | target=%d fps planned passes=%d | counts are submissions, not physical FPS/input latency\n%s",
+        reason,enabled,suspendOnPerformance,incoming,real,generated,duplicates,replaced,expired,errors,signatureProbes,bypassedProbes,idleSkips,overloadSkips,backlogSkips,backlogDiscards,overloadRests,thermalSkips,gpuCadenceFrames,preservedOriginals,synthesisMisses,latePairs,skippedLatePairs,unavailablePairs,arrivalTimedFrames,workloadReductions,workloadRecoveries,workMeanMs,workP95Ms,targetFps,plannedPasses,backendInfo)
     private fun retireBackend(){
         val old=backend ?: return;backend=null;retiring++
         old.close {retiring--;finishShutdown()}

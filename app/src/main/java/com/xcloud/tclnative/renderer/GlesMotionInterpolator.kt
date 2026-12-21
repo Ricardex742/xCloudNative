@@ -35,8 +35,12 @@ internal class NativeSceneGate {
 
     fun reset() { rejected = 0 }
 
-    inline fun evaluate(read: () -> Boolean, draw: () -> Unit): Boolean {
-        val early = rejected >= 8
+    inline fun evaluate(read: () -> Boolean, draw: () -> Unit) = evaluate(false, read, draw)
+
+    inline fun evaluate(queued: Boolean, read: () -> Boolean, draw: () -> Unit): Boolean {
+        // With an EGL handoff we can read the mask without draining the later
+        // flow and warp work. A rejected pair never needs those passes.
+        val early = queued || rejected >= 8
         if (!early) draw()
         if (read()) {
             rejected = 0
@@ -182,29 +186,33 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     override fun interpolate(timestampNs: Long): MotionFrameResult {
         if (!valid || closing) return MotionFrameResult.Unavailable
         val slot = staged ?: slots.firstOrNull { !it.busy } ?: return MotionFrameResult.Unavailable
-        val queued: Boolean
+        var needsHandoff = true
         if (gpuCadence) {
             val mask = drawSceneMask()
-            val moving = sceneGate.evaluate(
+            val handoff = exchange?.available == true
+            val moving = sceneGate.evaluate(handoff,
                 read = {
-                    // On the early path the producer still owns the decoder copy.
-                    if (pendingSourceRead) {
+                    // The mask depends on the thumbnail and hence the decoder
+                    // copy. A successful CPU read is a barrier for that copy.
+                    if (pendingSourceRead && !handoff) {
                         if (!producerReady()) return MotionFrameResult.Unavailable
                         pendingSourceRead = false
                     }
-                    sceneHasMotion(mask)
+                    sceneHasMotion(mask).also { pendingSourceRead = false }
                 },
                 draw = {
-                    drawMidpoint(slot, mask.textureId)
-                    if (!producerReady()) return MotionFrameResult.Unavailable
-                    pendingSourceRead = false
+                    drawMidpoint(slot, if (handoff) 0 else mask.textureId)
+                    if (!handoff) {
+                        if (!producerReady()) return MotionFrameResult.Unavailable
+                        pendingSourceRead = false
+                    }
                 })
             if (!moving) return MotionFrameResult.PreserveOriginal
-            queued = false
-        } else {
-            if (staged == null) drawMidpoint(slot, 0)
-            queued = !pendingSourceRead && exchange?.publish(slot.target!!.textureId) == true
-            if (!queued && !producerReady()) return MotionFrameResult.Unavailable
+            needsHandoff = handoff
+        } else if (staged == null) drawMidpoint(slot, 0)
+        val queued = needsHandoff && !pendingSourceRead && exchange?.publish(slot.target!!.textureId) == true
+        if (needsHandoff && !queued) {
+            if (!producerReady()) return MotionFrameResult.Unavailable
             pendingSourceRead = false
         }
         val (workWidth, workHeight) = workingSize

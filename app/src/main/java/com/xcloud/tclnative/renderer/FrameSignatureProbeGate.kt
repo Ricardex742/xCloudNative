@@ -6,6 +6,7 @@ internal class FrameSignatureProbeGate {
     private var uniqueRun = 0
     private var remainingSkip = 0
     private var quietPairs = 0
+    private var identicalChecks = 0
     var primingStill = false
         private set
 
@@ -16,6 +17,7 @@ internal class FrameSignatureProbeGate {
             remainingSkip = 0
             uniqueRun = 0
             quietPairs = 0
+            identicalChecks = 0
             primingStill = false
         }
         if (remainingSkip == 0) return true
@@ -33,13 +35,19 @@ internal class FrameSignatureProbeGate {
     }
 
     /**
-     * After 12 near-identical pairs at 60 Hz, examine two adjacent frames
-     * every five. The first is a fresh reference. One change ends idle mode.
-     * This gate never consumes the 30-in-60 duplicate detector's evidence.
+     * After 12 near-identical pairs, require exact equality to extend
+     * idle probing. Alternate 3- and 4-frame gaps so alternating content
+     * cannot alias indefinitely. Force an adjacent pair every 19 inputs.
      */
-    fun observeStill(decision: ContentFrameCadence.Decision): Boolean {
+    fun observeStill(decision: ContentFrameCadence.Decision, identical: Boolean = false): Boolean {
         if (primingStill) {
-            primingStill=false
+            if (identical && identicalChecks < 4) {
+                remainingSkip = if (identicalChecks++ % 2 == 0) 2 else 3
+                return true
+            }
+            identicalChecks = 0
+            primingStill = false
+            if (!identical) quietPairs = 0
             return false
         }
         val quiet = (decision.action == ContentFrameCadence.Action.PRESERVE ||
@@ -56,6 +64,7 @@ internal class FrameSignatureProbeGate {
     fun reset() {
         previous = 0
         quietPairs = 0
+        identicalChecks = 0
         primingStill = false
         uniqueRun = 0
         remainingSkip = 0

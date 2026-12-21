@@ -425,6 +425,161 @@ class MotionFrameSinkTest {
         val b=Buffer();val f=VideoFrame(b,0,timestamp);sink.onFrame(f);f.release();return b
     }
 
+    @Test fun thermalSavingsAtLowExtraRatesKeepTheSameOriginalsAndMidpoints() {
+        for (hz in listOf(68,75,90,120)) {
+            fun run(hot: Boolean, arrivalClock: Boolean): Pair<List<Pair<Long,Long>>,Int> {
+                val clock = Clock()
+                val output = mutableListOf<Pair<Long,Long>>()
+                val backend = object : Backend(clock) {
+                    var previous = 0L
+                    var current = 0L
+                    override fun prepare(frame: VideoFrame): ByteArray {
+                        previous = current
+                        current = frame.timestampNs
+                        return super.prepare(frame)
+                    }
+                    override fun reset() { current = 0; super.reset() }
+                    override fun interpolate(timestampNs: Long): MotionFrameResult {
+                        assertEquals(16_666_667L,current - previous)
+                        return super.interpolate(timestampNs)
+                    }
+                }
+                val sink = MotionFrameSink(VideoSink { output += it.timestampNs to clock.now },
+                    { backend },clock,sourceFps=60,initialTargetFps=hz,adaptiveCadence=true,detectSource=true)
+                sink.updateThermalBudget(if (hot) PowerManager.THERMAL_STATUS_MODERATE else 0,true,0)
+                val inputs = mutableListOf<Long>()
+                repeat(600) {
+                    inputs += clock.now
+                    backend.signature = 44 + it%2*10
+                    push(sink,if (arrivalClock) 0L else clock.now)
+                    clock.advance(16_666_667L)
+                }
+                sink.close()
+                clock.flush()
+                assertTrue(output.map { it.first }.containsAll(inputs))
+                assertTrue(output.zipWithNext().all { it.first.first < it.second.first })
+                assertEquals(0,backend.leases)
+                return output to backend.prepared
+            }
+            for (arrival in listOf(true,false)) {
+                val (base, full) = run(false,arrival)
+                val (hot, reduced) = run(true,arrival)
+                assertEquals(base,hot)
+                assertEquals(600,full)
+                when(hz) {
+                    68 -> assertTrue(reduced <= 380)
+                    75 -> assertTrue(reduced <= 460)
+                    else -> assertEquals(full,reduced)
+                }
+            }
+        }
+    }
+
+    @Test fun skippedThermalCopyAlwaysRequiresANewReferenceAndCannotBridgeAStall() {
+        val cadence = ContentFrameCadence(60,adaptive=true,detectSource=true)
+        val step = 16_666_667L
+        fun observe(n: Int) = cadence.observe(n*step,byteArrayOf((40 + n%2*14).toByte()))
+        repeat(10) { observe(it) }
+        assertTrue(cadence.steadyMotion)
+        cadence.omitUnpaired(10*step)
+        assertEquals(ContentFrameCadence.Action.PRIME,observe(11).action)
+        assertEquals(ContentFrameCadence.Action.INTERPOLATE,observe(12).action)
+        cadence.omitUnpaired(13*step)
+        assertEquals(ContentFrameCadence.Action.RESET,observe(17).action)
+        assertFalse(cadence.steadyMotion)
+        repeat(10) { observe(18 + it) }
+        cadence.omitUnpaired(28*step)
+        cadence.reset()
+        assertEquals(ContentFrameCadence.Action.RESET,observe(29).action)
+    }
+
+    @Test fun queuedNativePairsReadOnceAndOnlySubmitAcceptedMotion() {
+        val gate = NativeSceneGate()
+        var reads = 0
+        var draws = 0
+        repeat(300) { index ->
+            val moving = index in 100..179 || index == 260
+            val accepted = gate.evaluate(true, { reads++; moving }, {
+                assertEquals(index + 1, reads)
+                draws++
+            })
+            assertEquals(moving, accepted)
+        }
+        assertEquals(300, reads)
+        assertEquals(81, draws)
+        assertEquals(219L, gate.avoided)
+        // A lost handoff returns to the synchronous policy.
+        var rendered = false
+        assertTrue(gate.evaluate(false, { rendered }, { rendered = true }))
+    }
+
+    @Test fun aGapInThermalReadingsCannotProveEitherHeatingOrCooling() {
+        val budget = MotionThermalBudget()
+        val light = PowerManager.THERMAL_STATUS_LIGHT
+        val normal = PowerManager.THERMAL_STATUS_NONE
+        assertFalse(budget.observe(light,true,0))
+        assertFalse(budget.observe(light,true,60_000))
+        assertTrue(budget.observe(light,true,63_000))
+        assertTrue(budget.observe(normal,true,64_000))
+        assertTrue(budget.observe(normal,true,95_000))
+        assertTrue(budget.observe(normal,true,100_000))
+        assertTrue(budget.observe(normal,true,104_000))
+        assertFalse(budget.observe(normal,true,107_000))
+    }
+
+    @Test fun sustainedOverloadSpacesRetriesAndOneSuccessfulPairClearsThePenalty() {
+        for (hz in listOf(75,90,120)) {
+            val clock = Clock()
+            var slow = true
+            var attempts = 0
+            val backend = object: Backend(clock) {
+                override fun interpolate(timestampNs: Long): MotionFrameResult {
+                    attempts++
+                    if (slow) clock.now += 14_000_000L
+                    return super.interpolate(timestampNs)
+                }
+            }
+            val input = mutableListOf<Long>()
+            val output = mutableListOf<Long>()
+            val sink = MotionFrameSink(VideoSink { output += it.timestampNs }, { backend }, clock,
+                sourceFps=60,initialTargetFps=hz,adaptiveCadence=true,suspendOnPerformance=false)
+            val start = clock.now
+            fun send() {
+                val pts = start + input.size * 16_666_667L
+                clock.advance(pts-clock.now)
+                backend.signature = 40 + input.size%2*12
+                input += pts
+                push(sink,pts)
+                clock.flush()
+            }
+            repeat(600) { send() }
+            assertEquals(input,output)
+            // At lower targets it takes more originals to probe two midpoints.
+            val maxAttempts = when (hz) { 75 -> 66; 90 -> 80; else -> 90 }
+            val minSkips = when (hz) { 75 -> 200L; 90 -> 250L; else -> 290L }
+            val skippedInputs = sink.sample(hz.toFloat()).overloadSkips!!
+            assertTrue("rate=$hz attempts=$attempts", attempts in 50..maxAttempts)
+            assertTrue("rate=$hz skipped=$skippedInputs", skippedInputs >= minSkips)
+            slow = false
+            repeat(48) { send() }
+            assertTrue(sink.snapshot().generated > 0)
+            val previous = attempts
+            slow = true
+            val skipped = sink.sample(hz.toFloat()).overloadSkips!!
+            while (attempts-previous < 12 && input.size < 730) send()
+            assertEquals(12, attempts-previous)
+            assertEquals(skipped, sink.sample(hz.toFloat()).overloadSkips)
+            send()
+            assertEquals(skipped + 1, sink.sample(hz.toFloat()).overloadSkips)
+            clock.advance(20_000_000L)
+            assertTrue(output.containsAll(input))
+            assertTrue(output.zipWithNext().all { it.first < it.second })
+            assertEquals(0,backend.leases)
+            sink.close()
+            clock.flush()
+        }
+    }
+
     @Test fun nativeMaskKeepsEveryDecisionWithOneReadAndNoExtraDrawsOnMovingPairs() {
         for (sequence in listOf(List(300) { false }, List(300) { true },
                 List(300) { it in 50..99 || it == 115 || it in 260..299 })) {
@@ -618,7 +773,8 @@ class MotionFrameSinkTest {
             }
             repeat(600) { feed(40) }
             assertEquals(original,output)
-            assertTrue(backend.prepared in 235..255)
+            // 13 initial inputs, 30 complete 19-frame windows, four final probes.
+            assertEquals(13 + 30 * 6 + 4,backend.prepared)
             assertEquals(backend.prepared,backend.committed)
             assertTrue(sink.diagnostics().contains("idleSkips=${600-backend.prepared}"))
             assertEquals(600L - backend.prepared, sink.sample(120f).idleSkips)
@@ -728,6 +884,8 @@ class MotionFrameSinkTest {
         sample(4000,PowerManager.THERMAL_STATUS_LIGHT)
         sample(7000,PowerManager.THERMAL_STATUS_LIGHT)
         sample(8000,PowerManager.THERMAL_STATUS_NONE)
+        sample(12000,PowerManager.THERMAL_STATUS_NONE)
+        sample(16000,PowerManager.THERMAL_STATUS_NONE)
         sample(19999,PowerManager.THERMAL_STATUS_NONE)
         assertEquals(listOf(true),transitions)
         sample(20000,PowerManager.THERMAL_STATUS_NONE)

@@ -2,6 +2,14 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Geração de quadros e eficiência térmica
+
+No Nativo, com entrada estável de 60 FPS, busca térmica reduzida e meta adaptativa de 61 a 75 FPS, o interpolador pode poupar a cópia de um original que não participa de nenhum dos dois pares adjacentes. O original segue para exibição. O próximo par exige uma referência nova. O diagnóstico de geração conta as cópias evitadas em `thermalSkips` e as pausas por sobrecarga em `overloadRests`. Após 12 falhas seguidas no menor nível de trabalho, a geração adaptativa testa dois pares por retomada, com pausas de 120 ms até voltar a entregar um intermediário.
+
+Em cenas estáticas, sondagens espaçadas exigem assinaturas idênticas e voltam a verificar pares consecutivos periodicamente. A busca reduzida conserva as posições e a ordem de desempate da grade anterior. Para 30 FPS, quando há sincronização EGL entre contextos, a máscara de movimento pode evitar o cálculo de vetores e a deformação de pares rejeitados. Intervalos sem leitura térmica acima de 5 s reiniciam a contagem de estabilidade.
+
+Validar em aparelhos físicos a cadência dos originais, a retomada dos extras, os alertas térmicos e o consumo em sessões prolongadas. Simulações com relógio controlado e testes gráficos fora da tela não medem temperatura, latência de entrada nem apresentação no painel.
+
 ## Laboratório e tratamentos adicionais no Nativo
 
 - Com entrada, estágio e saída do mesmo tamanho, `LAB_COMPOSITE/NATIVE_FINISH` combina o acabamento com a proteção do HUD. A restauração simples em `NATIVE_RESTORE` reaproveita cinco amostras do original. A reconstrução só reenvia parâmetros que mudaram, inclusive ao mudar o recorte na mesma matriz.

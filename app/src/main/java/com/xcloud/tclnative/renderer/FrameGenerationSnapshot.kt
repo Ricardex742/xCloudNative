@@ -87,6 +87,7 @@ internal class MotionThermalBudget {
     @Volatile var moderate = false
         private set
     private var since = -1L
+    private var lastReading = -1L
     private var limited = false
 
     private fun select(value: Boolean): Boolean {
@@ -96,6 +97,10 @@ internal class MotionThermalBudget {
     }
 
     fun observe(status: Int?, protection: Boolean, nowMs: Long): Boolean {
+        // Background time without samples cannot prove either sustained
+        // light pressure or cooling. Match the display ramp's sample window.
+        if (lastReading >= 0 && nowMs - lastReading !in 0L..5_000L) since = -1L
+        lastReading = nowMs
         // Android before API 29 supplies no reading. Moderate pressure already
         // changes the target, so apply the lighter search immediately as well.
         if (protection && status != null && status >= PowerManager.THERMAL_STATUS_MODERATE) {
