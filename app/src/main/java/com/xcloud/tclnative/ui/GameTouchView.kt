@@ -378,9 +378,10 @@ class GameTouchView(context: Context,
     }
     fun revealControls() { autoHidden=false;wakingGesture=false;scheduleAutoHide();invalidate() }
     fun physicalInput(state: GamepadState) {
-        val active=state.buttons!=0 || state.leftTrigger>.1f || state.rightTrigger>.1f ||
-            listOf(state.leftX,state.leftY,state.rightX,state.rightY).any { kotlin.math.abs(it)>.15f }
-        if(active && configuration.autoHide.physical) hideAutomatically()
+        if (!configuration.autoHide.physical) return
+        if (state.buttons != 0 || state.leftTrigger > .1f || state.rightTrigger > .1f ||
+            kotlin.math.abs(state.leftX) > .15f || kotlin.math.abs(state.leftY) > .15f ||
+            kotlin.math.abs(state.rightX) > .15f || kotlin.math.abs(state.rightY) > .15f) hideAutomatically()
     }
     private fun menuHit(x: Float,y: Float)=menuButton.visibility==VISIBLE &&
         x>=menuButton.left && x<menuButton.right && y>=menuButton.top && y<menuButton.bottom

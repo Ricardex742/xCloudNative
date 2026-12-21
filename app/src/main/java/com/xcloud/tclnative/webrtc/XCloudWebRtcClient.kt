@@ -52,6 +52,8 @@ class XCloudWebRtcClient(
     private val directVideoTarget: DirectVideoTarget? = null,
     networkMode: StreamNetworkMode = StreamNetworkMode.DEFAULT,
     internal val fixedNetworkOnly: Boolean = false,
+    responsiveTvPad: Boolean = false,
+    private val latency: com.xcloud.tclnative.diagnostics.NativeLatencyTrace? = null,
     private val preferLan: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
@@ -98,12 +100,15 @@ class XCloudWebRtcClient(
     private val statisticsSampler = RtcStatisticsSampler<RTCStatsReport>()
     internal fun statisticsDiagnostics() = statisticsSampler.diagnostics()
     private val decoderRecovery = DecoderRecoveryController()
-    private val decoderMeasurements = DecoderMeasurements()
+    private val decoderMeasurements = DecoderMeasurements(latency?.let { trace ->
+        DecoderMeasurements.OutputListener { now, duration -> trace.codec(now, duration) }
+    })
     private var lastDecoderMeasurement: DecoderMeasurements.Snapshot? = null
     private val controllerEventTiming=ControllerEventTiming()
     fun recordControllerEvent(eventUptimeMs: Long,arrivalUptimeMs: Long,historySize: Int,name: String?) =
         controllerEventTiming.record(eventUptimeMs,arrivalUptimeMs,historySize,name)
     private val decoderLatency = java.util.concurrent.atomic.AtomicReference(UiText.text("Codec LL: aguardando vídeo"))
+    private val responsivePad = responsiveTvPad && !compatibility && !nativeTouch && !nativeKeyboardMouse && !remotePlay
     private val idleGamepadTrial = tryIdleGamepadCadence && !compatibility && !remotePlay &&
         !nativeTouch && !nativeKeyboardMouse
     private val effectiveCodec=if(compatibility) VideoCodecMode.H264_BASELINE else videoCodec
@@ -560,7 +565,9 @@ class XCloudWebRtcClient(
                 prioritize = { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }; Unit },
                 initialGamepads = gamepads.keys.toSet(), touch = pendingTouch, inputHz = if(compatibility) 60 else 250,
                 initialTouchDimensions = inputDimensions,desktop=desktopInput,idleReports=nativeTouch && negotiatedInputVersion==8,
-                tryIdleGamepadCadence=idleGamepadTrial,
+                tryIdleGamepadCadence=idleGamepadTrial, latency=latency,
+                clockNs=if (latency != null) android.os.SystemClock::elapsedRealtimeNanos else System::nanoTime,
+                responsivePad=responsivePad,
                 initializeTouchSlot=nativeTouch && negotiatedInputVersion==8
             )
                 inputPump = pump
@@ -612,7 +619,10 @@ class XCloudWebRtcClient(
                         val rtc = statsCollector.collect(samples)
                         val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs)
                         audioMetrics = audioStatsCollector.collect(samples)
-                        if (!closed.get() && epoch == peerGeneration.get()) onStatistics(metrics, inputPump?.metrics ?: InputMetrics())
+                        if (!closed.get() && epoch == peerGeneration.get()) {
+                            latency?.sample(android.os.SystemClock.elapsedRealtimeNanos(), metrics, audioMetrics.bufferMs)
+                            onStatistics(metrics, inputPump?.metrics ?: InputMetrics())
+                        }
                     }
                     delay(1000)
                 }
@@ -674,7 +684,7 @@ class XCloudWebRtcClient(
         return accepted
     }
     fun updateGamepad(state: GamepadState, index: Int = 0, auxiliary: Boolean = false,
-                      preserveButtonEdges: Boolean = false, officialTouch: Boolean = false) {
+                      preserveButtonEdges: Boolean = false, officialTouch: Boolean = false, eventNs: Long = -1) {
         require(index in 0..3)
         synchronized(pumpLock) {
             if(closed.get() || inputRegistrationFailed) return
@@ -689,7 +699,7 @@ class XCloudWebRtcClient(
             gamepads[index]=state
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
-            inputPump?.update(state,index,officialTouch)
+            inputPump?.update(state,index,officialTouch,eventNs)
         }
     }
     fun removeGamepad(index: Int) {

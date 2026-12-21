@@ -195,4 +195,37 @@ class AndroidTriggerInputTest {
         router.reset()
         assertEquals(GamepadState(),router.combined(slot))
     }
+
+    @Test fun joystickCalibrationTracksTheSourceAndKeepsAlternateAxesAndTriggerPressure() {
+        val pad = device(3, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY, MotionEvent.AXIS_GAS)
+        val layout = com.xcloud.tclnative.webrtc.JoystickLayout(pad, InputDevice.SOURCE_JOYSTICK)
+        assertTrue(layout.matches(pad, InputDevice.SOURCE_JOYSTICK))
+        assertFalse(layout.matches(pad, InputDevice.SOURCE_GAMEPAD))
+        assertFalse(layout.matches(device(3), InputDevice.SOURCE_JOYSTICK))
+        motion(3, 100, MotionEvent.AXIS_RX, -.75f) { assertEquals(-.75f, layout.read(it).rightX, 0f) }
+        motion(3, 101, MotionEvent.AXIS_GAS, .5f) {
+            val state = layout.read(it)
+            assertEquals(.75f, state.rightTrigger, 0f)
+            assertEquals(0f, state.rightX, 0f)
+        }
+        motion(3, 102, MotionEvent.AXIS_HAT_Y, -1f) { assertEquals(256, layout.read(it).buttons) }
+    }
+
+    @Test fun cachedProfileFollowsTitleSaveResetAndRestore() {
+        val store = com.xcloud.tclnative.settings.ControllerProfileStore(org.robolectric.RuntimeEnvironment.getApplication())
+        val pad = device(17)
+        val key = store.key(pad)
+        val profile = com.xcloud.tclnative.settings.ControllerProfile(invertRightY = true)
+        store.save(key, profile)
+        assertEquals(profile, store.readFor(pad, "a/"))
+        store.save("a/$key", profile.copy(invertRightY = false))
+        assertFalse(store.readFor(pad, "a/").invertRightY)
+        assertTrue(store.readFor(pad, "b/").invertRightY)
+        store.invalidate()
+        assertFalse(store.readFor(pad, "a/").invertRightY)
+        store.reset("a/$key")
+        assertTrue(store.readFor(pad, "a/").invertRightY)
+        store.reset(key)
+        assertFalse(store.readFor(pad, "a/").invertRightY)
+    }
 }

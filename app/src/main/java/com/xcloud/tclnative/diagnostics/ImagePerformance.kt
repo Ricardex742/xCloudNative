@@ -212,9 +212,15 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
     private var lastEdges = -1L
     private var lastEdgeNs = 0L
 
-    @Synchronized fun begin(nowMs: Long) { startMs = nowMs }
+    @Volatile var latency: NativeLatencyTrace? = null
+
+    @Synchronized fun begin(nowMs: Long) {
+        startMs = nowMs
+        latency?.begin(nowMs)
+    }
 
     @Synchronized fun reset(foreground: Boolean? = null) {
+        latency?.reset(foreground)
         if (foreground != null) visible = foreground
         lastNs = -1
         lastEdges = -1
@@ -234,6 +240,7 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
     @Synchronized fun submitted(nowNs: Long, drawStartNs: Long, drawEndNs: Long, targets: Long, state: ImageGpuTimer.State) {
         val w = window(nowNs / 1_000_000) ?: return
         if (lastNs >= 0 && nowNs <= lastNs) return
+        latency?.submitted(nowNs, drawStartNs, drawEndNs)
         if (lastNs >= 0) w.gap(nowNs - lastNs)
         w.submissions++
         lastNs = nowNs

@@ -1425,9 +1425,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         } else null
         pacedSink = paced
         val output = motion ?: paced ?: delivery
+        val trace = imagePerformance?.latency
+        val immediate = motion == null && paced == null && beforePacing == null && !compatibility
         val sink = VideoSink { frame ->
             if (acceptsDelivery()) {
                 val now = SystemClock.elapsedRealtime()
+                trace?.track(SystemClock.elapsedRealtimeNanos(), immediate)
                 if (deliveryClock.getAndSet(now) == Long.MIN_VALUE) firstDelivery(now)
                 originalFrame.getAndSet(null)?.let { request ->
                     frame.retain()

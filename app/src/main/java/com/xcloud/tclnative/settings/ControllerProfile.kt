@@ -42,7 +42,20 @@ data class ControllerProfile(val leftDeadzone: Int=0,val rightDeadzone: Int=0,va
 class ControllerProfileStore(context: Context) {
     private val prefs=context.getSharedPreferences("controller_profiles",Context.MODE_PRIVATE)
     private val cache=mutableMapOf<String,ControllerProfile>()
-    fun invalidate() = cache.clear()
+    // The same store owns edits and playback on the main thread. Avoid building
+    // scoped keys and locking SharedPreferences for each axis sample.
+    private var lastDevice: InputDevice? = null
+    private var lastPrefix: String? = null
+    private var resolved: ControllerProfile? = null
+    fun invalidate() { resolved = null; cache.clear() }
+    fun readFor(device: InputDevice, prefix: String?): ControllerProfile {
+        if (lastDevice === device && lastPrefix == prefix) resolved?.let { return it }
+        val profile = readFor(key(device), prefix)
+        lastDevice = device
+        lastPrefix = prefix
+        resolved = profile
+        return profile
+    }
 
     fun gamePrefix(account: String, title: String) =
         "title/" + com.xcloud.tclnative.catalog.GameLibrary.accountKey(account) + "/" +
@@ -71,11 +84,12 @@ class ControllerProfileStore(context: Context) {
                 if(target!=source && (target==0 || (target in 1..32768 && target and (target-1)==0))) source to target else null }.toMap())
     }.getOrDefault(ControllerProfile()) }
     fun save(key: String,value: ControllerProfile) {
+        resolved = null
         cache[key]=value
         prefs.edit().putString(key,JSONObject().put("ld",value.leftDeadzone).put("rd",value.rightDeadzone)
             .put("ls",value.leftSensitivity).put("rs",value.rightSensitivity).put("curve",value.curve.name)
             .put("il",value.invertLeftY).put("ir",value.invertRightY).put("td",value.triggerDeadzone)
             .put("st",value.swapTriggers).put("mapping",JSONObject(value.mapping.mapKeys { it.key.toString() })).toString()).apply()
     }
-    fun reset(key: String) { cache.remove(key);prefs.edit().remove(key).apply() }
+    fun reset(key: String) { resolved = null;cache.remove(key);prefs.edit().remove(key).apply() }
 }

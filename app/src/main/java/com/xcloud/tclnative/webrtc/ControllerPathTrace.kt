@@ -7,7 +7,7 @@ import kotlin.math.abs
 /** Bounded app-side observations. Never infer RF latency or include Android descriptors/USB paths. */
 class ControllerPathTrace {
     private data class Sample(val source: ControllerSource?,var changes: Int,val invertLeft: Boolean,val invertRight: Boolean,
-        var left: Pair<Float,Float>?=null,var right: Pair<Float,Float>?=null)
+        var rawLeft: Float=Float.NaN, var left: Float=0f, var rawRight: Float=Float.NaN, var right: Float=0f)
     private val slots=arrayOfNulls<Sample>(4)
     private var xboxHardwareDown = 0
     private var xboxHardwareUp = 0
@@ -41,8 +41,8 @@ class ControllerPathTrace {
         val invertLeft=profile?.invertLeftY ?: false;val invertRight=profile?.invertRightY ?: false
         val sample=if(previous?.source==source && previous!=null && previous.invertLeft==invertLeft && previous.invertRight==invertRight)
             previous else Sample(source,(previous?.changes ?: -1)+1,invertLeft,invertRight).also { slots[slot]=it }
-        if(abs(raw.leftY)>.1f) sample.left=raw.leftY to effective.leftY
-        if(abs(raw.rightY)>.1f) sample.right=raw.rightY to effective.rightY
+        if(abs(raw.leftY)>.1f) { sample.rawLeft=raw.leftY; sample.left=effective.leftY }
+        if(abs(raw.rightY)>.1f) { sample.rawRight=raw.rightY; sample.right=effective.rightY }
     }
     @Synchronized fun diagnostics(): String = slots.mapIndexedNotNull { index,sample -> sample?.let {
         val source=when(val s=it.source) {
@@ -50,7 +50,7 @@ class ControllerPathTrace {
             is ControllerSource.Android -> "Android id=${s.deviceId}"
             null -> "virtual"
         }
-        fun y(value: Pair<Float,Float>?)=value?.let { v -> String.format(Locale.US,"%.3f/%.3f",v.first,v.second) } ?: "n/d"
-        "Input[$index]: $source; changes=${it.changes}; invertY=${it.invertLeft}/${it.invertRight}; lastY(app/profile)=${y(it.left)};${y(it.right)}"
+        fun y(raw: Float, value: Float) = if (raw.isNaN()) "n/d" else String.format(Locale.US,"%.3f/%.3f",raw,value)
+        "Input[$index]: $source; changes=${it.changes}; invertY=${it.invertLeft}/${it.invertRight}; lastY(app/profile)=${y(it.rawLeft,it.left)};${y(it.rawRight,it.right)}"
     } }.joinToString("\n")
 }

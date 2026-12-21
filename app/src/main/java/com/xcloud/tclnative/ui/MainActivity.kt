@@ -285,12 +285,14 @@ open class MainActivity : Activity() {
     private val deviceListener=object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) { refreshControllerGyro(rebind = true) }
         override fun onInputDeviceChanged(deviceId: Int) {
+            joystickLayout = null
             val device = InputDevice.getDevice(deviceId)
             if (device == null || device.isVirtual || !AndroidGamepadPolicy.supportsGamepad(device.sources)) {
                 onInputDeviceRemoved(deviceId)
             } else refreshControllerGyro(rebind = true)
         }
         override fun onInputDeviceRemoved(deviceId: Int) {
+            joystickLayout = null
             if(preferredControllerId==deviceId) preferredControllerId=null
             AppControllerWindows.triggers(this@MainActivity).forget(deviceId)
             removeController(deviceId)
@@ -2680,6 +2682,7 @@ open class MainActivity : Activity() {
             .put("resolutionResult", liveResolutionAttempt?.result(android.os.SystemClock.elapsedRealtime(), received)?.name)
             .put("renderer", video).put("samples", streamHistory.videoSamples())
             .put("timeline", reportTracker?.timeline?.snapshot()?.json())
+            .put("nativeLatency", reportTracker?.imagePerformance?.latency?.snapshot()?.json())
         showCopyableErrorDialog(UiText.text("Áudio e vídeo"),UiText.text("{0} {1} | Android {2} | {3}\n{4}\n{5}\n{6}\n{7}",UiText.nested(Build.MANUFACTURER),UiText.nested(Build.MODEL),UiText.nested(Build.VERSION.RELEASE),UiText.nested(Build.HARDWARE),UiText.nested(video),UiText.nested(playbackSignaling?.profileDiagnostics() ?: ""),UiText.nested(webrtcClient?.audioDiagnostics() ?: ""),UiText.nested(streamHistory.report()))+"\n"+session,onBack=onBack,
             export = { exportDiagnostic(diagnostic.toString(2)) })
     }
@@ -3259,10 +3262,11 @@ open class MainActivity : Activity() {
     private fun dispatchDigitalTrigger(event: KeyEvent, device: InputDevice, side: TriggerSide) {
         if (!gameplayInputEnabled()) return
         val down = event.action == KeyEvent.ACTION_DOWN && !event.isCanceled
+        val eventNs = eventTimeNs(event.eventTime, true)
         val slot = controllerSlot(device.id, device.sources, confirmedGamepad = true, register = down) ?: return
         if (controllers.updateAndroidTrigger(slot, device.id, side, down)) {
             if (down) touchView.physicalInput(controllers.physical(slot))
-            publishGamepad(slot)
+            publishGamepad(slot, eventNs = eventNs)
         }
     }
 
@@ -3415,6 +3419,7 @@ open class MainActivity : Activity() {
             UiText.text("{0} • {1} • {2}",UiText.nested(settings.resolution.label),UiText.nested(settings.videoMode.label),UiText.nested(settings.videoCodec.label)),settings.displayCadence)
         tracker.setVisible(activityVisible); reportTracker=tracker
         tracker.directOutput = settings.tryDirectOutput
+        if (televisionInput && !tracker.directOutput) tracker.imagePerformance.latency = NativeLatencyTrace()
         streamHistory.clear()
         catalogWork.pause()
         dashboard?.pauseArtwork()
@@ -3699,6 +3704,8 @@ open class MainActivity : Activity() {
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
                     trySkipAudioSamples=settings.trySkipAudioSamples,directVideoTarget=directTarget,
+                    responsiveTvPad=televisionInput && !settings.tryDirectOutput && settings.videoMode.lowLatency,
+                    latency=tracker.imagePerformance.latency,
                     networkMode=if (settings.tryDirectOutput) StreamNetworkMode.LATENCY else sessionOptions.networkMode,
                     fixedNetworkOnly=fixedOnly,
                     onServerDisconnect = { notice -> runOnUiThread {
@@ -4426,15 +4433,15 @@ open class MainActivity : Activity() {
     private fun combinedInput(slot: Int,physicalOverride: GamepadState?=null): GamepadState {
         if (screenOnly) return GamepadState()
         val raw=physicalOverride ?: controllers.physical(slot)
-        val device=controllers.deviceFor(slot)?.let(InputDevice::getDevice)
         val source=controllers.sourceFor(slot)
+        val device=(source as? ControllerSource.Android)?.let { InputDevice.getDevice(it.deviceId) }
         val nanoTest = nanoCloudConnectTest
         if (nanoTest?.running(playbackGeneration) == true && source != null && raw != GamepadState()) {
             nanoTest.noteLocalController()
         }
         val profile=when {
             source is ControllerSource.Usb -> controllerProfiles.readFor(source.profileKey, gameControllerPrefix)
-            device!=null -> controllerProfiles.readFor(controllerProfiles.key(device), gameControllerPrefix)
+            device!=null -> controllerProfiles.readFor(device, gameControllerPrefix)
             else -> null
         }
         val physical=profile?.apply(raw) ?: raw
@@ -4446,12 +4453,28 @@ open class MainActivity : Activity() {
         val guideButtons=if (::guideTouchControls.isInitialized) guideTouchControls.buttons else 0
         return gyro.apply(if (guideButtons==0) merged else merged.copy(buttons=merged.buttons or guideButtons))
     }
-    private fun publishGamepad(slot: Int, temporary: Boolean = false, preserveButtonEdges: Boolean = false) {
+    // Android InputEvent.eventTime uses uptimeMillis, not elapsedRealtime.
+    // Convert only the event age, while both clocks are sampled in the same dispatch.
+    private fun eventTimeNs(timeMs: Long, key: Boolean): Long {
+        val trace = reportTracker?.imagePerformance?.latency ?: return -1
+        val age = android.os.SystemClock.uptimeMillis() - timeMs
+        if (age !in 0..10_000) return -1
+        val ns = android.os.SystemClock.elapsedRealtimeNanos()
+        trace.android(ns, age, key)
+        return ns - age * 1_000_000
+    }
+
+    private fun publishGamepad(slot: Int, temporary: Boolean = false, preserveButtonEdges: Boolean = false,
+                               eventNs: Long = -1) {
         val auxiliary=slot==0 && currentTouchMode==TouchMode.NATIVE && controllers.sourceFor(0)==null &&
             (temporary || sessionSettings?.gyroNativeTouch==true)
         val officialTouch = slot == 0 && currentTouchMode == TouchMode.NATIVE &&
             controllers.sourceFor(0) == null && touchView.usingOfficialControls
-        webrtcClient?.updateGamepad(combinedInput(slot), slot, auxiliary, preserveButtonEdges, officialTouch)
+        webrtcClient?.updateGamepad(combinedInput(slot), slot, auxiliary, preserveButtonEdges, officialTouch, eventNs)
+        if (slot == 0 && reportTracker?.imagePerformance?.latency?.buttons(controllers.physical(0).buttons,
+                android.os.SystemClock::elapsedRealtimeNanos) == true) {
+            Toast.makeText(this, "✓ " + UiText.text("Diagnóstico da partida"), Toast.LENGTH_SHORT).show()
+        }
     }
     private fun setDesktopCapture(enabled: Boolean) {
         val active=enabled && sessionDesktopMode!=DesktopInputMode.OFF && webrtcClient!=null
@@ -4733,46 +4756,41 @@ open class MainActivity : Activity() {
         rumble.enabled=false; rumble.stop()
     }
 
+    private var joystickLayout: com.xcloud.tclnative.webrtc.JoystickLayout? = null
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if(usbDirect.ownsAndroid(event.deviceId)) return true
+        if (usbDirect.ownsAndroid(event.deviceId)) return true
+        if (immediateJoystickForSession && reportTracker?.imagePerformance?.latency != null && event.action == MotionEvent.ACTION_MOVE &&
+            event.isFromSource(InputDevice.SOURCE_JOYSTICK) && gameplayInputEnabled()) {
+            return joystickMotion(event, observe = true)
+        }
         AppControllerWindows.triggers(this).observe(event)
         return super.dispatchGenericMotionEvent(event)
     }
+
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if(event.isFromSource(InputDevice.SOURCE_MOUSE) && handleDesktopMouse(event)) return true
-        if (gameplayInputEnabled() &&
-            event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            val receivedAt=android.os.SystemClock.uptimeMillis()
-            val device=event.device
-            fun range(id: Int): com.xcloud.tclnative.webrtc.ControllerAxisRange? =
-                device?.getMotionRange(id, event.source)?.let {
-                    com.xcloud.tclnative.webrtc.ControllerAxisRange(it.min, it.max, it.flat)
-                }
-            fun stick(id: Int, hardwareDeadzone: Boolean = false) = com.xcloud.tclnative.webrtc.ControllerAxes.stick(
-                event.getAxisValue(id), range(id), hardwareDeadzone)
-            var buttons = 0
-            val x = stick(MotionEvent.AXIS_HAT_X); val y = stick(MotionEvent.AXIS_HAT_Y)
-            if (y < -0.5f) buttons = buttons or 256
-            if (y > 0.5f) buttons = buttons or 512
-            if (x < -0.5f) buttons = buttons or 1024
-            if (x > 0.5f) buttons = buttons or 2048
-            val rightX = if (range(MotionEvent.AXIS_Z) == null && range(MotionEvent.AXIS_RX) != null) MotionEvent.AXIS_RX else MotionEvent.AXIS_Z
-            val rightY = if (range(MotionEvent.AXIS_RZ) == null && range(MotionEvent.AXIS_RY) != null) MotionEvent.AXIS_RY else MotionEvent.AXIS_RZ
-            val axes = GamepadState(buttons = buttons,
-                leftX = stick(MotionEvent.AXIS_X, true), leftY = stick(MotionEvent.AXIS_Y, true),
-                rightX = stick(rightX), rightY = stick(rightY),
-                leftTrigger = TriggerSide.LEFT.pressure(event, device),
-                rightTrigger = TriggerSide.RIGHT.pressure(event, device))
-            if (televisionInput && controllers.existingSlot(ControllerSource.Android(event.deviceId)) == null &&
-                !AndroidGamepadPolicy.confirmsJoystick(axes)) return true
-            val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = true) ?: return true
-            webrtcClient?.recordControllerEvent(event.eventTime,receivedAt,event.historySize,device?.name)
-            controllers.updateAndroidMotion(slot, axes)
-            touchView.physicalInput(controllers.physical(slot))
-            publishGamepad(slot)
-            return true
-        }
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE) && handleDesktopMouse(event)) return true
+        if (event.action == MotionEvent.ACTION_MOVE && event.isFromSource(InputDevice.SOURCE_JOYSTICK) &&
+            gameplayInputEnabled()) return joystickMotion(event, observe = false)
         return super.onGenericMotionEvent(event)
+    }
+
+    private fun joystickMotion(event: MotionEvent, observe: Boolean): Boolean {
+        val receivedAt = android.os.SystemClock.uptimeMillis()
+        val eventNs = eventTimeNs(event.eventTime, false)
+        val device = event.device
+        val layout = joystickLayout?.takeIf { it.matches(device, event.source) }
+            ?: com.xcloud.tclnative.webrtc.JoystickLayout(device, event.source).also { joystickLayout = it }
+        val axes = layout.read(event)
+        if (observe) AppControllerWindows.triggers(this).observe(event, device, axes.leftTrigger, axes.rightTrigger)
+        if (televisionInput && controllers.existingSlot(ControllerSource.Android(event.deviceId)) == null &&
+            !AndroidGamepadPolicy.confirmsJoystick(axes)) return true
+        val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = true) ?: return true
+        webrtcClient?.recordControllerEvent(event.eventTime, receivedAt, event.historySize, device?.name)
+        controllers.updateAndroidMotion(slot, axes)
+        touchView.physicalInput(controllers.physical(slot))
+        publishGamepad(slot, eventNs = eventNs)
+        return true
     }
 
     private fun gamepadButton(key: Int, event: KeyEvent): Int = when (key) {
@@ -4804,11 +4822,12 @@ open class MainActivity : Activity() {
             return true
         }
         if (down && event.isCanceled) return true
+        val eventNs = eventTimeNs(event.eventTime, true)
         val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = down &&
             televisionInput && AndroidGamepadPolicy.confirmsGamepad(event), register = down) ?: return true
         if (down) touchView.physicalInput(GamepadState(buttons = mask))
         if (handleControllerShortcut(slot, mask, down, emitPulse = !event.isCanceled)) return true
-        if (controllers.updateAndroidKey(slot, event.deviceId, event.keyCode, mask, down)) publishGamepad(slot)
+        if (controllers.updateAndroidKey(slot, event.deviceId, event.keyCode, mask, down)) publishGamepad(slot, eventNs = eventNs)
         return true
     }
 

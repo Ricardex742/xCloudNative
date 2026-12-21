@@ -146,11 +146,13 @@ data class HealthEvent(val ms: Long, val kind: HealthEventKind)
 data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events: List<HealthEvent> = emptyList(),
                          val sampleStride: Int = 1, val profileChanges: List<ImageProfileChange> = emptyList(),
                          val imageMinutes: List<ImageMinute> = emptyList(),
-                         val directMinutes: List<DirectMinute> = emptyList()) {
+                         val directMinutes: List<DirectMinute> = emptyList(),
+                         val nativeLatency: NativeLatencyReport? = null) {
     fun json() = JSONObject().put("samples", JSONArray(points.map { it.json() }))
         .put("sampleStride", sampleStride)
         .put("profileChanges", JSONArray(profileChanges.map { it.json() }))
         .apply {
+            nativeLatency?.let { put("nativeLatency", it.json()) }
             if (directMinutes.isNotEmpty()) {
                 put("directMinutes", JSONArray(directMinutes.map { it.json() }))
                 put("directMeasurement", "SURFACE_SUBMISSION_AND_CODEC_RENDER_CALLBACK")
@@ -195,7 +197,8 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
             }, value?.optInt("sampleStride", 1)?.takeIf { it > 0 && it.countOneBits() == 1 } ?: 1,
                 readList("profileChanges", MAX_PROFILE_CHANGES, ImageProfileChange::read),
                 readList("imageMinutes", ImageMinute.LIMIT, ImageMinute::read),
-                readList("directMinutes", DirectMinute.LIMIT, DirectMinute::read))
+                readList("directMinutes", DirectMinute.LIMIT, DirectMinute::read),
+                NativeLatencyReport.read(value?.optJSONObject("nativeLatency")))
         }
     }
 }

@@ -85,8 +85,10 @@ class ControllerRouter {
         androidHatMasks[slot] = axes.buttons
         val triggers = androidTriggers[slot]
         triggers.motion(axes.leftTrigger, axes.rightTrigger)
-        states[slot] = axes.copy(
-            buttons = (states[slot].buttons and previous.inv()) or androidButtons(slot),
+        val buttons = (states[slot].buttons and previous.inv()) or androidButtons(slot)
+        states[slot] = if (axes.buttons == buttons && axes.leftTrigger == triggers.leftValue &&
+            axes.rightTrigger == triggers.rightValue) axes else axes.copy(
+            buttons = buttons,
             leftTrigger = triggers.leftValue, rightTrigger = triggers.rightValue
         )
     }
@@ -120,7 +122,9 @@ class ControllerRouter {
     }
     companion object {
         const val XBOX_BUTTON = 2
+        private val neutral = GamepadState()
         fun merge(physical: GamepadState, virtual: GamepadState): GamepadState {
+            if (virtual == neutral && physical.leftTrigger >= 0f && physical.rightTrigger >= 0f) return physical
             fun axis(a: Float,b: Float) = if(abs(b)>abs(a)) b else a
             return physical.copy(buttons=physical.buttons or virtual.buttons,
                 leftX=axis(physical.leftX,virtual.leftX),leftY=axis(physical.leftY,virtual.leftY),

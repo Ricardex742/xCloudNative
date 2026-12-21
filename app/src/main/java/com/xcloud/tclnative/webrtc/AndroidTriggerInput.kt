@@ -143,6 +143,10 @@ internal class AndroidTriggerInput(context: Context) {
         val device = event.device
         val left = TriggerSide.LEFT.pressure(event, device)
         val right = TriggerSide.RIGHT.pressure(event, device)
+        observe(event, device, left, right)
+    }
+
+    fun observe(event: MotionEvent, device: InputDevice?, left: Float, right: Float) {
         AndroidControllerMonitor.motion(event, device, left, right)
         if (device == null || !enabled(device)) return
         val state = devices.getOrPut(device.id, ::State)

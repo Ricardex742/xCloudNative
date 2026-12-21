@@ -134,6 +134,10 @@ data class SessionReport(
                 .append(" menu_timeout=").append(rows.sumOf { it.menuTimeouts })
                 .append(" physical=n/d\n")
         }
+        health.nativeLatency?.let {
+            append("NATIVE_LATENCY/marks_ms=").append(it.marksMs.joinToString(",").ifEmpty { "n/d" })
+                .append(" channel=LOCAL_ACCEPTANCE physical=n/d\n")
+        }
         health.imageMinutes.filter { it.submissions > 0 }.maxByOrNull { it.metrics["over33Ms"] ?: 0 }?.let { worst ->
             append("IMAGE_EGL/minutes=").append(health.imageMinutes.size).append(" worst_minute_start_ms=").append(worst.ms)
                 .append(" over33ms=").append(worst.metrics["over33Ms"] ?: 0)
@@ -384,7 +388,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
             optionalDetail(readMedia)?.let(SessionReport::boundMediaDetails),
             VideoDelivery(receivedFrames, decodedFrames, submissions.takeUnless { directOutput }, submissions.takeIf { directOutput })
                 .takeIf { receivedFrames != null || decodedFrames != null || submissions != null },
-            health.snapshot().copy(imageMinutes = imagePerformance.finish(), directMinutes = directPerformance.finish()), cloudRegion, sessionVersion)
+            health.snapshot().copy(imageMinutes = imagePerformance.finish(), directMinutes = directPerformance.finish(),
+                nativeLatency = imagePerformance.latency?.snapshot()), cloudRegion, sessionVersion)
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

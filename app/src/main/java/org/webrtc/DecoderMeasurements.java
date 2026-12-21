@@ -4,6 +4,10 @@ import android.os.SystemClock;
 
 /** Measures the same access unit at MediaCodec input and output, even if other units are dropped. */
 public final class DecoderMeasurements {
+  public interface OutputListener { void output(long elapsedNs, long durationNs); }
+  private final OutputListener listener;
+  public DecoderMeasurements() { this(null); }
+  public DecoderMeasurements(OutputListener listener) { this.listener = listener; }
   public static final class Snapshot {
     public final long frames;
     public final long totalNs;
@@ -105,7 +109,10 @@ public final class DecoderMeasurements {
     synchronized Integer output(long ptsUs) {
       long start = pending.take(ptsUs);
       if (start < 0) return null;
-      return measurements.recordDuration(SystemClock.elapsedRealtimeNanos() - start);
+      long now = SystemClock.elapsedRealtimeNanos();
+      Integer duration = measurements.recordDuration(now - start);
+      if (duration != null && measurements.listener != null) measurements.listener.output(now, now - start);
+      return duration;
     }
   }
 

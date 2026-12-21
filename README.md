@@ -455,6 +455,7 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Estatísticas e diagnósticos
 
+- Na TV com **Renderizador Nativo**, pressione **L3 e R3 juntos** no controle principal para marcar um atraso sem abrir o menu. Os dois cliques também chegam ao jogo. O app confirma a marcação na tela e guarda as três últimas no diagnóstico em JSON. Aguarde pelo menos nove segundos entre marcações e quatro segundos antes de encerrar a partida para completar a última janela.
 - Resolução e codec recebidos, FPS decodificados e bitrate.
 - RTT, jitter, perda de pacotes, buffer, descartes e tempo de decodificação.
 - **Painel de atalhos da partida** com ícones e nomes para controle virtual, estatísticas, áudio, vídeo, amigos e configurações. O acesso no celular tem área de toque de pelo menos 48 dp e permanece disponível com o HUD oculto ou toque nativo.

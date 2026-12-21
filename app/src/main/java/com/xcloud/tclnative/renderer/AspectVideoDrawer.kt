@@ -308,6 +308,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         val recorder = imagePerformance
         if (recorder != null) {
             drawStartNs = SystemClock.elapsedRealtimeNanos()
+            recorder.latency?.drawing(drawStartNs)
             gpuTimer.start(drawStartNs, recorder)
         }
         try {

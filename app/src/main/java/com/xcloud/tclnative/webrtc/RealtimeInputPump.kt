@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.touch.TouchRouteTrace
+import com.xcloud.tclnative.diagnostics.NativeLatencyTrace
 import java.nio.ByteBuffer
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
@@ -14,23 +15,38 @@ class GamepadInputBuffer {
     private var neutralPending = false
     internal var dispatchedEdgeNs = Long.MIN_VALUE
         private set
-    private data class Edge(val buttons: Int, var leftTrigger: Float, var rightTrigger: Float, val queuedAtNs: Long)
+    private class Edge(val buttons: Int, var leftTrigger: Float, var rightTrigger: Float, val queuedAtNs: Long,
+                       val eventNs: Long, val button: Boolean, val trigger: Boolean)
+    private var stickNs = -1L
+    private var stickEvent = -1L
+    private var sentStickNs = -1L
+    private var sentStickEvent = -1L
+    private var sentEdge: Edge? = null
     private val edges = ArrayDeque<Edge>()
     private var motionPending=false
     var coalescedEdges = 0L
         private set
     var expiredEdges = 0L
         private set
-    @Synchronized fun update(state: GamepadState, nowNs: Long = System.nanoTime()): Boolean {
-        val edge = state.buttons != latest.buttons || (state.leftTrigger>0)!=(latest.leftTrigger>0) || (state.rightTrigger>0)!=(latest.rightTrigger>0)
-        val motion=state.leftX!=latest.leftX || state.leftY!=latest.leftY || state.rightX!=latest.rightX || state.rightY!=latest.rightY || state.leftTrigger!=latest.leftTrigger || state.rightTrigger!=latest.rightTrigger
+    @Synchronized fun update(state: GamepadState, nowNs: Long = System.nanoTime(), eventNs: Long = -1,
+                             trace: NativeLatencyTrace? = null): Boolean {
+        val button = state.buttons != latest.buttons
+        val trigger = (state.leftTrigger>0)!=(latest.leftTrigger>0) || (state.rightTrigger>0)!=(latest.rightTrigger>0)
+        val edge = button || trigger
+        val stick = state.leftX!=latest.leftX || state.leftY!=latest.leftY || state.rightX!=latest.rightX || state.rightY!=latest.rightY
+        if (stick && trace != null) {
+            if (stickNs >= 0) trace.replaced(nowNs)
+            stickNs = nowNs
+            stickEvent = eventNs
+        }
+        val motion = stick || state.leftTrigger!=latest.leftTrigger || state.rightTrigger!=latest.rightTrigger
         motionPending=motionPending || motion
         // Strength changes within the same held press are analog motion, not a replay queue.
-        if(state.leftTrigger>0 && latest.leftTrigger>0) {
+        if(edges.isNotEmpty() && state.leftTrigger>0 && latest.leftTrigger>0 && state.leftTrigger != latest.leftTrigger) {
             val pending=edges.descendingIterator()
             while(pending.hasNext()) { val e=pending.next(); if(e.leftTrigger==0f) break; e.leftTrigger=state.leftTrigger }
         }
-        if(state.rightTrigger>0 && latest.rightTrigger>0) {
+        if(edges.isNotEmpty() && state.rightTrigger>0 && latest.rightTrigger>0 && state.rightTrigger != latest.rightTrigger) {
             val pending=edges.descendingIterator()
             while(pending.hasNext()) { val e=pending.next(); if(e.rightTrigger==0f) break; e.rightTrigger=state.rightTrigger }
         }
@@ -40,10 +56,13 @@ class GamepadInputBuffer {
                 edges.removeFirst()
                 coalescedEdges++
             }
-            edges.addLast(Edge(state.buttons,state.leftTrigger,state.rightTrigger,nowNs))
+            edges.addLast(Edge(state.buttons,state.leftTrigger,state.rightTrigger,nowNs,eventNs,button,trigger))
         }
         return edge || motion
     }
+    // Also check the latest state: a stale edge may have expired while the
+    // previous (different) report was still on the wire.
+    @Synchronized fun isRefresh(previous: GamepadState?) = !hasUrgent() && latest == previous
     @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
     @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
 
@@ -63,6 +82,8 @@ class GamepadInputBuffer {
 
     private fun takeNext(nowNs: Long): GamepadState {
         dispatchedEdgeNs = Long.MIN_VALUE
+        sentEdge = null
+        sentStickNs = -1
         if (neutralPending) {
             neutralPending = false
             dispatched = neutral
@@ -70,12 +91,22 @@ class GamepadInputBuffer {
         }
         motionPending=false
         if (edges.isNotEmpty()) expireEdges(nowNs)
+        sentStickNs = stickNs
+        sentStickEvent = stickEvent
+        stickNs = -1
         val edge = edges.pollFirst()
+        sentEdge = edge
         dispatched = if (edge == null) latest else {
             dispatchedEdgeNs = edge.queuedAtNs
             latest.copy(buttons=edge.buttons,leftTrigger=edge.leftTrigger,rightTrigger=edge.rightTrigger)
         }
         return dispatched
+    }
+    // Only the sending thread touches the dispatched fields. A concurrent
+    // update while send() is in JNI belongs to the next packet.
+    internal fun accepted(trace: NativeLatencyTrace, ns: Long) {
+        sentEdge?.let { trace.accepted(ns, it.queuedAtNs, it.eventNs, it.button, it.trigger, false) }
+        if (sentStickNs >= 0) trace.accepted(ns, sentStickNs, sentStickEvent, false, false, true)
     }
     @Synchronized fun expireEdges(nowNs: Long) {
         while (edges.peekFirst()?.let { nowNs - it.queuedAtNs > MAX_EDGE_AGE_NS } == true) {
@@ -87,6 +118,7 @@ class GamepadInputBuffer {
     @Synchronized fun discardBacklog() {
         coalescedEdges += edges.size
         edges.clear()
+        stickNs = -1
         motionPending=false
     }
 
@@ -124,7 +156,9 @@ internal class RealtimeInputPump(
     private val idleReports: Boolean = false,
     private val initializeTouchSlot: Boolean = false,
     private val clockNs: () -> Long = System::nanoTime,
-    private val tryIdleGamepadCadence: Boolean = false
+    private val tryIdleGamepadCadence: Boolean = false,
+    private val responsivePad: Boolean = false,
+    private val latency: NativeLatencyTrace? = null
 ) {
     init { require(inputHz in 60..INPUT_HZ) }
     private val running = AtomicBoolean(false)
@@ -151,13 +185,13 @@ internal class RealtimeInputPump(
 
     @Volatile var metrics = InputMetrics()
         private set
-    fun update(state: GamepadState, index: Int = 0, officialTouch: Boolean = false) {
+    fun update(state: GamepadState, index: Int = 0, officialTouch: Boolean = false, eventNs: Long = -1) {
         require(index in 0..3)
         synchronized(lock) {
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
             revisions[index]++;retireAfterNeutral.remove(index)
-            active.add(index); if (buffers[index].update(state, clockNs())) thread?.let(LockSupport::unpark)
+            active.add(index); if (buffers[index].update(state, clockNs(), eventNs, latency)) thread?.let(LockSupport::unpark)
         }
     }
     fun desktopKey(key: NativeKey) { desktop.key(key);thread?.let(LockSupport::unpark) }
@@ -227,6 +261,7 @@ internal class RealtimeInputPump(
                 var maxDelay = 0.0
                 var windowStarted = started
                 var backpressured = false
+                var fastRetries = 0
                 val writer = GamepadPacket.Writer()
                 val states = HashMap<Int, GamepadState>(4)
                 val retirementRevisions = LongArray(4)
@@ -277,14 +312,30 @@ internal class RealtimeInputPump(
                     // Arm before sampling to cover a drain racing the JNI call.
                     amountChanged = false
                     watchingDrain = true
+                    val queryStart = if (latency != null) clockNs() else 0L
                     queued = bufferedAmount()
+                    val queried = if (latency != null) clockNs() else 0L
                     polls++
                     if (!running.get()) break
                     var idleCadence = false
                     val gamepadBytes=synchronized(lock) { if(active.isEmpty()) 0 else 1+23*active.size }
                     val contactCount=if(dimensions == null) 0 else touch.nextCount()
                     val maximum=maxOf(MAX_BUFFERED_BYTES,2L*(14+gamepadBytes+(if(contactCount==0) 0 else 2+20*contactCount)))
-                    if (queued >= maximum) {
+                    // On the TV pad path, keep the second report available for
+                    // fresh input. A redundant report must not queue ahead of a
+                    // new movement or release. Never consume an edge to decide.
+                    val padOnly = responsivePad && dimensions == null && gamepadBytes > 0
+                    val deferRefresh = padOnly && queued in 1 until maximum && !desktop.pending() &&
+                        synchronized(lock) {
+                            retireAfterNeutral.isEmpty() && officialTouchSlots == 0 &&
+                                states.size == active.size && active.all { buffers[it].isRefresh(states[it]) }
+                        }
+                    latency?.poll(queried, (now - deadline).coerceAtLeast(0), queried - queryStart,
+                        queued, queued >= maximum, deferRefresh)
+                    if (deferRefresh) {
+                        watchingDrain = false
+                        backpressured = false
+                    } else if (queued >= maximum) {
                         backpressured=true
                         skipped++
                         synchronized(lock) { active.forEach { buffers[it].expireEdges(now) } }
@@ -327,14 +378,19 @@ internal class RealtimeInputPump(
                             (now - started) / 1_000_000.0,pointers,dimensions?.width ?: 1,dimensions?.height ?: 1,
                             desktopFrames.first,desktopFrames.second,touchSlots) else null
                         val packetSize = packet?.remaining() ?: 0
+                        val sendAt = if (latency != null) clockNs() else 0L
                         if (packet!=null && !send(packet)) {
                             if (running.get()) onFailure()
                             break
                         }
                         if(packet!=null) {
                             if (resumedEarly) earlyDrainSends++
+                            val acceptedAt = if (edgeMask != 0 || latency != null) clockNs() else 0L
+                            if (latency != null) {
+                                latency.sent(acceptedAt, acceptedAt - sendAt)
+                                for (index in buffers.indices) if (index in states) buffers[index].accepted(latency, acceptedAt)
+                            }
                             if (edgeMask != 0) {
-                                val acceptedAt = clockNs()
                                 for (index in buffers.indices) {
                                     if (edgeMask and (1 shl index) == 0) continue
                                     val age = (acceptedAt - edgeTimes[index]).coerceAtLeast(0L)
@@ -396,8 +452,20 @@ internal class RealtimeInputPump(
                     }
                     if (endsDelayWindow) { maxDelay = 0.0; windowStarted = now }
                     // An urgent state always resumes the regular schedule from a longer idle wait.
-                    val interval = if (idleCadence) idlePeriod else period
-                    deadline = if (now >= deadline) now + interval else minOf(deadline, now + interval)
+                    // Some SCTP implementations coalesce drain notifications.
+                    // Shorten only the first five waits for a blocked command.
+                    if (!backpressured) fastRetries = 0
+                    val retry = padOnly && backpressured && fastRetries < 5 &&
+                        synchronized(lock) { active.any { buffers[it].hasUrgent() } }
+                    val interval = when {
+                        retry -> if (fastRetries++ < 2) 1_000_000L else 2_000_000L
+                        idleCadence -> idlePeriod
+                        else -> period
+                    }
+                    // A successful early report already refreshed the full pad.
+                    // Pending work still bypasses this deadline on every loop.
+                    deadline = if (now >= deadline || (padOnly && !backpressured && !deferRefresh))
+                        now + interval else minOf(deadline, now + interval)
                 }
             } catch (error: Exception) {
                 if (running.get()) onFailure()
