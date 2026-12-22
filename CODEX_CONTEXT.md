@@ -4,6 +4,7 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 ## Tratamento de imagem e apresentação na TV
 
+- Nos perfis de cinema SDR, a proximidade do canal mais claro ao branco limita o aquecimento. Manter a separação dos tons médios e atenuar menos as cores de letreiros. Os testes cobrem rampas neutras e cores saturadas. Em TV física, comparar cenas noturnas com luzes pontuais e neve à luz do dia.
 - No caminho espacial de cinco amostras, reutilizar a luminância na proteção de detalhes e nos limites da nitidez. Os perfis de cinema recuperam o tom quente e a curva de sombras, com proteção para superfícies frias. Testar a reconstrução com movimento e compressão, inclusive sem desfoque na origem. Comparar os controles parciais e máximos, a transição entre cenas e a cadência prolongada em 1080p em aparelho físico. Custos do compilador gráfico e comparações fora da tela não confirmam 60 FPS no painel.
 - Na Saída direta, uma fase incoerente do relógio exige cautela por mais 15 ciclos. Para iniciar uma sequência de ajustes, verificar se a liberação anterior perdeu o ciclo anterior mesmo com a margem confirmada pelo codec e a tolerância das notificações. Os testes cobrem deriva lenta e alternância persistente. A janela do menu abre opaca sobre o vídeo, sem escurecer o fundo. Conferir no aparelho o primeiro desenho em ambos os modos e a resposta ao controle durante a correção de cadência.
 

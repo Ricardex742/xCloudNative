@@ -175,6 +175,10 @@ for mask in (16,48,31,63,80):
             verify(r>g>b and 15<=r-b<=17,"Cinema should retain warm neutral midtones without tinting white")
             verify(all(0<=r-b<=17 for r,b in zip(values,pixels[2:1024:4])),
                    "Warm grade must fade toward both endpoints")
+            # Warm middle gray should not give near-white lamps a yellow cast.
+            for i in (240, 246, 250):
+                white=pixels[i*4:i*4+3]
+                verify(max(white)-min(white)<=2, f"Tint on neutral highlight at {i}: {white}")
             if cinema==1.:
                 bright_room=values
                 def luma(index):
@@ -220,6 +224,17 @@ for cinema in (1.,2.):
                  dict(finish_image=1,tone_amount=1.,sharpness=1.,cinema=cinema))
         verify(out[2]-out[0]>=(b-r)*.65 and out[2]>out[1]>out[0],
                f"Cool surface lost its blue tint at {cinema}: {out[:3]}")
+# High-chroma signage must stay distinct from a dark background without
+# driving individual channels into clipping or swapping the hue order.
+for color in ((230,26,56),(18,52,208),(7,196,201)):
+    swatch=texture([*color,255]*256,16,16)
+    for cinema in (1.,2.):
+        neon=draw(grade_programs[0],{"rgb_tex":swatch},16,16,
+                  dict(finish_image=1,tone_amount=1.,sharpness=1.,cinema=cinema))[:3]
+        verify(0<min(neon) and max(neon)<255 and max(neon)-min(neon)>=.92*(max(color)-min(color)),
+               f"Color lost on neon swatch {color} at {cinema}: {neon}")
+        verify(sorted(range(3),key=color.__getitem__)==sorted(range(3),key=neon.__getitem__),
+               f"Hue order changed on {color} at {cinema}: {neon}")
 # Use exactly the same saturated input for each profile. A chroma guard must not
 # inadvertently turn off the luminance curves, even with simple sharpening at 100%.
 for color in ((244, 140, 12), (245, 18, 140), (32, 125, 242)):

@@ -207,9 +207,6 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // A shared chroma scale maintains hue. Leave already saturated primaries alone.
  float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
  float spread=high-low;
- // Roll off shifts toward a channel boundary over the last eight
- // RGB codes, while allowing shadow lift to move away from black.
- float edge=min(1.,32.*min(low,1.-high));
  float headroom=clamp((1.-spread)*14.,0.,1.);
  // Keep saturated highlights colorful instead of lifting them toward white.
  if(cinema==0.) change*=1.-.72*clamp(3.36*spread-1.86,0.,1.);
@@ -225,12 +222,15 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // Warm neutral midtones. Ease off on blue-gray surfaces so steel and
   // snow stay cool. Fade the tint at both ends of the luma scale.
   float cool=clamp((rgb.b-rgb.r)*17.-.27,0.,1.);
-  float warmth=edge*target*(1.-target)*clamp((.42-spread)*3.,0.,1.)*(1.-.62*cool);
+  // Keep lamps and white lettering neutral before the brightest channel clips.
+  float whiteRoom=min(1.,7.*(1.-high));
+  float warmth=whiteRoom*target*(1.-target)*clamp((.42-spread)*3.,0.,1.)*(1.-.62*cool);
   pivot+=vec3(.096,-.012,-.165)*warmth;
   #ifndef TV_AXIS_PEAK
   float chromaWeight=.045*scene.b;
   #endif
-  chromaGain=mix(.145,-.092,clamp(2.24*spread-.55,0.,1.))-chromaWeight;
+  // Preserve the mid-chroma slope, ease off less on colored light sources.
+  chromaGain=mix(.145,-.067,clamp(2.5*spread-.615,0.,1.))-chromaWeight;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
