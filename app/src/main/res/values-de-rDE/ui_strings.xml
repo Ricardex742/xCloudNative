@@ -1754,5 +1754,5 @@
     <string name="ui_a9b4fc74a3144e87" formatted="false" tools:ignore="UnusedResources">"Latenzmarkierung"</string>
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"Erste Taste"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"Zweite Taste"</string>
-    <string name="ui_8118bff0f6c30c69" formatted="false" tools:ignore="UnusedResources">"Drücke beim nativen Renderer beide Tasten am Hauptcontroller gleichzeitig. Beide Eingaben erreichen das Spiel. Wähle eine Kombination, die das Spiel nicht verwendet."</string>
+    <string name="ui_1aff1c76cf22ba5e" formatted="false" tools:ignore="UnusedResources">"Drücke beim nativen Renderer beide Tasten am Hauptcontroller gleichzeitig. Beide Eingaben erreichen das Spiel. Wähle eine Kombination, die das Spiel nicht verwendet."</string>
 </resources>

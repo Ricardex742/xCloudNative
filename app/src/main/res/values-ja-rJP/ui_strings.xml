@@ -1754,5 +1754,5 @@
     <string name="ui_a9b4fc74a3144e87" formatted="false" tools:ignore="UnusedResources">"遅延マーカー"</string>
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"1つ目のボタン"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"2つ目のボタン"</string>
-    <string name="ui_8118bff0f6c30c69" formatted="false" tools:ignore="UnusedResources">"ネイティブレンダラーで、メインコントローラーの両ボタンを同時に押します。両方の入力がゲームに送られるため、ゲームで使わない組み合わせを選んでください。"</string>
+    <string name="ui_1aff1c76cf22ba5e" formatted="false" tools:ignore="UnusedResources">"ネイティブレンダラーで、メインコントローラーの両ボタンを同時に押します。両方の入力がゲームに送られるため、ゲームで使わない組み合わせを選んでください。"</string>
 </resources>
