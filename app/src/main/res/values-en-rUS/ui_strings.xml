@@ -1751,4 +1751,8 @@
     <string name="ui_f88678a3b0b84003" formatted="false" tools:ignore="UnusedResources">"Could not copy diagnostics."</string>
     <string name="ui_d1ed78994e1c97a0" formatted="false" tools:ignore="UnusedResources">"Requested profile: {0}"</string>
     <string name="ui_396c9d2e7fa1d64f" formatted="false" tools:ignore="UnusedResources">"Profile changes"</string>
+    <string name="ui_a9b4fc74a3144e87" formatted="false" tools:ignore="UnusedResources">"Lag marker"</string>
+    <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"First button"</string>
+    <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"Second button"</string>
+    <string name="ui_8118bff0f6c30c69" formatted="false" tools:ignore="UnusedResources">"With the Native renderer, press both buttons together on the primary controller. Both inputs reach the game. Choose a combination the game does not use."</string>
 </resources>

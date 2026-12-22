@@ -1,6 +1,8 @@
 package com.xcloud.tclnative
 
 import com.xcloud.tclnative.diagnostics.NativeLatencyTrace
+import com.xcloud.tclnative.settings.MarkerButton
+import com.xcloud.tclnative.settings.MarkerShortcut
 import com.xcloud.tclnative.diagnostics.SessionHealth
 import com.xcloud.tclnative.webrtc.GamepadInputBuffer
 import com.xcloud.tclnative.webrtc.GamepadState
@@ -45,6 +47,39 @@ class NativeLatencyTraceTest {
         assertFalse(saved.json().toString().contains("extra"))
         assertEquals(7201, saved.json().getJSONObject("total").getJSONArray("rendererWait").getInt(0))
         assertNull(SessionHealth.read(JSONObject()).nativeLatency)
+    }
+
+    @Test fun markerCanBeDisabledAndChangedLiveWithoutErasingHistoryOrFiringOnHeldKeys() {
+        val t = trace()
+        t.track(start, true)
+        assertTrue(t.buttons(0xc000) { start })
+        val chord = MarkerShortcut(false, MarkerButton.LB, MarkerButton.Y)
+        t.configureMarker(chord, 0)
+        assertFalse(t.buttons(0xffff) { error("disabled shortcut must not read the clock") })
+        val next = chord.copy(enabled = true)
+        t.configureMarker(next, next.mask)
+        assertFalse(t.buttons(next.mask) { error("held when enabled") })
+        assertFalse(t.buttons(0xc000) { error("old shortcut") })
+        assertFalse(t.buttons(MarkerButton.Y.bit) { error("only one button") })
+        assertTrue(t.buttons(next.mask) { start + 10_000_000_000 })
+        assertFalse(t.buttons(next.mask) { error("held after marking") })
+        assertEquals(listOf(0L, 10_000L), t.snapshot()!!.marksMs)
+    }
+
+    @Test fun eachOfTheTwentyEightPairsNeedsBothButtonsInEitherOrder() {
+        val masks = mutableSetOf<Int>()
+        for (a in MarkerButton.entries) for (b in MarkerButton.entries) {
+            if (a == b) continue
+            val t = trace()
+            val value = MarkerShortcut(true, a, b)
+            masks.add(value.mask)
+            t.configureMarker(value, 0)
+            assertFalse(t.buttons(a.bit) { start })
+            assertTrue(t.buttons(a.bit or b.bit) { start })
+            assertFalse(t.buttons(b.bit) { start })
+            assertTrue(t.buttons(b.bit or a.bit) { start + 9_000_000_000 })
+        }
+        assertEquals(28, masks.size)
     }
 
     @Test fun countsQueueDelayForAcceptedTransitionsAndOnlyTheLatestStickSample() {

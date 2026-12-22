@@ -134,9 +134,11 @@ class TreatmentShaderSpecializationTest {
             for (mode in 1..3) {
                 val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)
                 val native=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,1f)
-                val peak=TreatmentShaderDrawer.profileMask(native,options,1f,0f,0f)
+                val peak=TreatmentShaderDrawer.tvMask(TreatmentShaderDrawer.profileMask(native,options,1f,0f,0f))
                 val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,peak),kind,peak)
                 assertTrue(fragment.contains("#define TV_PEAK_PROFILE"))
+                assertFalse(fragment.contains("#define TV_FLAT_SKIP"))
+                assertEquals(mode!=1,fragment.contains("#define TV_SHARED_CINEMA"))
                 File(folder,"combo-${kind.name.lowercase()}-$mode.frag").writeText(fragment)
             }
             for (mode in 0..3) for (level in listOf(0,50,100)) for (detail in listOf(false,true)) {
@@ -147,13 +149,14 @@ class TreatmentShaderSpecializationTest {
                 assertEquals(level!=0,mask and TreatmentShaderDrawer.NATIVE != 0)
                 File(folder,"native-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(mask))
                 assertEquals(mode!=0 && level==100 && !detail,mask and TreatmentShaderDrawer.FULL_SHARPNESS != 0)
-                val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask)
+                val nativeKey=TreatmentShaderDrawer.tvMask(mask)
+                val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,nativeKey),kind,nativeKey)
                 File(folder,"native-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(fragment)
                 val compact = TreatmentShaderDrawer.economyMask(mask, true)
                 assertEquals(mask,TreatmentShaderDrawer.economyMask(mask,false))
                 if (base==16 && level>0) {
                     assertNotEquals(compact,mask)
-                    val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,compact)
+                    val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,TreatmentShaderDrawer.tvMask(compact))
                     assertTrue(fast.contains("#define TV_ECONOMY"))
                     assertFalse(fast.contains("#define TV_QUAD"))
                     assertTrue(fast.contains("#define SPATIAL_PRECISION mediump"))

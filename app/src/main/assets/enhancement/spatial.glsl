@@ -72,6 +72,9 @@ uniform float tone_amount;
 #endif
 #ifdef TV_CINEMA
 const float cinema=TV_CINEMA;
+#ifdef TV_SHARED_CINEMA
+uniform float night;
+#endif
 #else
 uniform float cinema;
 #endif
@@ -107,7 +110,9 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
  #endif
  float film=min(cinema,1.);
+ #ifndef TV_SHARED_CINEMA
  float night=max(cinema-1.,0.);
+ #endif
  float curve;
  if(cinema>0.){
   #ifdef TV_VERTEX_SCENE

@@ -28,6 +28,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     void rcas(Fsr1Plan plan,int x,int y,float strength,float saturation);
     void end();
     void releaseTargets();
+    default String nativeStatus() { return ""; }
     default String finishStatus() { return ""; }
     void release();
   }
@@ -217,6 +218,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     return "AMD FSR 1.0.2: "+status+dimensions+" | "+finishingLabel()+" "+sharpness+"%"+
         (simpleSharpness>0?" + nitidez simples "+simpleSharpness+"%":"")+
         (directRejected?" | caminho direto recusado; compatibilidade nesta sessão":"")+
+        (!dimensions.isEmpty() && p.nativeRcas && p.directInput ? backend.nativeStatus() : "")+
         (!dimensions.isEmpty() && !p.nativeRcas && !p.easuOnly ? backend.finishStatus() : "")+timing;
   }
   private String finishingLabel() { return finishingMode==2?"USM luminância":finishingMode==1?"RCAS adaptativo":"RCAS"; }
@@ -272,8 +274,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static boolean combinedFinish(Fsr1Plan p,int mode,float adaptive,float simple) {
     return !p.nativeRcas && !p.easuOnly && mode==1 && adaptive>0 && simple>0;
   }
-  static String tvRcasShader(String source, Input kind) {
-    return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,kind == Input.OES);
+  static String tvRcasShader(String source) {
+    // Use the same symmetric cross on decoder and RGB frames. Fixed offsets
+    // avoid the per-pixel derivative check and conditional fallback texture reads.
+    return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,false);
   }
   static String directShader(String source,Input kind) {
     if(kind==null) return source;
@@ -323,7 +327,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
     Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean tvFinish) {
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      if (nativeLuma) fragment = tvFinish ? tvRcasShader(fragment,direct) : TvNativeShader.fragment(fragment,false);
+      if (nativeLuma) fragment = tvFinish ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
       GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
         position=s.getAttribLocation("in_pos");
@@ -475,12 +479,16 @@ public final class Fsr1Drawer implements FsrUpscaler {
       setEasu(pass,p,x,y);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct EASU");
     }
+    private volatile String directFinish="";
+    @Override public String nativeStatus() { return directFinish; }
     @Override public void rcasDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
       Pass pass=rcasPass(kind,p,x,y);
       startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
+      if (television) directFinish=pass.manualWeight!=null ? " | RCAS_TV_CROSS" :
+          nativeRejected ? " | RCAS_TV_FALLBACK" : " | RCAS_DIRECT";
     }
     private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y) {
       // Direct RCAS runs at 1:1. Use the fused luma finish only on full-screen

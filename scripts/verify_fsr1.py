@@ -381,7 +381,9 @@ for kind in ("rgb","oes"):
     code=(generated/f"fsr1-tv-{kind}.frag").read_text()
     mobile=(generated/f"fsr1-mobile-{kind}.frag").read_text()
     compact=(generated/f"fsr1-compact-{kind}.frag").read_text()
-    compact_programs[kind]=[program(compact),program(compact.replace("#define TV_QUAD 1",""))]
+    quad=(generated/f"fsr1-quad-{kind}.frag").read_text()
+    assert "#define TV_QUAD 1" in quad and "#define TV_QUAD 1" not in compact
+    compact_programs[kind]=[program(compact),program(quad)]
     for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
                     "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
                     "source_origin source_step_x source_step_y").split():
@@ -406,9 +408,9 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
                           source_target=target,source_matrix=matrix)
                 ref=draw(direct_programs[kind]["rcas"],source,cw,ch,cw,ch,**args)
                 # The fused TV finish has its own bounded luma response. Verify
-                # that quad reuse and its explicit-tap fallback are equivalent.
-                fused,explicit=(draw(shader,source,cw,ch,cw,ch,**args) for shader in compact_programs[kind])
-                assert max(abs(a-b) for a,b in zip(fused,explicit))<=1,(kind,pattern,amount,matrix)
+                # the production cross against the derivative implementation.
+                fused,reused=(draw(shader,source,cw,ch,cw,ch,**args) for shader in compact_programs[kind])
+                assert max(abs(a-b) for a,b in zip(fused,reused))<=1,(kind,pattern,amount,matrix)
                 if pattern.startswith("flat"):
                     assert fused==ref,(kind,pattern)
                 checks+=1

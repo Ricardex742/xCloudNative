@@ -13,6 +13,16 @@ import org.robolectric.annotation.Config
 @Config(sdk=[28])
 class CustomStatisticsTest {
     private val app get()=RuntimeEnvironment.getApplication()
+    @Test fun invalidMarkerButtonsRestoreTheDefaultPairWithoutReactivatingTheShortcut() {
+        val prefs = app.getSharedPreferences("stream_statistics", 0)
+        val store = StatisticsSettingsStore(app)
+        assertEquals(MarkerShortcut(), store.readMarker())
+        for (second in listOf("LB", "unknown")) {
+            prefs.edit().putBoolean("marker_enabled", false).putString("marker_first", "LB")
+                .putString("marker_second", second).apply()
+            assertEquals(MarkerShortcut(enabled = false), store.readMarker())
+        }
+    }
     @Test fun defaultShowsOnlyTheThreeRequestedMeasurements() {
         UiText.apply(app,AppLanguage.PORTUGUESE)
         val readouts = CustomStatistics.readouts(StreamMetrics(width=1280,height=720,fps=59.0,rttMs=43.0,bitrateMbps=5.5,codec="H264 Main",decodeMs=11.0),

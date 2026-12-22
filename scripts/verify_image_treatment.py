@@ -271,7 +271,7 @@ def verify_native_tv():
                 for mat,key in zip((IDENTITY,flip),keys):
                     for auto in (0.,.2,.6):
                         params=dict(finish_image=1,use_scene=1,sharpness=1.,auto_filter=auto,
-                                    cinema=float(mode-1),tone_amount=1.,sharpen_mode=0)
+                                    cinema=float(mode-1),night=float(mode==3),tone_amount=1.,sharpen_mode=0)
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,
@@ -287,7 +287,7 @@ def verify_native_tv():
                     phone=program(mobile,vertex=vertex)
                     for mat,key in zip((IDENTITY,flip),keys):
                         params=dict(finish_image=1,use_scene=1,sharpen_mode=0,sharpness=amount/100.,
-                                    input_w=16,input_h=16,cinema=float(mode-1),tone_amount=1.)
+                                    input_w=16,input_h=16,cinema=float(mode-1),night=float(mode==3),tone_amount=1.)
                         expected=draw(reference,{"rgb_tex":rgb,"scene_key":key},23,13,params,matrix=mat)
                         actual=draw(phone,{"tex":source,"scene_key":key},23,13,params,matrix=mat)
                         error=max(abs(a-b) for a,b in zip(actual,expected))
@@ -300,7 +300,7 @@ def verify_native_tv():
                     if base==16 and version!=code and kind=="rgb":
                         # Check every code value during a change of TV budget. The
                         # profile, including color temperature, must stay in place.
-                        params=dict(finish_image=1,sharpness=amount/100.,tone_amount=1.,cinema=float(mode-1))
+                        params=dict(finish_image=1,sharpness=amount/100.,tone_amount=1.,cinema=float(mode-1),night=float(mode==3))
                         ref=draw(reference,{"rgb_tex":ramp_tex},256,4,params,target=ramp_target)
                         low=draw(shader,{"tex":ramp_tex},256,4,params,target=ramp_target)
                         verify(max(abs(a-b) for a,b in zip(ref,low))<=1,"TV budget shifted the tonal curve")
@@ -310,7 +310,7 @@ def verify_native_tv():
                                    f"TV gradient discontinuity {mode}/{amount}/{c}")
                     for mat,key in zip((IDENTITY,flip),keys):
                         params=dict(finish_image=1,use_scene=1,sharpen_mode=0,sharpness=amount/100.,tone_amount=.91,
-                                    cinema=float(mode-1),saturation=1.12,brightness=.03,contrast_adjust=-.07)
+                                    cinema=float(mode-1),night=float(mode==3),saturation=1.12,brightness=.03,contrast_adjust=-.07)
                         expected=draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(shader,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         error=max(abs(a-b) for a,b in zip(actual,expected))
@@ -378,7 +378,7 @@ def verify_display_limit_profiles():
         vertex=(folder/f"native-{mode}.vert").read_text()
         peak=program((folder/f"combo-rgb-{mode}.frag").read_text(),vertex=vertex)
         params=dict(finish_image=1,use_scene=1,sharpness=1.,tone_amount=1.,sharpen_mode=0,
-                    cinema=float(mode-1),auto_filter=.2)
+                    cinema=float(mode-1),night=float(mode==3),auto_filter=.2)
         pair=[]
         for tex in (source,mid):
             actual=sample(peak,"tex",tex,params)

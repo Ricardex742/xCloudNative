@@ -62,6 +62,35 @@ class QuickSettingsNavigationTest {
         close(latest());assertEquals(0,ends)
         click(menu(),"ENCERRAR PARTIDA");click(latest(),"ENCERRAR PARTIDA");assertEquals(1,ends)
     }
+    @Test fun televisionMarkerIsSharedByDiagnosticsAndGameMenuAndSurvivesLayoutReset() {
+        shadowOf(activity.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val store = StatisticsSettingsStore(activity)
+        var changes = 0
+        val menu = PlaybackSettingsPanel(activity, PlaybackSettingsStore(activity), {}, {}, {}, {},
+            statisticsChanged = { changes++ })
+        click(menu.showDiagnostics(), "Marcador de atraso")
+        click(latest(), "Primeiro botão")
+        assertFalse(all(latest().body).filterIsInstance<TextView>().any { it.text.endsWith("R3") })
+        click(latest(), "LB")
+        click(latest(), "Segundo botão")
+        click(latest(), "RB")
+        click(latest(), "Ativado")
+        val disabled = MarkerShortcut(false, MarkerButton.LB, MarkerButton.RB)
+        assertEquals(3, changes)
+        assertEquals(disabled, StatisticsSettingsStore(activity).readMarker())
+        close(latest())
+        store.save(StatisticsSettings())
+        click(StatisticsSettingsPanel(activity, store, { changes++ }).show(), "Marcador de atraso")
+        click(latest(), "Desativado")
+        assertEquals(disabled.copy(enabled = true), store.readMarker())
+        click(latest(), "Primeiro botão")
+        latest().cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, changes)
+        click(latest(), "Restaurar padrão")
+        assertEquals(MarkerShortcut(), store.readMarker())
+        assertEquals(5, changes)
+    }
     @Test fun closeLeavesAllSettingsWhileBackReturnsOneLevelAndRestoresCategoryFocus() {
         val store=PlaybackSettingsStore(activity);val before=store.read();var changes=0;var returned=0
         val panel=PlaybackSettingsPanel(activity,store,{changes++},{},{},{},back={returned++})

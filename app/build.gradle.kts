@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 231
-        versionName = "0.50.63-input-latency"
+        versionCode = 232
+        versionName = "0.50.64-tv-profiles"
     }
 
     signingConfigs {

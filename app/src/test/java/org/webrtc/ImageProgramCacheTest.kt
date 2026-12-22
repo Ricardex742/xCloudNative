@@ -26,7 +26,7 @@ class ImageProgramCacheTest {
         lastFrame.setLong(pipeline,System.nanoTime()-16_666_666L)
     }
 
-    @Test fun sixNativeAndEconomyProgramsStaySeparateAndAreReleasedWithTheirOwner() {
+    @Test fun cinemaSwitchesInPlaceAndKeepsNativeAndEconomyProgramsSeparate() {
         val filter = TreatmentShaderDrawer(context,true)
         val known = mutableSetOf<Int>()
         repeat(10) { cycle ->
@@ -34,12 +34,14 @@ class ImageProgramCacheTest {
                 filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,100,false),100,100,0,100,true)
                 filter.setEconomyFinish(eco)
                 filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
-                if (cycle == 0) assertTrue(known.add(Gl.currentProgram))
+                if (tone != 1) assertEquals((tone-2).toFloat(),Gl.floats.getValue(Gl.currentProgram to "night"),0f)
+                if (cycle == 0 && tone != 3) assertTrue(known.add(Gl.currentProgram))
                 else assertTrue(Gl.currentProgram in known)
             }
         }
-        assertEquals(6,known.size)
-        assertTrue(filter.diagnostics("test").contains("misses=6 reuses=54"))
+        assertTrue(filter.diagnostics("test").contains("last=OES/native/cinema/economy"))
+        assertEquals(4,known.size)
+        assertTrue(filter.diagnostics("test").contains("misses=4 reuses=36"))
         filter.trim()
         assertEquals(setOf(Gl.currentProgram),Gl.programs)
         filter.release()
@@ -64,7 +66,7 @@ class ImageProgramCacheTest {
         assertTrue("step_y" in Gl.writes)
         assertFalse("step_x" in Gl.writes)
         assertEquals(.85f,Gl.floats.getValue(hdr to "tone_amount"),.0001f)
-        val dark = draw(3)
+        val dark = draw(3,rgb=true)
         assertEquals(setOf(hdr,generated,dark),Gl.programs)
         assertNotEquals(bright,draw(2))
         assertFalse(generated in Gl.programs)

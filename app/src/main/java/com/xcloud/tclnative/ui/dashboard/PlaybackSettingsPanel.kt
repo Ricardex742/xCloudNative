@@ -582,6 +582,9 @@ class PlaybackSettingsPanel(
             settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Estatísticas durante a partida")) {
                 StatisticsSettingsPanel(context,StatisticsSettingsStore(context),statisticsChanged,back={ showDiagnostics() }).show()
             },
+            if (television) settingAction(ConsoleGlyph.CONTROLLER, UiText.text("Marcador de atraso")) {
+                LatencyMarkerPanel(context, StatisticsSettingsStore(context), statisticsChanged) { showDiagnostics() }.show()
+            } else null,
             settingAction(ConsoleGlyph.DIAGNOSTICS,UiText.text("Diagnóstico pós-partida: {0}",UiText.nested(if(value.sessionReport) UiText.text("Ativado") else UiText.text("Desativado")))) {
                 choices(UiText.text("Diagnóstico pós-partida"),UiText.text("Guarda o último resumo local. As estatísticas da partida continuam ocultas até você ativá-las."),
                     listOf(UiText.text("Ativado — abrir ao sair do jogo") to value.sessionReport,UiText.text("Desativado — consultar nas configurações") to !value.sessionReport)) {

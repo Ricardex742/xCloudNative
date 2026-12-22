@@ -4617,6 +4617,7 @@ open class MainActivity : Activity() {
     }
     private fun refreshStatisticsSettings() {
         statisticsSettings=statisticsStore.read();statistics.configure(statisticsSettings.detailed)
+        reportTracker?.imagePerformance?.latency?.configureMarker(statisticsStore.readMarker(), controllers.physical(0).buttons)
         renderStatistics()
     }
     private fun renderStatistics() {

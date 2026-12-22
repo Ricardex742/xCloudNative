@@ -9,7 +9,7 @@ class StatisticsSettingsPanel(private val context: Context,private val store: St
                               private val changed: () -> Unit={},private val back: () -> Unit={}) {
     fun show(): ConsoleDialog {
         val value=store.read()
-        return settingsMenu(context,UiText.text("Estatísticas durante a partida"),ConsoleGlyph.DIAGNOSTICS,listOf(
+        return settingsMenu(context,UiText.text("Estatísticas durante a partida"),ConsoleGlyph.DIAGNOSTICS,listOfNotNull(
             ConsoleAction(UiText.text("Modo: {0}",UiText.nested(mode(value.detailed)))) {
                 choose(UiText.text("Modo das estatísticas"),listOf(mode(false),mode(true)),if(value.detailed) 1 else 0) { save(value.copy(detailed=it==1)) }
             },
@@ -25,6 +25,9 @@ class StatisticsSettingsPanel(private val context: Context,private val store: St
                 val levels=listOf(0,30,50,70,90,100)
                 choose(UiText.text("Opacidade do fundo"),levels.map { "$it%" },levels.indexOf(value.background)) { save(value.copy(background=levels[it])) }
             },
+            if (DevicePlatform.read(context).television) ConsoleAction(UiText.text("Marcador de atraso")) {
+                LatencyMarkerPanel(context, store, changed) { show() }.show()
+            } else null,
             ConsoleAction(UiText.text("Restaurar padrão")) { save(StatisticsSettings());show() }
         ),back=back)
     }

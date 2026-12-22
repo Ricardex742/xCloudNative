@@ -28,6 +28,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static final int GRADE_ONLY = 1 << 14;
   static final int LIGHT_RCAS = 1 << 15;
   private static final int LAB_FINISH=1 << 16, LAB_HISTORY=1 << 17;
+  private static final int SHARED_CINEMA=1 << 18;
   private final Context context;
   private String labSource;
   private final boolean television;
@@ -38,6 +39,15 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // Only native-grid single-pass curves with simple sharpening. Never replace
     // a manual operation, a wide detail pass, or the no-sharpness single read.
     return enabled && (mask & (NATIVE|SIMPLE|48)) == (NATIVE|SIMPLE|16) ? mask|ECONOMY : mask;
+  }
+  // Both cinema grades have the same samples and exposure. Keep a single
+  // linked program per input and quality level, with night as a draw uniform.
+  static int tvMask(int mask) {
+    int required=NATIVE|SIMPLE|16;
+    int tone=(mask >> TONE_SHIFT)&3;
+    if ((mask & (required|32))!=required ||
+        (tone!=TreatmentOptions.TONE_CINEMA_BRIGHT && tone!=TreatmentOptions.TONE_CINEMA_DARK)) return mask;
+    return (mask & ~(3<<TONE_SHIFT)) | (TreatmentOptions.TONE_CINEMA_BRIGHT<<TONE_SHIFT) | SHARED_CINEMA;
   }
   // The comparison reference only requires its current program.
   public TreatmentShaderDrawer(Context context) { this(context,false,1); }
@@ -118,10 +128,11 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       prefix += "#define LIGHT_RCAS 1\n";
       if (reuseQuad) prefix += "#define TV_FLAT_SKIP 1\n";
     }
-    if (reuseQuad && (mask & (SIMPLE|ECONOMY|48)) == (SIMPLE|16)) {
-      prefix += "#define TV_FLAT_SKIP 1\n";
-      if (type == GlGenericDrawer.ShaderType.OES) prefix += "#define TV_EXTERNAL_EDGE 1\n";
-    }
+    // The simple residual is already zero on flat pixels. Four RGB equality
+    // checks here would branch for each fragment in the full-screen pass.
+    if (reuseQuad && (mask & (SIMPLE|ECONOMY|48)) == (SIMPLE|16) && type == GlGenericDrawer.ShaderType.OES)
+      prefix += "#define TV_EXTERNAL_EDGE 1\n";
+    if ((mask & SHARED_CINEMA) != 0) prefix += "#define TV_SHARED_CINEMA 1\n";
     // The economy variant runs only after a sustained local deficit on a
     // native-grid TV. Allow half-float color ALU but never round video coordinates.
     if ((mask & ECONOMY) != 0) prefix += "#define TV_ECONOMY 1\n#define SPATIAL_PRECISION mediump\n";
@@ -140,6 +151,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     final ShaderType input;
     final boolean specialized, nativeGrid;
     final String code;
+    volatile String route="pending";
 
     Variant(Parameters parameters, String code, ShaderType input, int features, boolean specialized, boolean nativeGrid) {
       super(Fsr1Drawer.copyVertexShader(),code,parameters);
@@ -153,12 +165,18 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     @Override GlShader createShader(ShaderType type) {
       if (specialized) {
         try {
-          return ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
+          GlShader program=ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
+          route=type+"/"+(nativeGrid?"native":"scaled")+
+              ((features&SHARED_CINEMA)!=0?"/cinema":(features&16)!=0?"/grade":"")+
+              ((features&ECONOMY)!=0?"/economy":(features&PEAK_PROFILE)!=0?"/peak":"");
+          return program;
         } catch (RuntimeException unsupported) {
           // Keep the working generic program for this key if specialization failed.
         }
       }
-      return ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment(code,type,(features&64)!=0));
+      GlShader program=ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),fragment(code,type,(features&64)!=0));
+      route=type+(specialized?"/fallback":"/generic");
+      return program;
     }
   }
 
@@ -176,6 +194,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
+    if(nativeGrid) desired=tvMask(desired);
     boolean optimized=desired!=mask;
     desired|=labMask;
     // The hot case touches only the first entry, with no allocation or keyed map.
@@ -223,8 +242,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     while(size>1) removeLast();
   }
   String diagnostics(String label) {
+    Variant current=variants[0];
     return label+"/resident="+size+" limit="+limit+" misses="+misses+
-        " reuses="+reuses+" evictions="+evictions;
+        " reuses="+reuses+" evictions="+evictions+(current==null?"":" last="+current.route);
   }
   public void configure(TreatmentOptions options,int sharpness,int saturation,int brightness,int contrast,boolean finish) {
     configure(options,sharpness,saturation,brightness,contrast,finish,0);
@@ -344,6 +364,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         f("tone_amount",options.toneIntensity/100f);
         f("cinema",options.tone==TreatmentOptions.TONE_CINEMA_DARK ? 2f :
             options.tone==TreatmentOptions.TONE_CINEMA_BRIGHT ? 1f : 0f);
+        f("night",options.tone==TreatmentOptions.TONE_CINEMA_DARK ? 1f : 0f);
         i("scene_key",3);
         i("use_scene",sceneActive?1:0);
       }

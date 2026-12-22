@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.diagnostics
 
+import com.xcloud.tclnative.settings.MarkerShortcut
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.json.JSONArray
 import org.json.JSONObject
@@ -139,10 +140,18 @@ class NativeLatencyTrace internal constructor() {
     private var sequence = 0L
     private var visible = true
     private var bothDown = false
+    private var markerMask = MarkerShortcut().mask
+
+    // UI thread, like buttons(). Never read preferences in a controller callback.
+    internal fun configureMarker(shortcut: MarkerShortcut, held: Int) {
+        markerMask = shortcut.mask
+        bothDown = markerMask != 0 && held and markerMask == markerMask
+    }
 
     // Primary physical pad only. Observe the chord after forwarding both buttons.
     internal fun buttons(mask: Int, now: () -> Long): Boolean {
-        val both = mask and 0xc000 == 0xc000
+        if (markerMask == 0) return false
+        val both = mask and markerMask == markerMask
         if (bothDown == both) return false
         bothDown = both
         return both && mark(now())

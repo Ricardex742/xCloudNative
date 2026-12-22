@@ -99,9 +99,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
 // Reuse the same luma taps for RCAS, simple sharpening and automatic cleanup.
 vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
               float manual,float automatic) {
-  // With no residual, keep the center. Profile contrast and color still follow.
-  if(all(equal(center,west)) && all(equal(center,east)) &&
-     all(equal(center,north)) && all(equal(center,south))) return center;
+  // Zero residual on uniform pixels already gives zero shift and chroma.
   vec4 taps=vec4(labY(west),labY(east),labY(north),labY(south));
   float lowTap=min(min(taps.x,taps.y),min(taps.z,taps.w));
   float highTap=max(max(taps.x,taps.y),max(taps.z,taps.w));
