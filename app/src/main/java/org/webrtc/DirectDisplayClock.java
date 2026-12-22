@@ -141,6 +141,14 @@ final class DirectDisplayClock {
         Math.abs(slot - prior) > period / 4 ||
         slot - now > MAX_LEAD_NS - TOLERANCE_NS) return 0;
 
+    // A near-steady pair can straddle the previous refresh within the
+    // precision of the feedback. Start a shift only if the prior release
+    // missed that refresh even with the smallest confirmed latch margin.
+    // In a chain its requested timestamp already establishes the slot.
+    long confirmed = Math.max(latch, previousLatch);
+    if (chain == 0 && now - gap < slot - period + TOLERANCE_NS - confirmed)
+      return 0;
+
     // A confirmed gap and a new overlap can be enough for a short burst.
     // With repeated gaps allow a little more uncertainty. If the source has
     // settled ahead of the boundary, stop carrying a one-refresh delay forward.

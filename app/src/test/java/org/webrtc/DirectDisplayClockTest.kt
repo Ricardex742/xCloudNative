@@ -91,6 +91,29 @@ class DirectDisplayClockTest {
         assertEquals(0L,clock.target(start+41*step-100_000L,42,age,0))
     }
 
+    @Test fun subToleranceDriftDoesNotRescheduleAStableSource() {
+        for (delay in listOf(0, 2, 4)) {
+            // Cross a refresh boundary slowly. The two releases can
+            // straddle it within the accuracy of the render callback.
+            val drift = { i: Int ->
+                (i % 60 - 30) * 8_000L + if (i % 2 == 0) 80_000L else -80_000L
+            }
+            val baseline = exercise(period = 0, delay = delay, offset = drift)
+            assertTrue(baseline.first > 0)
+            assertEquals(baseline, exercise(delay = delay, offset = drift))
+        }
+    }
+
+    @Test fun persistentAlternationCanRecoverEvenBelowOneMillisecond() {
+        for (delay in listOf(0, 2, 4)) {
+            val shifts = mutableListOf<Int>()
+            val (conflicts, count) = exercise(delay = delay, jitter = 400_000L, adjustments = shifts)
+            assertTrue("delay=$delay conflicts=$conflicts", conflicts < 90)
+            assertTrue(count > 200)
+            assertTrue(shifts.none { it < 16 })
+        }
+    }
+
     @Test fun earlySteadySourceStopsCarryingThePreviousDelay() {
         for (delay in listOf(0, 2, 4)) {
             val adjusted = mutableListOf<Int>()
