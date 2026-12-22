@@ -489,6 +489,38 @@ class FsrOutputSurfaceTest {
             repeat(12) { sample(60) }
             assertFalse(drawer.temporalUpscale)
             assertFalse(drawer.toneDetail)
+            // Submission cadence alone cannot establish GPU margin.
+            repeat(15) { sample(60) }
+            assertTrue(drawer.economyFinish)
+            val performance = com.xcloud.tclnative.diagnostics.ImagePerformance().apply { begin(0) }
+            owner.imagePerformance = performance
+            fun tick(rate: Long, budgetMs: Long = 10, stream: StreamMetrics = input) {
+                performance.completed(android.os.SystemClock.elapsedRealtimeNanos(), budgetMs * 1_000_000)
+                sample(rate, stream)
+            }
+            repeat(22) { tick(60, 14) }
+            assertTrue(drawer.economyFinish)
+            repeat(22) { tick(30, stream = input.copy(receivedFrames=30, decodedFrames=30)) }
+            assertTrue(drawer.economyFinish)
+            val power = shadowOf(activity.get().getSystemService(android.os.PowerManager::class.java))
+            power.setIsPowerSaveMode(true)
+            repeat(25) { tick(60) }
+            assertTrue(drawer.economyFinish)
+            power.setIsPowerSaveMode(false)
+            repeat(16) { tick(60) }
+            tick(60, stream = input.copy(packetLossPercent=3.0))
+            repeat(16) { tick(60) }
+            assertTrue(drawer.economyFinish)
+            repeat(7) { tick(60) }
+            assertFalse(drawer.economyFinish)
+            assertTrue(drawer.automaticFilter > 0)
+            assertEquals(100, drawer.treatment.simpleSharpness)
+            assertEquals(100, drawer.treatment.toneIntensity)
+            assertTrue(checkNotNull(owner.imageFilterSample).fixed1080p)
+            repeat(6) { tick(37, 23) }
+            assertTrue(drawer.economyFinish)
+            repeat(90) { tick(60) }
+            assertTrue("Repeated retries would oscillate", drawer.economyFinish)
             owner.setImageTreatment(preset.imageTreatment.copy(autoProtect=false))
             owner.setAutomaticFilters(preset)
             repeat(8) { sample(35) }

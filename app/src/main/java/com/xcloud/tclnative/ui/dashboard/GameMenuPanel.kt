@@ -108,8 +108,7 @@ object GameMenuPanel {
             addAction(exitLabel(remotePlay)) {
                 confirmExit(context,disconnect,remotePlay=remotePlay)
             }
-            if (directTv) this.window?.setWindowAnimations(0)
-            show()
+            if (directTv) showOverDirectVideo() else show()
         }
     }
 

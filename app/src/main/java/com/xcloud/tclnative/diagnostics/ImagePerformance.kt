@@ -29,6 +29,7 @@ data class ImageMinute internal constructor(
         val boundsMs = listOf(12, 16, 17, 20, 25, 33, 50, 100)
         private val fields = listOf("gapP95Us", "gapP99Us", "gapMaxUs", "over25Ms", "over33Ms", "over50Ms",
             "gapTotalUs", "drawMeanUs", "drawMaxUs", "drawToSubmitMeanUs", "drawToSubmitMaxUs", "drawSamples",
+            "gpuFrameSamples", "gpuFrameMeanUs", "gpuFrameMaxUs", "gpuOverBudget60",
             "gpuRejected", "maxThermalStatus", "maxThermalHeadroomMilli", "maxPssKiB", "maxHeapKiB",
             "maxNativeHeapKiB", "minAvailableMiB", "memoryPressure", "peakTargetsKiB", "targetGrowths",
             "targetShrinks", "pacingSamples", "pacingMeanUs", "pacingMaxUs", "pacingReplaced",
@@ -113,6 +114,8 @@ private class Window(val ms: Long) {
     var edgeNs = 0L
     var state = ImageGpuTimer.State.PENDING
     val gpu = Array(ImageGpuTimer.Stage.entries.size) { Timing() }
+    val gpuFrame = Timing()
+    var gpuOverBudget60 = 0L
     var rejected = 0
     var peakBytes = 0L
     var growths = 0
@@ -187,6 +190,13 @@ private class Window(val ms: Long) {
         }
         if (cpu.n > 0) metrics["cpuMeanMsPerSecond"] = cpu.summary().meanUs / 1000
         if (decode.n > 0) metrics["decodeMeanUs"] = decode.summary().meanUs
+        if (gpuFrame.n > 0) {
+            val frame = gpuFrame.summary()
+            metrics["gpuFrameSamples"] = frame.samples.toLong()
+            metrics["gpuFrameMeanUs"] = frame.meanUs
+            metrics["gpuFrameMaxUs"] = frame.maxUs
+            metrics["gpuOverBudget60"] = gpuOverBudget60
+        }
         metrics["gpuRejected"] = rejected.toLong()
         metrics["peakTargetsKiB"] = peakBytes / 1024
         metrics["targetGrowths"] = growths.toLong()
@@ -213,6 +223,8 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
     private var lastEdgeNs = 0L
 
     @Volatile var latency: NativeLatencyTrace? = null
+    private var lightGpuSinceMs = -1L
+    private var lastGpuMs = -1L
 
     @Synchronized fun begin(nowMs: Long) {
         startMs = nowMs
@@ -221,6 +233,8 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
 
     @Synchronized fun reset(foreground: Boolean? = null) {
         latency?.reset(foreground)
+        lightGpuSinceMs = -1L
+        lastGpuMs = -1L
         if (foreground != null) visible = foreground
         lastNs = -1
         lastEdges = -1
@@ -258,7 +272,28 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
         window(atNs / 1_000_000)?.gpu?.get(stage.ordinal)?.add(durationNs)
     }
 
+    // Use the existing asynchronous GPU queries. A new sample normally arrives
+    // every 31 frames, with one more batch of delay before it becomes available.
+    @Synchronized override fun completed(atNs: Long, totalNs: Long) {
+        val ms = atNs / 1_000_000
+        val w = window(ms)
+        if (w != null && totalNs > 0) {
+            w.gpuFrame.add(totalNs)
+            if (totalNs > 1_000_000_000L / 60) w.gpuOverBudget60++
+        }
+        if (w == null || totalNs !in 1..12_000_000L) {
+            lightGpuSinceMs = -1L
+        } else if (lightGpuSinceMs < 0 || ms - lastGpuMs !in 1..1_500L) {
+            lightGpuSinceMs = ms
+        }
+        lastGpuMs = ms
+    }
+
+    @Synchronized fun hasGpuHeadroom(nowMs: Long) =
+        lightGpuSinceMs >= 0 && lastGpuMs - lightGpuSinceMs >= 10_000 && nowMs - lastGpuMs in 0..1_500L
+
     @Synchronized override fun rejected(atNs: Long) {
+        lightGpuSinceMs = -1L
         window(atNs / 1_000_000)?.let { it.rejected++ }
     }
 

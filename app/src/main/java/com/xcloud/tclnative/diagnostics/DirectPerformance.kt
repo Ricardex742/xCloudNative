@@ -20,11 +20,36 @@ data class DirectIntervals(val count: Int, val over25Ms: Int, val over33Ms: Int,
     }
 }
 
+/** Aggregate only. Missing notifications do not establish that the display lost a frame. */
+data class DirectFeedback(
+    val matched: Int, val unmatched: Int, val betweenMatches: Long, val maxRenderUs: Long,
+    val delayedCallbacks: Int, val maxCallbackDelayUs: Long, val adjusted: Int, val maxLeadUs: Long
+) {
+    internal fun json() = JSONObject().put("matched",matched).put("unmatched",unmatched)
+        .put("betweenMatches",betweenMatches).put("maxRenderUs",maxRenderUs)
+        .put("delayedCallbacks",delayedCallbacks).put("maxCallbackDelayUs",maxCallbackDelayUs)
+        .put("adjusted",adjusted).put("maxLeadUs",maxLeadUs)
+
+    internal companion object {
+        fun read(row: JSONObject?): DirectFeedback? {
+            if (row == null) return null
+            fun count(key: String) = row.optInt(key,-1).takeIf { it in 0..1_000_000 }
+            fun duration(key: String) = row.optLong(key,-1L).takeIf { it >= 0 }
+            return DirectFeedback(count("matched") ?: return null, count("unmatched") ?: return null,
+                duration("betweenMatches") ?: return null, duration("maxRenderUs") ?: return null,
+                count("delayedCallbacks") ?: return null, duration("maxCallbackDelayUs") ?: return null,
+                count("adjusted") ?: return null, duration("maxLeadUs") ?: return null)
+                .takeIf { it.delayedCallbacks <= it.matched + it.unmatched && it.maxLeadUs <= 3000 }
+        }
+    }
+}
+
 data class DirectMinute internal constructor(
     val ms: Long, val route: PresentationRoute, val input: DirectIntervals,
     val submitted: DirectIntervals, val rendered: DirectIntervals,
     val superseded: Int, val inputTimeouts: Int, val lateSubmitted: Int, val maxDecodeUs: Long, val maxReleaseUs: Long,
-    val menuOpened: Int, val menuDrawn: Int, val menuRetried: Int, val menuTimeouts: Int
+    val menuOpened: Int, val menuDrawn: Int, val menuRetried: Int, val menuTimeouts: Int,
+    val feedback: DirectFeedback? = null, val menuCommitted: Int = 0
 ) {
     internal fun json() = JSONObject().put("ms", ms).put("route", route.name)
         .put("input", input.json()).put("submitted", submitted.json()).put("rendered", rendered.json())
@@ -32,6 +57,7 @@ data class DirectMinute internal constructor(
         .put("maxDecodeUs", maxDecodeUs).put("maxReleaseUs", maxReleaseUs)
         .put("menuOpened", menuOpened).put("menuDrawn", menuDrawn)
         .put("menuRetried", menuRetried).put("menuTimeouts", menuTimeouts)
+        .put("feedback",feedback?.json()).put("menuCommitted",menuCommitted)
 
     internal companion object {
         const val LIMIT = 150
@@ -48,12 +74,14 @@ data class DirectMinute internal constructor(
                 row.optLong("maxDecodeUs", -1).takeIf { it >= 0 } ?: return null,
                 row.optLong("maxReleaseUs", -1).takeIf { it >= 0 } ?: return null,
                 count("menuOpened") ?: return null, count("menuDrawn") ?: return null,
-                count("menuRetried") ?: return null, count("menuTimeouts") ?: return null)
+                count("menuRetried") ?: return null, count("menuTimeouts") ?: return null,
+                DirectFeedback.read(row.optJSONObject("feedback")),
+                if (row.has("menuCommitted")) count("menuCommitted") ?: return null else 0)
         }
     }
 }
 
-internal enum class DirectMenuEvent { OPEN, DRAW, RETRY, TIMEOUT }
+internal enum class DirectMenuEvent { OPEN, DRAW, RETRY, TIMEOUT, COMMIT }
 
 /** One small mutable bucket per visible minute. No frame references, identifiers or per-frame allocations. */
 internal class DirectPerformance : DirectVideoTarget.Measurements {
@@ -90,8 +118,19 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
         var drawn = 0
         var retried = 0
         var missed = 0
+        var committed = 0
+        var matched = 0
+        var unmatched = 0
+        var between = 0L
+        var maxRender = 0L
+        var delayed = 0
+        var maxDelay = 0L
+        var adjusted = 0
+        var maxLead = 0L
         fun snapshot() = DirectMinute(ms, route, input.snapshot(), submitted.snapshot(), rendered.snapshot(), superseded,
-            timeouts, late, decodeNs / 1000, releaseNs / 1000, opened, drawn, retried, missed)
+            timeouts, late, decodeNs / 1000, releaseNs / 1000, opened, drawn, retried, missed,
+            if (matched + unmatched + adjusted == 0) null else DirectFeedback(matched, unmatched, between,
+                maxRender / 1000, delayed, maxDelay / 1000, adjusted, maxLead / 1000), committed)
     }
 
     private val rows = ArrayDeque<Bucket>()
@@ -163,6 +202,25 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
         renderedNs = atNs
     }
 
+    @Synchronized override fun adjusted(atNs: Long, leadNs: Long) {
+        val row = bucket(atNs) ?: return
+        row.adjusted++
+        row.maxLead = maxOf(row.maxLead, leadNs)
+    }
+
+    @Synchronized override fun feedback(atNs: Long, deliveryNs: Long, releaseToRenderNs: Long, intervening: Long) {
+        if (firstNs < 0 || atNs < firstNs) return
+        val row = bucket(atNs) ?: return
+        if (releaseToRenderNs < 0) row.unmatched++ else {
+            row.matched++
+            if (renderedNs >= 0) row.between += intervening
+            row.maxRender = maxOf(row.maxRender, releaseToRenderNs)
+        }
+        if (deliveryNs > 33_000_000L) row.delayed++
+        row.maxDelay = maxOf(row.maxDelay, deliveryNs)
+        rendered(atNs)
+    }
+
     @Synchronized override fun inputTimeout(atNs: Long) {
         val row = bucket(atNs) ?: return
         row.timeouts++
@@ -173,6 +231,7 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
         when (event) {
             DirectMenuEvent.OPEN -> row.opened++
             DirectMenuEvent.DRAW -> row.drawn++
+            DirectMenuEvent.COMMIT -> row.committed++
             DirectMenuEvent.RETRY -> row.retried++
             DirectMenuEvent.TIMEOUT -> row.missed++
         }

@@ -54,7 +54,7 @@ class ImageDrawCostTest {
     }
 
     @Test fun sceneMeterUpdatesTimeAndHistoryEverySampleButOnlyResendsChangedAxes() {
-        val meter = SceneLuminance(context)
+        val meter = SceneLuminance(context,true)
         fun sample(id: Int): Set<String> {
             Gl.writes.clear()
             meter.measure(ImageTreatmentPipeline.Input.OES,id,null,matrix,1920,1080,id*100_000_000L)

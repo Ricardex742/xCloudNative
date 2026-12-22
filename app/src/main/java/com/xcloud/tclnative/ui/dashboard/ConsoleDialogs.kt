@@ -584,9 +584,23 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         }
     }
 
+    // A direct video layer can be promoted to a hardware plane by the TV.
+    // Request an opaque, bounded menu surface before the first window buffer.
+    internal fun showOverDirectVideo() {
+        directVideoPanel = true
+        show()
+    }
+    private var directVideoPanel = false
+
     override fun show() {
         val playing = playingBehindPanel
         window?.let {
+            if (directVideoPanel) {
+                it.setWindowAnimations(0)
+                it.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(DashboardTheme.surface or Color.BLACK))
+                it.setFormat(android.graphics.PixelFormat.OPAQUE)
+                it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            }
             if (playing && activity != null) ImmersiveWindow.inheritPlaybackDisplay(it, activity.window)
             else ImmersiveWindow.apply(it, edgeToEdge)
         }
@@ -596,9 +610,9 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         activity?.let { owner -> window?.let { AppControllerWindows.attach(owner,it,followsPlaybackDisplay = playing) } }
         window?.apply {
             if(settingsList) setWindowAnimations(0)
-            setBackgroundDrawableResource(android.R.color.transparent)
+            if (!directVideoPanel) setBackgroundDrawableResource(android.R.color.transparent)
             decorView.setPadding(0,0,0,0)
-            if (!compactNetwork && !playing) {
+            if (!compactNetwork && !playing && !directVideoPanel) {
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 setDimAmount(if(skin.enabled) .48f else .72f)
             }

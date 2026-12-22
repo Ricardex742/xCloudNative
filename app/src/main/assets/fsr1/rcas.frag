@@ -14,6 +14,15 @@ uniform vec2 source_origin;
 uniform vec2 source_step_x;
 uniform vec2 source_step_y;
 #endif
+#ifdef TV_RCAS_PEAK
+const vec2 input_size=vec2(1920.,1080.);
+// Full strength, neutral controls, no dither. The automatic filter remains live.
+// Keep both runtime weights to match the rounding of the adjustable path.
+uniform float manual_weight;
+uniform float simple_sharpness;
+const float adaptive_amount=1.,profile_amount=1.,rcas_strength=1.;
+const vec2 viewport_origin=vec2(0.);
+#else
 uniform vec2 input_size;
 uniform vec2 viewport_origin;
 uniform float rcas_strength;
@@ -30,8 +39,12 @@ uniform float simple_sharpness;
 uniform bool finish_dither;
 uniform float brightness;
 uniform float contrast_adjust;
+#endif
 vec3 sampleInput(vec2 p) {
-#ifdef FSR_DIRECT_INPUT
+#ifdef TV_RCAS_PEAK
+    // Axis-aligned decoder matrices still include cropping, scaling and flips.
+    vec2 uv=source_origin+p*vec2(source_step_x.x,source_step_y.y);
+#elif defined(FSR_DIRECT_INPUT)
     vec2 uv=source_origin+p.x*source_step_x+p.y*source_step_y;
 #else
     vec2 uv=(p+0.5)/input_size;
@@ -48,7 +61,17 @@ vec3 loadPixel(vec2 p) {
     return sampleInput(clamp(p,vec2(0.0),input_size-1.0));
 }
 #ifdef TV_NATIVE
-vec3 tvSample(vec2 p,vec2 offset){return loadPixel(p+offset);}
+vec3 tvSample(vec2 p,vec2 offset){
+ #ifdef TV_RCAS
+ // The 1:1 viewport places p inside the source grid. A cross tap can
+ // only cross a boundary on the displaced axis. Clamp before the UV transform.
+ vec2 pos=p+offset;
+ return sampleInput(vec2(offset.x==0.?p.x:clamp(pos.x,0.,input_size.x-1.),
+                         offset.y==0.?p.y:clamp(pos.y,0.,input_size.y-1.)));
+ #else
+ return loadPixel(p+offset);
+ #endif
+}
 /* TV_CROSS */
 #endif
 float luma(vec3 c) { return c.b*0.5+(c.r*0.5+c.g); }
@@ -107,11 +130,11 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=smoothstep(.0196,.063,span);
-  float hard=smoothstep(.12,.30,range);
-  float limit=mix(.067,.0157,hard);
-  float simple=clamp(dy*1.32,-limit,limit)*supported;
-  simple-=clamp(dy,-.045,.045)*.48*(1.-supported)*(1.-smoothstep(.095,.17,range));
+  float supported=clamp((span-.0196)*23.,0.,1.);
+  float hard=clamp((range-.12)*5.56,0.,1.);
+  float limit=mix(.085,4./255.,hard);
+  float simple=clamp(dy*1.48,-limit,limit)*supported;
+  simple-=clamp(dy,-.045,.045)*.48*(1.-supported)*clamp(2.3-13.5*range,0.,1.);
   float shift=manual*simple;
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
@@ -120,20 +143,18 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
                      (1.-max(y,highTap))/max(1.-lowTap,.0001));
   float k=min(.75,room)*rcas_strength*noise;
   float margin=min(.125*range,(2.+4.*adaptive_amount)*(1.-.67*hard)/255.);
-  float extra=dy*k/(1.-k)*smoothstep(.016,.038,span);
+  float extra=dy*k/(1.-k)*clamp((span-.016)*46.,0.,1.);
   extra=clamp(extra,min(0.,lowTap-y)-margin,max(0.,highTap-y)+margin);
   shift=mix(extra,shift,manual_weight);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
-  // No residual or chroma work after the automatic filter pauses.
-  vec3 chroma=vec3(0.);
-  if(automatic>0.) {
-    float clean=automatic*(1.-smoothstep(.022,.089,range));
-    vec3 fringe=(center-.25*(west+east+north+south))-dy;
-    clean*=1.-smoothstep(.012,.04,span-max(across.x,across.y));
-    shift-=dy*max(clean,.4*automatic*smoothstep(.03,.12,min(across.x,across.y))*(1.-hard));
-    chroma=clean*.65*clamp(fringe,-.018,.018);
-  }
+  // One weight, no divergent control flow or extra texture reads.
+  float clean=clamp((.089-range)*15.,0.,1.)*
+              clamp((.04-span+max(across.x,across.y))*36.,0.,1.);
+  float aa=clamp((min(across.x,across.y)-.03)*4.45,0.,.4)*(1.-hard);
+  shift-=dy*automatic*max(clean,aa);
+  vec3 fringe=(center-.25*(west+east+north+south))-dy;
+  vec3 chroma=(automatic*.65*clean)*clamp(fringe,-.018,.018);
   shift=clamp(shift,-min(min(center.r,center.g),center.b),1.-max(max(center.r,center.g),center.b));
   return clamp(center+shift-chroma,0.,1.);
 }
@@ -195,17 +216,23 @@ void main() {
 #endif
     // App preset only. Separate broad surfaces even at a 1:1 pixel ratio. Keep
     // neutral hues, endpoints and HUD strokes. The AMD reference path stays neutral.
-    if(profile_amount>0.) {
+    // At zero profile strength the correction is identically zero.
+    #ifndef TV_RCAS
+    if(profile_amount>0.)
+    #endif
+    {
         float y=Y(color);
         float delta=profile_amount*y*(1.-y)*(.55*(2.*y-1.)+.038);
         float room=delta>0.?1.-max(max(color.r,color.g),color.b):min(min(color.r,color.g),color.b);
         color+=vec3(delta*clamp(6.*room,0.,1.));
     }
+    #ifndef TV_RCAS_PEAK
     if(saturation!=1.0) {
         float luminance=dot(color,vec3(0.299,0.587,0.114));
         color=mix(vec3(luminance),color,saturation);
     }
     if(brightness!=0.0 || contrast_adjust!=0.0) color=(color-0.5)*(1.0+contrast_adjust)+0.5+brightness;
     if(finish_dither)color+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
+    #endif
     gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
 }

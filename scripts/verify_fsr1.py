@@ -377,6 +377,7 @@ for kind in ("rgb","oes"):
 # around each pixel, including when derivatives are absent or coarse.
 tv_programs={}
 compact_programs={}
+peak_programs={}
 for kind in ("rgb","oes"):
     code=(generated/f"fsr1-tv-{kind}.frag").read_text()
     mobile=(generated/f"fsr1-mobile-{kind}.frag").read_text()
@@ -384,6 +385,9 @@ for kind in ("rgb","oes"):
     quad=(generated/f"fsr1-quad-{kind}.frag").read_text()
     assert "#define TV_QUAD 1" in quad and "#define TV_QUAD 1" not in compact
     compact_programs[kind]=[program(compact),program(quad)]
+    peak_programs[kind]=program((generated/f"fsr1-peak-{kind}.frag").read_text())
+    for name in ("auto_filter","manual_weight","simple_sharpness","source_tex","source_origin","source_step_x","source_step_y"):
+        assert uniform_location(peak_programs[kind],name.encode())>=0,(kind,name)
     for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
                     "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
                     "source_origin source_step_x source_step_y").split():
@@ -401,6 +405,17 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
           else ([0,0,0,255] if pattern=="flat-black" else [255,255,255,255])*48)
     rgb=texture(8,6,data,linear=True);oes,image=external_texture(rgb)
     for kind,source,target in [("rgb",rgb,0x0DE1),("oes",oes,0x8D65)]:
+        if pattern=="noise":
+            # Check the actual Full HD constants and both edges of the decoder crop.
+            for matrix in (identity,[-.81,0,0,0,0,-.94,0,0,0,0,1,0,.92,.97,0,1]):
+                for auto in (0.,.2,.5):
+                    coords=[(x,y) for x in (0,1,239,959,960,1500,1918,1919) for y in (0,1,539,540,1078,1079)]
+                    pair=[draw(shader,source,1920,1080,1920,1080,strength=1.,adaptive=True,adaptive_amount=1.,
+                               simple_sharpness=1.,profile_amount=1.,auto_filter=auto,source_target=target,
+                               source_matrix=matrix,sample_points=coords)
+                          for shader in (compact_programs[kind][0],peak_programs[kind])]
+                    assert pair[0]==pair[1],(kind,matrix,auto)
+                    checks+=1
         for amount,manual,automatic in ((.01,0.,0.),(.5,.35,0.),(1.,1.,0.),(1.,1.,.2),(.75,0.,.4)):
             for matrix,cw,ch in matrices:
                 args=dict(strength=2**(-2*(1-amount)),adaptive=True,adaptive_amount=amount,

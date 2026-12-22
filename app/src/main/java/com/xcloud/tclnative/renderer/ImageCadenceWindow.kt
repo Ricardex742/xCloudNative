@@ -8,11 +8,14 @@ internal class ImageCadenceWindow {
     private var previousFrames = 0L
     var stableMs = 0L
         private set
+    var fullRateMs = 0L
+        private set
     var slowMs = 0L
         private set
 
     fun reset() {
         previousAt = null
+        fullRateMs = 0
         stableMs = 0
         slowMs = 0
     }
@@ -34,6 +37,7 @@ internal class ImageCadenceWindow {
         previousAt = now
         previousFrames = submitted
         if (elapsed == null || elapsed !in 500L..2500L || frames < 0) {
+            fullRateMs = 0
             stableMs = 0
             slowMs = 0
             return
@@ -53,6 +57,12 @@ internal class ImageCadenceWindow {
         val ratio = (frames * 1000.0 / elapsed) / expected
         val decodeHasHeadroom = metrics.decodeMs?.let { it >= 0 && it * sourceFps < 850.0 } ?: true
         stableMs = if (ratio >= 0.96 && decodeHasHeadroom) stableMs + elapsed else 0L
+        // A stable 30 fps game or a 60 fps decoder with a slow EGL queue
+        // cannot establish enough margin to resume the full TV filter.
+        fullRateMs = if (targetFps == 60 && sourceFps >= 58.0 && frames * 1000 >= elapsed * 58 &&
+            ratio >= .96 && decodeHasHeadroom && metrics.decodeMs != null &&
+            metrics.jitterMs?.let { it in 0.0..12.0 } == true && (dropped ?: 0L) == 0L)
+            fullRateMs + elapsed else 0L
         slowMs = if (ratio < 0.94) slowMs + elapsed else 0L
     }
 }

@@ -8,6 +8,12 @@ final class TvNativeShader {
     return tv && x == 0 && y == 0 && fw == 1920 && fh == 1080 && w == fw && h == fh;
   }
 
+  // The decoder may crop or flip either axis. Only a rotation or shear
+  // requires the cross terms of the texture transform.
+  static boolean axisAligned(float[] matrix) {
+    return matrix[1]==0f && matrix[4]==0f;
+  }
+
   // Each 2x2 group already fetched the center and one neighbor on each axis.
   // A checker in the fourth component tests whether the differences come from
   // this row/column. Use explicit taps for coarse, shifted or unsupported derivatives.

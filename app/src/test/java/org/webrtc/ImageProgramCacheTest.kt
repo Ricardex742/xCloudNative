@@ -48,6 +48,52 @@ class ImageProgramCacheTest {
         assertTrue(Gl.programs.isEmpty())
     }
 
+    @Test fun peakOnlyUsesAlignedTapsWhenTheMatrixPreservesBothAxes() {
+        val filter = TreatmentShaderDrawer(context,true)
+        filter.setAutomaticFilter(20)
+        fun draw(tone: Int, amount: Int = 100): Int {
+            filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,amount,false),100,100,0,100,true)
+            filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
+            return Gl.currentProgram
+        }
+        val bright = draw(2)
+        assertTrue(filter.diagnostics("test").contains("last=OES/native/cinema/peak/axis"))
+        matrix[0] = -.85f
+        matrix[12] = .92f
+        assertEquals(bright,draw(3))
+        matrix[1] = .125f
+        val rotated = draw(3)
+        assertNotEquals(bright,rotated)
+        matrix[1] = 0f
+        matrix[4] = .125f
+        assertEquals(rotated,draw(2))
+        matrix[4] = 0f
+        assertEquals(bright,draw(2))
+        assertNotEquals(bright,draw(2,99))
+        val hdr = draw(1)
+        assertTrue(filter.diagnostics("test").contains("last=OES/native/grade/peak/axis"))
+        assertNotEquals(bright,hdr)
+        filter.release()
+    }
+
+    @Test fun tvReusesPositiveCleanupStrengthsAndCanResumeAfterManualDisable() {
+        val filter = TreatmentShaderDrawer(context,true,3)
+        fun draw(amount: Int): Int {
+            filter.configure(TreatmentOptions(0,0,0,0,0,0,0,2,50,false),50,100,0,100,true)
+            filter.setAutomaticFilter(amount)
+            filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
+            return Gl.currentProgram
+        }
+        val active = draw(20)
+        assertEquals(active,draw(40))
+        val paused = draw(0)
+        assertNotEquals(active,paused)
+        assertEquals(active,draw(15))
+        assertEquals(.15f,Gl.floats.getValue(active to "auto_filter"),.0001f)
+        assertEquals(paused,draw(0))
+        filter.release()
+    }
+
     @Test fun compactCacheEvictsTheLeastRecentSourceAndUploadsChangesOnAHistoricalProgram() {
         val filter = TreatmentShaderDrawer(context,true,3)
         fun draw(tone: Int, intensity: Int = 55, rgb: Boolean = false): Int {

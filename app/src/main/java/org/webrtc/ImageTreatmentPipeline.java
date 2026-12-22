@@ -187,7 +187,7 @@ public final class ImageTreatmentPipeline {
   }
   private void updateScene(Input kind,int texture,int[] planes,float[] matrix,int fw,int fh,long now,boolean restart,boolean sampleScene) {
     try {
-      if (meter==null) meter=new SceneLuminance(context);
+      if (meter==null) meter=new SceneLuminance(context,television);
       if (restart) meter.reset();
       if (sampleScene) {
         meter.measure(kind,texture,planes,matrix,fw,fh,now);

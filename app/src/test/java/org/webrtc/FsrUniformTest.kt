@@ -61,6 +61,58 @@ class FsrUniformTest {
         fsr.release()
     }
 
+    @Test fun fullStrengthTvPresetKeepsCleanupLiveAndRejectsNonAxisTransformsAndAdjustments() {
+        val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication(), true)
+        val initial = RecordingGl.programs.toSet()
+        fsr.configure(1920, 1080, 100, 100)
+        fsr.setSimpleSharpness(100)
+        fsr.setProfileContrast(true)
+        fsr.setTreatmentFinishing(1, false)
+        fsr.setAutomaticFilter(20)
+        val first = draw(fsr, oes = true)
+        val peak = RecordingGl.currentProgram
+        assertEquals(setOf("source_tex","source_origin","source_step_x","source_step_y","auto_filter","manual_weight","simple_sharpness"),first)
+        assertTrue(fsr.diagnostics().contains("RCAS_TV_CROSS_PEAK"))
+        fsr.setAutomaticFilter(0)
+        assertEquals(setOf("auto_filter"),draw(fsr,oes=true))
+        fun checkPeak(expected: Boolean) {
+            draw(fsr,oes=true)
+            assertEquals(expected,peak == RecordingGl.currentProgram)
+        }
+        matrix[5] = -.9f
+        matrix[13] = .95f
+        checkPeak(true)
+        matrix[1] = .1f
+        checkPeak(false)
+        matrix[1] = 0f
+        matrix[4] = -.01f
+        checkPeak(false)
+        matrix[4] = 0f
+        fsr.configure(1920,1080,99,100)
+        checkPeak(false)
+        fsr.configure(1920,1080,100,101)
+        checkPeak(false)
+        fsr.configure(1920,1080,100,100)
+        fsr.setColorAdjustments(1,100)
+        checkPeak(false)
+        fsr.setColorAdjustments(0,99)
+        checkPeak(false)
+        fsr.setColorAdjustments(0,100)
+        fsr.setTreatmentFinishing(1,true)
+        checkPeak(false)
+        fsr.setTreatmentFinishing(1,false)
+        fsr.setProfileContrast(false)
+        checkPeak(false)
+        fsr.setProfileContrast(true)
+        fsr.setSimpleSharpness(99)
+        checkPeak(false)
+        fsr.setSimpleSharpness(100)
+        checkPeak(true)
+        assertEquals(1,fsr.lastPassCount())
+        fsr.release()
+        assertEquals(initial,RecordingGl.programs)
+    }
+
     @Test fun easuTracksOutputResizingAndResendsTheEffectiveFilter() {
         val fsr = Fsr1Drawer(RuntimeEnvironment.getApplication())
         fsr.configure(1920, 1080, 0, 100)

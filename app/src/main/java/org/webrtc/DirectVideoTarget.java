@@ -19,11 +19,28 @@ public final class DirectVideoTarget {
     void started(String route);
     void output(long atNs, long ageNs, long releaseNs, boolean superseded);
     void rendered(long atNs);
+    default void feedback(long atNs, long deliveryNs, long releaseToRenderNs, long intervening) {
+      rendered(atNs);
+    }
+    default void adjusted(long atNs, long leadNs) {}
     void inputTimeout(long atNs);
   }
 
   final Measurements measurements;
   final boolean requestAsync;
+  volatile long refreshPeriodNs;
+  volatile long lastInputNs;
+
+  /** One-way hint only. Input never acquires the display clock or waits for video. */
+  public void noteInput() {
+    if (refreshPeriodNs != 0) lastInputNs = System.nanoTime();
+  }
+
+
+  /** Only a 60 Hz television with a 60 fps session is eligible. */
+  public void setTvRefreshRate(float hz) {
+    refreshPeriodNs = hz >= 59f && hz <= 61f ? Math.round(1_000_000_000.0 / hz) : 0;
+  }
   private volatile DirectFrameQueue currentQueue;
   private volatile String mode = "WAITING";
   private volatile String activeRoute = "DIRECT";

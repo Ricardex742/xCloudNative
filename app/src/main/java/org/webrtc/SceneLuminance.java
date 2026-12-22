@@ -11,11 +11,18 @@ final class SceneLuminance {
   private long lastNs;
   private float response;
 
-  SceneLuminance(Context context) {
+  SceneLuminance(Context context, boolean television) {
     String code = TreatmentShaderDrawer.asset(context, "scene-meter.glsl");
     meters = new TextureDrawers<>(() -> new GlGenericDrawer(Fsr1Drawer.copyVertexShader(), code, new Params()) {
       @Override GlShader createShader(ShaderType type) {
         String vertex = Fsr1Drawer.copyVertexShader();
+        if (television) {
+          try {
+            return ImageShaderPreparation.compile(vertex, groupedFragment(code, type));
+          } catch (RuntimeException unsupported) {
+            // Retry all 144 positions with the serial loop before the compact fallback.
+          }
+        }
         try {
           return ImageShaderPreparation.compile(vertex, fragment(code, type));
         } catch (RuntimeException unsupported) {
@@ -30,6 +37,10 @@ final class SceneLuminance {
     return GlGenericDrawer.createFragmentShaderString(code, type)
         .replace("precision mediump float;", "precision highp float;")
         .replace("varying vec2 tc;", "varying highp vec2 tc;");
+  }
+
+  static String groupedFragment(String code, GlGenericDrawer.ShaderType type) {
+    return fragment("#define METER_GROUPED 1\n" + code, type);
   }
 
   static String compactFragment(String code, GlGenericDrawer.ShaderType type) {

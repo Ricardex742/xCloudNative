@@ -2331,8 +2331,9 @@ open class MainActivity : Activity() {
             if(gameMenuDialog===dialog) {
                 gameMenuDialog=null
                 touchView.setMenuCovered(false)
+                // TV focus and dismissal can arrive in either order.
+                if (directTv && generation == playbackGeneration) reconcileDirectController()
                 resumeAuxiliaryInput()
-                // Some TVs restore Activity focus before delivering the dialog dismissal.
                 if (directTv && activityVisible && generation == playbackGeneration) {
                     updateJoystickDispatch()
                     resynchronizeUsbInput()
@@ -3537,6 +3538,10 @@ open class MainActivity : Activity() {
                 // A TV shortcut can start with stale or misleading Android device capabilities.
                 // Leave Android slots unassigned until input unless the catalog selected a pad.
                 val androidIds = if (!televisionInput) InputDevice.getDeviceIds()
+                    // In single-player Direct TV, a catalog device can be an idle pad or
+                    // a remote. Preserve explicit selection and USB above. Let the first
+                    // confirmed gameplay event claim an otherwise unassigned player one.
+                    else if (settings.tryDirectOutput && !controllers.coOp) intArrayOf()
                     else if (origin == PlaybackOrigin.CATALOG) listOfNotNull(preferredControllerId).toIntArray()
                     else intArrayOf()
                 androidIds.asSequence().mapNotNull(InputDevice::getDevice)
@@ -4575,6 +4580,18 @@ open class MainActivity : Activity() {
         rumble.stop()
     }
 
+    private fun reconcileDirectController() {
+        if (!activityVisible || sessionSettings?.tryDirectOutput != true || !televisionInput ||
+            !hasWindowFocus() || gameMenuDialog?.isShowing == true) return
+        joystickLayout = null
+        val primary = controllers.sourceFor(0) as? ControllerSource.Android ?: return
+        val device = InputDevice.getDevice(primary.deviceId)
+        // A missed removal while the menu owned focus must not leave a phantom
+        // primary. A connected controller retains its slot, even when idle.
+        if (device == null && primary.deviceId !in InputDevice.getDeviceIds())
+            deviceListener.onInputDeviceRemoved(primary.deviceId)
+    }
+
     private fun resynchronizeUsbInput() {
         if(!gameplayInputEnabled()) return
         val source=usbDirect.source ?: return
@@ -4867,6 +4884,7 @@ open class MainActivity : Activity() {
             resetController()
         }
         else {
+            reconcileDirectController()
             rumble.enabled=!screenOnly && !sessionSaved && !isInPictureInPictureMode && playbackSettings.rumble && webrtcClient!=null
             resumeAuxiliaryInput();resynchronizeUsbInput()
             ImmersiveWindow.apply(window,edgeToEdge=true)

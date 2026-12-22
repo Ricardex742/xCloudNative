@@ -14,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.util.ReflectionHelpers
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -26,14 +27,25 @@ import java.time.Duration
 class DirectMenuGuardTest {
     private fun waitMs(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun withMenu(current: () -> Boolean = { true }, check: (ConsoleDialog, DirectPerformance) -> Unit) {
+    // A software draw alone does not promote the simulated dialog window to VISIBLE.
+    private fun windowVisibility(dialog: ConsoleDialog, value: Int) {
+        val info = ReflectionHelpers.getField<Any>(dialog.panel,"mAttachInfo")
+        ReflectionHelpers.setField(info,"mWindowVisibility",value)
+    }
+
+    private fun withMenu(current: () -> Boolean = { true }, register: ((Runnable) -> Boolean)? = null, check: (ConsoleDialog, DirectPerformance) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val p = DirectPerformance().apply { begin(0) }
         val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true)
         try {
             assertEquals(0, dialog.window!!.attributes.windowAnimations)
+            assertEquals(android.graphics.PixelFormat.OPAQUE, dialog.window!!.attributes.format)
+            assertEquals(255, android.graphics.Color.alpha(
+                (dialog.window!!.decorView.background as android.graphics.drawable.ColorDrawable).color))
             dialog.panel.visibility = View.INVISIBLE
-            dialog.guardDirectMenu(p, current)
+            waitMs(30)
+            windowVisibility(dialog, View.VISIBLE)
+            dialog.guardDirectMenu(p, register, current)
             check(dialog, p)
         } finally {
             dialog.dismiss()
@@ -94,5 +106,65 @@ class DirectMenuGuardTest {
         waitMs(1500)
         assertTrue(dialog.isShowing)
         assertEquals(0, p.finish().single().menuRetried)
+    }
+
+    @Test fun drawingWithoutACommittedFrameCannotKeepTheController() {
+        val pending = mutableListOf<Runnable>()
+        withMenu(register = { pending.add(it) }) { dialog,p ->
+            dialog.panel.visibility = View.VISIBLE
+            waitMs(60)
+            dialog.panel.draw(Canvas())
+            assertEquals(1,pending.size)
+            waitMs(640)
+            dialog.panel.draw(Canvas())
+            assertEquals(2,pending.size)
+            pending.first().run() // stale acknowledgement from the first position
+            waitMs(660)
+            assertFalse(dialog.isShowing)
+            pending.last().run()
+            val row = p.finish().single()
+            assertEquals(1,row.menuDrawn)
+            assertEquals(0,row.menuCommitted)
+            assertEquals(1,row.menuTimeouts)
+        }
+    }
+
+    @Test fun committedSurfaceCanStillBeRecoveredWithoutBack() {
+        val pending = mutableListOf<Runnable>()
+        withMenu(register = { pending.add(it) }) { dialog,p ->
+            dialog.panel.visibility = View.VISIBLE
+            waitMs(60)
+            dialog.panel.draw(Canvas())
+            pending.single().run()
+            waitMs(1450)
+            assertTrue(dialog.isShowing)
+            val shortcut = checkNotNull(dialog.shortcut)
+            shortcut(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_START))
+            shortcut(KeyEvent(0,1,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_START,1))
+            assertTrue(dialog.isShowing)
+            shortcut(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_START))
+            shortcut(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_START))
+            waitMs(1450)
+            assertFalse(dialog.isShowing)
+            val row = p.finish().single()
+            assertEquals(1,row.menuCommitted)
+            assertEquals(1,row.menuRetried)
+            assertEquals(0,row.menuTimeouts)
+        }
+    }
+
+    @Test fun hiddenWindowDrawingItsChildrenStillTimesOut() = withMenu { dialog, p ->
+        dialog.panel.visibility = View.VISIBLE
+        waitMs(50)
+        windowVisibility(dialog, View.GONE)
+        dialog.panel.draw(Canvas())
+        waitMs(680)
+        windowVisibility(dialog, View.GONE)
+        dialog.panel.draw(Canvas())
+        waitMs(670)
+        assertFalse(dialog.isShowing)
+        val row = p.finish().single()
+        assertEquals(0,row.menuDrawn)
+        assertEquals(1,row.menuTimeouts)
     }
 }

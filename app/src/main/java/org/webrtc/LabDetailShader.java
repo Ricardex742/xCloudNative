@@ -26,7 +26,10 @@ final class LabDetailShader {
       // thin HUD strokes, hard edges and real color transitions. No extra taps or history.
       uniform float auto_filter;
       vec3 autoFinish(vec3 color,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s) {
+        // The fixed TV pass only calls this function with a positive weight.
+        #ifndef TV_FIXED_FINISH
         if (auto_filter <= 0.) return color;
+        #endif
         vec3 residual=center-.25*(w+e+n+s);
         float dy=labY(residual);
         float span=labSpan(w,e,n,s);

@@ -27,8 +27,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static final int PEAK_PROFILE = 1 << 13;
   static final int GRADE_ONLY = 1 << 14;
   static final int LIGHT_RCAS = 1 << 15;
+  static final int AXIS_PEAK = 1 << 20;
   private static final int LAB_FINISH=1 << 16, LAB_HISTORY=1 << 17;
-  private static final int SHARED_CINEMA=1 << 18;
+  private static final int SHARED_CINEMA=1 << 18, NO_AUTO=1 << 19;
   private final Context context;
   private String labSource;
   private final boolean television;
@@ -48,6 +49,11 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     if ((mask & (required|32))!=required ||
         (tone!=TreatmentOptions.TONE_CINEMA_BRIGHT && tone!=TreatmentOptions.TONE_CINEMA_DARK)) return mask;
     return (mask & ~(3<<TONE_SHIFT)) | (TreatmentOptions.TONE_CINEMA_BRIGHT<<TONE_SHIFT) | SHARED_CINEMA;
+  }
+  // An inactive cleanup must not cost a full second edge calculation.
+  // Keep all positive strengths on the same program, including live changes.
+  static int cleanupMask(int mask, float amount) {
+    return amount<=0f && (mask & (NATIVE|SIMPLE|ECONOMY))==(NATIVE|SIMPLE) ? mask|NO_AUTO : mask;
   }
   // The comparison reference only requires its current program.
   public TreatmentShaderDrawer(Context context) { this(context,false,1); }
@@ -102,9 +108,17 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
     if ((mask & 16) == 0 || (mask & GRADE_ONLY) != 0) return Fsr1Drawer.copyVertexShader();
-    String exposure = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR ? "" :
+    boolean hdr = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR;
+    boolean peak = (mask & AXIS_PEAK)!=0;
+    String exposure = hdr ? "" :
         "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
-    return """
+    // Only the aligned peak pair consumes preweighted shadow, highlight
+    // and chroma coefficients. The meter and its history stay unchanged.
+    if (peak) exposure += hdr ?
+        "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
+        "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
+    String preset = peak && !hdr ? "uniform highp float night;\n" : "";
+    return preset + """
         varying highp vec2 tc;
         varying highp vec3 scene_params;
         attribute vec4 in_pos, in_tc;
@@ -124,6 +138,12 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
     if ((mask & GRADE_ONLY) != 0) return "#define TV_GRADE_ONLY 1\n" + fragment(code,type,false);
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
+    // nativeMask already checked finish, positive sharpening and no dither.
+    // Keep these guarantees out of the scaled, lab and fallback programs.
+    if (reuseQuad && (mask & (NATIVE|SIMPLE)) == (NATIVE|SIMPLE))
+      prefix += "#define TV_FIXED_FINISH 1\n";
+    if ((mask & AXIS_PEAK) != 0) prefix += "#define TV_AXIS_PEAK 1\n";
+    if ((mask & NO_AUTO) != 0) prefix += "#define TV_NO_AUTO 1\n";
     if ((mask & LIGHT_RCAS) != 0) {
       prefix += "#define LIGHT_RCAS 1\n";
       if (reuseQuad) prefix += "#define TV_FLAT_SKIP 1\n";
@@ -168,7 +188,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
           GlShader program=ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
           route=type+"/"+(nativeGrid?"native":"scaled")+
               ((features&SHARED_CINEMA)!=0?"/cinema":(features&16)!=0?"/grade":"")+
-              ((features&ECONOMY)!=0?"/economy":(features&PEAK_PROFILE)!=0?"/peak":"");
+              ((features&ECONOMY)!=0?"/economy":(features&AXIS_PEAK)!=0?"/peak/axis":
+               (features&PEAK_PROFILE)!=0?"/peak":"");
           return program;
         } catch (RuntimeException unsupported) {
           // Keep the working generic program for this key if specialization failed.
@@ -180,10 +201,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     }
   }
 
-  private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid) {
-    return drawer(input,nativeGrid,0);
-  }
-  private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid,int labMask) {
+  private GlGenericDrawer drawer(GlGenericDrawer.ShaderType input,boolean nativeGrid,float[] matrix,int labMask) {
     int mask=featureMask(values.options,television,values.finish,values.sharpness);
     // Phones can share the per-vertex scene key and fixed color curve even when
     // the video is scaled. Always sample source neighbors explicitly in that case.
@@ -194,7 +212,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
-    if(nativeGrid) desired=tvMask(desired);
+    if(nativeGrid) {
+      desired=cleanupMask(tvMask(desired),values.automatic);
+      if ((desired & PEAK_PROFILE)!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
+    }
     boolean optimized=desired!=mask;
     desired|=labMask;
     // The hot case touches only the first entry, with no allocation or keyed map.
@@ -262,14 +283,14 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
   @Override public void drawOes(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(GlGenericDrawer.ShaderType.OES,TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawOes(texture,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.OES,TvNativeShader.eligible(television,fw,fh,x,y,w,h),matrix,0).drawOes(texture,matrix,fw,fh,x,y,w,h);
   }
   @Override public void drawRgb(int texture,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(GlGenericDrawer.ShaderType.RGB,TvNativeShader.eligible(television,fw,fh,x,y,w,h)).drawRgb(texture,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.RGB,TvNativeShader.eligible(television,fw,fh,x,y,w,h),matrix,0).drawRgb(texture,matrix,fw,fh,x,y,w,h);
   }
   void drawLabFinish(int texture,float[] matrix,int x,int y,int w,int h,int protection,int comparison,
                      boolean history,boolean aligned) {
-    GlGenericDrawer combined=drawer(GlGenericDrawer.ShaderType.RGB,false,LAB_FINISH|(history?LAB_HISTORY:0));
+    GlGenericDrawer combined=drawer(GlGenericDrawer.ShaderType.RGB,false,matrix,LAB_FINISH|(history?LAB_HISTORY:0));
     values.lab=true;
     values.protection=protection;
     values.comparison=comparison;
@@ -277,7 +298,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     combined.drawRgb(texture,matrix,w,h,x,y,w,h);
   }
   @Override public void drawYuv(int[] textures,float[] matrix,int fw,int fh,int x,int y,int w,int h) {
-    drawer(GlGenericDrawer.ShaderType.YUV,false).drawYuv(textures,matrix,fw,fh,x,y,w,h);
+    drawer(GlGenericDrawer.ShaderType.YUV,false,matrix,0).drawYuv(textures,matrix,fw,fh,x,y,w,h);
   }
   @Override public void release() {
     while(size>0) removeLast();

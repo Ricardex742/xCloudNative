@@ -53,18 +53,18 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   float nearer=abs(e-w)>abs(n-s)?min(abs(e-y),abs(w-y)):min(abs(n-y),abs(s-y));
   // A clean step needs no deblurring. Also reject small encoder ripples beside that step.
   float sharpBoundary=smoothstep(.10,.25,strongest)*(1.-smoothstep(.01,.09,nearer));
-  sharpBoundary=max(sharpBoundary,smoothstep(.2,.35,strongest));
+  sharpBoundary=max(sharpBoundary,smoothstep(.2,.290,strongest));
   float crossMean=(w+e+n+s)*.25;
   float base=y,fine=y-crossMean,wide=0.;
   // Small uncorrelated differences are likely quantization noise. Large texture is preserved.
-  float clean=(1.-smoothstep(.025,.07,range))*(1.-coherence)*.25;
+  float clean=(1.-smoothstep(.025,.07,range))*(1.-coherence)*.40;
   // Exclude the center when looking for support. Reduce an isolated
   // compression speck without attenuating a line of identical contrast.
   float isolated=(1.-smoothstep(.008,.034,upper-lower))*(1.-smoothstep(.055,.12,range));
   // Only soften shallow, one-sided steps. Exclude opposed taps of
   // strokes and keep the signed residual at zero on a continuous slope.
   float seam=clamp((22./255.-range)*31.875,0.,1.)*clamp(1.-(activity-strongest)*51.,0.,1.);
-  clean=max(clean,max(.38*isolated,.56*seam));
+  clean=max(clean,max(.48*isolated,.56*seam));
   base=mix(y,crossMean,clean*reconstruction_strength);
   #if RECON_LEVEL >= 2
    float nw=luminance(offsetAt(vec2(-1,1))),ne=luminance(offsetAt(vec2(1,1)));
@@ -87,7 +87,10 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   // Do not classify coherent codec block steps as genuine fine detail.
   float floorNoise=2.5/255.;
   fine=sign(fine)*max(abs(fine)-floorNoise,0.);
-  float gain=smoothstep(.047,.11,range)*(1.5+.5*coherence)*(1.-seam);
+  // Recover a little more contrast in broad, coherent transitions only.
+  // Do not amplify shallow compression steps or strong HUD boundaries.
+  float support=clamp((range-.18)*8.,0.,1.)*coherence;
+  float gain=smoothstep(.047,.11,range)*(1.5+.5*coherence+1.65*support)*(1.-seam);
   float target=base+(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary)*reconstruction_strength;
   target=clamp(target,lo,hi); // No new local extrema, including at 1-pixel text.
   // Cubic reconstruction and detail share one bound; do not stack their overshoot.

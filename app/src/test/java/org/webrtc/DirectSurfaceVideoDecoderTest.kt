@@ -252,11 +252,21 @@ class DirectSurfaceVideoDecoderTest {
         }
         val results = LinkedBlockingQueue<Long>()
         val failures = LinkedBlockingQueue<String>()
-        val target = DirectVideoTarget(surface, async, object : DirectVideoTarget.Listener {
+        val timing = com.xcloud.tclnative.diagnostics.DirectPerformance().apply { begin(0) }
+        val target = DirectVideoTarget(surface, async, timing, object : DirectVideoTarget.Listener {
             override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
             override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long, width: Int, height: Int) = Unit
             override fun onFailure(target: DirectVideoTarget, reason: String) { failures.add(reason) }
         })
+        target.setTvRefreshRate(120f)
+        assertEquals(0L,target.refreshPeriodNs)
+        target.noteInput()
+        assertEquals(0L, target.lastInputNs)
+        target.setTvRefreshRate(60f)
+        assertEquals(16_666_667L,target.refreshPeriodNs)
+        val beforeInput = System.nanoTime()
+        target.noteInput()
+        assertTrue(target.lastInputNs in beforeInput..System.nanoTime())
         val name = "OMX.test.avc"
         ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(128, 128) { input, output -> output.put(input) })
         val measurements = DecoderMeasurements()
@@ -282,6 +292,10 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals("DIRECT_$expectedMode", target.activeRoute())
             assertTrue(target.diagnostics(), target.diagnostics().contains("/$expectedMode "))
             assertEquals(3L, measurements.snapshot().frames)
+            val rows = timing.finish()
+            assertEquals(3,rows.sumOf { it.submitted.count })
+            assertEquals(0,rows.sumOf { it.feedback?.adjusted ?: 0 })
+            assertEquals("DIRECT_$expectedMode",rows.single().route.name)
             assertTrue(measurements.inputDiagnostics().contains("CODEC_INPUT_WAIT/samples=3 "))
             assertTrue(measurements.inputDiagnostics().endsWith(" no_slot=0"))
         } finally {

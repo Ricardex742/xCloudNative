@@ -6,7 +6,6 @@ import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.os.Looper;
 import android.os.SystemClock;
 import java.nio.ByteBuffer;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -28,7 +27,9 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private final DirectFrameQueue queue = new DirectFrameQueue();
   private final DirectFrameQueue.Frame frame = new DirectFrameQueue.Frame();
   private final DirectFrameQueue.Frame followingFrame = new DirectFrameQueue.Frame();
-  private MediaCodec codec;
+  private volatile MediaCodec codec;
+  private HandlerThread notifications;
+  private volatile DirectDisplayClock displayClock;
   private Callback callback;
   private Thread output;
   private AsyncOutput async;
@@ -111,17 +112,32 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   }
 
   private void observeRendering(MediaCodec decoder) {
+    // Do not run a batch of render notifications on the UI/input thread or
+    // interleave them with the async decoder's availability callbacks.
+    DirectDisplayClock clock = new DirectDisplayClock();
     try {
-      // The system can batch these callbacks. Use the supplied monotonic timestamp,
-      // never the time the UI thread happened to process the message.
+      notifications = new HandlerThread("xCloud-DirectRender");
+      notifications.start();
       decoder.setOnFrameRenderedListener((source, pts, nanoTime) -> {
         if (!running || codec != source || !target.acceptsRenderTiming()) return;
         long delay = System.nanoTime() - nanoTime;
-        if (nanoTime > 0 && delay >= 0) target.measurements.rendered(SystemClock.elapsedRealtimeNanos() - delay);
-      }, new Handler(Looper.getMainLooper()));
+        if (nanoTime <= 0 || delay < 0) return;
+        long at = SystemClock.elapsedRealtimeNanos() - delay;
+        long elapsed = clock.observe(pts, nanoTime, target.refreshPeriodNs);
+        if (running && codec == source && target.acceptsRenderTiming()) {
+          target.measurements.feedback(at, delay, elapsed, clock.intervening);
+        }
+      }, new Handler(notifications.getLooper()));
+      displayClock = clock;
     } catch (RuntimeException unsupported) {
-      // Some drivers do not provide render notifications. Keep submission timing available.
+      stopNotifications();
     }
+  }
+
+  private void stopNotifications() {
+    if (notifications != null && notifications.isAlive()) notifications.quit();
+    notifications = null;
+    displayClock = null;
   }
 
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
@@ -215,13 +231,19 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     Integer decodeMs = measurements == null ? null : measurements.recordDuration(picture.ageNs);
     boolean render = !skip && running && target.available();
     long before = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
-    decoder.releaseOutputBuffer(index, render);
+    DirectDisplayClock clock = displayClock;
+    long now = render && clock != null ? System.nanoTime() : 0;
+    long deadline = render && clock != null
+        ? clock.target(now, picture.ptsUs, picture.ageNs, target.refreshPeriodNs, target.lastInputNs) : 0;
+    if (deadline != 0) decoder.releaseOutputBuffer(index, deadline);
+    else decoder.releaseOutputBuffer(index, render);
     long after = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
     if (skip) queue.superseded();
     // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
     if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
       if (target.measurements != null) {
         target.measurements.output(after, picture.ageNs, after - before, false);
+        if (deadline != 0) target.measurements.adjusted(after, deadline - now);
       }
       callback.onDecodedFrame(new VideoFrame(dimensions, 0, picture.captureNs), decodeMs, null);
     } else if (skip && running && target.measurements != null) {
@@ -357,6 +379,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   @Override public VideoCodecStatus release() {
     running = false;
     queue.stopWaiting();
+    stopNotifications();
     MediaCodec decoder = codec;
     if (async != null) {
       // Serialize shutdown after any in-flight callback and join before reuse.

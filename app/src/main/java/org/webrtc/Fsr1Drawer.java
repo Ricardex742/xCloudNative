@@ -274,6 +274,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static boolean combinedFinish(Fsr1Plan p,int mode,float adaptive,float simple) {
     return !p.nativeRcas && !p.easuOnly && mode==1 && adaptive>0 && simple>0;
   }
+  static String peakRcasShader(String source) {
+    return "#define TV_RCAS_PEAK 1\n"+tvRcasShader(source);
+  }
   static String tvRcasShader(String source) {
     // Use the same symmetric cross on decoder and RGB frames. Fixed offsets
     // avoid the per-pixel derivative check and conditional fallback texture reads.
@@ -318,34 +321,43 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
   }
 
+  private enum Finish { STANDARD, LUMA, TV, TV_PEAK }
   private static final class Pass {
     final GlShader shader;
     final int position;
     final Uniform texture,input,output,origin,strength,saturation,brightness,contrast;
     final Uniform automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
-    Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,false,false); }
-    Pass(Sources source,boolean rcas,Input direct,boolean nativeLuma,boolean tvFinish) {
+    Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,Finish.STANDARD); }
+    final boolean peak;
+    Pass(Sources source,boolean rcas,Input direct,Finish finish) {
+      peak=finish==Finish.TV_PEAK;
+      boolean nativeLuma=finish!=Finish.STANDARD;
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      if (nativeLuma) fragment = tvFinish ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
+      if (peak) fragment=peakRcasShader(fragment);
+      else if (nativeLuma) fragment = finish==Finish.TV ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
       GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
         position=s.getAttribLocation("in_pos");
         texture=new Uniform(s,"source_tex");
-        input=new Uniform(s,"input_size");
+        input=peak?null:new Uniform(s,"input_size");
         output=rcas?null:new Uniform(s,"output_size");
-        origin=new Uniform(s,"viewport_origin");
-        strength=rcas?new Uniform(s,"rcas_strength"):null;
-        saturation=rcas?new Uniform(s,"saturation"):null;
-        brightness=rcas?new Uniform(s,"brightness"):null;
-        contrast=rcas?new Uniform(s,"contrast_adjust"):null;
-        finishingMode=rcas && !nativeLuma?new Uniform(s,"sharpening_mode"):null;
-        automaticFilter=new Uniform(s,"auto_filter");
-        profileAmount=rcas?new Uniform(s,"profile_amount"):null;
+        origin=peak?null:new Uniform(s,"viewport_origin");
         manualWeight=nativeLuma?new Uniform(s,"manual_weight"):null;
-        adaptiveAmount=rcas?new Uniform(s,"adaptive_amount"):null;
         simpleAmount=rcas?new Uniform(s,"simple_sharpness"):null;
-        dither=rcas?new Uniform(s,"finish_dither"):null;
+        if (peak) {
+          strength=saturation=brightness=contrast=finishingMode=profileAmount=adaptiveAmount=dither=null;
+        } else {
+          strength=rcas?new Uniform(s,"rcas_strength"):null;
+          saturation=rcas?new Uniform(s,"saturation"):null;
+          brightness=rcas?new Uniform(s,"brightness"):null;
+          contrast=rcas?new Uniform(s,"contrast_adjust"):null;
+          finishingMode=rcas && !nativeLuma?new Uniform(s,"sharpening_mode"):null;
+          profileAmount=rcas?new Uniform(s,"profile_amount"):null;
+          adaptiveAmount=rcas?new Uniform(s,"adaptive_amount"):null;
+          dither=rcas?new Uniform(s,"finish_dither"):null;
+        }
+        automaticFilter=new Uniform(s,"auto_filter");
         sourceOrigin=direct==null?null:new Uniform(s,"source_origin");
         sourceX=direct==null?null:new Uniform(s,"source_step_x");
         sourceY=direct==null?null:new Uniform(s,"source_step_y");
@@ -370,7 +382,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final float[] transform=new float[6];
     private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
-    private boolean nativeRejected;
+    // One extra program per direct input. Failure must leave adjustable RCAS available.
+    private final Pass[] peakRcas=new Pass[2];
+    private boolean nativeRejected,peakRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
     private Pass easu,rcas,combined;
@@ -437,7 +451,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glVertexAttribPointer(pass.position,2,GLES20.GL_FLOAT,false,0,QUAD);
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(target,texture);
       pass.texture.set(0);
-      pass.input.set(iw,ih);
+      if (!pass.peak) pass.input.set(iw,ih);
       GLES20.glViewport(x,y,w,h);
     }
     private void bindEasuTarget(Fsr1Plan plan) {
@@ -484,21 +498,31 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void rcasDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
-      Pass pass=rcasPass(kind,p,x,y);
+      Pass pass=rcasPass(kind,p,x,y,m,strength,saturation);
       startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
-      if (television) directFinish=pass.manualWeight!=null ? " | RCAS_TV_CROSS" :
+      if (television) directFinish=pass.peak ? " | RCAS_TV_CROSS_PEAK" :
+          pass.manualWeight!=null ? " | RCAS_TV_CROSS" :
           nativeRejected ? " | RCAS_TV_FALLBACK" : " | RCAS_DIRECT";
     }
-    private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y) {
+    private Pass rcasPass(Input kind,Fsr1Plan p,int x,int y,float[] m,float strength,float saturation) {
       // Direct RCAS runs at 1:1. Use the fused luma finish only on full-screen
       // 1080p TV. Phones retain their original taps even at viewport offsets.
       if (!nativeRejected && finishingMode == 1 && adaptiveAmount > 0 &&
           (!television || TvNativeShader.eligible(true,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight))) {
         int index=kind.ordinal();
+        if (television && !peakRejected && adaptiveAmount==1f && simpleAmount==1f && profileAmount==1f &&
+            strength==1f && saturation==1f && brightness==0f && contrast==0f && !dither && TvNativeShader.axisAligned(m)) {
+          if (peakRcas[index]!=null) return peakRcas[index];
+          try {
+            return peakRcas[index]=new Pass(sources(context),true,kind,Finish.TV_PEAK);
+          } catch (RuntimeException unsupported) {
+            peakRejected=true;
+          }
+        }
         if (nativeLumaRcas[index]!=null) return nativeLumaRcas[index];
         try {
-          return nativeLumaRcas[index]=new Pass(sources(context),true,kind,true,television);
+          return nativeLumaRcas[index]=new Pass(sources(context),true,kind,television?Finish.TV:Finish.LUMA);
         } catch (RuntimeException unsupported) {
           nativeRejected=true;
         }
@@ -506,22 +530,23 @@ public final class Fsr1Drawer implements FsrUpscaler {
       return directPass(kind,true);
     }
     private void setRcas(Pass pass,int x,int y,float strength,float saturation) {
+      pass.automaticFilter.set(automatic);
+      if(pass.manualWeight!=null) pass.manualWeight.set(manualWeight(adaptiveAmount,simpleAmount,profileAmount));
+      else pass.finishingMode.set(finishingMode);
+      pass.simpleAmount.set(simpleAmount);
+      if (pass.peak) return;
       pass.origin.set(x,y);
       pass.strength.set(strength);
       pass.saturation.set(saturation);
       pass.brightness.set(brightness);
       pass.contrast.set(contrast);
-      if(pass.manualWeight!=null) pass.manualWeight.set(manualWeight(adaptiveAmount,simpleAmount,profileAmount));
-      else pass.finishingMode.set(finishingMode);
       pass.adaptiveAmount.set(adaptiveAmount);
       pass.profileAmount.set(profileAmount);
-      pass.automaticFilter.set(automatic);
-      pass.simpleAmount.set(simpleAmount);
       pass.dither.set(dither?1:0);
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
-      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas}) for(int i=0;i<cache.length;i++) {
+      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas,peakRcas}) for(int i=0;i<cache.length;i++) {
         Pass pass=cache[i];cache[i]=null;
         try { if(pass!=null) pass.shader.release(); } catch(RuntimeException error) { if(failure==null) failure=error; }
       }
@@ -533,7 +558,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       usedCombined=false;
       if(!combinedRejected && combinedFinish(p,finishingMode,adaptiveAmount,simpleAmount)) {
         try {
-          if(combined==null)combined=new Pass(sources(context),true,null,true,false);
+          if(combined==null)combined=new Pass(sources(context),true,null,Finish.LUMA);
           finishPrepared(combined,p,x,y,strength,saturation);
           usedCombined=true;
           return;

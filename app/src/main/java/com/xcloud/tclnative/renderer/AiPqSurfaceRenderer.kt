@@ -84,6 +84,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         override fun onDisplayChanged(id: Int) {
             if (!released && display?.displayId == id) {
                 refreshGenerationRate()
+                updateDirectRefreshRate()
                 updateVideoLayout()
                 onOutputModesChanged?.invoke()
             }
@@ -99,6 +100,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        if (directTarget != null) updateDirectRefreshRate()
         if (frameInterpolation != null) refreshGenerationRate()
     }
     override fun onDetachedFromWindow() {
@@ -154,6 +156,30 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal fun directOutputState() =
         directTarget?.state() ?: directSetupStatus ?: if (directOutputOnly) "DIRECT/WAITING" else "EGL"
 
+    private fun updateDirectRefreshRate() {
+        directTarget?.setTvRefreshRate(if (platform.television && nominalPresentationFps == 60 &&
+            windowVisibility == VISIBLE) display?.refreshRate ?: 0f else 0f)
+    }
+
+    // The direct codec bypasses the EGL draw observer. Confirm the original
+    // only after a submission for this request on the current live Surface.
+    private var directRequestToken = 0L
+    private fun confirmDirectImage() {
+        val request = requestedImage ?: return
+        val view = directView ?: return
+        if (directTarget?.active() != true || submittedToken.get() <= directRequestToken) return
+        val frame = view.holder.surfaceFrame ?: return
+        if (frame.width() <= 0 || frame.height() <= 0) return
+        val old = imageFilterSample
+        if (old != null && old.requested == request && old.width == frame.width() && old.height == frame.height() &&
+            old.sourceWidth == videoWidth && old.sourceHeight == videoHeight) return
+        val sample = ImageFilterSample(platform.television, ImageProfile.ORIGINAL, 0, FsrMode.OFF, 0, 0,
+            frame.width(), frame.height(), false, autoStrength = 0, nativeSharpness = 0,
+            requested = request, sourceWidth = videoWidth, sourceHeight = videoHeight)
+        imageFilterSample = sample
+        onImageApplied?.invoke(sample)
+    }
+
     internal suspend fun prepareDirectOutput(
         asynchronous: Boolean = false,
         measurements: DirectVideoTarget.Measurements? = null,
@@ -186,6 +212,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                             videoWidth = width
                             videoHeight = height
                             updateVideoLayout()
+                            confirmDirectImage()
                             onFirstFrameSubmitted?.invoke(elapsedNs)
                         }
                     }
@@ -202,7 +229,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                         }
                     }
                 })
+                directRequestToken = submittedToken.get()
+                imageFilterSample = null
                 directTarget = target
+                updateDirectRefreshRate()
                 resetFrameRateHint()
                 applyFrameRateHint(holder)
                 ready.complete(target)
@@ -235,6 +265,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private fun retireDirectOutput() {
         val view = directView
         directView = null
+        if (directTarget != null) imageFilterSample = null
         directTarget?.retire()
         directTarget = null
         if (view != null) {
@@ -432,6 +463,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         imagePlan.detail else reconstructionSettings.strength
     private val filterCadence = ImageCadenceWindow()
     private var economyFinish = false
+    private var finishRetryUsed = false
     private var powerLimitedFilters = false
     private var fixedTv1080 = false
     private var fixedTvRejected = false
@@ -526,6 +558,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         val request = ImageRequest.from(settings)
         if (request != requestedImage) {
+            if (direct) directRequestToken = submittedToken.get()
             requestedImage = request
             imageFilterSample = null
             aspectDrawer?.let(::watchImage)
@@ -634,6 +667,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     private fun resetTreatmentBudget() {
         economyFinish = false
+        finishRetryUsed = false
         filterCadence.reset()
         temporalUpscale.reset()
         adaptiveImage.reset()
@@ -1159,7 +1193,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
     fun observeFsrPerformance(sampledAtMs: Long,metrics: StreamMetrics,foreground: Boolean) {
-        if (directOutputOnly) return
+        if (directOutputOnly) {
+            confirmDirectImage()
+            return
+        }
         val now=android.os.SystemClock.elapsedRealtime()
         imageFilterSample = currentFilterSample()
         val fresh=now>=sampledAtMs && now-sampledAtMs<=500
@@ -1183,8 +1220,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !interpolationSession && !requestedTreatment.spatial && requestedTreatment.temporal==0 &&
             requestedTreatment.neural==0 && imageComparison==ImageComparison.PROCESSED &&
             !manualLab && !economyFinish && tvFilterBudget.shortEdge==null
+        // A manual TV grade may also be in economy mode with no automatic extras.
+        val retryPending = economyFinish && fixedTv1080 && !finishRetryUsed && !interpolationSession
         val checkPower = adaptiveOptions != null || automatic || checkTone || automaticScaling || canResolve ||
-            autoFilters != AutomaticImageFilters.OFF
+            autoFilters != AutomaticImageFilters.OFF || retryPending
         val limited = when {
             !checkPower -> false
             generationPower != null -> generationPower.saving || thermalLimitReached(generationPower.thermal)
@@ -1265,14 +1304,27 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         // samples or packet loss alone must not downgrade a healthy local pass.
         val submitted = eglSubmissions.get()
         val standby = fixedTv1080 && frameInterpolation?.targetFps == 60 && frameInterpolation?.activeSourceFps == 60
-        val eligible = !economyFinish && !limited && (!interpolationSession || standby) && !compatibility &&
+        // Only one recovery attempt per treatment. A failed retry cannot loop
+        // between full and economy programs on a marginal device.
+        val recovering = retryPending && tvFiltersActive && !systemMemoryPressure && !powerLimitedFilters
+        val eligible = (!economyFinish || recovering) && !limited && (!interpolationSession || standby) && !compatibility &&
             !directOutputOnly && treatmentFailure == null && requestedTreatment.autoProtect &&
             imageComparison == ImageComparison.PROCESSED && foreground && fresh && submitted > 0 &&
             (autoFilters != AutomaticImageFilters.OFF || fixedTv1080 && tvFiltersActive)
         val panel = display?.refreshRate?.takeIf { it.isFinite() && it >= 24f }?.let { kotlin.math.round(it).toInt() }
         filterCadence.sample(sampledAtMs, submitted, metrics, eligible, minOf(targetFps, panel ?: targetFps))
-        if (filterCadence.slowMs >= 3_000) {
+        if (recovering && filterCadence.fullRateMs >= 20_000 && imagePerformance?.hasGpuHeadroom(now) == true) {
+            finishRetryUsed = true
+            economyFinish = false
+            filterCadence.reset()
+            treatmentCuts.add("TV 1080p full finish restored")
+            applyTreatmentBudget()
+            fsrPerformance.reset()
+            return
+        }
+        if (!economyFinish && filterCadence.slowMs >= 3_000) {
             economyFinish = true
+            filterCadence.reset()
             temporalUpscale.pause()
             treatmentCuts.add(if (fixedTv1080) "TV 1080p lightweight finish" else "automatic filters paused")
             applyTreatmentBudget()

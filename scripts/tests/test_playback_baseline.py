@@ -19,7 +19,17 @@ class PlaybackBaselineTest(unittest.TestCase):
         self.assertEqual(2, windows[0]["submitted"]["over33Ms"])
         self.assertIsNone(windows[0]["rendered"])
         self.assertNotIn("private", str(windows))
-        for invalid in ([dict(row, route="EGL")], [row]*151, [dict(row, input=dict(stage, over33Ms=4))],
+        feedback = dict(matched=10, unmatched=2, betweenMatches=1, maxRenderUs=20000,
+                        delayedCallbacks=4, maxCallbackDelayUs=70000, adjusted=2, maxLeadUs=3000,
+                        privatePts="private")
+        report["health"]["directMinutes"] = [dict(row, menuCommitted=1, feedback=feedback)]
+        data = summarize(report)["directWindows"][0]
+        self.assertEqual(2, data["feedback"]["adjusted"])
+        self.assertEqual(1, data["menuCommitted"])
+        self.assertNotIn("private", str(data))
+        for invalid in ([dict(row, feedback=dict(feedback, maxLeadUs=3001))],
+                        [dict(row, feedback=dict(feedback, delayedCallbacks=13))],
+                        [dict(row, menuCommitted=-1)], [dict(row, route="EGL")], [row]*151, [dict(row, input=dict(stage, over33Ms=4))],
                         [dict(row, menuDrawn=True)], [dict(row, lateSubmitted=13)]):
             report["health"]["directMinutes"] = invalid
             with self.assertRaises(ValueError):

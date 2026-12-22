@@ -16,6 +16,8 @@ class ImageGpuTimerTest {
         var discarded = 0
         var active = false
         val samples = mutableListOf<Pair<Long, Stage>>()
+        val totals = mutableListOf<Pair<Long, Long>>()
+        override fun completed(atNs: Long, totalNs: Long) { totals += atNs to totalNs }
         override fun supported() = allowed
         override fun create(ids: IntArray) { ids.indices.forEach { ids[it] = it + 1 } }
         override fun delete(ids: IntArray) { assertFalse(active); deletes++ }
@@ -42,9 +44,11 @@ class ImageGpuTimerTest {
         repeat(31) { timer.start(20, driver); timer.end() }
         assertTrue(driver.samples.isEmpty())
         assertEquals(3, driver.starts)
+        assertTrue(driver.totals.isEmpty())
         driver.ready = true
         repeat(31) { timer.start(30, driver); timer.end() }
         assertEquals(listOf(10L to Stage.IMAGE,10L to Stage.EASU,10L to Stage.RCAS), driver.samples)
+        assertEquals(listOf(10L to 3_703_701L), driver.totals)
         timer.release()
         timer.release()
         assertEquals(1, driver.deletes)
@@ -60,6 +64,7 @@ class ImageGpuTimerTest {
         driver.ready = true
         repeat(31) { timer.start(2, driver); timer.end() }
         assertEquals(1, driver.discarded)
+        assertTrue(driver.totals.isEmpty())
         assertTrue(driver.samples.isEmpty())
         driver.failed = true
         repeat(31) { timer.start(3, driver); timer.end() }

@@ -67,7 +67,12 @@ class RendererStartupFailureTest {
         GameTitle::class.java, TouchMode::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
 
     @Test @Config(shadows=[SparseInputManagerShadow::class])
-    fun tvShortcutKeepsRemoteUsableUntilGamepadInputEvenWithAnIdleJoystickDevice() {
+    fun tvShortcutKeepsRemoteUsableUntilGamepadInputEvenWithAnIdleJoystickDevice() = firstPad(true)
+
+    @Test @Config(shadows=[SparseInputManagerShadow::class])
+    fun directCatalogDoesNotReserveAnIdlePreferredJoystick() = firstPad(false)
+
+    private fun firstPad(shortcut: Boolean) {
         val inputManager=ReflectionHelpers.callStaticMethod<InputManager>(InputManager::class.java,"getInstance")
         val previousDevices=ReflectionHelpers.getField<SparseArray<InputDevice>?>(inputManager,"mInputDevices")
         val remoteSource=InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_DPAD
@@ -105,7 +110,11 @@ class RendererStartupFailureTest {
             route.invoke(activity,event.deviceId,event.source,AndroidGamepadPolicy.confirmsGamepad(event),register)
         try {
             val signaling=XCloudSignalingClient(XCloudSession("test-token","https://example.test","demo"))
-            launch.invoke(activity,signaling,GameTitle("demo","Demo",posterUrl="",tileUrl=""),TouchMode.OFF,true)
+            if (!shortcut) {
+                ReflectionHelpers.setField(activity,"playbackSettings",PlaybackSettings(tryDirectOutput = true))
+                ReflectionHelpers.setField(activity,"preferredControllerId",1)
+            }
+            launch.invoke(activity,signaling,GameTitle("demo","Demo",posterUrl="",tileUrl=""),TouchMode.OFF,shortcut)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(1,activity.attempted.size)
             assertNull(router.deviceFor(0))
@@ -135,7 +144,22 @@ class RendererStartupFailureTest {
             assertNull(slot(otherPad, register = false))
             assertEquals(0, slot(otherPad))
             assertEquals(1, router.deviceFor(0))
-            router.remove(1)
+            // Losing focus with the controller present never reassigns player one.
+            ReflectionHelpers.setField(activity, "activityVisible", true)
+            c.windowFocusChanged(true)
+            ReflectionHelpers.callInstanceMethod<Unit>(activity,"reconcileDirectController")
+            assertEquals(1,router.deviceFor(0))
+            installed.remove(1)
+            // On TV the menu dismissal and focus callbacks may arrive in either order.
+            val menu = android.app.Dialog(activity).apply { show() }
+            ReflectionHelpers.setField(activity,"gameMenuDialog",menu)
+            ReflectionHelpers.callInstanceMethod<Unit>(activity,"reconcileDirectController")
+            assertEquals(1,router.deviceFor(0))
+            menu.dismiss()
+            ReflectionHelpers.setField(activity,"gameMenuDialog",null)
+            c.windowFocusChanged(true)
+            ReflectionHelpers.callInstanceMethod<Unit>(activity,"reconcileDirectController")
+            assertNull(router.deviceFor(0))
             assertEquals(0,slot(down))
         } finally {
             ReflectionHelpers.setField(inputManager,"mInputDevices",previousDevices)

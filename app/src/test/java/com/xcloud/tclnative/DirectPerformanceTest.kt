@@ -82,4 +82,26 @@ class DirectPerformanceTest {
         assertEquals(DirectMinute.LIMIT, p.finish().size)
         assertEquals(239*60_000L, p.finish().last().ms)
     }
+
+    @Test fun callbackDeliveryAndFrameTimesRemainSeparateAcrossMinuteBoundaries() {
+        val p = DirectPerformance()
+        p.begin(0)
+        p.started("DIRECT_SYNC")
+        p.output(59_950_000_000, 3_000_000, 80_000, false)
+        p.adjusted(59_950_000_000, 2_750_000)
+        p.output(60_002_000_000, 3_000_000, 90_000, false)
+        p.feedback(59_960_000_000, 75_000_000, 10_080_000, 4)
+        p.feedback(60_010_000_000, 22_000_000, 8_090_000, 2)
+        p.feedback(60_010_000_000, 19_000_000, -1, 0)
+        val rows = p.finish()
+        val a = rows.first()
+        assertEquals(DirectFeedback(1,0,0,10080,1,75000,1,2750),a.feedback)
+        assertEquals(DirectFeedback(1,1,2,8090,0,22000,0,0),rows.last().feedback)
+        assertEquals(1,rows.last().rendered.count)
+        assertEquals(1,rows.last().rendered.over33Ms)
+        for (item in rows) assertEquals(item,DirectMinute.read(JSONObject(item.json().toString())))
+        val legacy = a.json().apply { remove("feedback"); remove("menuCommitted") }
+        assertEquals(a.copy(feedback = null),DirectMinute.read(legacy))
+        assertNull(DirectMinute.read(a.json().apply { getJSONObject("feedback").put("maxLeadUs",3001) })?.feedback)
+    }
 }

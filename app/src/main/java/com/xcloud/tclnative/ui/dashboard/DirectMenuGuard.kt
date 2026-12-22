@@ -1,21 +1,85 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import com.xcloud.tclnative.diagnostics.DirectMenuEvent
 import com.xcloud.tclnative.diagnostics.DirectPerformance
 
-/** A dialog can take controller focus without drawing. This only observes app draws, not TV composition. */
-internal fun ConsoleDialog.guardDirectMenu(performance: DirectPerformance?, current: () -> Boolean) {
+/** Submission of a dialog frame to Android still does not prove physical TV visibility. */
+internal fun ConsoleDialog.guardDirectMenu(
+    performance: DirectPerformance?,
+    registerCommit: ((Runnable) -> Boolean)? = null,
+    current: () -> Boolean
+) {
     val window = window ?: return
     val handler = Handler(Looper.getMainLooper())
     val timeoutMs = 650L
     fun record(event: DirectMenuEvent) = performance?.menu(SystemClock.elapsedRealtime(), event)
     var retried = false
+    var manualRetry = false
+    var drawn = false
+    var committed = false
+    var pending: Runnable? = null
+    val bounds = Rect()
+
+    fun visible() = panel.isShown && panel.windowVisibility == View.VISIBLE &&
+        panel.alpha > 0f && window.attributes.alpha > 0f && window.decorView.alpha > 0f &&
+        panel.getGlobalVisibleRect(bounds) && bounds.width() * 2 >= panel.width &&
+        bounds.height() * 2 >= panel.height
+
+    fun clearPending() {
+        val callback = pending ?: return
+        pending = null
+        if (registerCommit == null && Build.VERSION.SDK_INT >= 29 && panel.viewTreeObserver.isAlive)
+            panel.viewTreeObserver.unregisterFrameCommitCallback(callback)
+    }
+    lateinit var check: Runnable
+    fun stop() {
+        onPanelDraw = null
+        handler.removeCallbacks(check)
+        clearPending()
+    }
+
+    fun watch() {
+        clearPending()
+        onPanelDraw = draw@{
+            if (!visible() || !current() || !isShowing || pending != null) return@draw
+            if (!drawn) {
+                drawn = true
+                record(DirectMenuEvent.DRAW)
+            }
+            // A draw may be recorded even when no buffer reaches the compositor.
+            // Watch one fresh frame, once per attempt, never the video surface.
+            val ack = object : Runnable {
+                override fun run() {
+                    if (pending !== this) return
+                    pending = null
+                    if (!current() || !isShowing || !visible()) return
+                    if (!committed) record(DirectMenuEvent.COMMIT)
+                    committed = true
+                    stop()
+                }
+            }
+            pending = ack
+            val supported = registerCommit?.invoke(ack) ?: if (Build.VERSION.SDK_INT >= 29 &&
+                panel.isHardwareAccelerated && panel.viewTreeObserver.isAlive) {
+                panel.viewTreeObserver.registerFrameCommitCallback(ack)
+                true
+            } else false
+            if (supported) panel.postInvalidateOnAnimation() else stop()
+        }
+        panel.invalidate()
+        handler.removeCallbacks(check)
+        handler.postDelayed(check, timeoutMs)
+    }
+
     fun recenter() {
         record(DirectMenuEvent.RETRY)
         window.attributes = window.attributes.apply {
@@ -24,47 +88,40 @@ internal fun ConsoleDialog.guardDirectMenu(performance: DirectPerformance?, curr
             y = 0
             alpha = 1f
         }
+        // Retry on a solid dialog background, independent of translucent video overlays.
+        window.setBackgroundDrawable(ColorDrawable(DashboardTheme.surface or 0xff000000.toInt()))
+        window.decorView.alpha = 1f
         window.decorView.requestLayout()
-        panel.invalidate()
+        if (!panel.hasFocus()) panel.requestFocus(View.FOCUS_FORWARD)
+        watch()
     }
 
-    // A panel can draw successfully yet be hidden by the TV compositor.
-    // Leave a recovery key available even after the first successful draw.
     val priorShortcut = shortcut
     shortcut = { event ->
         if ((event.keyCode == KeyEvent.KEYCODE_MENU || event.keyCode == KeyEvent.KEYCODE_BUTTON_START) &&
             current() && isShowing) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) recenter()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled) {
+                if (manualRetry) dismiss() else {
+                    manualRetry = true
+                    retried = true
+                    recenter()
+                }
+            }
             true
         } else priorShortcut?.invoke(event) == true
     }
-    addCleanup { shortcut = priorShortcut }
-    val check = object : Runnable {
-        override fun run() {
-            if (!isShowing || !current() || onPanelDraw == null) return
+    check = Runnable {
+        if (isShowing && current() && onPanelDraw != null) {
             if (retried) {
                 record(DirectMenuEvent.TIMEOUT)
                 dismiss()
-                return
+            } else {
+                retried = true
+                recenter()
             }
-            retried = true
-            recenter()
-            handler.postDelayed(this, timeoutMs)
         }
     }
-    fun stop() {
-        onPanelDraw = null
-        handler.removeCallbacks(check)
-    }
+    addCleanup { stop(); shortcut = priorShortcut }
     record(DirectMenuEvent.OPEN)
-    onPanelDraw = {
-        if (panel.isShown && panel.alpha > 0f && window.attributes.alpha > 0f &&
-            panel.getGlobalVisibleRect(Rect())) {
-            stop()
-            record(DirectMenuEvent.DRAW)
-        }
-    }
-    addCleanup(::stop)
-    panel.invalidate()
-    handler.postDelayed(check, timeoutMs)
+    watch()
 }

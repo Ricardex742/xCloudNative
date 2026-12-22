@@ -689,17 +689,21 @@ class XCloudWebRtcClient(
         synchronized(pumpLock) {
             if(closed.get() || inputRegistrationFailed) return
             if(auxiliary && touchEnabled && index==0 && state==GamepadState()) {
-                if (gamepads.remove(index) != null) inputPump?.releaseAfterNeutral(index, preserveButtonEdges)
+                if (gamepads.remove(index) != null) {
+                    inputPump?.releaseAfterNeutral(index, preserveButtonEdges)
+                    directVideoTarget?.noteInput()
+                }
                 return
             }
             val added=index !in gamepads
             // Reserved menu chords and idle dongles must not start physical reports in a touch-only game.
             if ((touchEnabled || nativeKeyboardMouse) && added && state == GamepadState()) return
             if (added && index != 0 && inputReady && !gamepadConnections.add(index) { sendGamepadChanged(index, true) }) return
-            gamepads[index]=state
+            val previous = gamepads.put(index, state)
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
             inputPump?.update(state,index,officialTouch,eventNs)
+            if (directVideoTarget != null && previous != state) directVideoTarget.noteInput()
         }
     }
     fun removeGamepad(index: Int) {
@@ -720,6 +724,7 @@ class XCloudWebRtcClient(
         if(touchEnabled && !closed.get()) {
             val pump = inputPump
             if(pump != null) pump.pointers(events) else pendingTouch.add(events)
+            if (events.isNotEmpty()) directVideoTarget?.noteInput()
         }
     } }
     private fun sendTouchDimensions() {
@@ -745,8 +750,18 @@ class XCloudWebRtcClient(
         }
         return sent
     }
-    fun desktopKey(key: NativeKey) { synchronized(pumpLock) { if(nativeKeyboardMouse && !closed.get()) inputPump?.desktopKey(key) } }
-    fun desktopMouse(mouse: NativeMouse) { synchronized(pumpLock) { if(nativeKeyboardMouse && !closed.get()) inputPump?.desktopMouse(mouse) } }
+    fun desktopKey(key: NativeKey) { synchronized(pumpLock) {
+        if (nativeKeyboardMouse && !closed.get()) {
+            inputPump?.desktopKey(key)
+            directVideoTarget?.noteInput()
+        }
+    } }
+    fun desktopMouse(mouse: NativeMouse) { synchronized(pumpLock) {
+        if (nativeKeyboardMouse && !closed.get()) {
+            inputPump?.desktopMouse(mouse)
+            directVideoTarget?.noteInput()
+        }
+    } }
     fun releaseDesktop() { synchronized(pumpLock) { if(nativeKeyboardMouse && !closed.get()) inputPump?.releaseDesktop() } }
     fun resetInput() { synchronized(pumpLock) {
         gamepads.replaceAll { _, _ -> GamepadState() }

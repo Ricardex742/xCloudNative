@@ -15,6 +15,28 @@ class ImagePerformanceTest {
         submitted(ns, ns - 5_000_000, ns - 3_000_000, bytes, ImageGpuTimer.State.ACTIVE)
     }
 
+    @Test fun headroomNeedsRecentUninterruptedWholeFrameSamplesAndResetsOnPressure() {
+        val p = ImagePerformance().apply { begin(0) }
+        fun sample(ms: Long, ns: Long = 12_000_000) = p.completed(ms * 1_000_000, ns)
+        for (s in 0L..9L) sample(s * 1_000)
+        assertFalse(p.hasGpuHeadroom(10_000))
+        sample(10_000)
+        assertTrue(p.hasGpuHeadroom(11_500))
+        assertFalse(p.hasGpuHeadroom(11_501))
+        sample(12_000)
+        assertFalse(p.hasGpuHeadroom(12_000))
+        for (s in 13L..22L) sample(s * 1_000)
+        assertTrue(p.hasGpuHeadroom(22_000))
+        sample(23_000, 12_000_001)
+        assertFalse(p.hasGpuHeadroom(23_000))
+        for (s in 24L..34L) sample(s * 1_000)
+        p.rejected(34_500_000_000)
+        assertFalse(p.hasGpuHeadroom(34_500))
+        for (s in 35L..45L) sample(s * 1_000)
+        p.reset(false)
+        assertFalse(p.hasGpuHeadroom(45_000))
+    }
+
     @Test fun thresholdsAreStrictAndDrawIsSeparateFromSubmission() {
         val p = ImagePerformance()
         p.begin(100)
@@ -47,6 +69,8 @@ class ImagePerformanceTest {
                 if (minute == 90 && i in 500..810) return@frame
                 p.frame(now)
             }
+            p.completed((base + 70) * 1_000_000, 12_000_000)
+            p.completed((base + 80) * 1_000_000, 18_000_000)
             p.result((base + 90) * 1_000_000, ImageGpuTimer.Stage.RCAS, 1200000)
             p.result((base + 120) * 1_000_000, ImageGpuTimer.Stage.RCAS, 1600000)
             p.resources(base, ImageResources(12000L + minute, 2000, 100, 450, false, 0.75f))
@@ -64,6 +88,10 @@ class ImagePerformanceTest {
         assertEquals(3600, points[1].gapBins.sum())
         assertEquals(750L, points[1].metrics["maxThermalHeadroomMilli"])
         assertEquals(8500L, points[1].metrics["decodeMeanUs"])
+        assertEquals(2L, points[1].metrics["gpuFrameSamples"])
+        assertEquals(15000L, points[1].metrics["gpuFrameMeanUs"])
+        assertEquals(18000L, points[1].metrics["gpuFrameMaxUs"])
+        assertEquals(1L, points[1].metrics["gpuOverBudget60"])
         assertEquals(ImageStageTime(2,1400,1600), points[1].stages["RCAS"])
         assertEquals(data, SessionHealth.read(JSONObject(data.json().toString())))
     }

@@ -172,7 +172,7 @@ for mask in (16,48,31,63,80):
                    "Black/white endpoints, ordering or smoothness lost")
         if cinema:
             r,g,b=pixels[512:515]
-            verify(r>g>b and 10<=r-b<=17,"Cinema warmth should be visible but bounded in midtones")
+            verify(r>g>b and 15<=r-b<=17,"Cinema should retain warm neutral midtones without tinting white")
             verify(all(0<=r-b<=17 for r,b in zip(values,pixels[2:1024:4])),
                    "Warm grade must fade toward both endpoints")
             if cinema==1.:
@@ -266,6 +266,10 @@ def verify_native_tv():
             vertex=(folder/f"native-{mode}.vert").read_text()
             if mode:
                 peak=program((folder/f"combo-{kind}-{mode}.frag").read_text(),vertex=vertex)
+                aligned=program((folder/f"axis-{kind}-{mode}.frag").read_text(),
+                                vertex=(folder/f"axis-{mode}.vert").read_text())
+                paused=program((folder/f"paused-{kind}-{mode}.frag").read_text(),vertex=vertex)
+                verify(uniform_location(paused,b"auto_filter")<0,"Paused cleanup still uses automatic strength")
                 for name in ("sharpness","tone_amount","saturation","brightness","contrast_adjust"):
                     verify(uniform_location(peak,name.encode())<0, f"Peak preset retained {name}")
                 for mat,key in zip((IDENTITY,flip),keys):
@@ -274,6 +278,11 @@ def verify_native_tv():
                                     cinema=float(mode-1),night=float(mode==3),tone_amount=1.,sharpen_mode=0)
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                        exact=draw(aligned,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                        verify(exact==actual,f"Aligned full preset mismatch for {kind} tone {mode} auto {auto}")
+                        if auto==0.:
+                            disabled=draw(paused,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                            verify(disabled==actual,f"Disabled cleanup changed pixels for {kind} tone {mode}")
                         verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,
                                f"Full preset mismatch for {kind} tone {mode} auto {auto}")
             cases=[(50,16),(100,16),(50,48),(100,48),(0,80)] if mode else [(50,0),(100,0)]
@@ -421,11 +430,27 @@ for value in (44,176):
         out=draw(program((folder/"spatial-0.glsl").read_text(),True),{"rgb_tex":dot},16,16,params)
         verify(out[4*(8*16+8)]-out[0]<=14,"Adaptive and manual sharpness stacked on a speck")
 
+# A codec boundary and a fine stroke have the same levels, but opposite
+# neighbors. Exercise both sides of a moving block with the actual TV shader.
+for mode in (1,2,3):
+    pair=program((folder/f"axis-rgb-{mode}.frag").read_text(), vertex=(folder/f"axis-{mode}.vert").read_text())
+    for base in (72,172):
+        for pos in (6,7,8):
+            params=dict(night=float(mode==3),auto_filter=.2)
+            def fixture_row(f):
+                return draw(pair,{"tex":gray_fixture(f)},16,16,params)[8*64:9*64:4]
+            boundary=fixture_row(lambda x,y: base+14*(x>=pos))
+            line=fixture_row(lambda x,y: base+14*(x==pos))
+            verify(boundary[0]<=boundary[pos-1]<=boundary[pos]<=boundary[-1],
+                   f"Moving block acquired an outline at {mode}/{base}/{pos}")
+            verify(line[pos]-line[0]>=13,f"Thin line lost at {mode}/{base}/{pos}")
+
 # All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"
 meters={kind:program((meter_dir/f"meter-{kind}.frag").read_text()) for kind in ("rgb","oes","yuv")}
 compact_meters={kind:program((meter_dir/f"meter-compact-{kind}.frag").read_text()) for kind in meters}
-checks+=len(meters)+len(compact_meters)
+grouped_meters={kind:program((meter_dir/f"meter-grouped-{kind}.frag").read_text()) for kind in meters}
+checks+=len(meters)+len(compact_meters)+len(grouped_meters)
 def gray_patch(value):
     return texture([value,value,value,255]*256,16,16)
 def exposure(source, previous, response, matrix=IDENTITY):
@@ -448,6 +473,15 @@ def verify_meter_pan(shader, tolerance):
     verify(max(abs(v-133) for v in levels)<=tolerance, f"Exposure follows fence phase: {levels}")
 
 verify_meter_pan(meters["rgb"],4)
+verify_meter_pan(grouped_meters["rgb"],4)
+for matrix in (IDENTITY,[-1.,0.,0.,0.,0.,.75,0.,0.,0.,0.,1.,0.,1.,.125,0.,1.]):
+    for level in (0.,.25,1.):
+        pixels=texture([(x*19+y*47+c*29)%256 if c<3 else 255
+                        for y in range(31) for x in range(37) for c in range(4)],37,31)
+        inputs={"tex":pixels,"previous_scene":gray_patch(109)}
+        original,grouped=(draw(v["rgb"],inputs,1,1,{"response":level},matrix=matrix)
+                          for v in (meters,grouped_meters))
+        verify(original==grouped,"Grouped reads changed the exposure or the order of the samples")
 verify_meter_pan(compact_meters["rgb"],4)
 black=gray_patch(0)
 dark,low=exposure(gray_patch(25),black,1.)

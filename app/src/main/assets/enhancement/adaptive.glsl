@@ -2,12 +2,20 @@
 /* LAB_DETAIL */
 float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
+ #ifndef TV_FIXED_FINISH
  if(amount<=0.)return e;
+ #endif
  #if SDR_TONE
  // The preset uses simple sharpening. Keep H.264's coarser 4:2:0 color
  // plane out of the luma boost and avoid sharpening weak color residuals.
  // Disabled profiles are compiled without SDR_TONE.
+ #ifdef TV_FIXED_FINISH
+ // TreatmentOptions disables a zero-strength grade before shader selection.
+ // The fixed simple path can discard the other sharpener even at 1–99%.
+ if(cinema>0.){
+ #else
  if(mode==0 && cinema>0. && tone_amount>0.){
+ #endif
   float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
   float lo=min(min(yn,ys),min(yw,yr)),hi=max(max(yn,ys),max(yw,yr));
   float span=hi-lo,across=max(abs(yn-ys),abs(yw-yr));

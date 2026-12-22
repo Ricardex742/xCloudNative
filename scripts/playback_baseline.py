@@ -223,6 +223,17 @@ def direct_windows(rows):
                       "menuOpened", "menuDrawn", "menuRetried", "menuTimeouts"):
             require(valid_count(row.get(field)), "Contador da Saída direta inválido.")
             item[field] = row[field]
+        if "menuCommitted" in row:
+            require(valid_count(row["menuCommitted"]), "Contador de composição inválido.")
+            item["menuCommitted"] = row["menuCommitted"]
+        if "feedback" in row:
+            values = row["feedback"]
+            fields = ("matched", "unmatched", "betweenMatches", "maxRenderUs",
+                      "delayedCallbacks", "maxCallbackDelayUs", "adjusted", "maxLeadUs")
+            require(isinstance(values, dict) and all(valid_count(values.get(k)) for k in fields)
+                    and values["delayedCallbacks"] <= values["matched"] + values["unmatched"]
+                    and values["maxLeadUs"] <= 3000, "Tempos da Saída direta inválidos.")
+            item["feedback"] = {k: values[k] for k in fields}
         require(item["lateSubmitted"] <= row["submitted"]["count"], "Total de envios atrasados inválido.")
         result.append(item)
     return result

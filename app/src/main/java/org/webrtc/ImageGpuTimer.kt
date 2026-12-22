@@ -9,6 +9,7 @@ internal class ImageGpuTimer(private val driver: Driver = GlDriver()) {
     enum class State { PENDING, UNSUPPORTED, ACTIVE, ERROR }
     interface Sink {
         fun result(atNs: Long, stage: Stage, durationNs: Long)
+        fun completed(atNs: Long, totalNs: Long) {}
         fun rejected(atNs: Long)
     }
     interface Driver {
@@ -71,7 +72,14 @@ internal class ImageGpuTimer(private val driver: Driver = GlDriver()) {
             if (driver.failed()) { disable(); return false }
             if (invalid || (0 until size).any { times[it] !in 0 until 0xffffffffL }) discard()
             else {
-                for (i in 0 until size) sink?.result(at, stages[i], times[i])
+                // A single frame may contain two IMAGE intervals around SCENE.
+                // Only offer the complete, non-overlapping batch for recovery.
+                var total = 0L
+                for (i in 0 until size) {
+                    total += times[i]
+                    sink?.result(at, stages[i], times[i])
+                }
+                sink?.completed(at, total)
                 size = 0
                 sink = null
             }

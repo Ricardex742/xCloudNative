@@ -138,6 +138,18 @@ class TreatmentShaderSpecializationTest {
                 val fragment=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,peak),kind,peak)
                 assertTrue(fragment.contains("#define TV_PEAK_PROFILE"))
                 assertFalse(fragment.contains("#define TV_FLAT_SKIP"))
+                assertTrue(fragment.contains("#define TV_FIXED_FINISH"))
+                assertEquals(peak,TreatmentShaderDrawer.cleanupMask(peak,.01f))
+                val paused = TreatmentShaderDrawer.cleanupMask(peak,0f)
+                val noAuto = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,paused),kind,paused)
+                assertTrue(noAuto.contains("#define TV_NO_AUTO"))
+                File(folder,"paused-${kind.name.lowercase()}-$mode.frag").writeText(noAuto)
+                val axis = peak or TreatmentShaderDrawer.AXIS_PEAK
+                val aligned = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis)
+                assertTrue(aligned.contains("#define TV_AXIS_PEAK"))
+                assertFalse(fragment.contains("#define TV_AXIS_PEAK"))
+                File(folder,"axis-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(axis))
+                File(folder,"axis-${kind.name.lowercase()}-$mode.frag").writeText(aligned)
                 assertEquals(mode!=1,fragment.contains("#define TV_SHARED_CINEMA"))
                 File(folder,"combo-${kind.name.lowercase()}-$mode.frag").writeText(fragment)
             }
@@ -156,6 +168,7 @@ class TreatmentShaderSpecializationTest {
                 assertEquals(mask,TreatmentShaderDrawer.economyMask(mask,false))
                 if (base==16 && level>0) {
                     assertNotEquals(compact,mask)
+                    assertEquals(compact,TreatmentShaderDrawer.cleanupMask(compact,0f))
                     val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,TreatmentShaderDrawer.tvMask(compact))
                     assertTrue(fast.contains("#define TV_ECONOMY"))
                     assertFalse(fast.contains("#define TV_QUAD"))
@@ -168,6 +181,7 @@ class TreatmentShaderSpecializationTest {
                     val mobile=TreatmentShaderDrawer.specializedFragment(
                         TreatmentShaderDrawer.specialize(source,mask),kind,mask,false)
                     assertFalse(mobile.contains("#define TV_QUAD"))
+                    assertFalse(mobile.contains("#define TV_FIXED_FINISH"))
                     assertTrue(mobile.contains("#define TV_VERTEX_SCENE"))
                     File(folder,"mobile-${kind.name.lowercase()}-$mode-$level-$base.frag").writeText(mobile)
                 }
@@ -186,6 +200,9 @@ class TreatmentShaderSpecializationTest {
             val fragment = SceneLuminance.fragment(meter,type)
             assertTrue(fragment.contains("varying highp vec2 tc"))
             File(folder,"meter-${type.name.lowercase()}.frag").writeText(fragment)
+            val grouped = SceneLuminance.groupedFragment(meter, type)
+            assertTrue(grouped.contains("#define METER_GROUPED 1"))
+            File(folder,"meter-grouped-${type.name.lowercase()}.frag").writeText(grouped)
             val compact = SceneLuminance.compactFragment(meter, type)
             assertTrue(compact.contains("#define METER_COMPACT 1"))
             File(folder,"meter-compact-${type.name.lowercase()}.frag").writeText(compact)

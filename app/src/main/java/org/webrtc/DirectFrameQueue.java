@@ -11,7 +11,7 @@ final class DirectFrameQueue {
   private static final long LATE_NS = 50_000_000L;
 
   static final class Frame {
-    long captureNs;
+    long captureNs, ptsUs;
     long ageNs;
     boolean checkForNewer;
   }
@@ -73,6 +73,7 @@ final class DirectFrameQueue {
   }
 
   private void read(int slot, long nowNs, boolean hasLater, Frame frame) {
+    frame.ptsUs = pts[slot];
     frame.captureNs = capture[slot];
     frame.ageNs = nowNs - queued[slot];
     frame.checkForNewer = frame.ageNs >= LATE_NS && hasLater;
