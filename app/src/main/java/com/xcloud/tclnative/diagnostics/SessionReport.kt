@@ -74,7 +74,8 @@ data class SessionReport(
     val videoDelivery: VideoDelivery? = null,
     val health: SessionHealth = SessionHealth(),
     val cloudRegion: String? = null,
-    val sessionVersion: String? = null
+    val sessionVersion: String? = null,
+    val microphone: MicrophoneSnapshot? = null
 ) {
     val quality: String get()=when { interruption!=null || end==SessionEnd.FAILURE -> UiText.text("Atenção"); score==null -> UiText.text("Dados parciais"); score>=90 -> UiText.text("Excelente"); score>=75 -> UiText.text("Boa"); score>=60 -> UiText.text("Regular"); else -> UiText.text("Atenção") }
     fun findings(): List<String> = buildList {
@@ -96,7 +97,7 @@ data class SessionReport(
         if(isEmpty()) add(UiText.text("Os indicadores disponíveis não apresentaram um alerta importante nesta coleta."))
     }
     fun shareableJson(version: String) = JSONObject().put("schema", 1).put("version", sessionVersion ?: version)
-        .put("sessionVersion", sessionVersion).put("exporterVersion", version)
+        .put("microphone", microphone?.json()).put("sessionVersion", sessionVersion).put("exporterVersion", version)
         .put("observedMs", observedMs).put("sampleCount", samples)
         .put("durationMs", durationMs).put("end", end.name).put("health", health.json())
         .put("receivedBytes", receivedBytes).put("sentBytes", uploadedBytes)
@@ -190,6 +191,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
     private var cloudRegion: String? = null
     var timeline: PlaybackTimeline? = null
     @Volatile var inputDetails: (() -> String)? = null
+    @Volatile var microphoneSnapshot: (() -> MicrophoneSnapshot?)? = null
     @Volatile var mediaDetails: (() -> String)? = null
     var submittedFrames: (() -> Long)? = null
     var directOutput = false
@@ -362,6 +364,8 @@ class SessionReportTracker(private val game: String,private val device: String,p
         frozen=true
         val readFrames = submittedFrames
         val readInput = inputDetails
+        val readMic = microphoneSnapshot
+        microphoneSnapshot = null
         val readMedia = mediaDetails
         submittedFrames = null
         inputDetails = null
@@ -389,7 +393,7 @@ class SessionReportTracker(private val game: String,private val device: String,p
             VideoDelivery(receivedFrames, decodedFrames, submissions.takeUnless { directOutput }, submissions.takeIf { directOutput })
                 .takeIf { receivedFrames != null || decodedFrames != null || submissions != null },
             health.snapshot().copy(imageMinutes = imagePerformance.finish(), directMinutes = directPerformance.finish(),
-                nativeLatency = imagePerformance.latency?.snapshot()), cloudRegion, sessionVersion)
+                nativeLatency = imagePerformance.latency?.snapshot()), cloudRegion, sessionVersion, optionalDetail(readMic))
         return report
     }
     @Synchronized fun takeReport(): SessionReport? {

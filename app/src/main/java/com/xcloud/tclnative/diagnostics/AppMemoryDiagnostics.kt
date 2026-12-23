@@ -38,8 +38,11 @@ internal object AppMemoryDiagnostics {
             ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
             else -> record.reason.toString()
         }
+        val mic = record.processStateSummary?.toString(Charsets.US_ASCII)
+            ?.takeIf { it.startsWith("MIC/") && it.all { ch -> ch in ' '..'~' } }
         "LAST_APP_EXIT/$reason; STATUS=${record.status}; PSS_MIB=${record.pss / 1024}; " +
-            "AGE_SECONDS=${(System.currentTimeMillis() - record.timestamp).coerceAtLeast(0) / 1000}"
+            "AGE_SECONDS=${(System.currentTimeMillis() - record.timestamp).coerceAtLeast(0) / 1000}" +
+            (mic?.let { "\nEXIT_SAMPLE/$it" } ?: "")
     }.getOrDefault("LAST_APP_EXIT/UNAVAILABLE")
 
     private const val MIB = 1024L * 1024L

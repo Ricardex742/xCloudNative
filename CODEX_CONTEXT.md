@@ -845,8 +845,9 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 
 ## Ciclo de captura do microfone
 
-- O WebRTC controla o gravador e o encoder. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e sessão em primeiro plano. Silenciar bloqueia a captura pelo módulo de áudio. Preparar, aplicar ou reverter o SDP de voz ocorre fora da thread de interface e é serializado com a liberação do peer. Os parâmetros RTP do sender ficam sob controle do WebRTC. O modo de captura compatível usa VOICE_RECOGNITION com cancelamento de eco e supressão de ruído em software. Automático usa esse caminho em realme com Android 16 ou superior. A seleção vale na próxima partida.
-- A validação física precisa cobrir a primeira ativação, alternâncias de mudo e o encerramento da partida com o microfone ativo.
+- O WebRTC controla o gravador e o encoder. A primeira ativação exige permissão Android, confirmação do chat pelo Xbox e sessão em primeiro plano. A oferta inicial recebe apenas o áudio. Manter chatStream na sinalização e adicionar a faixa local na primeira solicitação. Silenciar bloqueia a voz imediatamente e para a gravação do peer fora da interface antes de liberar o gravador. O módulo limita blocos vazios a um por 10 ms se o WebRTC iniciar a rotina sem gravador. Preparar, aplicar ou reverter o SDP de voz ocorre fora da thread de interface e é serializado com a liberação do peer. Os parâmetros RTP do sender ficam sob controle do WebRTC. O modo de captura compatível usa VOICE_RECOGNITION com cancelamento de eco e supressão de ruído em software. Automático usa esse caminho em realme com Android 16 ou superior. A seleção vale na próxima partida.
+- No diagnóstico, microphone separa os contadores de RTP de áudio do tráfego total do transporte. No Android 11 ou posterior, o resumo opcional do processo guarda o estado, contadores e duas leituras de heap nativo. Conferir o instante da amostra em relação à saída. O sistema pode não manter o registro.
+- A validação física precisa cobrir a entrada muda, a primeira ativação, alternâncias de mudo e o encerramento da partida com o microfone ativo.
 
 ## Gatilhos em controles Android
 

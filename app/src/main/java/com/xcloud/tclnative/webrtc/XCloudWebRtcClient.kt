@@ -1,6 +1,8 @@
 package com.xcloud.tclnative.webrtc
 
 import com.xcloud.tclnative.i18n.UiText
+import com.xcloud.tclnative.diagnostics.MicrophoneSnapshot
+import com.xcloud.tclnative.diagnostics.MicrophoneExitTrace
 import com.xcloud.tclnative.diagnostics.DirectVideoUnavailableException
 import com.xcloud.tclnative.net.activeRemotePrefixes
 
@@ -135,8 +137,13 @@ class XCloudWebRtcClient(
     private var micSender: RtpSender?=null
     @Volatile private var chatSupported=false
     @Volatile private var microphoneForeground=true
-    @Volatile var microphoneActive=false
-        private set
+    private val capture: MicrophoneGate
+    private val captureClock = CaptureClock(android.os.SystemClock::sleep)
+    private val exitTrace = if (microphoneAllowed) MicrophoneExitTrace(appContext) else null
+    val microphoneActive get() = capture.requested
+    @Volatile private var micPackets = 0L
+    internal fun microphoneSnapshot() = if (!microphoneAllowed) null else MicrophoneSnapshot(
+        chatNegotiated, capture.requested, capture.recording, micBytes, micPackets, captureClock.emptyBlocks)
     @Volatile private var microphoneStatus=UiText.text("Microfone: mudo")
     @Volatile private var micBytes=0L
     @Volatile private var chatNegotiated=false
@@ -186,32 +193,31 @@ class XCloudWebRtcClient(
     fun canUseMicrophone()=microphoneAllowed && chatSupported && !closed.get()
     fun microphoneNegotiated()=chatNegotiated
     fun setAudioForeground(visible: Boolean) { microphoneForeground=visible;if(!visible) setMicrophoneMuted(true) }
-    internal fun silenceMicrophoneForTeardown() {
-        if (closed.get()) return
-        microphoneForeground = false
-        microphoneActive = false
-        audioDevice.setMicrophoneMute(true)
-        audioDevice.setAudioRecordEnabled(false)
-    }
+    internal fun silenceMicrophoneForTeardown() = setAudioForeground(false)
+
+    private fun captureAllowed() = !closed.get() && MicrophonePolicy.canCapture(
+        microphoneAllowed, chatSupported, chatNegotiated, microphoneForeground,
+        androidx.core.content.ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED)
 
     fun setMicrophoneMuted(muted: Boolean) {
-        if(closed.get()) return
-        val allowed=MicrophonePolicy.canCapture(microphoneAllowed,chatSupported,chatNegotiated,microphoneForeground,
-            androidx.core.content.ContextCompat.checkSelfPermission(appContext,android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)
-        if (muted || !allowed) {
-            microphoneActive = false
-            audioDevice.setMicrophoneMute(true)
-            audioDevice.setAudioRecordEnabled(false)
-            microphoneStatus = UiText.text("Microfone: mudo")
-            return
+        if (closed.get()) return
+        val enable = !muted && captureAllowed()
+        if (!capture.request(enable)) return
+        microphoneStatus = if (enable) "Microfone: captura solicitada" else UiText.text("Microfone: mudo")
+        scope.launch(Dispatchers.IO) {
+            transportRelease.withLock {
+                if (closed.get()) return@withLock
+                val pc = peerConnection
+                try {
+                    capture.reconcile({ pc != null && captureAllowed() }) { pc?.setAudioRecording(it) }
+                } catch (failure: RuntimeException) {
+                    capture.request(false)
+                    runCatching { capture.reconcile({ false }) { pc?.setAudioRecording(it) } }
+                    microphoneStatus = UiText.text("Microfone: captura recusada pelo Android; mudo")
+                }
+            }
         }
-        if (microphoneActive) return
-        // The WebRTC sender owns both the recorder and encoder lifecycles. Mute through
-        // the Java audio module without rewriting RTP parameters or blocking the UI on JNI.
-        microphoneStatus = "Microfone: captura solicitada"
-        microphoneActive = true
-        audioDevice.setAudioRecordEnabled(true)
-        audioDevice.setMicrophoneMute(false)
     }
     suspend fun createChatOffer(): String = withContext(Dispatchers.IO) {
         transportRelease.withLock { createChatOfferLocked() }
@@ -262,6 +268,7 @@ class XCloudWebRtcClient(
         if(closed.get()) return
         setMicrophoneMuted(true)
         val pc=peerConnection ?: return
+        capture.reconcile({ false }, pc::setAudioRecording)
         if(pc.signalingState()==PeerConnection.SignalingState.HAVE_LOCAL_OFFER)
             runCatching { withTimeout(5000) { setDescription("CHAT_ROLLBACK") { pc.setLocalDescription(it,SessionDescription(SessionDescription.Type.ROLLBACK,"")) } } }
         if(closed.get() || peerConnection!==pc) return
@@ -314,6 +321,7 @@ class XCloudWebRtcClient(
                         gainUpdates.schedule()
                 }
             }
+            .setAudioBufferCallback { _, _, _, _, bytes, timestamp -> captureClock.onBlock(bytes, timestamp) }
             .setAudioRecordStateCallback(object: JavaAudioDeviceModule.AudioRecordStateCallback {
                 override fun onWebRtcAudioRecordStart() { if(microphoneActive) microphoneStatus=UiText.text("Microfone: captura iniciada") }
                 override fun onWebRtcAudioRecordStop() { if(microphoneActive) microphoneStatus="Microfone: captura parada pelo Android" }
@@ -339,6 +347,7 @@ class XCloudWebRtcClient(
                 override fun onWebRtcAudioTrackError(message: String) { audioSession.error=UiText.text("reprodução: {0}",UiText.nested(message.take(180))) }
             }).createAudioDeviceModule()
         audioDevice=audio
+        capture = MicrophoneGate(audio::setMicrophoneMute, audio::setAudioRecordEnabled)
         try {
             audio.setMicrophoneMute(true)
             audio.setAudioRecordEnabled(false)
@@ -445,8 +454,10 @@ class XCloudWebRtcClient(
         }) ?: throw IOException("TRANSPORT: falha ao criar PeerConnection")
         peerConnection = pc
         val receive = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, RtpTransceiver.RtpTransceiverInit(
-            if(microphoneAllowed) RtpTransceiver.RtpTransceiverDirection.SEND_RECV else RtpTransceiver.RtpTransceiverDirection.RECV_ONLY))
+        // Keep chatStream capability in signaling. addTrack upgrades this transceiver
+        // only on explicit activation. Block recording even during renegotiation.
+        pc.setAudioRecording(false)
+        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, receive)
         val video = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, receive)
         val capabilities = factory.getRtpReceiverCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO).codecs
         // Select supported codecs before creating/setLocalDescription. Never forge profile-level-id.
@@ -606,9 +617,18 @@ class XCloudWebRtcClient(
                     }
                     if (report != null && !closed.get() && epoch == peerGeneration.get()) {
                         val samples = report.statsMap.values.map { RtcSample(it.id, it.type, it.timestampUs, it.members) }
-                        micBytes = samples.sumOf {
-                            if (it.type == "outbound-rtp" && (it.values["kind"] ?: it.values["mediaType"]) == "audio")
-                                (it.values["bytesSent"] as? Number)?.toLong() ?: 0L else 0L
+                        if (exitTrace != null) {
+                            var bytes = 0L
+                            var packets = 0L
+                            for (sample in samples) {
+                                val values = sample.values
+                                if (sample.type != "outbound-rtp" || (values["kind"] ?: values["mediaType"]) != "audio") continue
+                                bytes += (values["bytesSent"] as? Number)?.toLong() ?: 0L
+                                packets += (values["packetsSent"] as? Number)?.toLong() ?: 0L
+                            }
+                            micBytes = bytes
+                            micPackets = packets
+                            microphoneSnapshot()?.let(exitTrace::sample)
                         }
                         val measured = decoderMeasurements.snapshot()
                         val before = lastDecoderMeasurement
@@ -857,9 +877,8 @@ class XCloudWebRtcClient(
             // The sender and any stats/sync work must leave JNI before disposing their channel.
             cleanup.step("scope") { scope.coroutineContext.job.cancelAndJoin() }
             cleanup.step("input") { pump?.close() }
-            cleanup.step("mute") { audioDevice.setMicrophoneMute(true) }
-            cleanup.step("recording") { audioDevice.setAudioRecordEnabled(false) }
-            microphoneActive = false
+            cleanup.step("mute") { capture.request(false) }
+            cleanup.step("recording") { capture.reconcile({ false }) { peerConnection?.setAudioRecording(it) } }
             chatNegotiated = false
             synchronized(audioLock) { audioTracks.clear() }
             cleanup.step("session-effects") { sound.close() }

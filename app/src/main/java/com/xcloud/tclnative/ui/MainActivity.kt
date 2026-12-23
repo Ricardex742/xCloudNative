@@ -2681,6 +2681,7 @@ open class MainActivity : Activity() {
             .put("receivedWidth", received?.width).put("receivedHeight", received?.height)
             .put("transportResolution", webrtcClient?.streamResolution?.name)
             .put("resolutionResult", liveResolutionAttempt?.result(android.os.SystemClock.elapsedRealtime(), received)?.name)
+            .put("microphone", webrtcClient?.microphoneSnapshot()?.json())
             .put("renderer", video).put("samples", streamHistory.videoSamples())
             .put("timeline", reportTracker?.timeline?.snapshot()?.json())
             .put("nativeLatency", reportTracker?.imagePerformance?.latency?.snapshot()?.json())
@@ -3755,6 +3756,7 @@ open class MainActivity : Activity() {
                         "\nMKB/${sessionDesktopMode.name}; capture=$desktopCaptured; " +
                         "androidCapture=${Build.VERSION.SDK_INT >= 26 && window.decorView.hasPointerCapture()}"
                 }
+                tracker.microphoneSnapshot = rtc::microphoneSnapshot
                 tracker.mediaDetails = {
                     listOf(rtc.audioDiagnostics(), rtc.codecDiagnostics(), rtc.latencyDiagnostics(), rtc.iceDiagnostics(), rtc.statisticsDiagnostics(),
                         signaling.profileDiagnostics(), playbackDisplay.diagnostics(window.decorView.display),
