@@ -1755,5 +1755,5 @@
     <string name="ui_a9b4fc74a3144e87" formatted="false" tools:ignore="UnusedResources">"Marcador de retraso"</string>
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"Primer botón"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"Segundo botón"</string>
-    <string name="ui_1aff1c76cf22ba5e" formatted="false" tools:ignore="UnusedResources">"Con el renderizador Nativo, pulsa ambos botones a la vez en el mando principal. Los dos comandos llegan al juego. Elige una combinación que el juego no use."</string>
+    <string name="ui_e2506275ddb53085" formatted="false" tools:ignore="UnusedResources">"En Nativo o Salida directa, pulsa ambos botones a la vez en el mando principal. Los dos comandos llegan al juego. Elige una combinación que el juego no use."</string>
 </resources>

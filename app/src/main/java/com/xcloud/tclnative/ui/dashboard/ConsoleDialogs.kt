@@ -585,9 +585,22 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
     }
 
     // A direct video layer can be promoted to a hardware plane by the TV.
-    // Request an opaque, bounded menu surface before the first window buffer.
-    internal fun showOverDirectVideo() {
+    // A committed partial window can still be hidden by the async video plane.
+    // Cover the entire plane before the first buffer, keeping the original panel
+    // bounded. Never detach the decoder Surface or change its dimensions.
+    private var coverDirectVideo = false
+    internal fun showOverDirectVideo(cover: Boolean = false) {
         directVideoPanel = true
+        coverDirectVideo = cover
+        if (cover) {
+            val width = when (purpose) {
+                ConsolePanelPurpose.GUIDE -> minOf(px(410), (screenWidth * .90f).roundToInt())
+                ConsolePanelPurpose.CONTROL_CENTER -> (screenWidth * .96f).roundToInt()
+                else -> (screenWidth * if (skin.enabled) .90f else .82f).roundToInt()
+            }
+            panel.layoutParams = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+        }
         show()
     }
     private var directVideoPanel = false
@@ -616,7 +629,10 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 setDimAmount(if(skin.enabled) .48f else .72f)
             }
-            if (compactNetwork) {
+            if (coverDirectVideo) {
+                setGravity(Gravity.CENTER)
+                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            } else if (compactNetwork) {
                 clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 positionNetworkPanel(this)
             } else if(sessionSidebar) {

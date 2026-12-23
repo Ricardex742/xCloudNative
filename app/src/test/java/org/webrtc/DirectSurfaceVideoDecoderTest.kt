@@ -173,7 +173,7 @@ class DirectSurfaceVideoDecoderTest {
 
     // A single callback turn can contain multiple outputs after the TV stalls.
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
-                      order: List<Int> = (1..availableCount).toList()): List<Int> {
+                      order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
         val target = DirectVideoTarget(surface, async, object : DirectVideoTarget.Listener {
@@ -195,6 +195,10 @@ class DirectSurfaceVideoDecoderTest {
                     MediaFormat.createVideoFormat("video/avc",1920,1080)))
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
+            if (interactive) {
+                target.setTvRefreshRate(60f)
+                target.noteInput()
+            }
             agesMs.forEachIndexed { i, age -> queue.queue(i+1L, i+1L, now-age*1_000_000L) }
             fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
             if (async) {
@@ -221,7 +225,7 @@ class DirectSurfaceVideoDecoderTest {
                         ReflectionHelpers.ClassParameter.from(MediaCodec.BufferInfo::class.java, info(i)),
                         ReflectionHelpers.ClassParameter.from(MediaCodec.BufferInfo::class.java, MediaCodec.BufferInfo()))
                 }
-                if (agesMs.all { it < 50 }) assertEquals(0, driver.polls)
+                if (!interactive && agesMs.all { it < 50 }) assertEquals(0, driver.polls)
             }
             assertEquals(order, driver.released.map { it.first })
             assertEquals(driver.released.filter { it.second }.map { it.first }, delivered)
@@ -230,6 +234,16 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(VideoCodecStatus.OK, decoder.release())
             surface.release()
             texture.release()
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun activeTvPadCatchesUpOnlyWithReadySuccessorsInBothModes() {
+        for (async in listOf(false, true)) {
+            assertEquals(listOf(3), burst(async, listOf(45,28,11), interactive = true))
+            assertEquals(listOf(1), burst(async, listOf(45,28,11), 1, interactive = true))
+            assertEquals(listOf(1,2), burst(async, listOf(19,2), interactive = true))
+            assertEquals(listOf(2,1), burst(async, listOf(45,28,11), order = listOf(2,1), interactive = true))
         }
     }
 

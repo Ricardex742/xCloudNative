@@ -101,8 +101,12 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // Auto cleanup and the scene key remain live, including on interpolated RGB frames.
   static int profileMask(int mask, TreatmentOptions options, float saturation, float brightness, float contrast) {
     int required=NATIVE|SIMPLE|FULL_SHARPNESS;
-    return (mask & (required|ECONOMY))==required && options.toneIntensity==100 &&
-        saturation==1f && brightness==0f && contrast==0f ? mask|PEAK_PROFILE : mask;
+    // Economy removes optional cleanup. Keep the packed profile and vertex
+    // exposure at full strength, instead of falling back to per-pixel work.
+    if ((mask & required)!=required || options.toneIntensity!=100 ||
+        saturation!=1f || brightness!=0f || contrast!=0f) return mask;
+    if ((mask & ECONOMY)!=0) mask=(mask & ~ECONOMY)|NO_AUTO;
+    return mask|PEAK_PROFILE;
   }
   // The 1x1 meter and its exposure terms are uniform across the entire frame.
   // Fetch them at the four vertices instead of at every Full HD fragment.
@@ -116,7 +120,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // and chroma coefficients. The meter and its history stay unchanged.
     if (peak) exposure += hdr ?
         "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
-        "film_params=vec2(-.075,.54)-night*vec2(.415,.17);" +
+        "film_params=vec2(-.057,.535)-night*vec2(.478,.14);" +
         "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
     String preset = peak && !hdr ?
         "uniform highp float night;\nvarying mediump vec2 film_params;\n" : "";

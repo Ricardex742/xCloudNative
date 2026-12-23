@@ -13,7 +13,7 @@ final class DirectFrameQueue {
   static final class Frame {
     long captureNs, ptsUs;
     long ageNs;
-    boolean checkForNewer;
+    boolean checkForNewer, hasLater;
   }
 
   private final long[] pts = new long[CAPACITY];
@@ -76,6 +76,7 @@ final class DirectFrameQueue {
     frame.ptsUs = pts[slot];
     frame.captureNs = capture[slot];
     frame.ageNs = nowNs - queued[slot];
+    frame.hasLater = hasLater;
     frame.checkForNewer = frame.ageNs >= LATE_NS && hasLater;
   }
 

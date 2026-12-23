@@ -14,7 +14,7 @@ private const val SECOND = 1_000_000_000L
 private enum class Delay {
     androidKey, androidMotion, buttonQueue, triggerQueue, stickQueue, buttonEventToChannel,
     triggerEventToChannel, stickEventToChannel, scheduler, capacityCheck, send, codec, codecGap,
-    trackGap, rendererWait, draw, drawToEgl, eglGap
+    trackGap, rendererWait, draw, drawToEgl, eglGap, directSubmitGap, directFeedbackGap
 }
 
 private enum class Value {
@@ -256,6 +256,11 @@ class NativeLatencyTrace internal constructor() {
             if (queued >= 0 && ns >= queued) add(Delay.rendererWait, ns - queued, it)
             else if (queued != -1L) increment(Value.ambiguous)
         }
+    }
+
+    // Codec notifications can be sparse. Do not label them as physical presentation or EGL.
+    @Synchronized internal fun directGap(ns: Long, gap: Long, feedback: Boolean) {
+        observe(ns) { add(if (feedback) Delay.directFeedbackGap else Delay.directSubmitGap, gap, it) }
     }
 
     @Synchronized internal fun submitted(ns: Long, begin: Long, end: Long) {

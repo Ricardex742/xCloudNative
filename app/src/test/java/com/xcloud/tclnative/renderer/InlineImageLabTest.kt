@@ -39,4 +39,26 @@ class InlineImageLabTest {
         assertTrue(ImageProfiles.automaticLab(hdr))
         assertFalse(ImageProfiles.automaticLab(ImageProfiles.apply(hdr,ImageProfile.FSR)))
     }
+
+    @Test fun onlyTheInlineGainCanResumeAfterTwoRecentHealthySamples() {
+        val gate = InlineLabRecovery()
+        assertFalse(gate.blocked)
+        gate.reset(true)
+        assertFalse(gate.sample(0, 400))
+        assertFalse(gate.sample(5000, -1))
+        assertFalse(gate.sample(10000, 400))
+        assertFalse(gate.sample(15000, 80))
+        assertFalse(gate.sample(20000, 400))
+        assertFalse(gate.sample(40000, 400))
+        assertFalse(gate.sample(44999, 400))
+        assertTrue(gate.blocked)
+        assertTrue(gate.sample(45000, 400))
+        assertFalse(gate.blocked)
+        assertFalse(gate.sample(50000, 400))
+        gate.reset(true)
+        assertTrue(gate.blocked)
+        assertFalse(gate.sample(55000, 400))
+        gate.reset(false)
+        assertFalse(gate.blocked)
+    }
 }

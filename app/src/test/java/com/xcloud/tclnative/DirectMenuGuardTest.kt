@@ -167,4 +167,49 @@ class DirectMenuGuardTest {
         assertEquals(0,row.menuDrawn)
         assertEquals(1,row.menuTimeouts)
     }
+
+    @Test fun asyncMenuRestoresTheSameSurfaceOnDismissal() {
+        val owner = Robolectric.buildActivity(Activity::class.java).setup()
+        val video = com.xcloud.tclnative.renderer.AiPqSurfaceRenderer(owner.get())
+        val layer = android.view.SurfaceView(owner.get())
+        ReflectionHelpers.setField(video, "directView", layer)
+        video.addView(layer)
+        video.layout(0, 0, 1280, 720)
+        layer.layout(0, 0, 1280, 720)
+        layer.translationX = 4f
+        val holder = layer.holder
+        val dialog = GameMenuPanel.show(owner.get(), emptyList(), {}, directTv = true, asyncDirect = true)
+        try {
+            dialog.addCleanup(video.coverDirectVideo()!!)
+            assertTrue(layer.translationX >= 1280)
+            assertEquals(View.VISIBLE, layer.visibility)
+            dialog.dismiss()
+            waitMs(50)
+            assertEquals(4f, layer.translationX)
+            assertSame(holder, layer.holder)
+            assertSame(video, layer.parent)
+        } finally {
+            dialog.dismiss()
+            owner.pause().stop().destroy()
+        }
+    }
+
+    @Test fun asyncMenuCoversVideoPlaneAndKeepsPanelCentered() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true, asyncDirect = true)
+        try {
+            waitMs(40)
+            val frame = dialog.window!!.attributes
+            assertEquals(android.graphics.PixelFormat.OPAQUE, frame.format)
+            assertEquals(-1, frame.width)
+            assertEquals(-1, frame.height)
+            val lp = dialog.panel.layoutParams as android.widget.FrameLayout.LayoutParams
+            assertEquals(Gravity.CENTER, lp.gravity)
+            assertTrue(lp.width in 1 until 1280)
+            assertTrue(dialog.isShowing)
+        } finally {
+            dialog.dismiss()
+            controller.pause().stop().destroy()
+        }
+    }
 }

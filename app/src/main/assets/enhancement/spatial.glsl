@@ -200,9 +200,9 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // Open lower midtones for a lit room. Keep a toe in Dark so black detail
   // survives, and compress the upper highlights in both modes.
   #if !defined(TV_AXIS_PEAK) || !defined(TV_SHARED_CINEMA)
-  vec2 film_params=vec2(-.075,.54)-night*vec2(.415,.17);
+  vec2 film_params=vec2(-.057,.535)-night*vec2(.478,.14);
   #endif
-  curve=.68*y+film_params.x+film_params.y*toe-.39*shoulder;
+  curve=.68*y+film_params.x+film_params.y*toe-.45*shoulder;
   #ifndef TV_PACKED_GRADE
   float shadowWeight=mix(.25,.24,night)*dark,highlightWeight=.28*bright;
   #endif
@@ -251,7 +251,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  LUMA_PRECISION float target=y+change*headroom*min(1.,32.*margin);
  // Keep some margin even at the final 8-bit rounding step.
  vec2 room=vec2(low,1.-high);
- vec2 reserve=min(room,.25*room+.00125);
+ vec2 reserve=min(room,vec2(.25,.44)*room+vec2(.00125,.002));
  target=clamp(target,reserve.x,1.-reserve.y);
  vec3 pivot=vec3(target);
  float chromaGain;
@@ -267,7 +267,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   float chromaWeight=.045*scene.b;
   #endif
   // Preserve the mid-chroma slope, ease off less on colored light sources.
-  chromaGain=.145-.212*clamp(2.5*spread-.615,0.,1.)-chromaWeight;
+  chromaGain=.218-.285*clamp(2.5*spread-.615,0.,1.)-chromaWeight;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
@@ -276,8 +276,8 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   #ifndef TV_PACKED_GRADE
   float chromaWeight=1.-.48*scene.b;
   #endif
-  chromaGain=(.075+.51*body)*(1.-.805*warmHue)*
-             (1.-.62*clamp(3.91*y-2.63,0.,1.))*chromaWeight;
+  chromaGain=(.064+.46*body)*(1.-.805*warmHue)*
+             (1.-.72*clamp(3.91*y-2.63,0.,1.))*chromaWeight;
  }
  float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
  // The blue and red pivots are the lower and upper bounds respectively.

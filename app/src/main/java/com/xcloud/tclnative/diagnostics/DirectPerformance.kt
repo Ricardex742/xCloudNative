@@ -133,6 +133,7 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
                 maxRender / 1000, delayed, maxDelay / 1000, adjusted, maxLead / 1000), committed)
     }
 
+    internal var latency: NativeLatencyTrace? = null
     private val rows = ArrayDeque<Bucket>()
     private var route = PresentationRoute.DIRECT
     private var originNs = -1L
@@ -191,6 +192,7 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
         }
         if (ageNs >= 50_000_000) row.late++
         if (firstNs < 0) firstNs = atNs - releaseNs
+        if (submittedNs >= 0 && atNs > submittedNs) latency?.directGap(atNs, atNs - submittedNs, feedback = false)
         row.submitted.add(atNs, submittedNs)
         submittedNs = atNs
     }
@@ -198,6 +200,7 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
     @Synchronized override fun rendered(atNs: Long) {
         if (firstNs < 0 || atNs < firstNs || atNs <= renderedNs) return
         val row = bucket(atNs) ?: return
+        if (renderedNs >= 0 && atNs > renderedNs) latency?.directGap(atNs, atNs - renderedNs, feedback = true)
         row.rendered.add(atNs, renderedNs)
         renderedNs = atNs
     }

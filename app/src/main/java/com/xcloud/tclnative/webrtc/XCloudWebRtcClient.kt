@@ -723,7 +723,12 @@ class XCloudWebRtcClient(
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
             inputPump?.update(state,index,officialTouch,eventNs)
-            if (directVideoTarget != null && previous != state) directVideoTarget.noteInput()
+            if (directVideoTarget != null && previous != state) {
+                val action = previous == null || state.buttons != previous.buttons ||
+                    (state.leftTrigger > 0) != (previous.leftTrigger > 0) ||
+                    (state.rightTrigger > 0) != (previous.rightTrigger > 0)
+                directVideoTarget.noteInput(action)
+            }
         }
     }
     fun removeGamepad(index: Int) {

@@ -196,6 +196,16 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     return (info.flags & (MediaCodec.BUFFER_FLAG_CODEC_CONFIG | MediaCodec.BUFFER_FLAG_END_OF_STREAM)) == 0;
   }
 
+  // The TV may deliver multiple outputs together after preemption. During input
+  // look for a *ready* successor once this picture is more than one refresh late.
+  // Outside the interaction window retain the normal 50 ms catch-up policy.
+  private boolean lookAhead(DirectFrameQueue.Frame picture) {
+    if (picture.checkForNewer) return true;
+    long period = target.refreshPeriodNs;
+    if (!picture.hasLater || period == 0 || picture.ageNs < period + 4_000_000L) return false;
+    return DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs);
+  }
+
   private void present(MediaCodec decoder, int index, MediaCodec.BufferInfo info, MediaCodec.BufferInfo next) {
     if (!picture(info) || !queue.take(info.presentationTimeUs, SystemClock.elapsedRealtimeNanos(), frame)) {
       decoder.releaseOutputBuffer(index, false);
@@ -203,7 +213,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
     DirectFrameQueue.Frame current = frame;
     long pts = info.presentationTimeUs;
-    for (int skipped = 0; next != null && current.checkForNewer && running && skipped < MAX_SKIPS; skipped++) {
+    for (int skipped = 0; next != null && running && skipped < MAX_SKIPS && lookAhead(current); skipped++) {
       int following = decoder.dequeueOutputBuffer(next, 0);
       if (following < 0) {
         submit(decoder, index, current, false);
@@ -234,7 +244,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     DirectDisplayClock clock = displayClock;
     long now = render && clock != null ? System.nanoTime() : 0;
     long deadline = render && clock != null
-        ? clock.target(now, picture.ptsUs, picture.ageNs, target.refreshPeriodNs, target.lastInputNs) : 0;
+        ? clock.target(now, picture.ptsUs, picture.ageNs, target.refreshPeriodNs, target.lastInputNs, target.lastButtonNs) : 0;
     if (deadline != 0) decoder.releaseOutputBuffer(index, deadline);
     else decoder.releaseOutputBuffer(index, render);
     long after = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
@@ -251,7 +261,16 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
   }
 
+  // Give video delivery the same scheduling class as the TV input worker.
+  // Never change the priority of WebRTC, the UI, or render notifications.
+  private void prioritizeOutput() {
+    if (target.refreshPeriodNs == 0) return;
+    try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY); }
+    catch (SecurityException | IllegalArgumentException ignored) { /* Device policy. */ }
+  }
+
   private void drain(MediaCodec decoder) {
+    prioritizeOutput();
     MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
     MediaCodec.BufferInfo next = new MediaCodec.BufferInfo();
     try {
@@ -280,6 +299,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     AsyncOutput() {
       thread.start();
       handler = new Handler(thread.getLooper());
+      handler.post(DirectSurfaceVideoDecoder.this::prioritizeOutput);
     }
 
     private boolean firstInput = true;
@@ -334,7 +354,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         } else {
           skipped = 0;
         }
-        if (current.checkForNewer && running && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
+        if (running && lookAhead(current) && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
           if (!flushPosted) flushPosted = handler.post(flush);
           if (flushPosted) {
             heldIndex = index;

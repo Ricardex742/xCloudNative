@@ -104,4 +104,36 @@ class DirectPerformanceTest {
         assertEquals(a.copy(feedback = null),DirectMinute.read(legacy))
         assertNull(DirectMinute.read(a.json().apply { getJSONObject("feedback").put("maxLeadUs",3001) })?.feedback)
     }
+
+    @Test fun directMarkersPairLocalInputWithSurfaceAndCodecGapsWithoutInventingEglSamples() {
+        for (route in listOf("DIRECT", "DIRECT_ASYNC")) {
+            val tracker = SessionReportTracker("Game", "TV", "1080p", 60)
+            tracker.directOutput = true
+            val trace = NativeLatencyTrace()
+            tracker.imagePerformance.latency = trace
+            tracker.begin(1000, "LAN")
+            val p = tracker.directPerformance
+            p.started(route)
+            val start = 1_000_000_000L
+            p.output(start, 0, 0, false)
+            p.rendered(start)
+            p.output(start + 16_000_000, 0, 0, false)
+            p.output(start + 32_000_000, 0, 0, true)
+            p.rendered(start + 34_000_000)
+            assertTrue(trace.mark(start + 50_000_000))
+            trace.sent(start + 55_000_000, 100)
+            p.reset()
+            p.output(start + 500_000_000, 0, 0, false)
+            p.rendered(start + 510_000_000)
+            val report = tracker.finish(2000, SessionEnd.USER)!!
+            val json = report.shareableJson("test").getJSONObject("health")
+            val saved = SessionHealth.read(JSONObject(json.toString())).nativeLatency!!
+            assertEquals(listOf(50L), saved.marksMs)
+            val row = saved.json().getJSONArray("seconds").getJSONObject(0)
+            assertEquals(1, row.getInt("acceptedReports"))
+            assertEquals(16000, row.getJSONArray("directSubmitGap").getInt(4))
+            assertEquals(34000, row.getJSONArray("directFeedbackGap").getInt(4))
+            assertFalse(row.has("eglGap"))
+        }
+    }
 }

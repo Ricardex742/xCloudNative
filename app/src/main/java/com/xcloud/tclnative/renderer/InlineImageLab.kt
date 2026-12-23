@@ -20,3 +20,29 @@ internal object InlineImageLab {
         return weight * image.toneIntensity / 100
     }
 }
+
+/** A healthy pair of existing memory samples can restore just the inline gain. */
+internal class InlineLabRecovery {
+    var blocked = false
+        private set
+    private var healthyAt: Long? = null
+
+    fun reset(pressure: Boolean) {
+        blocked = pressure
+        healthyAt = null
+    }
+
+    fun sample(nowMs: Long, headroomMiB: Long): Boolean {
+        if (!blocked) return false
+        val first = healthyAt
+        when {
+            headroomMiB < 128 -> healthyAt = null
+            first == null || nowMs < first || nowMs - first > 15_000 -> healthyAt = nowMs
+            nowMs - first >= 5_000 -> {
+                reset(false)
+                return true
+            }
+        }
+        return false
+    }
+}

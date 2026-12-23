@@ -164,4 +164,26 @@ class NativeLatencyTraceTest {
         assertEquals(3, row.getInt("acceptedReports"))
         assertEquals(1, row.getJSONArray("buttonQueue").getInt(0))
     }
+
+    @Test fun heldPadNeverDelaysStickTriggerOrButtonChanges() {
+        val done = CountDownLatch(1)
+        val time = AtomicLong(start)
+        var index = 0
+        val sent = mutableListOf<Int>()
+        val pad = GamepadState(buttons = 16, leftX = .7f, rightY = -.6f)
+        val sequence = listOf(pad, pad.copy(leftX = .8f), pad.copy(rightTrigger = .2f),
+            pad.copy(rightTrigger = .9f), pad.copy(buttons = 48), GamepadState())
+        lateinit var pump: RealtimeInputPump
+        pump = RealtimeInputPump({ 0 }, { packet ->
+            sent.add(packet.getShort(16).toInt())
+            time.addAndGet(1_000_000)
+            if (++index == sequence.size) { pump.requestStop(); done.countDown() }
+            else pump.update(sequence[index])
+            true
+        }, { fail("input") }, clockNs = time::get, responsivePad = true)
+        pump.update(sequence[0])
+        pump.start()
+        try { assertTrue(done.await(3, TimeUnit.SECONDS)) } finally { pump.close() }
+        assertEquals(sequence.map { it.buttons }, sent)
+    }
 }

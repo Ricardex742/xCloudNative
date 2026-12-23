@@ -29,11 +29,16 @@ public final class DirectVideoTarget {
   final Measurements measurements;
   final boolean requestAsync;
   volatile long refreshPeriodNs;
-  volatile long lastInputNs;
+  volatile long lastInputNs, lastButtonNs;
 
   /** One-way hint only. Input never acquires the display clock or waits for video. */
-  public void noteInput() {
-    if (refreshPeriodNs != 0) lastInputNs = System.nanoTime();
+  public void noteInput() { noteInput(false); }
+
+  public void noteInput(boolean action) {
+    if (refreshPeriodNs == 0) return;
+    long now = System.nanoTime();
+    if (action) lastButtonNs = now;
+    lastInputNs = now;
   }
 
 

@@ -68,7 +68,7 @@ object GameMenuPanel {
     internal fun show(context: Context, shortcuts: List<GameMenuShortcut>, disconnect: () -> Unit,
                       remotePlay: Boolean = false, remainingSeconds: (() -> Long?)? = null,
                       slots: List<GameShortcutId?> = emptyList(), editShortcuts: (() -> Unit)? = null,
-                      directTv: Boolean = false, editMenu: (() -> Unit)? = null): ConsoleDialog {
+                      directTv: Boolean = false, asyncDirect: Boolean = false, editMenu: (() -> Unit)? = null): ConsoleDialog {
         val device=InputDeviceProfile.read(context)
         val window=(context as? Activity)?.window?.decorView
         val width=window?.width?.takeIf { it>0 } ?: context.resources.displayMetrics.widthPixels
@@ -108,7 +108,7 @@ object GameMenuPanel {
             addAction(exitLabel(remotePlay)) {
                 confirmExit(context,disconnect,remotePlay=remotePlay)
             }
-            if (directTv) showOverDirectVideo() else show()
+            if (directTv) showOverDirectVideo(asyncDirect) else show()
         }
     }
 

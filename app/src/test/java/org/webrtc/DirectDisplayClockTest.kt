@@ -28,12 +28,12 @@ class DirectDisplayClockTest {
         assertEquals(step,clock.observe(140, start + 140 * step, step))
     }
 
-    private fun exercise(period: Long = step, delay: Int = 0,
+    private fun exercise(period: Long = step, delay: Int = 0, pipeline: Int = 0,
                          jitter: Long = 1_000_000L, interval: Long = step,
                          decodedAge: Long = age, skew: Long = 0,
                          offset: (Int) -> Long = { if (it % 2 == 0) jitter else -jitter },
                          periodAt: (Int) -> Long = { period },
-                         inputAge: Long? = null,
+                         inputAge: Long? = null, buttonAge: Long? = null,
                          renderNoise: (Int) -> Long = { 0L },
                          adjustments: MutableList<Int> = mutableListOf()): Pair<Int,Int> {
         val clock = DirectDisplayClock()
@@ -44,14 +44,15 @@ class DirectDisplayClockTest {
         for (i in slots.indices) {
             val now = start + interval * i + offset(i)
             val refresh = periodAt(i)
-            while (notified < i && start + slots[notified]*step + step*delay <= now) {
+            while (notified < i && start + slots[notified]*step + step*(delay+pipeline) <= now) {
                 val slot = slots[notified]
                 while (notified + 1 < i && slots[notified+1] == slot) notified++
-                val stamp = start + slot*step - if (notified%3==0) skew else 0
+                val stamp = start + (slot+pipeline)*step - if (notified%3==0) skew else 0
                 clock.observe(notified+1L, stamp + renderNoise(notified), refresh)
                 notified++
             }
-            val target = clock.target(now, i + 1L, decodedAge, refresh, inputAge?.let { now - it } ?: 0L)
+            val target = clock.target(now, i + 1L, decodedAge, refresh, inputAge?.let { now - it } ?: 0L,
+                buttonAge?.let { now - it } ?: 0L)
             if (target != 0L) {
                 assertTrue(target-now in 1..3_000_000L)
                 adjusted++
@@ -79,6 +80,36 @@ class DirectDisplayClockTest {
         assertEquals(immediate,exercise(skew=900_000L))
         assertEquals(0 to 0,exercise(jitter=0))
         assertEquals(0 to 0,exercise(interval=2*step))
+    }
+
+    @Test fun recentButtonEdgesBypassDownstreamCorrectionsAndKeepTheFastPath() {
+        assertEquals(exercise(inputAge = 0L), exercise(inputAge = 0L, buttonAge = 0L))
+        for (extra in listOf(2, 3)) {
+            for (ageNs in listOf(0L, 50_000_000L, 100_000_000L))
+                assertEquals(300 to 0, exercise(pipeline = extra, inputAge = 0L, buttonAge = ageNs))
+            assertTrue(exercise(pipeline = extra, inputAge = 0L, buttonAge = 100_000_001L).second > 0)
+        }
+    }
+
+    @Test fun downstreamRefreshOffsetPreservesRawDurationsAndDoesNotChainDuringInput() {
+        for (extra in listOf(2,3)) {
+            val shifts = mutableListOf<Int>()
+            val (conflicts, count) = exercise(pipeline = extra, inputAge = 0L, delay = 1, adjustments = shifts)
+            assertTrue("conflicts=$conflicts count=$count", count in 15..25)
+            assertEquals(300 - count, conflicts)
+            assertTrue(shifts.first() >= 24)
+            assertTrue(shifts.zipWithNext().all { (a,b) -> b-a >= 24 })
+            assertEquals(0 to 0, exercise(pipeline = extra, jitter = 0, inputAge = 0L))
+            assertEquals(300 to 0, exercise(pipeline = extra, skew = 950_000L, inputAge = 0L))
+            val clock = DirectDisplayClock()
+            repeat(90) { i ->
+                val now = start + step*i
+                clock.target(now, i+1L, age, step, now)
+                val elapsed = extra*step + 3_000_000L
+                assertEquals(elapsed, clock.observe(i+1L, now+elapsed, step))
+            }
+        }
+        assertEquals(300 to 0, exercise(pipeline = 5, inputAge = 0L))
     }
 
     @Test fun phaseAloneDoesNotDelayASteadySourceOrARefreshChange() {

@@ -245,6 +245,10 @@ internal class RealtimeInputPump(
                 prioritize()
                 val period = 1_000_000_000L / inputHz
                 val idlePeriod = 1_000_000_000L / 60
+                // Refresh an unchanged held pad at most twice per 60 Hz frame.
+                // A change wakes the worker and bypasses this deadline, including
+                // releases, trigger pressure changes and simultaneous sticks.
+                val heldPeriod = maxOf(period, 1_000_000_000L / 120)
                 val started = clockNs()
                 var lastReportAt=started
                 var initialStatePending=initializeTouchSlot
@@ -318,6 +322,7 @@ internal class RealtimeInputPump(
                     polls++
                     if (!running.get()) break
                     var idleCadence = false
+                    var heldCadence = false
                     val gamepadBytes=synchronized(lock) { if(active.isEmpty()) 0 else 1+23*active.size }
                     val contactCount=if(dimensions == null) 0 else touch.nextCount()
                     val maximum=maxOf(MAX_BUFFERED_BYTES,2L*(14+gamepadBytes+(if(contactCount==0) 0 else 2+20*contactCount)))
@@ -405,6 +410,9 @@ internal class RealtimeInputPump(
                                 desktopFrames.first.isEmpty() && desktopFrames.second.isEmpty() &&
                                 retiringMask == 0 && synchronized(lock) { active.none { buffers[it].hasUrgent() } }
                             if (idleCadence) neutralGamepadReports++
+                            heldCadence = padOnly && touchSlots == 0 && retiringMask == 0 &&
+                                desktopFrames.first.isEmpty() && desktopFrames.second.isEmpty() &&
+                                states.size == 1 && states[0]?.let { it != neutral } == true
                             if(initial || hasInput) initialStatePending=false
                             var nextXboxHeld = 0
                             for ((index, state) in states) {
@@ -460,6 +468,7 @@ internal class RealtimeInputPump(
                     val interval = when {
                         retry -> if (fastRetries++ < 2) 1_000_000L else 2_000_000L
                         idleCadence -> idlePeriod
+                        heldCadence -> heldPeriod
                         else -> period
                     }
                     // A successful early report already refreshed the full pad.

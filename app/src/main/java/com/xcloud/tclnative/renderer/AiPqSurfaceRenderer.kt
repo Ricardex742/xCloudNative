@@ -156,6 +156,15 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal fun directOutputState() =
         directTarget?.state() ?: directSetupStatus ?: if (directOutputOnly) "DIRECT/WAITING" else "EGL"
 
+    /** Move the decoder layer away from an opaque TV menu without changing the
+     * Surface lifetime. The cleanup belongs only to the layer we moved. */
+    internal fun coverDirectVideo(): (() -> Unit)? {
+        val layer = directView ?: return null
+        val original = layer.translationX
+        layer.translationX = (maxOf(width, resources.displayMetrics.widthPixels) + layer.width).toFloat()
+        return { if (directView === layer) layer.translationX = original }
+    }
+
     private fun updateDirectRefreshRate() {
         directTarget?.setTvRefreshRate(if (platform.television && nominalPresentationFps == 60 &&
             windowVisibility == VISIBLE) display?.refreshRate ?: 0f else 0f)
@@ -503,6 +512,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         toneCapacity = ToneLabController.Capacity(headroom, declaredGles(manager) >= 0x30000)
         if (info?.lowMemory == true) onVideoMemoryPressure()
+        else if (systemMemoryPressure && fixedTv1080 && inlineRecovery.sample(now, headroom))
+            applyTreatmentBudget()
     }
 
     private fun constrainToneLab(): Boolean {
@@ -633,6 +644,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var constrainedTvSurface = false
     private var qhdMemoryAvailable = false
     private var systemMemoryPressure = false
+    // A trim retires textures and cache entries for the session. The inline
+    // finish only changes an existing uniform and can recover independently.
+    private val inlineRecovery = InlineLabRecovery()
     private val constrainOptionalEffects get() = devicePolicy.constrainedMemory || systemMemoryPressure
     private var totalRamMiB: Long? = null
     private var bufferVerification: Runnable?=null
@@ -785,8 +799,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 devicePolicy.compactVideo || fixedTv1080, fsrEnabled,
                 if (fsrEnabled) fsrSharpness else drawer.sharpness,
                 blocked = compatibility || directOutputOnly || treatmentFailure != null ||
-                    imageComparison != ImageComparison.PROCESSED || economyFinish || powerLimitedFilters ||
-                    constrainOptionalEffects || interpolationSession ||
+                    imageComparison != ImageComparison.PROCESSED || powerLimitedFilters ||
+                    devicePolicy.constrainedMemory || interpolationSession ||
+                    (if (fixedTv1080) inlineRecovery.blocked else economyFinish || systemMemoryPressure) ||
                     level > 0 || drawer.temporalUpscale || fsrDetailLevel > 0 ||
                     imagePlan.neural > 0 || imagePlan.temporal > 0)
             drawer.configureLab(lab, level, if (compatibility) 0 else imageComparison.ordinal, residual)
@@ -864,6 +879,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         largeMobileSurface = false
         val memory = DevicePerformancePolicy.memoryInfo(DevicePerformancePolicy.activityManager(context))
         systemMemoryPressure = memory?.lowMemory == true
+        inlineRecovery.reset(systemMemoryPressure)
         totalRamMiB = memory?.totalMem?.takeIf { it > 0 }?.div(1024 * 1024)
         if (directOutputOnly) return
         toneCapacity = ToneLabController.Capacity(-1, false)
@@ -1025,7 +1041,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         updateOutputBuffer()
     }
     fun onVideoMemoryPressure() {
-        if (renderer == null || systemMemoryPressure) return
+        if (renderer == null) return
+        inlineRecovery.reset(true)
+        if (systemMemoryPressure) {
+            if (fixedTv1080) applyTreatmentBudget()
+            return
+        }
         systemMemoryPressure = true
         aspectDrawer?.onMemoryPressure()
         imagePerformance?.pressure(SystemClock.elapsedRealtime())
@@ -1657,6 +1678,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     "headroomMiB=${toneCapacity.freeAboveThresholdMiB} GLES3=${toneCapacity.gles3} ${toneLab.reason}\n"
             } else "",
             "AUTO_IMAGE/tier=${adaptiveImage.level} plan=$imagePlan detail=${if (fsrDetailLevel>0) detailStrength else 0}% inlineLab=${aspectDrawer?.effectiveResidual() ?: 0}%\n",
+            "INLINE_LAB/trimmed=$systemMemoryPressure waitingForMemory=${inlineRecovery.blocked} cadenceLimited=$economyFinish\n",
             "AUTO_FILTERS/requested=${autoFilters.strength}% applied=${aspectDrawer?.automaticFilter ?: 0}% " +
                 "native=${autoFilters.nativeSharpness}% sharpness=${aspectDrawer?.sharpness ?: 0}% " +
                 "economy=${aspectDrawer?.economyFinish == true} powerLimit=$powerLimitedFilters\n",

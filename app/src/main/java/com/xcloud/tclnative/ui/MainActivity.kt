@@ -2310,10 +2310,13 @@ open class MainActivity : Activity() {
         val slots = shortcutSettings.slots()
         fun editor() = GameShortcutEditor(this, shortcutSettings, back, menuItems).also { shortcutEditor = it }
         val directTv = device.television && sessionSettings?.tryDirectOutput == true
+        val asyncTv = directTv && sessionSettings?.tryAsyncDirectDecoder == true
         val dialog = if (barPosition == null) {
             GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining,
-                slots, editShortcuts = { editor().show() }, directTv = directTv) { editor().showMenuOrder() }
+                slots, editShortcuts = { editor().show() }, directTv = directTv,
+                asyncDirect = asyncTv) { editor().showMenuOrder() }
                 .also { menu ->
+                    if (asyncTv) surfaceRenderer.coverDirectVideo()?.let(menu::addCleanup)
                     if (directTv) menu.guardDirectMenu(reportTracker?.directPerformance) {
                         generation == playbackGeneration && activityVisible && gameMenuDialog === menu
                     }
@@ -3421,7 +3424,7 @@ open class MainActivity : Activity() {
             UiText.text("{0} • {1} • {2}",UiText.nested(settings.resolution.label),UiText.nested(settings.videoMode.label),UiText.nested(settings.videoCodec.label)),settings.displayCadence)
         tracker.setVisible(activityVisible); reportTracker=tracker
         tracker.directOutput = settings.tryDirectOutput
-        if (televisionInput && !tracker.directOutput) tracker.imagePerformance.latency = NativeLatencyTrace()
+        if (televisionInput) tracker.imagePerformance.latency = NativeLatencyTrace()
         streamHistory.clear()
         catalogWork.pause()
         dashboard?.pauseArtwork()
@@ -3710,7 +3713,7 @@ open class MainActivity : Activity() {
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
                     trySkipAudioSamples=settings.trySkipAudioSamples,directVideoTarget=directTarget,
-                    responsiveTvPad=televisionInput && !settings.tryDirectOutput && settings.videoMode.lowLatency,
+                    responsiveTvPad=televisionInput && (settings.tryDirectOutput || settings.videoMode.lowLatency),
                     latency=tracker.imagePerformance.latency,
                     networkMode=if (settings.tryDirectOutput) StreamNetworkMode.LATENCY else sessionOptions.networkMode,
                     fixedNetworkOnly=fixedOnly,

@@ -131,12 +131,8 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=clamp(23.*span-.4508,0.,1.);
+  float supported=clamp(38.*span-.72,0.,1.);
   float hard=clamp(5.56*range-.6672,0.,1.);
-  float limit=mix(.085,4./255.,hard);
-  float simple=clamp(dy*1.48,-limit,limit)*supported;
-  simple-=clamp(dy*.48,-.0216,.0216)*(1.-supported)*clamp(2.3-13.5*range,0.,1.);
-  float shift=manual*simple;
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
   // Both y and the tap mean lie inside the same range.
@@ -144,15 +140,16 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float room=min(min(y,lowTap)/max(highTap,.0001),
                      (1.-max(y,highTap))/max(1.-lowTap,.0001));
   float k=min(.75,room)*rcas_strength*noise;
-  float margin=min(.125*range,(2.+4.*adaptive_amount)*(1.-.67*hard)/255.);
-  float extra=(1.+lab_residual)*dy*k/(1.-k)*clamp(46.*span-.736,0.,1.);
-  extra=clamp(extra,min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
-  shift=mix(extra,shift,manual_weight);
+  // Interpolate the two gains before limiting the common luma residual.
+  // Protect strong isolated strokes from the negative gain on quiet areas.
+  float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
+  float gain=mix(extra,manual*(3.1*supported-.45),manual_weight);
+  float margin=min(.22*range,(2.+9.*adaptive_amount)*(1.-.79*hard)/255.);
+  float shift=clamp(dy*max(gain,min(10.*abs(dy)-1.21,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
   // One weight, no divergent control flow or extra texture reads.
-  float clean=clamp(1.335-15.*range,0.,1.)*
-              clamp(1.44-36.*(span-max(across.x,across.y)),0.,1.);
+  float clean=clamp(1.335-15.*range-15.*(span-max(across.x,across.y)),0.,1.);
   float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
   shift-=dy*automatic*max(clean,aa);
   vec3 fringe=(center-.25*(west+east+north+south))-dy;
@@ -230,8 +227,12 @@ void main() {
     {
         float y=Y(color);
         float delta=profile_amount*y*(1.-y)*(1.10*y-.512);
-        float room=delta>0.?1.-max(max(color.r,color.g),color.b):min(min(color.r,color.g),color.b);
-        color+=vec3(delta*clamp(6.*room,0.,1.));
+        // Spend at most half the smaller channel margin on color. The luma
+        // curve uses less than half of the room in the direction of travel.
+        vec2 room=vec2(min(min(color.r,color.g),color.b),1.-max(max(color.r,color.g),color.b));
+        delta*=clamp(6.*(delta>0.?room.y:room.x),0.,1.);
+        float gain=profile_amount*min(.17,.50*min(room.x,room.y));
+        color+=delta+(color-y)*gain;
     }
     #ifndef TV_RCAS_PEAK
     if(saturation!=1.0) {

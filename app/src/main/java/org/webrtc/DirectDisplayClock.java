@@ -38,6 +38,47 @@ final class DirectDisplayClock {
   private long reacquireUntil;
   // Only the single codec output thread reads or writes this flag.
   private boolean missedRelease;
+
+  static boolean recentInput(long now, long inputNs) {
+    return inputNs != 0 && now >= inputNs && now - inputNs <= INPUT_WINDOW_NS;
+  }
+
+  // Some TV codecs report render times two or three refreshes downstream.
+  // A fixed whole-cycle offset preserves the phase. Infer it only from a
+  // coherent run of unshifted matches. Never subtract it from diagnostics.
+  private long pipelineFloor = Long.MAX_VALUE, pipelineOffset;
+  private int pipelineSamples;
+  private long lastPipelineAdjustment;
+  private static final long BUTTON_WINDOW_NS = 100_000_000L;
+
+  private void clearPipeline() {
+    pipelineSamples = 0;
+    pipelineOffset = 0;
+    pipelineFloor = Long.MAX_VALUE;
+  }
+
+  private long pipeline(long elapsed, long period, boolean shifted, boolean coherent) {
+    // A requested next refresh may itself cross the four-period bound.
+    // Keep the learned offset for that acknowledgement only, without
+    // using the requested delay as evidence of a deeper pipeline.
+    if (shifted && coherent && pipelineOffset != 0 && elapsed >= pipelineOffset &&
+        elapsed - pipelineOffset <= period + MAX_LEAD_NS) return pipelineOffset;
+    if (!coherent || elapsed < 2 * period || elapsed >= 4 * period) {
+      if (pipelineOffset != 0) resetPhase();
+      clearPipeline();
+      return 0;
+    }
+    if (!shifted) {
+      pipelineFloor = Math.min(pipelineFloor, elapsed);
+      if (pipelineSamples < 24) pipelineSamples++;
+      long offset = pipelineSamples < 24 ? 0 : pipelineFloor / period * period;
+      if (offset != pipelineOffset) {
+        resetPhase();
+        pipelineOffset = offset;
+      }
+    }
+    return pipelineOffset;
+  }
   // Written and read only on the render notification thread.
   long intervening;
 
@@ -48,16 +89,22 @@ final class DirectDisplayClock {
   }
 
   long target(long now, long ptsUs, long age, long period, long inputNs) {
+    return target(now, ptsUs, age, period, inputNs, 0);
+  }
+
+  long target(long now, long ptsUs, long age, long period, long inputNs, long buttonNs) {
     if (!lock.tryLock()) {
       missedRelease = true;
       return 0;
     }
     try {
       if (missedRelease || period != lastPeriod) {
+        clearPipeline();
         resetPhase();
         missedRelease = false;
       }
-      return register(now, ptsUs, age, period, inputNs != 0 && now - inputNs <= INPUT_WINDOW_NS);
+      boolean action = buttonNs != 0 && now >= buttonNs && now - buttonNs <= BUTTON_WINDOW_NS;
+      return register(now, ptsUs, age, period, recentInput(now, inputNs), action);
     } finally {
       lock.unlock();
     }
@@ -74,7 +121,7 @@ final class DirectDisplayClock {
 
   // The renderer can notify before releaseOutputBuffer returns. Register first,
   // with a monotonic clock common to the Surface timestamp and codec callback.
-  private long register(long now, long ptsUs, long age, long period, boolean interactive) {
+  private long register(long now, long ptsUs, long age, long period, boolean interactive, boolean action) {
     int index = (int) (++submitted % SLOTS);
     pts[index] = ptsUs;
     releases[index] = now;
@@ -135,7 +182,9 @@ final class DirectDisplayClock {
     naturalSlot = slot;
     long prior = previousSlot;
     previousSlot = slot;
-    if (recent < (adapt ? 2 : 5) || lastGap == 0 ||
+    // Keep the low-delay path intact. Only suppress new downstream
+    // corrections during button and trigger transitions.
+    if ((action && pipelineOffset != 0) || recent < (adapt ? 2 : 5) || lastGap == 0 ||
         now - lastGap < period / 2 || now - lastGap > EVIDENCE_NS ||
         chain >= MAX_CONSECUTIVE || (chain > 0 && settled == 3) ||
         Math.abs(slot - prior) > period / 4 ||
@@ -153,6 +202,12 @@ final class DirectDisplayClock {
     // With repeated gaps allow a little more uncertainty. If the source has
     // settled ahead of the boundary, stop carrying a one-refresh delay forward.
     boolean repeated = now <= repeatedUntil;
+    // No chains on a delayed pipeline. Never carry a timestamp forward
+    // through a burst of input, or experimentally move an isolated gap.
+    // A short lead can still move a frame by a whole refresh. Budget at
+    // most one such request per 24 refreshes on a downstream pipeline.
+    if (pipelineOffset != 0 && (!repeated || chain != 0 || now <= uncertainUntil ||
+        (lastPipelineAdjustment != 0 && now - lastPipelineAdjustment < 24 * period))) return 0;
     // Regular cadence retains the original 2.5 s window after two gaps.
     if (!variable && now > repeatedUntil - EVIDENCE_NS / 2) return 0;
     if (!repeated && (stable < 12 || slot - now > MAX_LEAD_NS - PHASE_GUARD_NS)) return 0;
@@ -166,6 +221,7 @@ final class DirectDisplayClock {
     }
     if (expected + margin - uncertainty + allowance < slot) return 0;
     consecutive = chain + 1;
+    if (pipelineOffset != 0) lastPipelineAdjustment = now;
     scheduled[index] = true;
     previousSlot += period;
     return slot + TOLERANCE_NS;
@@ -205,26 +261,29 @@ final class DirectDisplayClock {
       long elapsed = rendered - releases[i];
       if (elapsed < 0 || rendered <= lastRender) return -1;
       if (lastSeen > 0) intervening = seq - lastSeen - 1;
+      long dt = rendered - lastRender;
+      long cycles = period > 0 ? (dt + period / 2) / period : 0;
+      boolean coherent = period > 0 && period == lastPeriod && cycles >= 1 && cycles <= 4 &&
+          Math.abs(dt - cycles * period) <= TOLERANCE_NS;
+      long offset = pipeline(elapsed, period, scheduled[i], coherent);
+      long phaseDelay = elapsed - offset;
       if (seq / 60 != lastSeen / 60) {
         previousLatch = latch;
         latch = 0;
         previousMinimum = minimum;
         minimum = Long.MAX_VALUE;
       }
-      if (!scheduled[i] && elapsed > period && elapsed <= period + MAX_LEAD_NS) {
-        latch = Math.max(latch, elapsed - period);
+      if (!scheduled[i] && phaseDelay > period && phaseDelay <= period + MAX_LEAD_NS) {
+        latch = Math.max(latch, phaseDelay - period);
       }
-      minimum = Math.min(minimum, elapsed);
+      minimum = Math.min(minimum, phaseDelay);
       lastSeen = seq;
-      long dt = rendered - lastRender;
-      long cycles = period > 0 ? (dt + period / 2) / period : 0;
-      if (period == 0 || period != lastPeriod || elapsed > 2 * period ||
-          cycles < 1 || cycles > 4 || Math.abs(dt - cycles * period) > TOLERANCE_NS) {
+      if (!coherent || phaseDelay > 2 * period) {
         if (lastRender > 0 && lastPeriod == period && period > 0 &&
             cycles >= 1 && cycles <= 4 && Math.abs(dt - cycles * period) > TOLERANCE_NS)
           reacquireUntil = rendered + 15 * period;
         resetPhase();
-        minimum = elapsed;
+        minimum = phaseDelay;
       } else if (++stable >= 6) {
         // A noisy callback phase can still support the original two-cycle
         // check, but cannot reliably locate a replacement inside one cycle.
@@ -238,10 +297,14 @@ final class DirectDisplayClock {
         // With irregular delivery a replacement and the empty refresh can
         // occur apart. Require both releases in the same refresh window and
         // the second close to the boundary, not just a missing notification.
-        long other = rendered - releases[(int) ((seq - 1) % SLOTS)];
-        boolean overlap = rendered < irregularUntil && rendered > uncertainUntil &&
-            elapsed < MAX_LEAD_NS && other >= elapsed && other <= period + Math.min(latch, MAX_LATCH_NS);
-        if (intervening == 1 && (cycles == 2 || overlap) && recent == 5) {
+        long other = rendered - offset - releases[(int) ((seq - 1) % SLOTS)];
+        boolean sameSlot = phaseDelay < MAX_LEAD_NS && other > phaseDelay &&
+            other <= period + Math.min(latch, MAX_LATCH_NS);
+        boolean overlap = rendered < irregularUntil && rendered > uncertainUntil && sameSlot;
+        // With a delayed pipeline, require evidence from both release times.
+        // A late notification or a missing callback alone is insufficient.
+        if (intervening == 1 && (cycles == 2 || overlap) && recent == 5 &&
+            (offset == 0 || (sameSlot && rendered > uncertainUntil))) {
           if (lastGap > 0 && rendered - lastGap <= 2_000_000_000L)
             repeatedUntil = rendered + EVIDENCE_NS;
           recentGaps += RATE_UNIT;

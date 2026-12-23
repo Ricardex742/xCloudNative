@@ -54,7 +54,12 @@ class TreatmentShaderSpecializationTest {
             assertFalse(peak(sat=.99f))
             assertFalse(peak(light=.01f))
             assertFalse(peak(contrast=-.01f))
-            assertFalse(peak(TreatmentShaderDrawer.economyMask(native,true)))
+            val economy = TreatmentShaderDrawer.economyMask(native,true)
+            assertTrue(peak(economy))
+            assertEquals(TreatmentShaderDrawer.cleanupMask(TreatmentShaderDrawer.profileMask(native,options,1f,0f,0f),0f),
+                TreatmentShaderDrawer.profileMask(economy,options,1f,0f,0f))
+            assertFalse(peak(economy,partial))
+            assertFalse(peak(economy,sat=.99f))
             assertFalse(peak(TreatmentShaderDrawer.nativeMask(16,options,true,false,0,.99f)))
             assertFalse(peak(TreatmentShaderDrawer.nativeMask(16,options,true,false,1,1f)))
             assertFalse(peak(TreatmentShaderDrawer.nativeMask(48,options,true,false,0,1f)))

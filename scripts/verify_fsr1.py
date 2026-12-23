@@ -538,6 +538,23 @@ for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
         assert row[64] < half[64] < 64 and row[192] > half[192] > 192
         checks += 1
 delete_textures(1,C.byref(source))
+# At native size the preset can expand mid-chroma while leaving the AMD
+# reference unchanged. A single gain must preserve hue and channel headroom.
+for rgb in ((92,129,165), (230,26,56), (4,140,249)):
+    source=texture(8,8,[*rgb,255]*64)
+    for variant in (app_rcas,direct_programs["rgb"]["rcas"],compact_programs["rgb"][0]):
+        def patch(amount):
+            return draw(variant,source,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                        simple_sharpness=1.,profile_amount=amount,auto_filter=.2,source_matrix=identity)[:3]
+        assert tuple(patch(0.))==rgb
+        full=patch(1.)
+        assert min(full)>0 and max(full)<255,(rgb,full)
+        assert sorted(range(3),key=rgb.__getitem__)==sorted(range(3),key=full.__getitem__)
+        if rgb[0]==92:
+            half=patch(.5)
+            assert 73<half[2]-half[0]<full[2]-full[0] and full[2]-full[0]>=82
+        checks+=1
+    delete_textures(1,C.byref(source))
 # Profile strength and manual sharpness at maximum must not compound the
 # contrast of isolated compression noise in either native or prepared RCAS.
 for gray in (42,176):

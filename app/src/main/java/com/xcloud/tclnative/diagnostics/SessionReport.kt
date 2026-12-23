@@ -289,7 +289,11 @@ class SessionReportTracker(private val game: String,private val device: String,p
     @Synchronized fun begin(now: Long, network: String, cloudRegion: String? = null) {
         if (start == null && !frozen) {
             start = now
-            if (directOutput) directPerformance.begin(now) else imagePerformance.begin(now)
+            if (directOutput) {
+                directPerformance.latency = imagePerformance.latency
+                imagePerformance.latency?.begin(now)
+                directPerformance.begin(now)
+            } else imagePerformance.begin(now)
             this.network = network.take(180)
             this.cloudRegion = cloudRegion?.take(100)
         }
