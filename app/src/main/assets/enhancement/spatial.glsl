@@ -121,7 +121,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
  // Adjacent to a lone edge the residual equals one quarter of its
  // height. Keep such rims below three codes, give textured areas room.
- vec2 limits=vec2(.175,3./255.)+vec2(-.115,.55)*vec2(span,rim);
+ vec2 limits=vec2(.175,1.25/255.)+vec2(-.115,.55)*vec2(span,rim);
  float limit=min(limits.y,limits.x);
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
@@ -154,10 +154,11 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float upper=max(max(l,r),max(u,d)),lower=min(min(l,r),min(u,d));
  float hi=max(upper,mid),lo=min(lower,mid);
  float span=hi-lo;
- // The lab's thin-feature mask keeps bright text, reticles and HUD outlines legible.
- float thin=max(abs(l+r-2.*mid),abs(u+d-2.*mid));
- vec2 masks=clamp(vec2(4.8,6.)*vec2(span,thin)-vec2(1.008,.9),0.,1.);
- float hud=masks.x*masks.y;
+ // Subtract the change across each axis. A step gives zero, while a
+ // narrow stroke gives twice its contrast against the nearer neighbor.
+ // Bypassing the grade on both sides of a step would leave a bright rim.
+ float thin=max(abs(l+r-2.*mid)-abs(l-r),abs(u+d-2.*mid)-abs(u-d));
+ float hud=clamp(3.5*thin-1.12,0.,1.);
  #endif
  float envelope=y-y*y;
  #ifdef TV_VERTEX_SCENE

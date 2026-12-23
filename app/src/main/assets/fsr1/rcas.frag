@@ -132,7 +132,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
   float supported=clamp(38.*span-.72,0.,1.);
-  float hard=clamp(5.56*range-.6672,0.,1.);
+  float hard=clamp(9.5*range-.665,0.,1.);
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
   // Both y and the tap mean lie inside the same range.
@@ -144,7 +144,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // Protect strong isolated strokes from the negative gain on quiet areas.
   float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
   float gain=mix(extra,manual*(3.1*supported-.45),manual_weight);
-  float margin=min(.22*range,(2.+9.*adaptive_amount)*(1.-.79*hard)/255.);
+  float margin=min(.22*range,(2.+9.*adaptive_amount)*(1.-.94*hard)/255.);
   float shift=clamp(dy*max(gain,min(10.*abs(dy)-1.21,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));

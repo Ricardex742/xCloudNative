@@ -567,6 +567,17 @@ for gray in (42,176):
         assert 0 < out[4*(4*8+4)]-out[0] <= 16, "FSR amplified an isolated error"
         checks+=1
     delete_textures(1,C.byref(source))
+# Moderate steps in a compressed scene must not grow a second outline at
+# the maximum profile, manual sharpness and integrated TV detail settings.
+for lo in (44,112,164):
+    source=texture(8,8,[v for y in range(8) for x in range(8)
+                        for v in (lo+40*(x>=4),)*3+(255,)])
+    out=draw(compact_programs["rgb"][0],source,8,8,8,8,strength=1.,adaptive=True,
+             simple_sharpness=1.,profile_amount=1.,lab_residual=.12,source_matrix=identity)
+    assert max(abs(out[3*4]-out[4]),abs(out[4*4]-out[6*4]))<=4, "FSR outlined a broad step"
+    assert out[4*4]-out[3*4]>=38, "FSR blurred the transition"
+    checks+=2
+    delete_textures(1,C.byref(source))
 # A moving stroke crossing quad boundaries should retain the same local
 # contrast. Do not sharpen a weak codec step into a visible contour.
 for value in (42,176):

@@ -211,6 +211,18 @@ for mask in (16,48,31,63,80):
         hud=[v for _ in range(16) for x in range(16) for v in ([205]*3+[255] if x==8 else [40]*3+[255])]
         hud_result=draw(grade,{"rgb_tex":texture(hud,16,16)},16,16,settings)
         verify(hud_result[32:36]==hud[32:36],"A thin HUD line must retain its brightness")
+        if mask!=80:
+            # A broad surface ending at a high-contrast step is not a reticle.
+            # Its boundary must receive the same grade as the surface itself.
+            for vertical in (True, False):
+                for reverse in (True, False):
+                    step=[v for y in range(16) for x in range(16)
+                          for v in (([205]*3 if ((x if vertical else y)<8) != reverse else [40]*3)+[255])]
+                    samples=draw(grade,{"rgb_tex":texture(step,16,16)},16,16,settings)
+                    stride=4 if vertical else 64
+                    for rim,inside in ((7,4),(8,11)):
+                        verify(max(abs(samples[rim*stride+c]-samples[inside*stride+c]) for c in range(3))<=1,
+                               f"A scenery edge bypassed the grade at {rim} (mode={cinema}, mask={mask})")
         primaries=[255,0,0,255,0,255,0,255,0,0,255,255,255,255,0,255]*64
         verify(draw(grade,{"rgb_tex":texture(primaries,16,16)},16,16,settings)==primaries,
                "Saturated primary colors must survive the grade")
