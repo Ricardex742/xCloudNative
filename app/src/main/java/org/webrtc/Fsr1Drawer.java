@@ -276,6 +276,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static boolean combinedFinish(Fsr1Plan p,int mode,float adaptive,float simple) {
     return !p.nativeRcas && !p.easuOnly && mode==1 && adaptive>0 && simple>0;
   }
+  static String pausedRcasShader(String source) {
+    return "#define TV_RCAS_NO_CLEANUP 1\n"+peakRcasShader(source);
+  }
   static String peakRcasShader(String source) {
     return "#define TV_RCAS_PEAK 1\n"+tvRcasShader(source);
   }
@@ -323,7 +326,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
   }
 
-  private enum Finish { STANDARD, LUMA, TV, TV_PEAK }
+  private enum Finish { STANDARD, LUMA, TV, TV_PEAK, TV_PAUSED }
   private static final class Pass {
     final GlShader shader;
     final int position;
@@ -333,10 +336,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,Finish.STANDARD); }
     final boolean peak;
     Pass(Sources source,boolean rcas,Input direct,Finish finish) {
-      peak=finish==Finish.TV_PEAK;
+      boolean paused=finish==Finish.TV_PAUSED;
+      peak=paused || finish==Finish.TV_PEAK;
       boolean nativeLuma=finish!=Finish.STANDARD;
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      if (peak) fragment=peakRcasShader(fragment);
+      if (paused) fragment=pausedRcasShader(fragment);
+      else if (peak) fragment=peakRcasShader(fragment);
       else if (nativeLuma) fragment = finish==Finish.TV ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
       GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
@@ -345,8 +350,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
         input=peak?null:new Uniform(s,"input_size");
         output=rcas?null:new Uniform(s,"output_size");
         origin=peak?null:new Uniform(s,"viewport_origin");
-        manualWeight=nativeLuma?new Uniform(s,"manual_weight"):null;
-        simpleAmount=rcas?new Uniform(s,"simple_sharpness"):null;
+        manualWeight=nativeLuma && !paused?new Uniform(s,"manual_weight"):null;
+        simpleAmount=rcas && !paused?new Uniform(s,"simple_sharpness"):null;
         if (peak) {
           strength=saturation=brightness=contrast=finishingMode=profileAmount=adaptiveAmount=dither=null;
         } else {
@@ -360,7 +365,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
           dither=rcas?new Uniform(s,"finish_dither"):null;
         }
         labResidual=rcas?new Uniform(s,"lab_residual"):null;
-        automaticFilter=new Uniform(s,"auto_filter");
+        automaticFilter=paused?null:new Uniform(s,"auto_filter");
         sourceOrigin=direct==null?null:new Uniform(s,"source_origin");
         sourceX=direct==null?null:new Uniform(s,"source_step_x");
         sourceY=direct==null?null:new Uniform(s,"source_step_y");
@@ -387,7 +392,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
     // One extra program per direct input. Failure must leave adjustable RCAS available.
-    private final Pass[] peakRcas=new Pass[2];
+    private final Pass[] peakRcas=new Pass[2],pausedRcas=new Pass[2];
+    private boolean pausedRejected;
     private boolean nativeRejected,peakRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
@@ -517,6 +523,16 @@ public final class Fsr1Drawer implements FsrUpscaler {
         int index=kind.ordinal();
         if (television && !peakRejected && adaptiveAmount==1f && simpleAmount==1f && profileAmount==1f &&
             strength==1f && saturation==1f && brightness==0f && contrast==0f && !dither && TvNativeShader.axisAligned(m)) {
+          // No extra taps, no second pass. Keep separate program state so
+          // leaving economy immediately restores the requested cleanup.
+          if (automatic == 0f && !pausedRejected) {
+            if (pausedRcas[index]!=null) return pausedRcas[index];
+            try {
+              return pausedRcas[index]=new Pass(sources(context),true,kind,Finish.TV_PAUSED);
+            } catch (RuntimeException unsupported) {
+              pausedRejected=true;
+            }
+          }
           if (peakRcas[index]!=null) return peakRcas[index];
           try {
             return peakRcas[index]=new Pass(sources(context),true,kind,Finish.TV_PEAK);
@@ -534,8 +550,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
       return directPass(kind,true);
     }
     private void setRcas(Pass pass,int x,int y,float strength,float saturation) {
-      pass.automaticFilter.set(automatic);
       pass.labResidual.set(labResidual);
+      if (pass.automaticFilter==null) return;
+      pass.automaticFilter.set(automatic);
       if(pass.manualWeight!=null) pass.manualWeight.set(manualWeight(adaptiveAmount,simpleAmount,profileAmount));
       else pass.finishingMode.set(finishingMode);
       pass.simpleAmount.set(simpleAmount);
@@ -551,7 +568,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
-      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas,peakRcas}) for(int i=0;i<cache.length;i++) {
+      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas,peakRcas,pausedRcas}) for(int i=0;i<cache.length;i++) {
         Pass pass=cache[i];cache[i]=null;
         try { if(pass!=null) pass.shader.release(); } catch(RuntimeException error) { if(failure==null) failure=error; }
       }

@@ -379,6 +379,7 @@ for kind in ("rgb","oes"):
 tv_programs={}
 compact_programs={}
 peak_programs={}
+paused_programs={}
 for kind in ("rgb","oes"):
     code=(generated/f"fsr1-tv-{kind}.frag").read_text()
     mobile=(generated/f"fsr1-mobile-{kind}.frag").read_text()
@@ -386,6 +387,10 @@ for kind in ("rgb","oes"):
     quad=(generated/f"fsr1-quad-{kind}.frag").read_text()
     assert "#define TV_QUAD 1" in quad and "#define TV_QUAD 1" not in compact
     compact_programs[kind]=[program(compact),program(quad)]
+    paused_programs[kind]=program((generated/f"fsr1-paused-{kind}.frag").read_text())
+    for name in ("auto_filter","manual_weight","simple_sharpness"):
+        assert uniform_location(paused_programs[kind],name.encode())<0
+    assert uniform_location(paused_programs[kind],b"lab_residual")>=0
     peak_programs[kind]=program((generated/f"fsr1-peak-{kind}.frag").read_text())
     for name in ("lab_residual","auto_filter","manual_weight","simple_sharpness","source_tex","source_origin","source_step_x","source_step_y"):
         assert uniform_location(peak_programs[kind],name.encode())>=0,(kind,name)
@@ -416,6 +421,14 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
                                source_matrix=matrix,sample_points=coords)
                           for shader in (compact_programs[kind][0],peak_programs[kind])]
                     assert pair[0]==pair[1],(kind,matrix,auto)
+                    if auto==0.:
+                        for residual in (0.,.12):
+                            paused,normal=(draw(shader,source,1920,1080,1920,1080,strength=1.,adaptive=True,
+                                adaptive_amount=1.,simple_sharpness=1.,profile_amount=1.,source_target=target,
+                                source_matrix=matrix,sample_points=coords,lab_residual=residual)
+                                for shader in (paused_programs[kind],peak_programs[kind]))
+                            assert max(abs(a-b) for a,b in zip(paused,normal))<=1,(kind,matrix,residual)
+                            checks+=1
                     checks+=1
         for amount,manual,automatic in ((.01,0.,0.),(.5,.35,0.),(1.,1.,0.),(1.,1.,.2),(.75,0.,.4)):
             for matrix,cw,ch in matrices:

@@ -170,7 +170,9 @@ internal class RealtimeInputPump(
     internal fun officialTouchDiagnostics() = "TOUCH_HUD_CHANNEL/${officialTouchTrace.diagnostics()}"
     private val retireAfterNeutral = mutableMapOf<Int,Long>()
     private val lock = Any()
-    @Volatile private var touchDimensions = initialTouchDimensions
+    // The server sends coordinate metadata even to controller-only TVs.
+    // responsivePad is negotiated only without touch, desktop or Remote Play.
+    @Volatile private var touchDimensions = if (responsivePad) null else initialTouchDimensions
     @Volatile private var thread: Thread? = null
     @Volatile private var watchingDrain = false
     @Volatile private var amountChanged = false
@@ -233,6 +235,7 @@ internal class RealtimeInputPump(
     }
     fun pointers(events: List<NativePointer>) { touch.add(events); thread?.let(LockSupport::unpark) }
     fun setTouchDimensions(dimensions: TouchInputDimensions) {
+        if (responsivePad) return
         touchDimensions = dimensions
         thread?.let(LockSupport::unpark)
     }
@@ -245,7 +248,7 @@ internal class RealtimeInputPump(
                 prioritize()
                 val period = 1_000_000_000L / inputHz
                 val idlePeriod = 1_000_000_000L / 60
-                // Refresh an unchanged held pad at most twice per 60 Hz frame.
+                // Refresh an unchanged pad at most twice per 60 Hz frame.
                 // A change wakes the worker and bypasses this deadline, including
                 // releases, trigger pressure changes and simultaneous sticks.
                 val heldPeriod = maxOf(period, 1_000_000_000L / 120)
@@ -412,7 +415,7 @@ internal class RealtimeInputPump(
                             if (idleCadence) neutralGamepadReports++
                             heldCadence = padOnly && touchSlots == 0 && retiringMask == 0 &&
                                 desktopFrames.first.isEmpty() && desktopFrames.second.isEmpty() &&
-                                states.size == 1 && states[0]?.let { it != neutral } == true
+                                states.size == 1 && states.containsKey(0) && queued == 0L
                             if(initial || hasInput) initialStatePending=false
                             var nextXboxHeld = 0
                             for ((index, state) in states) {

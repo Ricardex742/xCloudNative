@@ -240,8 +240,10 @@ internal class DirectPerformance : DirectVideoTarget.Measurements {
         }
     }
 
+    @Synchronized fun snapshot(): List<DirectMinute> = rows.map { it.snapshot() }
+
     @Synchronized fun finish(): List<DirectMinute> {
         finished = true
-        return rows.map { it.snapshot() }
+        return snapshot()
     }
 }

@@ -5,6 +5,7 @@ Pixel readback is confined to this offline test; the Android render loop never r
 """
 from treatment_test_context import *
 import math
+import itertools
 import struct
 import json
 import random
@@ -281,9 +282,10 @@ def verify_native_tv():
     for kind,source in (("rgb",rgb),("oes",(0x8D65,oes))):
         # The color pass preceding RCAS must keep the scene and HUD terms,
         # leaving the actual sharpening to the final pass.
-        grade_only=program((folder/f"grade-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
-        for cinema in (0.,1.,2.):
-            for mat,key,amount in zip((IDENTITY,flip),keys,(.5,1.)):
+        for mode,cinema in enumerate((0.,1.,2.),1):
+            grade_only=program((folder/f"grade-{kind}-{mode}.frag").read_text(),
+                               vertex=(folder/f"grade-{mode}.vert").read_text())
+            for mat,key,amount in itertools.product((IDENTITY,flip),keys,(0.,.25,.5,1.)):
                 params=dict(finish_image=0,use_scene=1,sharpness=amount,tone_amount=amount,cinema=cinema)
                 expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                 actual=draw(grade_only,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
@@ -371,13 +373,20 @@ def verify_native_tv():
                             verify(max(abs(a-b) for a,b in zip(automatic,corrected))<=1,
                                    f"Automatic finish mismatch for {kind} tone {mode}")
         light=program((folder/f"light-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
-        for amount,manual,auto in ((1.,1.,.2),(.25,0.,.2),(.5,.75,0.)):
+        light_paused=program((folder/f"light-paused-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        for amount,manual,auto in ((1.,1.,.2),(.25,0.,.2),(.5,.75,0.),(1.,1.,0.)):
             params=dict(finish_image=1,sharpness=amount,sharpen_mode=1,simple_sharpness=manual,auto_filter=auto)
             use_program(light)
             uniform2f(uniform_location(light,b"light_params"),2**(-2*(1-amount)),manual/(amount+manual))
             expected=draw(plain,{"rgb_tex":rgb},16,16,params,matrix=flip)
             actual=draw(light,{"tex":source},16,16,params,matrix=flip)
             verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,f"Light RCAS mismatch {kind} {amount}/{manual}")
+            if auto==0.:
+                use_program(light_paused)
+                assert uniform_location(light_paused,b"auto_filter") < 0
+                uniform2f(uniform_location(light_paused,b"light_params"),2**(-2*(1-amount)),manual/(amount+manual))
+                paused=draw(light_paused,{"tex":source},16,16,params,matrix=flip)
+                verify(max(abs(a-b) for a,b in zip(paused,actual))<=1,f"Light paused mismatch {kind} {amount}/{manual}")
         adaptive=program((folder/f"native-{kind}-adaptive.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         for method in (1,2):
             params=dict(finish_image=1,sharpness=.6,sharpen_mode=method,simple_sharpness=.75)

@@ -19,7 +19,7 @@ final class TvNativeShader {
   // this row/column. Use explicit taps for coarse, shifted or unsupported derivatives.
   // Callers only use symmetric cross operations, so the order within a pair is free.
   private static final String CROSS = """
-      void tvCross(vec2 p, vec3 center, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
+      void tvCross(vec2 p, vec3 center, out highp vec3 a, out highp vec3 b, out highp vec3 c, out highp vec3 d) {
       #ifdef TV_QUAD
         vec2 side = mod(floor(gl_FragCoord.xy), 2.) * 2. - 1.;
         vec4 lane = vec4(center, side.x * side.y);

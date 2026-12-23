@@ -7,6 +7,7 @@ import com.xcloud.tclnative.diagnostics.SessionHealth
 import com.xcloud.tclnative.webrtc.GamepadInputBuffer
 import com.xcloud.tclnative.webrtc.GamepadState
 import com.xcloud.tclnative.webrtc.RealtimeInputPump
+import com.xcloud.tclnative.webrtc.TouchInputDimensions
 import com.xcloud.tclnative.webrtc.StreamMetrics
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -155,7 +156,10 @@ class NativeLatencyTraceTest {
             if (bits == 16) pump.resetGamepads()
             if (polls >= 5) { pump.requestStop(); done.countDown() }
             true
-        }, { fail("input") }, clockNs = time::get, responsivePad = true, latency = t)
+        }, { fail("input") }, clockNs = time::get, responsivePad = true, latency = t,
+            initialTouchDimensions = TouchInputDimensions(1920,1080))
+        // Metadata can arrive both before input startup and again after a refresh.
+        pump.setTouchDimensions(TouchInputDimensions(1280,720))
         pump.start()
         try { assertTrue(done.await(3, TimeUnit.SECONDS)) } finally { pump.close() }
         assertEquals(listOf(0, 16, 0), sent)

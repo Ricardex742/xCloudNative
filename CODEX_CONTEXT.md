@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Cadência na TV e diagnóstico da Saída direta
+
+- Em TV sob pressão, o medidor de exposição continua lendo os mesmos 144 pontos em grupos de oito. O intervalo passa de 80 a 125 ms no modo econômico, com resposta baseada no tempo decorrido e nova medição após reinício ou troca de curva. Na etapa de cor anterior ao RCAS, a chave do programa inclui o perfil e a exposição é calculada nos vértices. Manter o limite de um nível por canal nos testes GLES de equivalência.
+- No FSR e no Perfil leve em 1080p, a variante sem limpeza adicional continua aplicando a restauração integrada. Testar a retomada com força positiva sem perder os valores manuais. Conferir o tempo de GPU e os intervalos longos com o Laboratório automático em hardware físico.
+- Na otimização para controle físico de TV sem toque negociado, dimensões da tela anunciadas pelo servidor não devem ativar o caminho de toque. Mudanças de estado continuam antecipando o envio. Testar combinações, gatilhos e retorno ao neutro com o canal ocupado e livre.
+- Nos dois modos da Saída direta em TV, o menu cobre a camada de vídeo enquanto estiver aberto. Segurar Y por um segundo e soltar dentro do menu permite exportar um diagnóstico em andamento. Validar a composição física, o retorno da imagem e a exportação no aparelho. A confirmação de desenho pelo Android não comprova visibilidade no painel.
+
 ## Tratamento de imagem e apresentação na TV
 
 - No acabamento espacial, comparar os dois lados de cada eixo antes de proteger traços finos. Uma transição entre superfícies largas recebe a mesma curva de cor até a borda. No FSR da TV, limitar o ganho também em degraus de contraste médio. Validar com movimento, legendas e retículas em ambos os sentidos, com o Laboratório automático e a nitidez máxima.

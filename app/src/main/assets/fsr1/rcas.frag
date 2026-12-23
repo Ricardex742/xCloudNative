@@ -17,10 +17,14 @@ uniform vec2 source_step_y;
 uniform float lab_residual;
 #ifdef TV_RCAS_PEAK
 const vec2 input_size=vec2(1920.,1080.);
-// Full strength, neutral controls, no dither. The automatic filter remains live.
-// Keep both runtime weights to match the rounding of the adjustable path.
+// Full strength, neutral controls, no dither. With no cleanup, the
+// full-strength mix is 1/(1+1) * (1-.48). Inline restoration stays live.
+#ifdef TV_RCAS_NO_CLEANUP
+const float manual_weight=.26,simple_sharpness=1.;
+#else
 uniform float manual_weight;
 uniform float simple_sharpness;
+#endif
 const float adaptive_amount=1.,profile_amount=1.,rcas_strength=1.;
 const vec2 viewport_origin=vec2(0.);
 #else
@@ -170,7 +174,11 @@ void main() {
     #endif
     tvCross(p,e,d,f,b,h);
     #ifdef TV_RCAS
+    #ifdef TV_RCAS_NO_CLEANUP
+    vec3 color=tvFinish(e,d,f,h,b,simple_sharpness,0.);
+    #else
     vec3 color=tvFinish(e,d,f,h,b,simple_sharpness,auto_filter);
+    #endif
     #else
     vec3 lumaColor=adaptiveSharpen(e,d,f,h,b,sharpening_mode,adaptive_amount);
     vec3 simple=adaptiveSharpen(e,d,f,h,b,0,simple_sharpness);

@@ -16,6 +16,7 @@ import com.xcloud.tclnative.diagnostics.DirectPerformance
 internal fun ConsoleDialog.guardDirectMenu(
     performance: DirectPerformance?,
     registerCommit: ((Runnable) -> Boolean)? = null,
+    export: (() -> Unit)? = null,
     current: () -> Boolean
 ) {
     val window = window ?: return
@@ -96,9 +97,23 @@ internal fun ConsoleDialog.guardDirectMenu(
         watch()
     }
 
+    // Y is handled only by an open direct menu. A cancelled press,
+    // device change or stray release cannot write a diagnostic.
+    var exportKey: KeyEvent? = null
+    var exportGrace = false
     val priorShortcut = shortcut
     shortcut = { event ->
-        if ((event.keyCode == KeyEvent.KEYCODE_MENU || event.keyCode == KeyEvent.KEYCODE_BUTTON_START) &&
+        if (export != null && event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && current() && isShowing) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+                exportKey = KeyEvent(event)
+            if (event.action == KeyEvent.ACTION_UP) {
+                val press = exportKey
+                exportKey = null
+                if (press != null && press.deviceId == event.deviceId && !event.isCanceled &&
+                    !press.isCanceled && event.eventTime - press.eventTime >= 1000L) export()
+            }
+            true
+        } else if ((event.keyCode == KeyEvent.KEYCODE_MENU || event.keyCode == KeyEvent.KEYCODE_BUTTON_START) &&
             current() && isShowing) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled) {
                 if (manualRetry) dismiss() else {
@@ -112,7 +127,12 @@ internal fun ConsoleDialog.guardDirectMenu(
     }
     check = Runnable {
         if (isShowing && current() && onPanelDraw != null) {
-            if (retried) {
+            if (retried && exportKey != null && !exportGrace) {
+                // A blind export may start just before the second timeout.
+                // Allow one release window, even if the panel never drew.
+                exportGrace = true
+                handler.postDelayed(check, 1800L)
+            } else if (retried) {
                 record(DirectMenuEvent.TIMEOUT)
                 dismiss()
             } else {

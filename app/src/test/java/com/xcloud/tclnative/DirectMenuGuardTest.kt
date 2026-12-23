@@ -33,7 +33,7 @@ class DirectMenuGuardTest {
         ReflectionHelpers.setField(info,"mWindowVisibility",value)
     }
 
-    private fun withMenu(current: () -> Boolean = { true }, register: ((Runnable) -> Boolean)? = null, check: (ConsoleDialog, DirectPerformance) -> Unit) {
+    private fun withMenu(current: () -> Boolean = { true }, register: ((Runnable) -> Boolean)? = null, export: (() -> Unit)? = null, check: (ConsoleDialog, DirectPerformance) -> Unit) {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val p = DirectPerformance().apply { begin(0) }
         val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true)
@@ -45,7 +45,7 @@ class DirectMenuGuardTest {
             dialog.panel.visibility = View.INVISIBLE
             waitMs(30)
             windowVisibility(dialog, View.VISIBLE)
-            dialog.guardDirectMenu(p, register, current)
+            dialog.guardDirectMenu(p, register, export, current)
             check(dialog, p)
         } finally {
             dialog.dismiss()
@@ -168,6 +168,42 @@ class DirectMenuGuardTest {
         assertEquals(1,row.menuTimeouts)
     }
 
+    @Test fun blindExportSurvivesTheSecondTimeoutButCannotTrapFocus() {
+        var exports = 0
+        withMenu(export = { exports++ }) { dialog, _ ->
+            waitMs(1100)
+            val key = checkNotNull(dialog.shortcut)
+            key(KeyEvent(1100,1100,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_Y,0))
+            waitMs(1200)
+            assertTrue(dialog.isShowing)
+            key(KeyEvent(1100,2300,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BUTTON_Y,0))
+            assertEquals(1,exports)
+            waitMs(900)
+            assertFalse(dialog.isShowing)
+        }
+    }
+
+    @Test fun heldYExportsOnceAndKeepsTheDirectReportRunning() {
+        var exports = 0
+        withMenu(export = { exports++ }) { dialog, performance ->
+            val key = checkNotNull(dialog.shortcut)
+            fun press(action: Int, time: Long, repeats: Int = 0) =
+                key(KeyEvent(0,time,action,KeyEvent.KEYCODE_BUTTON_Y,repeats))
+            press(KeyEvent.ACTION_UP,1200)
+            press(KeyEvent.ACTION_DOWN,1400)
+            press(KeyEvent.ACTION_UP,2100)
+            assertEquals(0,exports)
+            press(KeyEvent.ACTION_DOWN,2200)
+            press(KeyEvent.ACTION_DOWN,3000,2)
+            press(KeyEvent.ACTION_UP,3400)
+            press(KeyEvent.ACTION_UP,3500)
+            assertEquals(1,exports)
+            assertEquals(1,performance.snapshot().single().menuOpened)
+            key(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_START))
+            assertEquals(1,performance.finish().single().menuRetried)
+        }
+    }
+
     @Test fun asyncMenuRestoresTheSameSurfaceOnDismissal() {
         val owner = Robolectric.buildActivity(Activity::class.java).setup()
         val video = com.xcloud.tclnative.renderer.AiPqSurfaceRenderer(owner.get())
@@ -178,7 +214,7 @@ class DirectMenuGuardTest {
         layer.layout(0, 0, 1280, 720)
         layer.translationX = 4f
         val holder = layer.holder
-        val dialog = GameMenuPanel.show(owner.get(), emptyList(), {}, directTv = true, asyncDirect = true)
+        val dialog = GameMenuPanel.show(owner.get(), emptyList(), {}, directTv = true, coverVideo = true)
         try {
             dialog.addCleanup(video.coverDirectVideo()!!)
             assertTrue(layer.translationX >= 1280)
@@ -196,7 +232,7 @@ class DirectMenuGuardTest {
 
     @Test fun asyncMenuCoversVideoPlaneAndKeepsPanelCentered() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true, asyncDirect = true)
+        val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true, coverVideo = true)
         try {
             waitMs(40)
             val frame = dialog.window!!.attributes

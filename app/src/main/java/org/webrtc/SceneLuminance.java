@@ -61,10 +61,16 @@ final class SceneLuminance {
     }
   }
 
-  static boolean needsSample(long lastNs, long nowNs, boolean interpolated) {
-    return lastNs == 0 || (!interpolated && nowNs-lastNs >= 80_000_000L);
+  // Avoid a tile flush on every fifth source frame when the TV is already
+  // missing its budget. Keep the full lattice and time-based 320 ms response.
+  // New transforms, profile changes and restarts still meter immediately.
+  static boolean needsSample(long lastNs, long nowNs, boolean interpolated, boolean constrainedTv) {
+    long interval = constrainedTv ? 125_000_000L : 80_000_000L;
+    return lastNs == 0 || (!interpolated && nowNs-lastNs >= interval);
   }
-  boolean due(long nowNs, boolean interpolated) { return needsSample(lastNs, nowNs, interpolated); }
+  boolean due(long nowNs, boolean interpolated, boolean constrainedTv) {
+    return needsSample(lastNs, nowNs, interpolated, constrainedTv);
+  }
   void reset() { lastNs = 0; }
   int texture() { return targets[index].getTextureId(); }
 

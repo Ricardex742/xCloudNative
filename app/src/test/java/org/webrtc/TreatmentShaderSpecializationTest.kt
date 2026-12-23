@@ -106,10 +106,14 @@ class TreatmentShaderSpecializationTest {
     }
 
     @Test fun interpolatedFramesReuseExposureUntilTheNextSourceSample() {
-        assertTrue(SceneLuminance.needsSample(0, 1, true))
-        assertFalse(SceneLuminance.needsSample(1, 80_000_000, false))
-        assertTrue(SceneLuminance.needsSample(1, 80_000_001, false))
-        assertFalse(SceneLuminance.needsSample(1, 90_000_001, true))
+        assertTrue(SceneLuminance.needsSample(0, 1, true, true))
+        assertFalse(SceneLuminance.needsSample(1, 125_000_000, false, true))
+        assertTrue(SceneLuminance.needsSample(1, 125_000_001, false, true))
+        assertFalse(SceneLuminance.needsSample(1, 150_000_001, true, true))
+        assertTrue(SceneLuminance.needsSample(0, 1, true, false))
+        assertFalse(SceneLuminance.needsSample(1, 80_000_000, false, false))
+        assertTrue(SceneLuminance.needsSample(1, 80_000_001, false, false))
+        assertFalse(SceneLuminance.needsSample(1, 90_000_001, true, false))
     }
 
     @Test fun emittedRuntimeVariantsCanBeValidatedAgainstTheGenericShaderOnGles() {
@@ -132,11 +136,14 @@ class TreatmentShaderSpecializationTest {
         assertEquals(17,TreatmentShaderDrawer.nativeMask(17,tone,true,false,0,1f))
         assertEquals(80 or (tone.tone shl TreatmentShaderDrawer.TONE_SHIFT),TreatmentShaderDrawer.nativeMask(80,tone,true,false,0,0f))
         for (kind in listOf(GlGenericDrawer.ShaderType.RGB,GlGenericDrawer.ShaderType.OES)) {
-            val grade = 16 or TreatmentShaderDrawer.GRADE_ONLY
-            val beforeRcas = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,grade),kind,grade)
-            assertTrue(beforeRcas.contains("#define TV_GRADE_ONLY"))
-            File(folder,"grade-${kind.name.lowercase()}.frag").writeText(beforeRcas)
             for (mode in 1..3) {
+                val grade = 16 or TreatmentShaderDrawer.GRADE_ONLY or (mode shl TreatmentShaderDrawer.TONE_SHIFT)
+                val beforeRcas = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,grade),kind,grade)
+                assertTrue(beforeRcas.contains("#define TV_GRADE_ONLY"))
+                assertTrue(beforeRcas.contains("#define TV_VERTEX_SCENE"))
+                assertTrue(beforeRcas.contains("#define TV_CINEMA ${mode-1}.0"))
+                File(folder,"grade-${kind.name.lowercase()}-$mode.frag").writeText(beforeRcas)
+                File(folder,"grade-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(grade))
                 val options=TreatmentOptions(0,0,0,0,0,0,0,mode,100,false)
                 val native=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,1f)
                 val peak=TreatmentShaderDrawer.tvMask(TreatmentShaderDrawer.profileMask(native,options,1f,0f,0f))
@@ -202,6 +209,11 @@ class TreatmentShaderSpecializationTest {
             assertFalse(light.contains("#define TV_QUAD"))
             assertTrue(light.contains("#define TV_FIXED_FINISH"))
             File(folder,"light-${kind.name.lowercase()}.frag").writeText(light)
+            val pausedLight=TreatmentShaderDrawer.cleanupMask(lightMask,0f)
+            assertEquals(lightMask,TreatmentShaderDrawer.cleanupMask(lightMask,.01f))
+            val noCleanup=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,pausedLight),kind,pausedLight)
+            assertTrue(noCleanup.contains("#define TV_NO_AUTO"))
+            File(folder,"light-paused-${kind.name.lowercase()}.frag").writeText(noCleanup)
             File(folder,"native-${kind.name.lowercase()}-adaptive.frag").writeText(
                 TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask))
         }

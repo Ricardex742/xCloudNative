@@ -2310,14 +2310,15 @@ open class MainActivity : Activity() {
         val slots = shortcutSettings.slots()
         fun editor() = GameShortcutEditor(this, shortcutSettings, back, menuItems).also { shortcutEditor = it }
         val directTv = device.television && sessionSettings?.tryDirectOutput == true
-        val asyncTv = directTv && sessionSettings?.tryAsyncDirectDecoder == true
         val dialog = if (barPosition == null) {
             GameMenuPanel.show(this, orderedShortcuts, ::cancelPlayback, remote, remaining,
                 slots, editShortcuts = { editor().show() }, directTv = directTv,
-                asyncDirect = asyncTv) { editor().showMenuOrder() }
+                coverVideo = directTv) { editor().showMenuOrder() }
                 .also { menu ->
-                    if (asyncTv) surfaceRenderer.coverDirectVideo()?.let(menu::addCleanup)
-                    if (directTv) menu.guardDirectMenu(reportTracker?.directPerformance) {
+                    if (directTv) surfaceRenderer.coverDirectVideo()?.let(menu::addCleanup)
+                    if (directTv) menu.guardDirectMenu(reportTracker?.directPerformance, export = {
+                        exportDiagnostic(liveVideoDiagnostic(videoDiagnostics()).toString(2))
+                    }) {
                         generation == playbackGeneration && activityVisible && gameMenuDialog === menu
                     }
                 }
@@ -2671,15 +2672,12 @@ open class MainActivity : Activity() {
         if (::touchView.isInitialized) touchView.setMenuCovered(false)
     }
     private fun videoDiagnostics()=ImmersiveWindow.diagnostics(window,rootLayout)+"\n"+surfaceRenderer.diagnostics()
-    private fun showLiveDiagnostics(onBack: () -> Unit) {
-        val session = listOfNotNull(controllerPath.buttonDiagnostics(), gyro.diagnostics(),
-            playbackSignaling?.keepAliveDiagnostics(), webrtcClient?.inputDiagnostics(), webrtcClient?.iceDiagnostics(),
-            transmissionRecovery?.diagnostics(), officialTouch?.diagnostics()).joinToString("\n")
-        val video = videoDiagnostics()
+    private fun liveVideoDiagnostic(video: String): JSONObject {
+        val direct = reportTracker?.takeIf { it.directOutput }?.directPerformance?.snapshot()
         val received = latestMetrics
         val requested = sessionSettings?.resolution
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        val diagnostic = JSONObject().put("schema", 1).put("version", version).put("kind", "live-video")
+        return JSONObject().put("schema", 1).put("version", version).put("kind", "live-video")
             .put("requestedResolution", requested?.name)
             .put("receivedWidth", received?.width).put("receivedHeight", received?.height)
             .put("transportResolution", webrtcClient?.streamResolution?.name)
@@ -2688,6 +2686,15 @@ open class MainActivity : Activity() {
             .put("renderer", video).put("samples", streamHistory.videoSamples())
             .put("timeline", reportTracker?.timeline?.snapshot()?.json())
             .put("nativeLatency", reportTracker?.imagePerformance?.latency?.snapshot()?.json())
+            .put("directMinutes", direct?.let { org.json.JSONArray(it.map { row -> row.json() }) })
+    }
+
+    private fun showLiveDiagnostics(onBack: () -> Unit) {
+        val session = listOfNotNull(controllerPath.buttonDiagnostics(), gyro.diagnostics(),
+            playbackSignaling?.keepAliveDiagnostics(), webrtcClient?.inputDiagnostics(), webrtcClient?.iceDiagnostics(),
+            transmissionRecovery?.diagnostics(), officialTouch?.diagnostics()).joinToString("\n")
+        val video = videoDiagnostics()
+        val diagnostic = liveVideoDiagnostic(video)
         showCopyableErrorDialog(UiText.text("Áudio e vídeo"),UiText.text("{0} {1} | Android {2} | {3}\n{4}\n{5}\n{6}\n{7}",UiText.nested(Build.MANUFACTURER),UiText.nested(Build.MODEL),UiText.nested(Build.VERSION.RELEASE),UiText.nested(Build.HARDWARE),UiText.nested(video),UiText.nested(playbackSignaling?.profileDiagnostics() ?: ""),UiText.nested(webrtcClient?.audioDiagnostics() ?: ""),UiText.nested(streamHistory.report()))+"\n"+session,onBack=onBack,
             export = { exportDiagnostic(diagnostic.toString(2)) })
     }

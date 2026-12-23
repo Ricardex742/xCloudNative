@@ -53,6 +53,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // An inactive cleanup must not cost a full second edge calculation.
   // Keep all positive strengths on the same program, including live changes.
   static int cleanupMask(int mask, float amount) {
+    if (amount<=0f && (mask & (NATIVE|LIGHT_RCAS))==(NATIVE|LIGHT_RCAS)) return mask|NO_AUTO;
     return amount<=0f && (mask & (NATIVE|SIMPLE|ECONOMY))==(NATIVE|SIMPLE) ? mask|NO_AUTO : mask;
   }
   // The comparison reference only requires its current program.
@@ -111,7 +112,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // The 1x1 meter and its exposure terms are uniform across the entire frame.
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
-    if ((mask & 16) == 0 || (mask & GRADE_ONLY) != 0) return Fsr1Drawer.copyVertexShader();
+    if ((mask & 16) == 0) return Fsr1Drawer.copyVertexShader();
     boolean hdr = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR;
     boolean peak = (mask & AXIS_PEAK)!=0;
     String exposure = hdr ? "" :
@@ -142,8 +143,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     return specializedFragment(code,type,mask,true);
   }
   static String specializedFragment(String code, GlGenericDrawer.ShaderType type, int mask, boolean reuseQuad) {
-    if ((mask & GRADE_ONLY) != 0) return "#define TV_GRADE_ONLY 1\n" + fragment(code,type,false);
     String prefix = (mask & SIMPLE) != 0 ? "#define TV_SIMPLE 1\n" : "";
+    if ((mask & GRADE_ONLY) != 0) prefix += "#define TV_GRADE_ONLY 1\n";
     // nativeMask already checked finish, positive sharpening and no dither.
     // Keep these guarantees out of the scaled, lab and fallback programs.
     if (reuseQuad && (mask & (NATIVE|SIMPLE)) == (NATIVE|SIMPLE))
@@ -176,6 +177,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     if ((mask & 16) != 0)
       prefix += "#define TV_VERTEX_SCENE 1\n#define TV_CINEMA " + (((mask >> TONE_SHIFT)&3)-1) + ".0\n";
     String shader = prefix + fragment(code,type,(mask&64)!=0);
+    // Keep all five external fetches in one precision through the cross.
+    // Round together at the boundary of the packed finish, not between taps.
+    if (reuseQuad && (mask & PEAK_PROFILE)!=0 && type==GlGenericDrawer.ShaderType.OES)
+      shader=shader.replace("uniform samplerExternalOES tex;", "uniform highp samplerExternalOES tex;");
     // Keep explicit symmetric taps for the simple finish. This avoids dynamic
     // derivative branches, including the fallback reads on coarse-derivative GPUs.
     return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&(SIMPLE|LIGHT_RCAS))==0) : shader;
@@ -223,7 +228,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     boolean simpleTone=!television && values.options.tone!=0 && values.sharpeningMode==0;
     int specialized=nativeGrid || simpleTone ? nativeMask(mask,values.options,values.finish,values.dither,
         values.sharpeningMode,values.sharpness) : mask;
-    if(nativeGrid && mask==16 && !values.finish && !values.dither) specialized|=GRADE_ONLY;
+    // An external scaler still needs the original color pass before RCAS.
+    // Key it by curve so its scene texture is fetched at the four vertices.
+    if(nativeGrid && mask==16 && !values.finish && !values.dither)
+      specialized|=GRADE_ONLY|(values.options.tone<<TONE_SHIFT);
     int desired=profileMask(economyMask(specialized,nativeGrid && economyFinish),values.options,
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;

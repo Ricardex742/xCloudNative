@@ -247,7 +247,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float headroom=clamp(14.-14.*spread,0.,1.);
  // Keep saturated highlights colorful instead of lifting them toward white.
  if(cinema==0.) change*=1.-.72*clamp(3.36*spread-1.86,0.,1.);
- float margin=mix(low,1.-high,step(0.,change));
+ float margin=change<0.?low:1.-high;
  // The reserve clamp below also bounds the result to the unit interval.
  LUMA_PRECISION float target=y+change*headroom*min(1.,32.*margin);
  // Keep some margin even at the final 8-bit rounding step.
@@ -290,7 +290,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
 }
 #endif
 #ifdef TV_NATIVE
-vec3 tvSample(vec2 p,vec2 offset){
+highp vec3 tvSample(vec2 p,vec2 offset){
  #ifdef TV_AXIS_PEAK
  highp vec2 uv=tc+offset*vec2(step_x.x,step_y.y);
  #ifndef TV_EXTERNAL_EDGE
@@ -316,7 +316,7 @@ void main(){
  vec3 c=at(vec2(0.));
  vec3 result=gradeSdr(c,c,at(vec2(-1.,0.)),at(vec2(1.,0.)),at(vec2(0.,1.)),at(vec2(0.,-1.)));
  #elif defined(TV_NATIVE)
- vec3 c=sample(tc).rgb,west,east,south,north;
+ highp vec3 c=sample(tc).rgb,west,east,south,north;
  tvCross(vec2(0.),c,west,east,south,north);
  vec3 result=c;
  #if SDR_TONE && defined(TV_SIMPLE)

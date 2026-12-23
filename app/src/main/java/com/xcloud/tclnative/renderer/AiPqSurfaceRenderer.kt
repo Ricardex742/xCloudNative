@@ -162,7 +162,34 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val layer = directView ?: return null
         val original = layer.translationX
         layer.translationX = (maxOf(width, resources.displayMetrics.widthPixels) + layer.width).toFloat()
-        return { if (directView === layer) layer.translationX = original }
+        // On some TV compositors a promoted decoder plane ignores view
+        // translations. Hide its compositor layer as well, without retiring
+        // the Surface, resetting the codec or consuming a video buffer.
+        val restorePlane = if (Build.VERSION.SDK_INT >= 29) hideDirectPlane(layer) else null
+        return {
+            if (directView === layer) {
+                layer.translationX = original
+                restorePlane?.invoke()
+                layer.invalidate()
+            }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun hideDirectPlane(view: SurfaceView): (() -> Unit)? {
+        val plane = runCatching { view.surfaceControl }.getOrNull() ?: return null
+        fun visible(value: Boolean): Boolean = try {
+            if (!plane.isValid) false else {
+                android.view.SurfaceControl.Transaction().use { it.setVisibility(plane, value).apply() }
+                true
+            }
+        } catch (_: RuntimeException) { false }
+        if (!visible(false)) return null
+        return {
+            if (!visible(true) && plane.isValid) view.postOnAnimation {
+                if (directView === view && view.translationX == 0f) visible(true)
+            }
+        }
     }
 
     private fun updateDirectRefreshRate() {

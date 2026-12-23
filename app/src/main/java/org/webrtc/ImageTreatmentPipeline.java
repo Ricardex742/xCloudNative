@@ -224,7 +224,7 @@ public final class ImageTreatmentPipeline {
     // Alternating with the OES transform must not reset exposure on every single pair.
     boolean transformChanged=!interpolated && (!transformKnown || !java.util.Arrays.equals(matrix,lastTransform));
     boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
-    boolean sampleScene=restart || meter==null || meter.due(started,interpolated);
+    boolean sampleScene=restart || meter==null || meter.due(started,interpolated,television && economyFinish);
     comparison=globalComparison!=0?globalComparison:lab.enabled()?lab.comparison():0;
     boolean reuseTarget=reuseSinglePassTarget(options,sampleScene,lab.enabled(),fsr!=null,resolveRequested,globalComparison);
     if (!reuseTarget) {
