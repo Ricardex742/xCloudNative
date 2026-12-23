@@ -28,13 +28,16 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         val base=store.read()
         val lab=base.imageLab
         // The parent already checks the active session mode, which can differ from the saved mode.
-        val tone = base.imageTreatment.toneActive
+        val tone = base.imageTreatment.tone != SdrTone.OFF
         val automatic = ImageProfiles.automaticLab(base)
         return settingsPanel(context, UiText.text("Laboratório de imagem — experimental"), ConsoleGlyph.IMAGE, ConsolePanelPurpose.SETTINGS_LIST).apply {
             if (ImageProfiles.supportsAutomaticLab(base)) {
                 addMenuItem(UiText.text("Laboratório automático: {0}", UiText.nested(state(automatic)))) {
                     save(base, if (tone) lab.copy(autoToneLab = !automatic) else lab.copy(autoLab = !automatic))
                 }
+            } else {
+                body.addView(text(UiText.text("Laboratório automático: {0}",
+                    UiText.nested(UiText.text("Indisponível"))),18))
             }
             if (automatic) {
                 body.addView(text(UiText.text("Protege textos e ajusta os detalhes conforme a fluidez, a memória e o aquecimento. Desative o automático para usar seus ajustes salvos."),18))

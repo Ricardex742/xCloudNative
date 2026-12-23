@@ -29,6 +29,7 @@ precision SPATIAL_PRECISION float;
 precision highp sampler2D;
 uniform highp vec2 step_x,step_y;
 uniform bool finish_image,finish_dither;
+uniform float lab_residual;
 #ifdef TV_SIMPLE
 const int sharpen_mode=0;
 const float simple_sharpness=0.;
@@ -99,9 +100,11 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // Suppress unsupported dots and one-sided steps. Preserve stars and
  // emphasize supported texture inside its local range, even in motion.
  float support=clamp((span-5./255.)*23.,0.,1.);
- float gain=mix(-.46,1.12,support);
+ // Inline lab only changes supported texture. Keep the seam and rim bounds below.
+ float gain=mix(-.46,1.12+lab_residual,support);
  gain=mix(gain,-.52,seam);
- gain=max(gain,clamp(10.*abs(fine)-1.21,-.52,0.));
+ // Both endpoints above are at least -.52, so max already enforces that floor.
+ gain=max(gain,min(10.*abs(fine)-1.21,0.));
  // Adjacent to a lone edge the residual equals one quarter of its
  // height. Keep such rims below three codes, give textured areas room.
  float limit=min(.175-.115*span,3./255.+.55*abs(across-4.*abs(fine)));

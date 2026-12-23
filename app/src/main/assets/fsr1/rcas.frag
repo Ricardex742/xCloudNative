@@ -14,6 +14,7 @@ uniform vec2 source_origin;
 uniform vec2 source_step_x;
 uniform vec2 source_step_y;
 #endif
+uniform float lab_residual;
 #ifdef TV_RCAS_PEAK
 const vec2 input_size=vec2(1920.,1080.);
 // Full strength, neutral controls, no dither. The automatic filter remains live.
@@ -97,7 +98,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   float lobe=-min(.1875,limit)*rcas_strength*noise;
   delta=(lobe*(yn+ys+yw+yr)+y)/(4.*lobe+1.)-y;
  }
- delta*=smoothstep(4./255.,9./255.,highTap-lowTap);
+ delta*=(1.+lab_residual)*smoothstep(4./255.,9./255.,highTap-lowTap);
  // Restore soft transitions inside the local envelope. Strong edges and
  // shallow codec steps get a narrower outward margin, even at max strength.
  float margin=min(range*.15,(2.+4.*amount)*(1.-.67*smoothstep(.16,.42,range))/255.);
@@ -134,16 +135,16 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float hard=clamp((range-.12)*5.56,0.,1.);
   float limit=mix(.085,4./255.,hard);
   float simple=clamp(dy*1.48,-limit,limit)*supported;
-  simple-=clamp(dy,-.045,.045)*.48*(1.-supported)*clamp(2.3-13.5*range,0.,1.);
+  simple-=clamp(dy*.48,-.0216,.0216)*(1.-supported)*clamp(2.3-13.5*range,0.,1.);
   float shift=manual*simple;
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
-  float noise=1.-.5*min(abs(dy)/max(range,.0001),1.);
+  float noise=max(.5,1.-abs(dy)*(.5/max(range,.0001)));
   float room=min(min(y,lowTap)/max(highTap,.0001),
                      (1.-max(y,highTap))/max(1.-lowTap,.0001));
   float k=min(.75,room)*rcas_strength*noise;
   float margin=min(.125*range,(2.+4.*adaptive_amount)*(1.-.67*hard)/255.);
-  float extra=dy*k/(1.-k)*clamp((span-.016)*46.,0.,1.);
+  float extra=(1.+lab_residual)*dy*k/(1.-k)*clamp((span-.016)*46.,0.,1.);
   extra=clamp(extra,min(0.,lowTap-y)-margin,max(0.,highTap-y)+margin);
   shift=mix(extra,shift,manual_weight);
   vec2 across=abs(taps.xz-taps.yw);

@@ -65,17 +65,28 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     @Volatile var treatment=ImageTreatmentSettings()
     @Volatile var toneDetail=false
     // Publish a complete Lab selection to EGL. A late draw only updates its own selection.
-    private class LabSelection(val options: ImageLabSettings, val level: Int, val comparison: Int) {
+    private class LabSelection(val options: ImageLabSettings, val level: Int, val comparison: Int, val residual: Int = 0) {
         @Volatile var applied: ImageLabPipeline.Applied? = null
+        @Volatile var appliedResidual = 0
     }
     @Volatile private var labSelection = LabSelection(ImageLabSettings(), 0, 0)
     val imageLab get() = labSelection.options
     val imageLabLevel get() = labSelection.level
     val globalImageComparison get() = labSelection.comparison
-    internal fun configureLab(options: ImageLabSettings, level: Int, comparison: Int) {
+    internal fun effectiveResidual(): Int {
+        if (awaitingImageDraw) return 0
+        val selection = labSelection
+        if (!fsrEnabled) return selection.appliedResidual
+        return when (fsrStage()) {
+            FsrUpscaler.Stage.RCAS, FsrUpscaler.Stage.EASU_RCAS ->
+                if (scaleConfig?.residual == selection.residual) selection.residual else 0
+            else -> 0
+        }
+    }
+    internal fun configureLab(options: ImageLabSettings, level: Int, comparison: Int, residual: Int = 0) {
         val last = labSelection
-        if (last.options != options || last.level != level || last.comparison != comparison)
-            labSelection = LabSelection(options, level, comparison)
+        if (last.options != options || last.level != level || last.comparison != comparison || last.residual != residual)
+            labSelection = LabSelection(options, level, comparison, residual)
     }
     internal fun effectiveLab(): ImageLabPipeline.Applied? {
         val selection = labSelection
@@ -131,8 +142,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     private var appliedConfig: TreatmentConfig? = null
     private var treatmentOptions=org.webrtc.TreatmentOptions.OFF
     private class ScaleConfig(val image: ImageTreatmentSettings, val width: Int, val height: Int, val sharpness: Int,
-                              val saturation: Int, val brightness: Int, val contrast: Int, val automatic: Int)
-    private var scaleConfig: ScaleConfig? = null
+                              val saturation: Int, val brightness: Int, val contrast: Int, val automatic: Int, val residual: Int)
+    @Volatile private var scaleConfig: ScaleConfig? = null
     private var treatmentFailureReported=false
     @Volatile var onFsrDraw: (() -> Unit)?=null
     @Volatile private var fsr: FsrUpscaler?=null
@@ -196,19 +207,21 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         val bright = brightness
         val colorContrast = contrast
         val automatic = automaticFilter
+        val residual = labSelection.residual
         val last = scaleConfig
         if (last != null && last.image == image && last.width == w && last.height == h &&
             last.sharpness == sharp && last.saturation == sat && last.brightness == bright &&
-            last.contrast == colorContrast && last.automatic == automatic) return scaler
+            last.contrast == colorContrast && last.automatic == automatic && last.residual == residual) return scaler
 
         scaler.configure(w, h, sharp, sat)
         // The selected SDR curve already owns contrast when combined with an upscaler.
         scaler.setProfileContrast(!image.toneActive && image.sharpening == ImageSharpening.RCAS_LUMA)
         scaler.setAutomaticFilter(automatic)
+        scaler.setLabResidual(residual)
         scaler.setSimpleSharpness(image.simpleSharpness)
         scaler.setColorAdjustments(bright, colorContrast)
         scaler.setTreatmentFinishing(image.sharpening.ordinal, image.deband > 0)
-        scaleConfig = ScaleConfig(image, w, h, sharp, sat, bright, colorContrast, automatic)
+        scaleConfig = ScaleConfig(image, w, h, sharp, sat, bright, colorContrast, automatic, residual)
         return scaler
     }
     private fun enhanced(kind: ImageTreatmentPipeline.Input,texture: Int,textures: IntArray?,matrix: FloatArray,
@@ -247,6 +260,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             if(stretch) sourceHeight else fh,x,y,w,h,upscaler,interpolated)
         val applied = if (drawn) engine.effectiveLab() else ImageLabPipeline.Applied.OFF
         if (selection.applied !== applied) selection.applied = applied
+        if (!fsrEnabled && drawn && selection.appliedResidual != selection.residual)
+            selection.appliedResidual = selection.residual
         if(drawn && engine.didScaleThisFrame()) onFsrDraw?.invoke()
         if(!treatmentFailureReported) engine.failureReason()?.let { treatmentFailureReported=true;onTreatmentFailure(it) }
         checkFailure()
@@ -275,6 +290,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         if (changed) treatmentOptions = image.glOptions(detail)
         engine.configure(treatmentOptions, sharp, sat, bright, colorContrast, image.simpleSharpness)
         engine.configureAutomaticFilter(automatic, economy)
+        engine.configureLabResidual(if (fsrEnabled) 0 else lab.residual)
         engine.configureFsrDetails(level, strength)
         engine.configureMotionHistory(motion)
         engine.configureTemporalResolve(resolve)

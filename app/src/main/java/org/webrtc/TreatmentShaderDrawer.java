@@ -279,6 +279,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     values.saturation=saturation/100f;
     values.brightness=brightness/100f;values.contrast=contrast/100f-1f;values.finish=finish;values.dither=options.deband>0;
   }
+  void setLabResidual(int percent) { values.labResidual=percent/100f; }
   void setAutomaticFilter(int percent) { values.automatic=percent/100f; }
   void setSceneActive(boolean active) { values.sceneActive=active; }
   public void setFinalDither(boolean enabled) { values.dither=enabled; }
@@ -307,7 +308,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   // Keep one snapshot per drawer. Never share it between source and generated textures.
   static final class Parameters implements GlGenericDrawer.ShaderCallbacks {
     TreatmentOptions options=TreatmentOptions.OFF;
-    float automatic,sharpness,simpleSharpness,saturation=1,brightness,contrast;
+    float labResidual,automatic,sharpness,simpleSharpness,saturation=1,brightness,contrast;
     int sharpeningMode;
     boolean finish,dither,sceneActive;
     GlShader shader;
@@ -317,25 +318,25 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     private boolean lab,aligned,sentAligned;
     private int protection,comparison,sentProtection,sentComparison,sentW,sentH;
     private TreatmentOptions sentOptions;
-    private float sentAutomatic,sentSharpness,sentSimple,sentSaturation,sentBrightness,sentContrast;
+    private float sentLabResidual,sentAutomatic,sentSharpness,sentSimple,sentSaturation,sentBrightness,sentContrast;
     private int sentMode;
     private boolean sentFinish,sentDither,sentScene;
     // Only requested values move between variants. Each program owns its sent
     // snapshot, locations and source axes, including after a decoder transform.
     void copySettings(Parameters from) {
-      options=from.options;automatic=from.automatic;sharpness=from.sharpness;
+      options=from.options;labResidual=from.labResidual;automatic=from.automatic;sharpness=from.sharpness;
       simpleSharpness=from.simpleSharpness;saturation=from.saturation;
       brightness=from.brightness;contrast=from.contrast;sharpeningMode=from.sharpeningMode;
       finish=from.finish;dither=from.dither;sceneActive=from.sceneActive;
     }
     boolean needsUpload() {
-      return options!=sentOptions || automatic!=sentAutomatic || sharpness!=sentSharpness ||
+      return options!=sentOptions || labResidual!=sentLabResidual || automatic!=sentAutomatic || sharpness!=sentSharpness ||
           simpleSharpness!=sentSimple || saturation!=sentSaturation || brightness!=sentBrightness ||
           contrast!=sentContrast || sharpeningMode!=sentMode || finish!=sentFinish ||
           dither!=sentDither || sceneActive!=sentScene;
     }
     void uploaded() {
-      sentOptions=options;sentAutomatic=automatic;sentSharpness=sharpness;sentSimple=simpleSharpness;
+      sentOptions=options;sentLabResidual=labResidual;sentAutomatic=automatic;sentSharpness=sharpness;sentSimple=simpleSharpness;
       sentSaturation=saturation;sentBrightness=brightness;sentContrast=contrast;sentMode=sharpeningMode;
       sentFinish=finish;sentDither=dither;sentScene=sceneActive;
     }
@@ -379,6 +380,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
             simpleSharpness/(sharpness+simpleSharpness));
       }
       f("auto_filter",automatic);
+      f("lab_residual",labResidual);
       f("sharpness",sharpness);f("simple_sharpness",simpleSharpness);
       f("saturation",saturation);f("brightness",brightness);f("contrast_adjust",contrast);
       if(options.tone!=0) {

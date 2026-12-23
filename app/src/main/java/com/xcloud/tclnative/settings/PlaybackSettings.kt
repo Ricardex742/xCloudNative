@@ -175,6 +175,16 @@ class PlaybackSettingsStore(context: Context,
             editor.apply()
         }
         synchronized(writes) {
+            // Older presets could leave both auto switches off after the manual
+            // lab was cleared. Migrate each scope once, preserving active manual edits.
+            if (!prefs.contains("image_lab_auto_v2") &&
+                (prefs.contains("image_lab_auto") || prefs.contains("image_lab_auto_tone"))) {
+                val editor = prefs.edit().putBoolean("image_lab_auto_v2", true)
+                if (!prefs.getBoolean("image_lab_enabled", false)) {
+                    editor.putBoolean("image_lab_auto", true).putBoolean("image_lab_auto_tone", true)
+                }
+                editor.apply()
+            }
             val previous = prefs.getString("fsr_mode", null)
             val replacement = retiredScaleMigration(previous, prefs.getInt("fsr_sharpness", 100),
                 prefs.getString("image_sharpening", null))
@@ -324,6 +334,8 @@ class PlaybackSettingsStore(context: Context,
 
     private fun write(fields: Map<String, Any>) {
         val editor = prefs.edit().putBoolean(FSR_BASE_PROFILE_MIGRATED,true)
+        if ("image_lab_auto" in fields || "image_lab_auto_tone" in fields)
+            editor.putBoolean("image_lab_auto_v2", true)
         fields.forEach { (key, value) ->
             when (value) {
                 is String -> editor.putString(key, value)
@@ -393,6 +405,7 @@ class PlaybackSettingsStore(context: Context,
         "audio_mode" to settings.audioMode.name,
         "image_lab_enabled" to settings.imageLab.enabled,
         "image_lab_auto" to settings.imageLab.autoLab,
+        "image_lab_auto_v2" to true,
         "reconstruction_auto_strength" to settings.reconstruction.automaticStrength,
         "image_lab_restoration" to settings.imageLab.restoration.coerceIn(0,100),
         "image_lab_protection" to settings.imageLab.protection.name,

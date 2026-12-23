@@ -26,6 +26,36 @@ class ImageProgramCacheTest {
         lastFrame.setLong(pipeline,System.nanoTime()-16_666_666L)
     }
 
+    @Test fun inlineRestorationReusesTheSameProgramAndTargetsAndClearsOnBypass() {
+        val drawer = AspectVideoDrawer(false,fsrFactory={ Fsr1Drawer(context,true) },
+            treatmentFactory={ ImageTreatmentPipeline(context,true) })
+        try {
+            val settings = com.xcloud.tclnative.settings.ImageLabSettings()
+            for (fsr in listOf(false,true)) {
+                drawer.fsrEnabled = fsr
+                drawer.fsrSharpness = 100
+                drawer.treatment = if (fsr) ImageTreatmentSettings(
+                    sharpening=com.xcloud.tclnative.settings.ImageSharpening.RCAS_LUMA)
+                    else ImageTreatmentSettings(tone=SdrTone.CINEMA_BRIGHT,toneIntensity=100,simpleSharpness=100)
+                fun frame(strength: Int) {
+                    drawer.configureLab(settings,0,0,strength)
+                    drawer.drawOes(453,matrix,1920,1080,0,0,1920,1080)
+                    assertEquals(strength,drawer.effectiveResidual())
+                    assertEquals(strength/100f, Gl.floats.getValue(Gl.currentProgram to "lab_residual"),0f)
+                }
+                frame(0)
+                val programs = Gl.programs.toSet()
+                val textures = Gl.textures.toSet()
+                repeat(6) {
+                    frame(12)
+                    frame(0)
+                    assertEquals(programs,Gl.programs)
+                    assertEquals(textures,Gl.textures)
+                }
+            }
+        } finally { drawer.release() }
+    }
+
     @Test fun cinemaSwitchesInPlaceAndKeepsNativeAndEconomyProgramsSeparate() {
         val filter = TreatmentShaderDrawer(context,true)
         val known = mutableSetOf<Int>()

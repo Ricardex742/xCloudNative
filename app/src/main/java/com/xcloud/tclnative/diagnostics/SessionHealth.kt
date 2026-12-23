@@ -87,10 +87,11 @@ data class ImageFilterSample(val television: Boolean, val profile: ImageProfile,
                              val economy: Boolean = false, val autoStrength: Int? = null,
                              val nativeSharpness: Int? = null, val labStage: LabStageSample? = null,
                              val requested: ImageRequest? = null, val fsrStage: FsrUpscaler.Stage? = null,
-                             val sourceWidth: Int? = null, val sourceHeight: Int? = null) {
+                             val sourceWidth: Int? = null, val sourceHeight: Int? = null,
+                             val inlineLab: Int = 0) {
     internal fun json() = JSONObject().put("tv", television).put("profile", profile.name)
         .put("intensity", intensity).put("scaling", scaling.name).put("simpleSharpness", simpleSharpness)
-        .put("labLevel", labLevel).put("surfaceWidth", width).put("surfaceHeight", height).put("reduced", reduced)
+        .put("labLevel", labLevel).put("inlineLab", inlineLab).put("surfaceWidth", width).put("surfaceHeight", height).put("reduced", reduced)
         .put("fixed1080p", fixed1080p).put("economy", economy).put("autoStrength", autoStrength)
         .put("nativeSharpness", nativeSharpness).put("labStage", labStage?.json())
         .put("requested",requested?.json()).put("fsrStage",fsrStage?.name)
@@ -112,7 +113,8 @@ data class ImageFilterSample(val television: Boolean, val profile: ImageProfile,
                 ImageRequest.read(value.optJSONObject("requested")),
                 FsrUpscaler.Stage.values().firstOrNull { it.name == value.optString("fsrStage") },
                 value.optInt("sourceWidth").takeIf { it in 1..16384 },
-                value.optInt("sourceHeight").takeIf { it in 1..16384 })
+                value.optInt("sourceHeight").takeIf { it in 1..16384 },
+                value.optInt("inlineLab").coerceIn(0,100))
         }
     }
 }

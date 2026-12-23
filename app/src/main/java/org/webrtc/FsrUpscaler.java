@@ -5,6 +5,7 @@ public interface FsrUpscaler {
   enum Stage { OFF, PENDING, BYPASSED, FAILED, RCAS, EASU, EASU_RCAS }
   default Stage stage() { return isBypassed() ? Stage.BYPASSED : Stage.PENDING; }
   void configure(int inputWidth, int inputHeight, int sharpness, int saturation);
+  default void setLabResidual(int percent) {}
   default void setProfileContrast(boolean enabled) {}
   default void setAutomaticFilter(int percent) {}
   default void setSimpleSharpness(int amount) {}

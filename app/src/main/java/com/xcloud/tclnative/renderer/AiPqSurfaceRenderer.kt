@@ -481,6 +481,8 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var toneCapacity = ToneLabController.Capacity(-1, false)
     private var lastVideoMemoryCheck: Long? = null
     private var tonePowerLimited = false
+    private val automaticLabSelected get() = autoToneLab ||
+        (!requestedTreatment.toneActive && imageLab.autoLab && adaptiveOptions?.lab == true)
     private val autoToneLab get() = !directOutputOnly && !compatibility && treatmentFailure == null &&
         requestedTreatment.toneActive && imageLab.autoToneLab
 
@@ -690,7 +692,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val plan = AutomaticImageFilters.plan(settings, devicePolicy, platform.television)
         val profile = ImageProfiles.selected(settings)
         val lab = settings.imageLab
-        val automaticLab = if (settings.imageTreatment.toneActive) lab.autoToneLab else lab.autoLab
+        val automaticLab = ImageProfiles.automaticLab(settings)
         val options = AdaptiveImageController.Options(settings.autoFilters,
             settings.fsr == FsrMode.FSR1 && settings.reconstruction.automaticStrength, automaticLab)
             .takeUnless { settings.tryDirectOutput || settings.videoMode == com.xcloud.tclnative.settings.VideoMode.COMPATIBILITY ||
@@ -779,13 +781,28 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 automatic || saved.autoLab && adaptiveOptions?.lab == true -> requestedLabLevel(lab)
                 else -> imageLabLevel
             }
-            drawer.configureLab(lab, level, if (compatibility) 0 else imageComparison.ordinal)
+            val residual = InlineImageLab.strength(effective, automaticLabSelected,
+                devicePolicy.compactVideo || fixedTv1080, fsrEnabled,
+                if (fsrEnabled) fsrSharpness else drawer.sharpness,
+                blocked = compatibility || directOutputOnly || treatmentFailure != null ||
+                    imageComparison != ImageComparison.PROCESSED || economyFinish || powerLimitedFilters ||
+                    constrainOptionalEffects || interpolationSession ||
+                    level > 0 || drawer.temporalUpscale || fsrDetailLevel > 0 ||
+                    imagePlan.neural > 0 || imagePlan.temporal > 0)
+            drawer.configureLab(lab, level, if (compatibility) 0 else imageComparison.ordinal, residual)
         }
     }
-    fun setFsrSharpness(sharpness: Int) { fsrSharpness=sharpness.coerceIn(0,100);aspectDrawer?.fsrSharpness=fsrSharpness }
+    fun setFsrSharpness(sharpness: Int) {
+        val next = sharpness.coerceIn(0,100)
+        val changed = fsrSharpness != next
+        fsrSharpness = next
+        aspectDrawer?.fsrSharpness = next
+        if (changed && fsrEnabled && automaticLabSelected) applyTreatmentBudget()
+    }
     fun setImageAdjustments(sharpness: Int,saturation: Int,brightness: Int=0,contrast: Int=100) {
         val wasFiltered = tvFiltersActive
         this.brightness=brightness.coerceIn(-50,50);this.contrast=contrast.coerceIn(50,150)
+        if (applyingImage && this.sharpness != sharpness) pendingBudget = true
         this.sharpness=sharpness.coerceIn(0,100); this.saturation=saturation.coerceIn(0,200)
         applyAutomaticFilters()
         aspectDrawer?.saturation=this.saturation
@@ -1188,7 +1205,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             drawer.economyFinish, drawer.automaticFilter, drawer.sharpness,
             if (lab.level == 0) null else LabStageSample(
                 lab.width, lab.height, lab.scale, lab.restoration, lab.neural),
-            requestedImage, stage, videoWidth, videoHeight)
+            requestedImage, stage, videoWidth, videoHeight, drawer.effectiveResidual())
     }
 
     /** UI thread; fed independently of HUD visibility by the existing once-per-second stats. */
@@ -1639,7 +1656,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                     "hud=${lab?.protection} plannedScale=${lab?.supersampling} powerLimit=$tonePowerLimited " +
                     "headroomMiB=${toneCapacity.freeAboveThresholdMiB} GLES3=${toneCapacity.gles3} ${toneLab.reason}\n"
             } else "",
-            "AUTO_IMAGE/tier=${adaptiveImage.level} plan=$imagePlan detail=${if (fsrDetailLevel>0) detailStrength else 0}%\n",
+            "AUTO_IMAGE/tier=${adaptiveImage.level} plan=$imagePlan detail=${if (fsrDetailLevel>0) detailStrength else 0}% inlineLab=${aspectDrawer?.effectiveResidual() ?: 0}%\n",
             "AUTO_FILTERS/requested=${autoFilters.strength}% applied=${aspectDrawer?.automaticFilter ?: 0}% " +
                 "native=${autoFilters.nativeSharpness}% sharpness=${aspectDrawer?.sharpness ?: 0}% " +
                 "economy=${aspectDrawer?.economyFinish == true} powerLimit=$powerLimitedFilters\n",
@@ -1680,6 +1697,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     fun liveImageStatus(): String {
         val applied = appliedLab()
+        val residual = aspectDrawer?.effectiveResidual() ?: 0
         val original = directOutputOnly || compatibility || imageComparison == ImageComparison.ORIGINAL
         val stage = if (fsrFailure != null) Stage.FAILED else aspectDrawer?.fsrStage()
         val scaled = when (stage) {
@@ -1715,10 +1733,14 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 UiText.text("AMD FSR 1.0.2: desligado") else null,
             if (!original && surfaceLimit.lastRejected != null) UiText.text("Saída reduzida por incompatibilidade. Alvo atual de {0}",
                 UiText.nested(requestedBuffer?.let { "${it.width}×${it.height}" } ?: UiText.text("escala padrão"))) else null,
-            if (!original && treatmentFailure == null && (imageLab.hasImageEffects || autoToneLab ||
+            if (!original && treatmentFailure == null && (imageLab.hasImageEffects || automaticLabSelected ||
                     imagePlan.restoration > 0 || imagePlan.scale.scale > 1f)) {
                 val status = when {
-                    applied == null -> UiText.text("aguardando amostras")
+                    applied == null || aspectDrawer?.awaitingImageDraw == true -> UiText.text("aguardando amostras")
+                    residual > 0 -> UiText.join(UiText.text("Automático"), " · ",
+                        UiText.text("Restauração residual: {0}%", UiText.nested(residual)))
+                    applied.level == 0 && automaticLabSelected -> UiText.join(UiText.text("Automático"), " · ",
+                        UiText.text("Restauração residual: {0}%", UiText.nested(0)))
                     applied.level == 0 -> UiText.text("Desativado")
                     else -> {
                         val detail = if (applied.neural) UiText.text("Reconstrução neural: {0}%", UiText.nested(applied.restoration))

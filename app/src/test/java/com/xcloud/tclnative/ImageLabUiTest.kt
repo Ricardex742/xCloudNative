@@ -199,4 +199,30 @@ class ImageLabUiTest {
             latest().dismiss()
         }finally{DashboardTheme.apply(RuntimeEnvironment.getApplication(),UiTheme.GREEN);c.pause().stop().destroy()}
     }
+
+    @Test fun migrateOldOffOnceAndKeepManualOrNewOptOutAcrossRestarts() {
+        val context = RuntimeEnvironment.getApplication()
+        for (name in listOf("stream_preferences", "remote_play_image", "game_image_test")) {
+            val prefs = context.getSharedPreferences(name,0)
+            fun store() = PlaybackSettingsStore(context,preferenceName=name)
+            fun legacy(manual: Boolean) {
+                prefs.edit().clear().putBoolean("image_lab_enabled",manual)
+                    .putBoolean("image_lab_auto",false).putBoolean("image_lab_auto_tone",false)
+                    .putInt("image_lab_restoration",if (manual) 75 else 0).commit()
+            }
+            legacy(false)
+            val editor = store()
+            val value = editor.read()
+            assertTrue(value.imageLab.autoLab && value.imageLab.autoToneLab)
+            assertFalse(value.imageLab.enabled)
+            editor.update(value,value.copy(imageLab=value.imageLab.copy(autoLab=false,autoToneLab=false)))
+            val again = store().read().imageLab
+            assertFalse(again.autoLab || again.autoToneLab)
+            legacy(true)
+            val custom = store().read().imageLab
+            assertTrue(custom.enabled)
+            assertFalse(custom.autoLab || custom.autoToneLab)
+            assertEquals(75,custom.restoration)
+        }
+    }
 }

@@ -29,7 +29,8 @@ object ImageProfiles {
         else -> true
     }
 
-    fun automaticLab(settings: PlaybackSettings) = if (settings.imageTreatment.toneActive)
+    // The preference belongs to the selected profile even at zero intensity.
+    fun automaticLab(settings: PlaybackSettings) = if (settings.imageTreatment.tone != SdrTone.OFF)
         settings.imageLab.autoToneLab else supportsAutomaticLab(settings) && settings.imageLab.autoLab
 
     fun selected(settings: PlaybackSettings): ImageProfile {

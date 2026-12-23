@@ -191,7 +191,7 @@ def texture(w,h,data=None,linear=False):
     return t
 
 
-def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.,auto_filter=0.,dither=False):
+def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None,brightness=0.,contrast=0.,keep_texture=False,sample_points=None,source_target=0x0DE1,source_matrix=None,adaptive=False,simple_sharpness=0.,adaptive_amount=1.,profile_amount=0.,auto_filter=0.,dither=False,lab_residual=0.):
     x,y=origin;tw,th=(ow,oh) if keep_texture else (ow+x+2,oh+y+2)
     result=texture(tw,th)
     fbo=uint();gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
@@ -214,6 +214,7 @@ def draw(p,source,iw,ih,ow,oh,strength=.5,saturation=1.,origin=(0,0),matrix=None
     uniform1f(uniform_location(p,b"simple_sharpness"),simple_sharpness)
     uniform1f(uniform_location(p,b"profile_amount"),profile_amount)
     uniform1f(uniform_location(p,b"auto_filter"),auto_filter)
+    uniform1f(uniform_location(p,b"lab_residual"),lab_residual)
     if adaptive and adaptive_amount>0:
         manual=simple_sharpness/(adaptive_amount+simple_sharpness)
         uniform1f(uniform_location(p,b"manual_weight"),manual*(1.-.48*profile_amount))
@@ -386,10 +387,10 @@ for kind in ("rgb","oes"):
     assert "#define TV_QUAD 1" in quad and "#define TV_QUAD 1" not in compact
     compact_programs[kind]=[program(compact),program(quad)]
     peak_programs[kind]=program((generated/f"fsr1-peak-{kind}.frag").read_text())
-    for name in ("auto_filter","manual_weight","simple_sharpness","source_tex","source_origin","source_step_x","source_step_y"):
+    for name in ("lab_residual","auto_filter","manual_weight","simple_sharpness","source_tex","source_origin","source_step_x","source_step_y"):
         assert uniform_location(peak_programs[kind],name.encode())>=0,(kind,name)
     for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
-                    "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
+                    "lab_residual auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
                     "source_origin source_step_x source_step_y").split():
         assert uniform_location(compact_programs[kind][0],uniform.encode())>=0,(kind,uniform)
     tv_programs[kind]=[program(shader) for shader in
@@ -598,7 +599,11 @@ for delta in (16,112):
         for variant in (compact_programs[kind][0],direct_programs[kind]["rcas"]):
             out=draw(variant,handle,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
                      simple_sharpness=1.,profile_amount=1.,auto_filter=.3,source_target=target,source_matrix=identity)
+            guarded=draw(variant,handle,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                         simple_sharpness=1.,profile_amount=1.,auto_filter=.3,source_target=target,
+                         source_matrix=identity,lab_residual=.18)
             if delta==16:
+                assert max(abs(a-b) for a,b in zip(guarded,out))<=1,(kind,guarded[:32:4])
                 assert out[0]<out[12]<=out[16]<out[28], (kind,out[:32:4])
             else:
                 assert out[16]-out[12]>=delta,(kind,out[:32:4])
@@ -613,7 +618,7 @@ assert "#define TV_NATIVE 1" in combined_source and "#define FSR_DIRECT_INPUT" n
 assert "#define TV_QUAD" not in combined_source and "#define TV_RCAS" not in combined_source
 combined=program(combined_source)
 for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
-                "auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither").split():
+                "lab_residual auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither").split():
     assert uniform_location(combined,uniform.encode())>=0,uniform
 for pattern in ("noise","bands","edges"):
     iw,ih=13,11

@@ -106,7 +106,8 @@ public final class ImageTreatmentPipeline {
     if(reconstructionLevel!=level || reconstructionStrength!=strength) historyValid=false;
     reconstructionLevel=Math.max(0,Math.min(3,level));reconstructionStrength=Math.max(0,Math.min(100,strength));
   }
-  private int automaticFilter;
+  private int automaticFilter,labResidual;
+  public void configureLabResidual(int percent) { labResidual=percent; }
   private boolean economyFinish,nativeFinishRejected;
   public void configureAutomaticFilter(int percent,boolean economy) {
     automaticFilter=percent;
@@ -344,6 +345,7 @@ public final class ImageTreatmentPipeline {
         if (!reuseTarget) original();
         TreatmentShaderDrawer filter=spatial();
         filter.setAutomaticFilter(automaticFilter);
+        filter.setLabResidual(labResidual);
         filter.setEconomyFinish(economyFinish);
         filter.configure(options,sharpness,saturation,brightness,contrast,true,simpleSharpness);
         filter.setSceneActive(sceneActive);
@@ -563,6 +565,7 @@ public final class ImageTreatmentPipeline {
   private TreatmentShaderDrawer prepareFinish(boolean scaled) {
     TreatmentShaderDrawer output=finishing();
     output.setAutomaticFilter(scaled ? 0 : automaticFilter);
+    output.setLabResidual(scaled ? 0 : labResidual);
     output.configure(scaled ? finishingOptions : finishWithTone,sharpness,saturation,brightness,contrast,true,simpleSharpness);
     output.setSceneActive(sceneActive);
     output.setFinalDither(options.deband>0);

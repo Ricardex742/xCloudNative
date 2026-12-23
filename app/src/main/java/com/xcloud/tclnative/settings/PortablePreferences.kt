@@ -55,6 +55,13 @@ internal class PortablePreferences(
         }
         if ("image_lab_enabled" in fields && "image_lab_auto" !in fields)
             fields["image_lab_auto"] = fields["image_lab_enabled"] != true
+        if ("image_lab_enabled" in fields && "image_lab_auto_v2" !in fields) {
+            if (fields["image_lab_enabled"] == false) {
+                fields["image_lab_auto"] = true
+                fields["image_lab_auto_tone"] = true
+            }
+            fields["image_lab_auto_v2"] = true
+        }
         if ("reconstruction_strength" in fields && "reconstruction_auto_strength" !in fields)
             fields["reconstruction_auto_strength"] = fields["reconstruction_strength"] == 0
         return fields + retiredScaleMigration(fields["fsr_mode"] as? String,

@@ -294,6 +294,14 @@ def verify_native_tv():
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         exact=draw(aligned,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                        lab_params=params|{"lab_residual":.15}
+                        lab=draw(peak,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
+                        lab_ref=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,lab_params,matrix=mat)
+                        verify(max(abs(a-b) for a,b in zip(lab,lab_ref))<=1, "Inline restoration diverged on TV")
+                        verify(lab!=actual,"Inline restoration missing on supported texture")
+                        # Clear both programs before other tests reuse the uniform state.
+                        draw(peak,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
+                        draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
                         verify(exact==actual,f"Aligned full preset mismatch for {kind} tone {mode} auto {auto}")
                         if auto==0.:
                             disabled=draw(paused,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
