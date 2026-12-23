@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 235
-        versionName = "0.50.67-mic-lab"
+        versionCode = 236
+        versionName = "0.50.68-tv-profiles"
     }
 
     signingConfigs {

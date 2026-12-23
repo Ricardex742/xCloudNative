@@ -40,9 +40,10 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  float lowTap=min(min(yn,ys),min(yw,yr)),highTap=max(max(yn,ys),max(yw,yr));
  float lo=min(y,lowTap),hi=max(y,highTap);
  float range=hi-lo,delta;
- if(mode==2){float d=y-(yn+ys+yw+yr)*.25;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
+ float residual=y-.25*(yn+ys+yw+yr);
+ if(mode==2){float d=residual;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
  else{
-  float noise=1.-.5*clamp(abs((yn+ys+yw+yr)*.25-y)/max(range,1.e-6),0.,1.);
+  float noise=1.-.5*clamp(abs(residual)/max(range,1.e-6),0.,1.);
   vec3 mn=min(min(n,s),min(w,r)),mx=max(max(n,s),max(w,r));
   vec3 hitMin=min(mn,e)/max(4.*mx,vec3(1.e-6));
   vec3 hitMax=(1.-max(mx,e))/min(4.*mn-4.,vec3(-1.e-6));
@@ -53,7 +54,13 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
   float scale=pow(2.,-2.*(1.-amount));
   #endif
   float lobe=max(-.1875,min(max(max(hit.r,hit.g),hit.b),0.))*scale*noise;
+  // Linearity of Rec.709 lets the light profile apply the lobe directly
+  // to the signed luma residual. Preserve the per-channel RCAS limits above.
+  #ifdef LIGHT_RCAS
+  delta=(-4.*lobe)*residual/(4.*lobe+1.);
+  #else
   delta=Y((lobe*(n+s+w+r)+e)/(4.*lobe+1.))-y;
+  #endif
  }
  delta*=smoothstep(4./255.,9./255.,highTap-lowTap);
  // Restore soft transitions inside the local envelope. Strong edges and
@@ -62,7 +69,6 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  // Do not sharpen weak compression steps, even when automatic extras
  // have paused. Symmetric detail and linear gradients retain their shape.
  float across=max(abs(yn-ys),abs(yw-yr));
- float residual=y-.25*(yn+ys+yw+yr);
  delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,across,residual));
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.

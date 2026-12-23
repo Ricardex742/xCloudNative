@@ -116,8 +116,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // and chroma coefficients. The meter and its history stay unchanged.
     if (peak) exposure += hdr ?
         "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
+        "film_params=vec2(-.075,.54)-night*vec2(.415,.17);" +
         "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
-    String preset = peak && !hdr ? "uniform highp float night;\n" : "";
+    String preset = peak && !hdr ?
+        "uniform highp float night;\nvarying mediump vec2 film_params;\n" : "";
     return preset + """
         varying highp vec2 tc;
         varying highp vec3 scene_params;
@@ -142,11 +144,20 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // Keep these guarantees out of the scaled, lab and fallback programs.
     if (reuseQuad && (mask & (NATIVE|SIMPLE)) == (NATIVE|SIMPLE))
       prefix += "#define TV_FIXED_FINISH 1\n";
+    // Pack bounded color weights on the native TV grid only. Keep coordinates,
+    // neighborhood luma and exposure at high precision. No extra render target.
+    if (reuseQuad && (mask & PEAK_PROFILE) != 0)
+      prefix += "#define TV_PACKED_GRADE 1\n#define SPATIAL_PRECISION mediump\n";
     if ((mask & AXIS_PEAK) != 0) prefix += "#define TV_AXIS_PEAK 1\n";
     if ((mask & NO_AUTO) != 0) prefix += "#define TV_NO_AUTO 1\n";
     if ((mask & LIGHT_RCAS) != 0) {
       prefix += "#define LIGHT_RCAS 1\n";
-      if (reuseQuad) prefix += "#define TV_FLAT_SKIP 1\n";
+      // No divergent quad fallback or RGB equality checks on the TV grid.
+      // A zero manual amount already has zero weight in light_params.
+      if (reuseQuad && (mask & NATIVE) != 0) {
+        prefix += "#define TV_FIXED_FINISH 1\n";
+        if (type == GlGenericDrawer.ShaderType.OES) prefix += "#define TV_EXTERNAL_EDGE 1\n";
+      }
     }
     // The simple residual is already zero on flat pixels. Four RGB equality
     // checks here would branch for each fragment in the full-screen pass.
@@ -163,7 +174,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     String shader = prefix + fragment(code,type,(mask&64)!=0);
     // Keep explicit symmetric taps for the simple finish. This avoids dynamic
     // derivative branches, including the fallback reads on coarse-derivative GPUs.
-    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&SIMPLE)==0) : shader;
+    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&(SIMPLE|LIGHT_RCAS))==0) : shader;
   }
   private static final class Variant extends GlGenericDrawer {
     final Parameters parameters;

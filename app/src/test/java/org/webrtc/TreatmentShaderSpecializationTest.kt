@@ -147,6 +147,10 @@ class TreatmentShaderSpecializationTest {
                 val axis = peak or TreatmentShaderDrawer.AXIS_PEAK
                 val aligned = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis)
                 assertTrue(aligned.contains("#define TV_AXIS_PEAK"))
+                assertTrue(aligned.contains("#define TV_PACKED_GRADE"))
+                assertTrue(aligned.contains("#define LUMA_PRECISION highp"))
+                assertTrue(aligned.contains("uniform highp vec2 step_x,step_y"))
+                assertEquals(mode!=1, TreatmentShaderDrawer.nativeVertex(axis).contains("film_params"))
                 assertFalse(fragment.contains("#define TV_AXIS_PEAK"))
                 File(folder,"axis-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(axis))
                 File(folder,"axis-${kind.name.lowercase()}-$mode.frag").writeText(aligned)
@@ -188,6 +192,11 @@ class TreatmentShaderSpecializationTest {
             }
             val mask=TreatmentShaderDrawer.nativeMask(0,TreatmentOptions.OFF,true,false,1,.6f)
             assertEquals(TreatmentShaderDrawer.NATIVE,mask)
+            val lightMask = mask or TreatmentShaderDrawer.LIGHT_RCAS
+            val light = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,lightMask),kind,lightMask)
+            assertFalse(light.contains("#define TV_QUAD"))
+            assertTrue(light.contains("#define TV_FIXED_FINISH"))
+            File(folder,"light-${kind.name.lowercase()}.frag").writeText(light)
             File(folder,"native-${kind.name.lowercase()}-adaptive.frag").writeText(
                 TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,mask),kind,mask))
         }

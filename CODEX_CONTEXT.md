@@ -4,6 +4,8 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 
 ## Tratamento de imagem e apresentação na TV
 
+- Na grade nativa de TV, HDR e cinema a 100% com nitidez máxima usam pares de pesos limitados em precisão média. As coordenadas, os produtos de luminância e os extremos para proteção de bordas mantêm alta precisão. A variante alinhada calcula a curva comum de cinema nos vértices. Preservar a equivalência com rotação, com a restauração automática e com os dois sentidos dos eixos. O Perfil leve usa o mesmo resíduo de luminância no RCAS e no limitador. Conferir as variantes exportadas nos verificadores GLES e validar no aparelho o tempo de GPU por estágio, a cadência, `inlineLab` e `economy`. Estimativas do compilador não garantem apresentação a 60 Hz.
+
 - O Laboratório automático é independente dos filtros adicionais. Preservar o modo manual ativo, a escolha por serviço e por jogo e as desativações posteriores à migração image_lab_auto_v2. Imagem original e Perfil leve continuam sem o automático. Com intensidade zero, manter a preferência da família do perfil sem aplicar restauração.
 - No Nativo, inlineLab registra o ganho de detalhe integrado ao acabamento de luminância. Ele pode estar ativo com labLevel zero, pois não solicita textura intermediária. Testar no aparelho a troca de perfil, nitidez e intensidade, pressões de memória e energia, geração e a volta do modo econômico. O modelo de custo do compilador e os testes em GLES por software não medem a cadência no painel.
 

@@ -61,7 +61,14 @@ uniform bool quantize,selective;
 #endif
 
 float peak(vec3 c){return max(max(abs(c.r),abs(c.g)),abs(c.b));}
-float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+// Even a small luma error can cross the anti-ringing threshold on bright rims.
+// Keep these dot products and the extrema at full precision on the packed path.
+#ifdef TV_PACKED_GRADE
+#define LUMA_PRECISION highp
+#else
+#define LUMA_PRECISION SPATIAL_PRECISION
+#endif
+LUMA_PRECISION float lum(LUMA_PRECISION vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec2 trunc2(vec2 v){return sign(v)*floor(abs(v));}
 vec3 at(highp vec2 p){return sample(clamp(tc+p.x*step_x+p.y*step_y,vec2(0.),vec2(1.))).rgb;}
 #if SDR_TONE
@@ -74,7 +81,7 @@ uniform float tone_amount;
 #ifdef TV_CINEMA
 const float cinema=TV_CINEMA;
 #ifdef TV_SHARED_CINEMA
-uniform float night;
+uniform highp float night;
 #endif
 #else
 uniform float cinema;
@@ -84,6 +91,9 @@ uniform float cinema;
 #if SDR_TONE
 #ifdef TV_VERTEX_SCENE
 varying highp vec3 scene_params;
+#if defined(TV_AXIS_PEAK) && defined(TV_SHARED_CINEMA)
+varying mediump vec2 film_params;
+#endif
 #else
 uniform sampler2D scene_key;
 uniform bool use_scene;
@@ -92,37 +102,45 @@ uniform bool use_scene;
 // colored specks and diagonal cleanup. The center cannot vote for its own
 // detail. Use one signed luma correction so H.264 chroma stays unsharpened.
 vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
- float y=lum(c),l=lum(w),r=lum(e),t=lum(n),b=lum(s);
- float hi=max(max(l,r),max(t,b)),lo=min(min(l,r),min(t,b));
+ LUMA_PRECISION float y=lum(c),l=lum(w),r=lum(e),t=lum(n),b=lum(s);
+ LUMA_PRECISION float hi=max(max(l,r),max(t,b)),lo=min(min(l,r),min(t,b));
  float span=hi-lo,dx=abs(l-r),dy=abs(t-b),across=max(dx,dy);
  float fine=y-.25*(l+r+t+b);
- float seam=labSeam(span,across,fine);
- // Suppress unsupported dots and one-sided steps. Preserve stars and
- // emphasize supported texture inside its local range, even in motion.
- float support=clamp((span-5./255.)*23.,0.,1.);
+ // Evaluate the seam and cleanup ramps in pairs. Share both differences
+ // with the rim limiter instead of recalculating the cross.
+ float rim=abs(across-4.*abs(fine));
+ vec2 edge=vec2(span,span-across);
+ vec2 gates=clamp(vec2(2.75,11./9.)-vec2(31.875,255./9.)*(edge+vec2(0.,rim)),0.,1.);
+ float seam=gates.y*gates.x;
+ // Suppress unsupported dots and one-sided steps without erasing stars.
+ float support=clamp(23.*span-115./255.,0.,1.);
  // Inline lab only changes supported texture. Keep the seam and rim bounds below.
- float gain=mix(-.46,1.12+lab_residual,support);
- gain=mix(gain,-.52,seam);
- // Both endpoints above are at least -.52, so max already enforces that floor.
+ // Interpolate from -.46 to 1.12 + residual before fading toward -.52.
+ float gain=((1.58+lab_residual)*support+.06)*(1.-seam)-.52;
+ // Both endpoints are at least -.52. This floor also protects isolated bright points.
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
  // Adjacent to a lone edge the residual equals one quarter of its
  // height. Keep such rims below three codes, give textured areas room.
- float limit=min(.175-.115*span,3./255.+.55*abs(across-4.*abs(fine)));
+ vec2 limits=vec2(.175,3./255.)+vec2(-.115,.55)*vec2(span,rim);
+ float limit=min(limits.y,limits.x);
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
- float clean=clamp((.116-span)*12.,0.,1.)*clamp((.04-span+across)*36.,0.,1.);
- float aa=clamp((min(dx,dy)-.03)*5.,0.,.4)*clamp((.32-span)*6.,0.,1.);
+ vec2 cleanupWeights=clamp(vec2(1.392,1.44)-vec2(12.,36.)*edge,0.,1.);
+ float clean=cleanupWeights.x*cleanupWeights.y;
+ vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
+ float aa=.4*aaGate.x*aaGate.y;
  shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
  #endif
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
  // exceeds this range and must not be blended with the background.
- vec3 fringe=c-.25*(w+e+n+s)-fine;
- float quiet=clamp((.063-peak(fringe))*21.,0.,1.);
+ vec3 fringe=(c-fine)-.25*((w+e)+(n+s));
+ float quiet=clamp(1.323-21.*peak(fringe),0.,1.);
  float chroma=.67*sharpness;
- #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
+ // At full sharpness, .67 already exceeds the largest cleanup weight (.65).
+ #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)
  chroma=max(chroma,auto_filter*.65*clean);
  #endif
- return c+shift-fringe*(quiet*chroma);
+ return c+(shift-fringe*(quiet*chroma));
 }
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
@@ -132,17 +150,29 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // without four more external texture reads or a separate edge texture.
  float hud=smoothstep(.18,.45,max(abs(dFdx(y)),abs(dFdy(y))));
  #else
- float mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
+ LUMA_PRECISION float mid=lum(center),l=lum(w),r=lum(e),u=lum(n),d=lum(s);
  float upper=max(max(l,r),max(u,d)),lower=min(min(l,r),min(u,d));
- float hi=max(mid,upper),lo=min(mid,lower);
+ float hi=max(upper,mid),lo=min(lower,mid);
  float span=hi-lo;
  // The lab's thin-feature mask keeps bright text, reticles and HUD outlines legible.
  float thin=max(abs(l+r-2.*mid),abs(u+d-2.*mid));
- float hud=clamp((span-.21)*4.8,0.,1.)*clamp((thin-.15)*6.,0.,1.);
+ vec2 masks=clamp(vec2(4.8,6.)*vec2(span,thin)-vec2(1.008,.9),0.,1.);
+ float hud=masks.x*masks.y;
  #endif
- float envelope=y*(1.-y);
+ float envelope=y-y*y;
  #ifdef TV_VERTEX_SCENE
+ // A rotated grid uses the same full-precision exposure as the axis-aligned
+ // vertex program. Round only after weighting the scene, in both paths.
+ #if defined(TV_PACKED_GRADE) && !defined(TV_AXIS_PEAK)
+ highp vec3 scene=scene_params;
+ #ifdef TV_SHARED_CINEMA
+ scene*=vec3(mix(.25,.24,night),.28,.045);
+ #else
+ scene=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);
+ #endif
+ #else
  vec3 scene=scene_params;
+ #endif
  #else
  vec3 scene=use_scene?texture2D(scene_key,vec2(.5)).rgb:vec3(.45,0.,0.);
  #endif
@@ -152,7 +182,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  // At the aligned TV preset the vertex program already applied the
  // scene-wide factors. Keep per-pixel luma, hue and HUD protection live.
- #ifdef TV_AXIS_PEAK
+ #ifdef TV_PACKED_GRADE
  float shadowWeight=scene.r,highlightWeight=scene.g,chromaWeight=scene.b;
  #endif
  float curve;
@@ -169,8 +199,11 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   float shoulder=clamp(2.78*y-1.64,0.,1.);
   // Open lower midtones for a lit room. Keep a toe in Dark so black detail
   // survives, and compress the upper highlights in both modes.
-  curve=.34*(2.*y-1.)+mix(.265+.54*toe,-.15+.37*toe,night)-.39*shoulder;
-  #ifndef TV_AXIS_PEAK
+  #if !defined(TV_AXIS_PEAK) || !defined(TV_SHARED_CINEMA)
+  vec2 film_params=vec2(-.075,.54)-night*vec2(.415,.17);
+  #endif
+  curve=.68*y+film_params.x+film_params.y*toe-.39*shoulder;
+  #ifndef TV_PACKED_GRADE
   float shadowWeight=mix(.25,.24,night)*dark,highlightWeight=.28*bright;
   #endif
   curve+=shadowWeight*clamp(1.53-2.66*y,0.,1.)-highlightWeight*clamp(2.34*y-.90,0.,1.);
@@ -179,8 +212,8 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // many dark or bright pixels, without shifting the entire exposure.
   // A brighter upper midrange than the FSR preset, with a soft toe and
   // shoulder. Coverage controls how far each end can expand in this scene.
-  curve=.865*(2.*y-1.)+.24+.37*(1.-smoothstep(.045,.29,y))-.425*smoothstep(.69,1.,y);
-  #ifndef TV_AXIS_PEAK
+  curve=1.73*y-.625+.37*(1.-smoothstep(.045,.29,y))-.425*smoothstep(.69,1.,y);
+  #ifndef TV_PACKED_GRADE
   float shadowWeight=.60*scene.g,highlightWeight=.76*scene.b;
   #endif
   curve+=shadowWeight*clamp(1.34-2.71*y,0.,1.)-highlightWeight*clamp(3.2*y-1.48,0.,1.);
@@ -210,11 +243,12 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // A shared chroma scale maintains hue. Leave already saturated primaries alone.
  float high=max(max(rgb.r,rgb.g),rgb.b),low=min(min(rgb.r,rgb.g),rgb.b);
  float spread=high-low;
- float headroom=clamp((1.-spread)*14.,0.,1.);
+ float headroom=clamp(14.-14.*spread,0.,1.);
  // Keep saturated highlights colorful instead of lifting them toward white.
  if(cinema==0.) change*=1.-.72*clamp(3.36*spread-1.86,0.,1.);
- float margin=change>0.?1.-high:low;
- float target=clamp(y+change*headroom*min(1.,32.*margin),0.,1.);
+ float margin=mix(low,1.-high,step(0.,change));
+ // The reserve clamp below also bounds the result to the unit interval.
+ LUMA_PRECISION float target=y+change*headroom*min(1.,32.*margin);
  // Keep some margin even at the final 8-bit rounding step.
  vec2 room=vec2(low,1.-high);
  vec2 reserve=min(room,.25*room+.00125);
@@ -226,20 +260,20 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // snow stay cool. Fade the tint at both ends of the luma scale.
   float cool=clamp((rgb.b-rgb.r)*17.-.27,0.,1.);
   // Keep lamps and white lettering neutral before the brightest channel clips.
-  float whiteRoom=min(1.,7.*(1.-high));
-  float warmth=whiteRoom*target*(1.-target)*clamp((.42-spread)*3.,0.,1.)*(1.-.62*cool);
+  float whiteRoom=clamp(7.-7.*high,0.,1.);
+  float warmth=clamp(1.26-3.*spread,0.,1.)*(1.-.62*cool)*whiteRoom*(target-target*target);
   pivot+=vec3(.096,-.012,-.165)*warmth;
-  #ifndef TV_AXIS_PEAK
+  #ifndef TV_PACKED_GRADE
   float chromaWeight=.045*scene.b;
   #endif
   // Preserve the mid-chroma slope, ease off less on colored light sources.
-  chromaGain=mix(.145,-.067,clamp(2.5*spread-.615,0.,1.))-chromaWeight;
+  chromaGain=.145-.212*clamp(2.5*spread-.615,0.,1.)-chromaWeight;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
   float body=clamp(min(13.6*spread-.295,1.99-2.45*spread),0.,1.);
   float warmHue=smoothstep(0.,.065,min(rgb.r-rgb.g,rgb.g-rgb.b));
-  #ifndef TV_AXIS_PEAK
+  #ifndef TV_PACKED_GRADE
   float chromaWeight=1.-.48*scene.b;
   #endif
   chromaGain=(.075+.51*body)*(1.-.805*warmHue)*
@@ -249,10 +283,9 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // The blue and red pivots are the lower and upper bounds respectively.
  // Use the same scale for all channels to avoid hue shifts at the gamut limit.
  // The divisor must remain a normal number on half-float ALUs.
- float gain=min(boost,min((pivot.b-reserve.x)/max(y-low,.0001),
-                         (1.-pivot.r-reserve.y)/max(high-y,.0001)));
- vec3 graded=pivot+(rgb-y)*max(0.,gain);
- return mix(rgb,graded,tone_amount*(1.-hud));
+ vec2 roomGain=(vec2(pivot.b,1.-pivot.r)-reserve)/max(vec2(y-low,high-y),vec2(.0001));
+ float gain=min(boost,min(roomGain.x,roomGain.y));
+ return rgb+(pivot-rgb+(rgb-y)*max(0.,gain))*(tone_amount*(1.-hud));
 }
 #endif
 #ifdef TV_NATIVE
@@ -285,25 +318,20 @@ void main(){
  vec3 c=sample(tc).rgb,west,east,south,north;
  tvCross(vec2(0.),c,west,east,south,north);
  vec3 result=c;
- #ifdef TV_FLAT_SKIP
- // Strict RGB equality only. Sharpening and cleanup have zero residual here.
- if(any(notEqual(c,west)) || any(notEqual(c,east)) ||
-    any(notEqual(c,north)) || any(notEqual(c,south))){
- #endif
  #if SDR_TONE && defined(TV_SIMPLE)
  result=profileFinish(c,west,east,north,south);
  #else
  result=adaptiveSharpen(c,west,east,north,south,sharpen_mode,sharpness);
- if(simple_sharpness>0.){
+ #if !defined(LIGHT_RCAS) || !defined(TV_FIXED_FINISH)
+ if(simple_sharpness>0.)
+ #endif
+ {
   vec3 simple=adaptiveSharpen(c,west,east,north,south,0,simple_sharpness);
   result=mix(result,simple,SIMPLE_WEIGHT);
  }
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
  result=autoFinish(result,c,west,east,north,south);
  #endif
- #endif
- #ifdef TV_FLAT_SKIP
- }
  #endif
  #if SDR_TONE
  result=gradeSdr(result,c,west,east,north,south);

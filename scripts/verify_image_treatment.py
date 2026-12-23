@@ -294,11 +294,16 @@ def verify_native_tv():
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         exact=draw(aligned,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
-                        lab_params=params|{"lab_residual":.15}
+                        lab_params=params|{"lab_residual":.15 if mode==1 else .12}
                         lab=draw(peak,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
                         lab_ref=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,lab_params,matrix=mat)
                         verify(max(abs(a-b) for a,b in zip(lab,lab_ref))<=1, "Inline restoration diverged on TV")
                         verify(lab!=actual,"Inline restoration missing on supported texture")
+                        tv_lab=draw(aligned,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
+                        verify(max(abs(a-b) for a,b in zip(tv_lab,lab_ref))<=1,
+                               f"TV peak automatic lab mismatch {kind} tone {mode} auto {auto}")
+                        verify(tv_lab!=exact,"Aligned TV finish lost inline restoration")
+                        draw(aligned,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
                         # Clear both programs before other tests reuse the uniform state.
                         draw(peak,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
                         draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
@@ -353,6 +358,14 @@ def verify_native_tv():
                             corrected=draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,live,matrix=mat)
                             verify(max(abs(a-b) for a,b in zip(automatic,corrected))<=1,
                                    f"Automatic finish mismatch for {kind} tone {mode}")
+        light=program((folder/f"light-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        for amount,manual,auto in ((1.,1.,.2),(.25,0.,.2),(.5,.75,0.)):
+            params=dict(finish_image=1,sharpness=amount,sharpen_mode=1,simple_sharpness=manual,auto_filter=auto)
+            use_program(light)
+            uniform2f(uniform_location(light,b"light_params"),2**(-2*(1-amount)),manual/(amount+manual))
+            expected=draw(plain,{"rgb_tex":rgb},16,16,params,matrix=flip)
+            actual=draw(light,{"tex":source},16,16,params,matrix=flip)
+            verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,f"Light RCAS mismatch {kind} {amount}/{manual}")
         adaptive=program((folder/f"native-{kind}-adaptive.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         for method in (1,2):
             params=dict(finish_image=1,sharpness=.6,sharpen_mode=method,simple_sharpness=.75)

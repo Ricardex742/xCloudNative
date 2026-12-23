@@ -131,28 +131,29 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=clamp((span-.0196)*23.,0.,1.);
-  float hard=clamp((range-.12)*5.56,0.,1.);
+  float supported=clamp(23.*span-.4508,0.,1.);
+  float hard=clamp(5.56*range-.6672,0.,1.);
   float limit=mix(.085,4./255.,hard);
   float simple=clamp(dy*1.48,-limit,limit)*supported;
   simple-=clamp(dy*.48,-.0216,.0216)*(1.-supported)*clamp(2.3-13.5*range,0.,1.);
   float shift=manual*simple;
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
-  float noise=max(.5,1.-abs(dy)*(.5/max(range,.0001)));
+  // Both y and the tap mean lie inside the same range.
+  float noise=1.-.5*abs(dy)/max(range,.0001);
   float room=min(min(y,lowTap)/max(highTap,.0001),
                      (1.-max(y,highTap))/max(1.-lowTap,.0001));
   float k=min(.75,room)*rcas_strength*noise;
   float margin=min(.125*range,(2.+4.*adaptive_amount)*(1.-.67*hard)/255.);
-  float extra=(1.+lab_residual)*dy*k/(1.-k)*clamp((span-.016)*46.,0.,1.);
-  extra=clamp(extra,min(0.,lowTap-y)-margin,max(0.,highTap-y)+margin);
+  float extra=(1.+lab_residual)*dy*k/(1.-k)*clamp(46.*span-.736,0.,1.);
+  extra=clamp(extra,min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   shift=mix(extra,shift,manual_weight);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
   // One weight, no divergent control flow or extra texture reads.
-  float clean=clamp((.089-range)*15.,0.,1.)*
-              clamp((.04-span+max(across.x,across.y))*36.,0.,1.);
-  float aa=clamp((min(across.x,across.y)-.03)*4.45,0.,.4)*(1.-hard);
+  float clean=clamp(1.335-15.*range,0.,1.)*
+              clamp(1.44-36.*(span-max(across.x,across.y)),0.,1.);
+  float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
   shift-=dy*automatic*max(clean,aa);
   vec3 fringe=(center-.25*(west+east+north+south))-dy;
   vec3 chroma=(automatic*.65*clean)*clamp(fringe,-.018,.018);
@@ -164,7 +165,12 @@ void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
 #ifdef TV_NATIVE
     // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
+    // Direct decoder and RGBA8 TV sources are already normalized.
+    #ifdef TV_RCAS
+    vec3 e=sampleInput(p),b,d,f,h;
+    #else
     vec3 e=clamp(sampleInput(p),0.,1.),b,d,f,h;
+    #endif
     tvCross(p,e,d,f,b,h);
     #ifdef TV_RCAS
     vec3 color=tvFinish(e,d,f,h,b,simple_sharpness,auto_filter);
@@ -223,7 +229,7 @@ void main() {
     #endif
     {
         float y=Y(color);
-        float delta=profile_amount*y*(1.-y)*(.55*(2.*y-1.)+.038);
+        float delta=profile_amount*y*(1.-y)*(1.10*y-.512);
         float room=delta>0.?1.-max(max(color.r,color.g),color.b):min(min(color.r,color.g),color.b);
         color+=vec3(delta*clamp(6.*room,0.,1.));
     }
