@@ -56,26 +56,38 @@ class ImageProgramCacheTest {
         } finally { drawer.release() }
     }
 
-    @Test fun cinemaSwitchesInPlaceAndKeepsNativeAndEconomyProgramsSeparate() {
-        val filter = TreatmentShaderDrawer(context,true)
-        val known = mutableSetOf<Int>()
-        repeat(10) { cycle ->
-            for (eco in listOf(false,true)) for (tone in 1..3) {
-                filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,100,false),100,100,0,100,true)
-                filter.setEconomyFinish(eco)
-                filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
-                if (tone != 1) assertEquals((tone-2).toFloat(),Gl.floats.getValue(Gl.currentProgram to "night"),0f)
-                if (cycle == 0 && tone != 3) assertTrue(known.add(Gl.currentProgram))
-                else assertTrue(Gl.currentProgram in known)
+    @Test fun cinemaSharesOnlyEquivalentNativeAndEconomyPrograms() {
+        fun exercise(intensity: Int, cleanup: Int, separate: Boolean, route: String) {
+            val filter = TreatmentShaderDrawer(context,true)
+            val known = mutableSetOf<Int>()
+            try {
+                filter.setAutomaticFilter(cleanup)
+                repeat(10) { cycle ->
+                    for (eco in listOf(false,true)) for (tone in 1..3) {
+                        filter.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,intensity,false),100,100,0,100,true)
+                        filter.setEconomyFinish(eco)
+                        filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
+                        if (tone != 1) assertEquals((tone-2).toFloat(),Gl.floats.getValue(Gl.currentProgram to "night"),0f)
+                        if (cycle == 0 && tone != 3 && (!eco || separate)) assertTrue(known.add(Gl.currentProgram))
+                        else assertTrue(Gl.currentProgram in known)
+                    }
+                }
+                val count = if (separate) 4 else 2
+                assertEquals(count,known.size)
+                assertTrue(filter.diagnostics("test").contains("last=OES/native/cinema/$route"))
+                assertTrue(filter.diagnostics("test").contains("misses=$count reuses=${40-count}"))
+                filter.trim()
+                assertEquals(setOf(Gl.currentProgram),Gl.programs)
+            } finally {
+                filter.release()
             }
+            assertTrue(Gl.programs.isEmpty())
         }
-        assertTrue(filter.diagnostics("test").contains("last=OES/native/cinema/economy"))
-        assertEquals(4,known.size)
-        assertTrue(filter.diagnostics("test").contains("misses=4 reuses=36"))
-        filter.trim()
-        assertEquals(setOf(Gl.currentProgram),Gl.programs)
-        filter.release()
-        assertTrue(Gl.programs.isEmpty())
+        // At maximum strength, economy and paused cleanup now use identical code.
+        // Keep distinct programs for positive cleanup and for partial strength.
+        exercise(100,0,false,"peak/axis")
+        exercise(100,20,true,"peak/axis")
+        exercise(99,0,true,"economy")
     }
 
     @Test fun peakOnlyUsesAlignedTapsWhenTheMatrixPreservesBothAxes() {
