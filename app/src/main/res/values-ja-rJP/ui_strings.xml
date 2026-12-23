@@ -443,7 +443,6 @@
     <string name="ui_8daf0c9652bbce83" formatted="false">"FPS デコードされました"</string>
     <string name="ui_8dcf516ab73b515d" formatted="false">"戻るには"</string>
     <string name="ui_8e6585681b74fcb7" formatted="false">"移動スティックをスティックの端を超えて「走る」方向に上にドラッグします。バックアップすると、実行コマンドが解放されます。指を放すと動きもリセットされます。ゲームオプションはレース動作を定義します。実行ボタンはタッチでも機能します。"</string>
-    <string name="ui_8ea1b4a47e8ff6fa" formatted="false">"4K — 3840×2160 (実験的)"</string>
     <string name="ui_8ea541b087ec2c75" formatted="false">"技術分類なしのエラー"</string>
     <string name="ui_8f593701d1d0bb29" formatted="false">"入力: {0} は待機します | {1} 統合移行\n"</string>
     <string name="ui_90b7766e2c2b1cb8" formatted="false">"ゲームを終了します…"</string>
@@ -647,7 +646,6 @@
     <string name="ui_ce841257afc795fe" formatted="false">"{0}、{1}。設定を開く"</string>
     <string name="ui_cee3aa77fe99ae5a" formatted="false">"他のビデオ形式"</string>
     <string name="ui_cfec65af653e127f" formatted="false">"このゲームの HUD を復元する"</string>
-    <string name="ui_d00d630e6c32f971" formatted="false">" • 実験的なネイティブタッチ"</string>
     <string name="ui_d0bb4a4037d8fd3d" formatted="false">"ショートカットゲームを準備中…"</string>
     <string name="ui_d109c6d44ff057b7" formatted="false">"{0} {1} • アンドロイド {2}"</string>
     <string name="ui_d1225458fd479a1f" formatted="false">"無効 — レンダラスケール"</string>
@@ -667,7 +665,6 @@
     <string name="ui_d48c492ec604a5a0" formatted="false">"Xbox 見積もり: 現在利用できません。"</string>
     <string name="ui_d49877fbdb35a493" formatted="false">"HUD を編集 • ボタンをドラッグ"</string>
     <string name="ui_d4a0ecff23664366" formatted="false">"閉鎖の理由\n"</string>
-    <string name="ui_d5f9cf0229d64cd8" formatted="false">"Xboxネイティブタッチ — 試験機能"</string>
     <string name="ui_d5fc8994d873c100" formatted="false">"Android はこのデバイスのジャイロスコープを報告しませんでした。"</string>
     <string name="ui_d61df2985b00e754" formatted="false">"AMD FSR 1.0.2: 互換モードでは非アクティブ"</string>
     <string name="ui_d67d7a22a9d85ee1" formatted="false">"ジャイロスコープ"</string>
@@ -750,7 +747,6 @@
     <string name="ui_ecbc02a1d1b01fe4" formatted="false">"#{0} は未発表"</string>
     <string name="ui_eccf310fa9817174" formatted="false">"曲線: {0}"</string>
     <string name="ui_ece0fd9e5729873e" formatted="false">"↓ 低音"</string>
-    <string name="ui_ed57b826da4ae9b2" formatted="false">"有効 — 実験的"</string>
     <string name="ui_eda02893d340c1be" formatted="false">"復元する"</string>
     <string name="ui_eda74028f3497040" formatted="false">"アカウントが接続されました。カタログを読み込んでいます…"</string>
     <string name="ui_edbc01e14a74f6c4" formatted="false">"テレビの設定で、xCLOUD がゲームのショートカットをインストールできるようにします。"</string>
@@ -818,7 +814,6 @@
     <string name="ui_53a7786ecd3d9110" formatted="false">"アップスケーラー: {0}"</string>
     <string name="ui_2fc10d86856e698a" formatted="false">"アップスケーラーの出力: {0}"</string>
     <string name="ui_afc818a5b59cbae3" formatted="false">"画像処理"</string>
-    <string name="ui_bf8fb0ad74709273" formatted="false">"Main は実験的なものです。これは、ハードウェア デコーダがこのプロファイルを宣言し、選択された解像度 60 FPS をサポートする場合にのみ提供されます。 Baseline はネゴシエーション中も利用可能です。 Xbox は受信したプロファイルを選択します。診断を確認してください。"</string>
     <string name="ui_0714f5039a12ca60" formatted="false">"フレームペーシング"</string>
     <string name="ui_4d440994fa1026b6" formatted="false">"スムーズ ペーシングでは、待機時間が短いフレームがスケジュールされるため、コントローラーの遅延が増加する可能性があります。最新の保留中のフレームのみを保持し、フレームは生成しません。これはアダプティブ モードでのみ機能します。低遅延と互換性により、フレームがすぐに表示されます。次回のセッションに適用されます。"</string>
     <string name="ui_01ff7b9877fd2590" formatted="false">"画像のアップスケーラー"</string>
@@ -848,9 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"アダプティブ RCAS — 輝度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 輝度"</string>
-    <string name="ui_bb3b1f11046a95a8" formatted="false">"スムーズ — 実験的"</string>
     <string name="ui_7932320500d19442" formatted="false">"パフォーマンス保護が有効なとき、自動モードは負荷の軽い出力から始め、描画が安定すると高解像度を試します。描画が遅くなると出力解像度を下げます。Xbox から受信する解像度は変わりません。"</string>
-    <string name="ui_8555935b67caf434" formatted="false">"映像を整え、細部を明瞭にする実験的な処理です。拡大しない1080pでも使えます。Xboxの解像度やビットレートは変えません。まずは品質を自動、強度を50%、出力を自動にしてください。他の任意フィルターの設定は維持されます。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"自動出力で有効にする"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"処理品質: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"加工品質"</string>
@@ -870,7 +863,6 @@
     <string name="ui_421fc3b80d653c41" formatted="false">"端末の標準設定"</string>
     <string name="ui_1915d14ae05fb304" formatted="false">"端末の標準の拡大処理を使います。以下のシャープネスと追加フィルターは任意です。"</string>
     <string name="ui_c75da833acbd4f43" formatted="false">"拡大・映像処理"</string>
-    <string name="ui_38b562e06a2e6f8a" formatted="false">"互換性モードが有効なため、実験的な方式とフィルターは無効です。使用するには「映像とストリーミング」でモードを変更してください。"</string>
     <string name="ui_57dcc836395931d8" formatted="false">"方式: {0}"</string>
     <string name="ui_8a4b6093d87902de" formatted="false">"追加フィルター: {0}"</string>
     <string name="ui_dcb5d6a4ed215b52" formatted="false">"有効"</string>
@@ -902,12 +894,7 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTCが{0}を提示していません • H.264へフォールバック"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDKが選択したコーデックに対応するオファーを生成しませんでした"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"サービスが提示したコーデック以外の形式で応答しました"</string>
-    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9、AV1 は、将来 Microsoft が対応した場合に備えた実験的な選択肢です。"</string>
     <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"軽量 H.264 と互換モードは 720p の Baseline プロファイルを要求します。自動設定では最大 6 Mbps です。受信したコーデックは診断で確認できます。"</string>
-    <string name="ui_90ab319797841779" formatted="false">"H.264 High — 実験的"</string>
-    <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — 実験的"</string>
-    <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — 実験的"</string>
-    <string name="ui_38d1a1c91951cdbf" formatted="false">"AV1 — 実験的"</string>
     <string name="ui_eaf8a9350ab6d3e2">"1時間ごと"</string>
     <string name="ui_6f5d471e66730ec2">"A: 背景を選択 · X: お気に入り · B: 戻る"</string>
     <string name="ui_b617239d4365e3e8">"抽象"</string>
@@ -975,7 +962,6 @@
     <string name="ui_aa906b2908f8daa1">"ログイン時に要求した地域制限の回避: {0}"</string>
     <string name="ui_2b0e063afdb272b2">"ログイン時に参照用の国を指定して xCloud へのアクセスを試みます。VPN ではなく、実際の IP アドレスは変わりません。Xbox が要求を拒否する場合があります。変更はアカウントの再接続時、またはアプリを開き直したときに適用され、保存済みのログイン情報は保持されます。"</string>
     <string name="ui_0758c00e6ea0ca61">"標準"</string>
-    <string name="ui_4253893f5051c439">"低遅延 — 試験的機能"</string>
     <string name="ui_b946ef5c5fe755ae">"この API では利用不可"</string>
     <string name="ui_e849deb259052254">"要求済み"</string>
     <string name="ui_88ac27b213eb7c22">"要求なし"</string>
@@ -1030,7 +1016,6 @@
     <string name="ui_7796f1c85514d4d5">"ドロップフレーム"</string>
     <string name="ui_f64831ca4ccf5611">"現在のゲームの音声と映像を再読み込みしています…"</string>
     <string name="ui_6280dfa3fc528467">"配信を再読み込み"</string>
-    <string name="ui_4020792eb3f30da2">"配信を再読み込み — 試験的機能"</string>
     <string name="ui_3873be0f369142d3">"配信を復旧・再読み込み"</string>
     <string name="ui_53fd3168df9e541a">"映像を復旧"</string>
     <string name="ui_8d38ffa3ca351fc9">"配信を復旧"</string>
@@ -1066,7 +1051,6 @@
     <string name="ui_a07dfe8a2f94d7ef">"USB通信に失敗しました"</string>
     <string name="ui_050404354c946cf9">"USB直接接続にはAndroid 8以降が必要です"</string>
     <string name="ui_d52c8f3832fe2377">"USBコントローラーが切断されました"</string>
-    <string name="ui_358392589edafa9a">"Xbox 360/XInput用の任意の実験モードです。アプリ起動時は無効です。リモコンまたはタッチ操作でレシーバーを許可してください。"</string>
     <string name="ui_8b9c22c5634326ba">"USB直接接続を有効化"</string>
     <string name="ui_67afbeec3df01c59">"無効化"</string>
     <string name="ui_74e8c96a742aed8b">"振動をテスト"</string>
@@ -1087,8 +1071,6 @@
     <string name="ui_593568ec86b6df4c">"USB接続済み — 入力待機中"</string>
     <string name="ui_0cc7b98d6de68d4f">"自動 — 文字と輪郭"</string>
     <string name="ui_e9264e00db8a5420">"四隅 — HUD"</string>
-    <string name="ui_9ed6722fce45f888">"30 → 最大60 FPS — 実験的"</string>
-    <string name="ui_e0ad5c986673250d">"画像ラボ — 実験的"</string>
     <string name="ui_aec08916b99dc11d">"初期状態は無効です。一度に1つずつ有効にしてください。再構成とスーパーサンプリングは画像を変え、フレーム生成は遅延を増やす場合があります。保護機能は保存済みの設定を変えずに重い処理を減らします。"</string>
     <string name="ui_d50d8fee0f3c7d5f">"メモリ不足：軽量再構成を使用します。この端末ではニューラル処理、スーパーサンプリング、フレーム生成を一時停止します。"</string>
     <string name="ui_a877364109ff8ea4">"ラボ：{0}"</string>
@@ -1196,7 +1178,6 @@
     <string name="ui_b29787a85987a3b1" formatted="false">"ヘルプと診断"</string>
     <string name="ui_ea004de431a48442" formatted="false">"ゲームのショートカット"</string>
     <string name="ui_cb511e13be6742ac" formatted="false">"ゲームのビットレート、地域、言語は次のセッションから適用されます。"</string>
-    <string name="ui_bab1bbd31394bce7" formatted="false">"Xbox ボタン — 試験的"</string>
     <string name="ui_de6cc609150213bf" formatted="false">"アカウントとフレンド"</string>
     <string name="ui_9aaf293c14684f61" formatted="false">"ゲームを終了してカタログに戻りますか？"</string>
     <string name="ui_9406485f39b5779e" formatted="false">"このゲーム"</string>
@@ -1596,7 +1577,6 @@
     <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · アクション用レイアウト"</string>
     <string name="ui_84fb6315ca240856" formatted="false">"HUD を読み込む"</string>
     <string name="ui_327a38dadcad916b" formatted="false">"マイ HUD"</string>
-    <string name="ui_2eb6db3b403310f5" formatted="false">"リモートプレイのマイク（試験運用）"</string>
     <string name="ui_89bbb417aa1df051" formatted="false">"HUD ファイルにアクセスできませんでした。"</string>
     <string name="ui_33c74ff7ca6566b0" formatted="false">"ファイルに対応する xCLOUD HUD がありません。"</string>
     <string name="ui_2bbb69370f7e596b" formatted="false">"マイクは最初ミュートされています。Xbox が音声チャネルを提供している場合、ゲーム中にオンにできます。"</string>
@@ -1713,7 +1693,6 @@
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定の保存先"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC が H.265 を拒否しました。このセッションでは H.264 を使用します。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"H.265 の提案に対し、Xbox は H.264 のみを返しました。"</string>
-    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"現在、xCloud は H.265 に対応していません。この実験的な設定を保存して、適応モードのネイティブレンダラーに切り替えますか？"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"バックアップと復元"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"タブレットと外部ディスプレイ"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"スマホをコントローラーにする"</string>
@@ -1755,4 +1734,19 @@
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"1つ目のボタン"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"2つ目のボタン"</string>
     <string name="ui_e2506275ddb53085" formatted="false" tools:ignore="UnusedResources">"ネイティブレンダラーまたは直接出力で、メインコントローラーの両ボタンを同時に押します。両方の入力がゲームに送られるため、ゲームで使わない組み合わせを選んでください。"</string>
+    <string name="ui_3490fae11400f78b" formatted="false" tools:ignore="UnusedResources">"評価中"</string>
+    <string name="ui_3dc9f569422dcfda" formatted="false" tools:ignore="UnusedResources">"試験機能"</string>
+    <string name="ui_3e8a18169bb7a29f" formatted="false" tools:ignore="UnusedResources">"将来の対応用"</string>
+    <string name="ui_e7a858d37ac69d38" formatted="false" tools:ignore="UnusedResources">"画質ラボ"</string>
+    <string name="ui_e8c62d33aa3016ba" formatted="false" tools:ignore="UnusedResources">"スムーズ"</string>
+    <string name="ui_99d1076746a0c2ae" formatted="false" tools:ignore="UnusedResources">"低遅延"</string>
+    <string name="ui_7f565ce0bc7d9924" formatted="false" tools:ignore="UnusedResources">"Xbox ネイティブ タッチ操作"</string>
+    <string name="ui_93be423d17fa98e5" formatted="false" tools:ignore="UnusedResources">"Xbox ボタン"</string>
+    <string name="ui_b424f6bdf9b380ff" formatted="false" tools:ignore="UnusedResources">"リモート プレイのマイク"</string>
+    <string name="ui_52eaf6ebe3954fb7" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9、AV1 は、Microsoft が将来対応した場合に備えた設定です。"</string>
+    <string name="ui_2f730c5f120e6480" formatted="false" tools:ignore="UnusedResources">"xCloud はまだ H.265 に対応していません。この設定を保存し、アダプティブモードのネイティブ レンダラーに切り替えますか？"</string>
+    <string name="ui_deffaa790575a0f9" formatted="false" tools:ignore="UnusedResources">"互換モードでは画像処理が無効になります。フィルターを使うにはビデオ設定でモードを変更してください。"</string>
+    <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Xbox 360/XInput 用のオプションです。起動時はオフです。リモコンまたはタッチ操作で受信機を許可してください。"</string>
+    <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"テレビのダイレクト出力でプレイ中にゲームメニューを開き、Y を 1 秒間長押しします。離すと診断データが書き出されます。"</string>
+    <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
 </resources>

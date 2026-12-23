@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.util.TypedValue
 import android.widget.LinearLayout
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.ConsoleScene
 import com.xcloud.tclnative.settings.InputDeviceProfile
@@ -62,7 +63,7 @@ object GameMenuPanel {
             statisticsOptions?.let { GameMenuShortcut(STATISTICS_LAYOUT,ConsoleGlyph.SETTINGS,ConsoleAction(UiText.text("Personalizar estatísticas"),it)) },
             GameMenuShortcut(DIAGNOSTICS,ConsoleGlyph.DIAGNOSTICS,ConsoleAction(UiText.text("Diagnóstico da partida"),diagnostics)),
             recovery?.let { GameMenuShortcut(RECOVERY,ConsoleGlyph.DISPLAY,ConsoleAction(UiText.text("Recuperar / recarregar transmissão"),it)) },
-            xbox?.let { GameMenuShortcut(XBOX,ConsoleGlyph.XBOX,ConsoleAction(UiText.text("Botão Xbox — experimental"),it),"Xbox") }
+            xbox?.let { GameMenuShortcut(XBOX,ConsoleGlyph.XBOX,ConsoleAction(FeatureStatus.REVIEW.label(UiText.text("Botão Xbox")),it),"Xbox") }
         )
 
     internal fun show(context: Context, shortcuts: List<GameMenuShortcut>, disconnect: () -> Unit,

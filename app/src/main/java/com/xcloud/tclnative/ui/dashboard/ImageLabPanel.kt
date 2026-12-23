@@ -1,10 +1,11 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.*
 
-/** All experimental image controls have one home and an immediate original-image comparison. */
+/** Manual image controls have one home and an immediate original-image comparison. */
 class ImageLabPanel(private val context: Context,private val store: PlaybackSettingsEditor,
     private val changed: (PlaybackSettings)->Unit,private val live: Boolean=false,
     private val preview: () -> ImageComparison? = { null }, private val back: ()->Unit) {
@@ -30,7 +31,7 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         // The parent already checks the active session mode, which can differ from the saved mode.
         val tone = base.imageTreatment.tone != SdrTone.OFF
         val automatic = ImageProfiles.automaticLab(base)
-        return settingsPanel(context, UiText.text("Laboratório de imagem — experimental"), ConsoleGlyph.IMAGE, ConsolePanelPurpose.SETTINGS_LIST).apply {
+        return settingsPanel(context, UiText.text("Laboratório de imagem"), ConsoleGlyph.IMAGE, ConsolePanelPurpose.SETTINGS_LIST).apply {
             if (ImageProfiles.supportsAutomaticLab(base)) {
                 addMenuItem(UiText.text("Laboratório automático: {0}", UiText.nested(state(automatic)))) {
                     save(base, if (tone) lab.copy(autoToneLab = !automatic) else lab.copy(autoLab = !automatic))
@@ -54,12 +55,12 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
                     choose(UiText.text("Restauração residual"),UiText.text("Realça detalhes com limites de luminância e cor. 0% desliga esta reconstrução. Neural usa o pequeno modelo do app quando suportado; sem suporte, aplica reconstrução espacial."),
                         levels.map {"$it%" to (it==lab.restoration)}){save(base,lab.copy(restoration=levels[it]))}
                 }
-                addMenuItem(UiText.text("Reconstrução neural: {0}",UiText.nested(state(lab.neural)))){save(base,lab.copy(neural=!lab.neural))}
+                addMenuItem(FeatureStatus.EXPERIMENTAL.label(UiText.text("Reconstrução neural: {0}",UiText.nested(state(lab.neural))))){save(base,lab.copy(neural=!lab.neural))}
                 addMenuItem(UiText.text("Proteção de HUDs e textos: {0}",UiText.nested(protection(lab.protection)))){
                     choose(UiText.text("Proteção de HUDs e textos"),UiText.text("Automático procura traços finos de alto contraste; não é reconhecimento de texto. Quatro cantos preserva regiões fixas. Os controles virtuais do app ficam fora do vídeo."),
                         HudProtection.entries.map {protection(it) to (it==lab.protection)}){save(base,lab.copy(protection=HudProtection.entries[it]))}
                 }
-                addMenuItem(UiText.text("Superamostragem: {0}",UiText.nested(scale(lab.supersampling)))){
+                addMenuItem(FeatureStatus.REVIEW.label(UiText.text("Superamostragem: {0}",UiText.nested(scale(lab.supersampling))))){
                     choose(UiText.text("Superamostragem"),UiText.text("Processa em tamanho intermediário maior e reduz à saída atual. Não muda a resolução pedida ao Xbox. Pode suavizar contornos; exige mais GPU e memória. O tamanho efetivo aparece no diagnóstico."),
                         ImageSupersampling.entries.map {scale(it) to (it==lab.supersampling)}){save(base,lab.copy(supersampling=ImageSupersampling.entries[it]))}
                 }
@@ -96,7 +97,12 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
         val lab = base.imageLab
         val mode = lab.frameGeneration
         val reopen = { showGeneration(backToParent) }
-        val help = UiText.text("Detecta 30 ou 60 FPS e gera até um quadro extra por par, respeitando a tela e o limite de 120 FPS. Use a exibição automática. Aplica na próxima partida e pode aumentar o atraso.")
+        val help = UiText.join(
+            "30 → 60 FPS\n",
+            FeatureStatus.REVIEW.label("30 → 45 FPS"), "\n",
+            FeatureStatus.EXPERIMENTAL.label("60 → 90 / 120 FPS"), "\n\n",
+            UiText.text("Detecta 30 ou 60 FPS e gera até um quadro extra por par, respeitando a tela e o limite de 120 FPS. Use a exibição automática. Aplica na próxima partida e pode aumentar o atraso.")
+        )
         settingsPanel(context, UiText.text("Geração de quadros"), ConsoleGlyph.SPEED, ConsolePanelPurpose.SETTINGS_LIST).apply {
             body.addView(text(help,18))
             for (option in listOf(ExperimentalFrameGeneration.OFF, ExperimentalFrameGeneration.AUTO, lab.customSource)) {
@@ -109,8 +115,12 @@ class ImageLabPanel(private val context: Context,private val store: PlaybackSett
             if (mode.custom) {
                 fun sourceLabel(value: ExperimentalFrameGeneration) = if (value.detectsSource) UiText.text("Automático")
                     else "${value.sourceFps} FPS"
-                fun targetLabel(value: GenerationDestination) = if (value == GenerationDestination.DISPLAY)
-                    UiText.text("Limite da tela") else "${value.fps} FPS"
+                fun targetLabel(value: GenerationDestination) = when (value) {
+                    GenerationDestination.DISPLAY -> UiText.text("Limite da tela")
+                    GenerationDestination.FPS_60 -> "60 FPS"
+                    GenerationDestination.FPS_90, GenerationDestination.FPS_120 ->
+                        FeatureStatus.EXPERIMENTAL.label("${value.fps} FPS")
+                }
                 fun factorLabel(value: GenerationMultiplier) = when (value) {
                     GenerationMultiplier.AUTO -> UiText.text("Automático")
                     GenerationMultiplier.X150 -> String.format(UiText.locale,"%.1f×",1.5)

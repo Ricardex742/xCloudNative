@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.ui
 
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.net.requiresSystemDns
 import com.xcloud.tclnative.capture.GameRecording
@@ -2150,7 +2151,7 @@ open class MainActivity : Activity() {
     }
     private fun showRumbleDiagnostics(back: () -> Unit) {
         val active=usbDirect.snapshot().status in setOf(UsbControllerStatus.READY,UsbControllerStatus.WAITING_INPUT)
-        val actions=mutableListOf(ConsoleAction(UiText.text("USB direto e teste de comandos")) {
+        val actions=mutableListOf(ConsoleAction(FeatureStatus.REVIEW.label(UiText.text("USB direto e teste de comandos"))) {
             com.xcloud.tclnative.ui.dashboard.UsbControllerPanel(this,usbDirect,activate={ candidate,exclusive ->
                 usbRumble.disable { if(!isFinishing && !isDestroyed) usbDirect.enable(candidate,exclusive) }
             },profiles=::showControllerProfiles).show { showRumbleDiagnostics(back) }
@@ -4069,7 +4070,7 @@ open class MainActivity : Activity() {
                                                 if (transportIsCurrent(connection)) connection.failure.complete(RenderFailureException(error))
                                             }
                                         }
-                                    }, ConsoleAction(UiText.text("Recarregar transmissão — experimental")) { showTransmissionRecovery() },
+                                    }, ConsoleAction(FeatureStatus.REVIEW.label(UiText.text("Recarregar transmissão"))) { showTransmissionRecovery() },
                                         ConsoleAction(UiText.text("Voltar ao catálogo")) { cancelPlayback() }),
                                     onCancel = { showGameMenu() })
                                 videoRecoveryDialog = dialog

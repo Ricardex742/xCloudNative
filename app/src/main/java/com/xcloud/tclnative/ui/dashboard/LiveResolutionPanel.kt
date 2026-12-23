@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.PlaybackSettings
 import com.xcloud.tclnative.settings.VideoCodecMode
@@ -37,8 +38,9 @@ internal object LiveResolutionPanel {
         for (option in StreamResolution.entries) {
             if (remote && option == StreamResolution.HD_1080_HQ) continue
             val mark = if (option == current.resolution) "✓ " else ""
-            val experimental = if (remote && option == StreamResolution.QHD_1440) " · experimental" else ""
-            val row = dialog.addMenuItem(mark + option.label + experimental) {
+            val label = if (remote && option == StreamResolution.QHD_1440)
+                FeatureStatus.REVIEW.label(option.label) else option.label
+            val row = dialog.addMenuItem(mark + label) {
                 if (active()) {
                     select(option)
                 }

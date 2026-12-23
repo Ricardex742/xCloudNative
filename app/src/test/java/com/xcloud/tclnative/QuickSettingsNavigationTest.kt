@@ -175,7 +175,7 @@ class QuickSettingsNavigationTest {
         assertEquals(original.copy(tryDirectOutput = true, tryAsyncDirectDecoder = true), PlaybackSettingsStore(activity).read())
         click(latest(), "MediaCodec assíncrono:")
         click(latest(), "Renderizadores: Saída direta")
-        assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta" })
+        assertTrue(all(latest().body).filterIsInstance<TextView>().any { it.text == "✓  Saída direta — experimental" })
         click(latest(), "Renderizador Nativo")
         assertEquals(original, store.read())
         val rows = all(latest().body).filterIsInstance<TextView>()

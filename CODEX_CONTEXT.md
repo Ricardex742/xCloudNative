@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Estado dos recursos e pré-release
+
+- Use `FeatureStatus` nos rótulos localizados sem mudar chaves, valores salvos ou negociação. A geração 30 → 60 é uma opção normal, 30 → 45 está em avaliação e 60 → 90/120 continua experimental. A Saída direta e o decoder assíncrono exigem nova validação de menu e cadência em TV física.
+- Diferencie preferências de codec para suporte futuro dos perfis H.264 atuais. O estado do Laboratório não se aplica automaticamente a cada filtro interno.
+- Para uma beta, valide o APK assinado pelo commit no fluxo de compilação. Mantenha o rascunho marcado como pré-release separado da publicação estável e dos avisos de atualização.
+
 ## Cadência na TV e diagnóstico da Saída direta
 
 - Em TV sob pressão, o medidor de exposição continua lendo os mesmos 144 pontos em grupos de oito. O intervalo passa de 80 a 125 ms no modo econômico, com resposta baseada no tempo decorrido e nova medição após reinício ou troca de curva. Na etapa de cor anterior ao RCAS, a chave do programa inclui o perfil e a exposição é calculada nos vértices. Manter o limite de um nível por canal nos testes GLES de equivalência.

@@ -443,7 +443,6 @@
     <string name="ui_8daf0c9652bbce83" formatted="false">"FPS 解碼"</string>
     <string name="ui_8dcf516ab73b515d" formatted="false">"返回"</string>
     <string name="ui_8e6585681b74fcb7" formatted="false">"沿“奔跑”方向向上拖動移動杆，使其超出移動杆的邊緣。備份釋放執行命令；鬆開手指也會重置運動。遊戲選項定義了比賽行為。 “執行”按鈕也可透過觸控操作。"</string>
-    <string name="ui_8ea1b4a47e8ff6fa" formatted="false">"4K — 3840×2160（實驗）"</string>
     <string name="ui_8ea541b087ec2c75" formatted="false">"沒有技術分類的錯誤"</string>
     <string name="ui_8f593701d1d0bb29" formatted="false">"輸入：{0} 等待 | {1} 合併轉換\n"</string>
     <string name="ui_90b7766e2c2b1cb8" formatted="false">"離開遊戲……"</string>
@@ -647,7 +646,6 @@
     <string name="ui_ce841257afc795fe" formatted="false">"{0}、{1}。開啟設定"</string>
     <string name="ui_cee3aa77fe99ae5a" formatted="false">"其他影片格式"</string>
     <string name="ui_cfec65af653e127f" formatted="false">"恢復這個遊戲的HUD"</string>
-    <string name="ui_d00d630e6c32f971" formatted="false">" • 實驗性的原生觸控"</string>
     <string name="ui_d0bb4a4037d8fd3d" formatted="false">"準備快捷方式遊戲..."</string>
     <string name="ui_d109c6d44ff057b7" formatted="false">"{0} {1} • Android {2}"</string>
     <string name="ui_d1225458fd479a1f" formatted="false">"禁用 — 渲染器比例"</string>
@@ -667,7 +665,6 @@
     <string name="ui_d48c492ec604a5a0" formatted="false">"Xbox 估計：目前不可用。"</string>
     <string name="ui_d49877fbdb35a493" formatted="false">"編輯 HUD • 拖動按鈕"</string>
     <string name="ui_d4a0ecff23664366" formatted="false">"關閉原因\n"</string>
-    <string name="ui_d5f9cf0229d64cd8" formatted="false">"Xbox原生觸控 — 實驗性"</string>
     <string name="ui_d5fc8994d873c100" formatted="false">"Android 未報告此裝置上有陀螺儀。"</string>
     <string name="ui_d61df2985b00e754" formatted="false">"AMD FSR 1.0.2：在相容模式下無效"</string>
     <string name="ui_d67d7a22a9d85ee1" formatted="false">"陀螺儀"</string>
@@ -750,7 +747,6 @@
     <string name="ui_ecbc02a1d1b01fe4" formatted="false">"#{0} 未公佈"</string>
     <string name="ui_eccf310fa9817174" formatted="false">"曲線：{0}"</string>
     <string name="ui_ece0fd9e5729873e" formatted="false">"↓ 低音"</string>
-    <string name="ui_ed57b826da4ae9b2" formatted="false">"已啟用 — 實驗性"</string>
     <string name="ui_eda02893d340c1be" formatted="false">"恢復"</string>
     <string name="ui_eda74028f3497040" formatted="false">"帳戶已連線。正在載入您的目錄..."</string>
     <string name="ui_edbc01e14a74f6c4" formatted="false">"在電視設定中，允許 xCLOUD 安裝遊戲快捷方式。"</string>
@@ -818,7 +814,6 @@
     <string name="ui_53a7786ecd3d9110" formatted="false">"畫面縮放器: {0}"</string>
     <string name="ui_2fc10d86856e698a" formatted="false">"縮放器輸出: {0}"</string>
     <string name="ui_afc818a5b59cbae3" formatted="false">"影象處理"</string>
-    <string name="ui_bf8fb0ad74709273" formatted="false">"Main 是實驗性的。僅當硬體解碼器宣告此配置檔案並支援所選解析度 60 FPS 時才提供它。 Baseline 在談判期間仍然可用。 Xbox選擇接收到的profile；檢查診斷。"</string>
     <string name="ui_0714f5039a12ca60" formatted="false">"幀節奏"</string>
     <string name="ui_4d440994fa1026b6" formatted="false">"平滑的節奏排程幀需要短暫的等待，並且可能會增加控制器延遲。它僅保留最新的待處理幀，並且不生成幀。它僅在自適應模式下工作。低延遲和相容性立即呈現幀。適用於下一屆會議。"</string>
     <string name="ui_01ff7b9877fd2590" formatted="false">"影象縮放器"</string>
@@ -848,9 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"自適應 RCAS — 亮度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 亮度"</string>
-    <string name="ui_bb3b1f11046a95a8" formatted="false">"平滑——實驗性的"</string>
     <string name="ui_7932320500d19442" formatted="false">"啟用效能保護後，自動模式會先以較低負載輸出，畫面流暢時再嘗試提高輸出解析度。若算圖速度下降，便降低輸出解析度。Xbox 傳入的解析度維持不變。"</string>
-    <string name="ui_8555935b67caf434" formatted="false">"這是一項用於清理影片並改善細節的實驗性處理，在不放大的 1080p 下也能使用。它不會更改 Xbox 解析度或位元速率。建議從自動畫質、50% 強度和自動輸出開始。其他可選濾鏡會保留已有設定。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"啟用自動輸出"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"加工質量：{0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"加工質量"</string>
@@ -870,7 +863,6 @@
     <string name="ui_421fc3b80d653c41" formatted="false">"裝置預設"</string>
     <string name="ui_1915d14ae05fb304" formatted="false">"使用裝置的標準縮放。下面的銳化和附加濾鏡均為可選項。"</string>
     <string name="ui_c75da833acbd4f43" formatted="false">"縮放與影象處理"</string>
-    <string name="ui_38b562e06a2e6f8a" formatted="false">"相容模式已啟用，實驗性方式和濾鏡已停用。請在影片與串流中更改模式後使用。"</string>
     <string name="ui_57dcc836395931d8" formatted="false">"方式：{0}"</string>
     <string name="ui_8a4b6093d87902de" formatted="false">"附加濾鏡：{0}"</string>
     <string name="ui_dcb5d6a4ed215b52" formatted="false">"已啟用"</string>
@@ -902,12 +894,7 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTC 未宣告 {0} • 回退到 H.264"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDK 未生成與所選編解碼器相容的提議"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"服務返回的格式不在提議的編解碼器中"</string>
-    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9 和 AV1 是實驗性選項，供 Microsoft 日後可能提供支援時使用。"</string>
     <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"輕量 H.264 和相容模式會要求 720p Baseline 設定檔，自動模式下最高為 6 Mbps。可在診斷中查看實際接收的編解碼器。"</string>
-    <string name="ui_90ab319797841779" formatted="false">"H.264 High — 實驗性"</string>
-    <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — 實驗性"</string>
-    <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — 實驗性"</string>
-    <string name="ui_38d1a1c91951cdbf" formatted="false">"AV1 — 實驗性"</string>
     <string name="ui_eaf8a9350ab6d3e2">"每小時"</string>
     <string name="ui_6f5d471e66730ec2">"A：選擇背景 · X：收藏 · B：返回"</string>
     <string name="ui_b617239d4365e3e8">"抽象"</string>
@@ -975,7 +962,6 @@
     <string name="ui_aa906b2908f8daa1">"登入時請求的地區限制繞過：{0}"</string>
     <string name="ui_2b0e063afdb272b2">"登入時使用參考國家嘗試訪問 xCloud。這不是 VPN，也不會更改真實 IP 地址。Xbox 可能拒絕請求。重新連線賬戶或重新開啟應用後生效，已儲存的登入資訊會保留。"</string>
     <string name="ui_0758c00e6ea0ca61">"預設"</string>
-    <string name="ui_4253893f5051c439">"低延遲 — 實驗性功能"</string>
     <string name="ui_b946ef5c5fe755ae">"此 API 不支援"</string>
     <string name="ui_e849deb259052254">"已請求"</string>
     <string name="ui_88ac27b213eb7c22">"未請求"</string>
@@ -1030,7 +1016,6 @@
     <string name="ui_7796f1c85514d4d5">"丟棄幀"</string>
     <string name="ui_f64831ca4ccf5611">"正在重新載入當前遊戲的音訊和影片…"</string>
     <string name="ui_6280dfa3fc528467">"重新載入串流"</string>
-    <string name="ui_4020792eb3f30da2">"重新載入串流 — 實驗性"</string>
     <string name="ui_3873be0f369142d3">"恢復／重新載入串流"</string>
     <string name="ui_53fd3168df9e541a">"恢復畫面"</string>
     <string name="ui_8d38ffa3ca351fc9">"恢復串流"</string>
@@ -1066,7 +1051,6 @@
     <string name="ui_a07dfe8a2f94d7ef">"USB 通訊失敗"</string>
     <string name="ui_050404354c946cf9">"USB 直連需要 Android 8 或更高版本"</string>
     <string name="ui_d52c8f3832fe2377">"USB 控制器已斷開"</string>
-    <string name="ui_358392589edafa9a">"Xbox 360/XInput 的可選實驗模式，應用啟動時預設關閉。請使用遙控器或觸屏授權接收器。"</string>
     <string name="ui_8b9c22c5634326ba">"啟用 USB 直連"</string>
     <string name="ui_67afbeec3df01c59">"停用"</string>
     <string name="ui_74e8c96a742aed8b">"測試振動"</string>
@@ -1087,8 +1071,6 @@
     <string name="ui_593568ec86b6df4c">"USB 已開啟 — 等待輸入"</string>
     <string name="ui_0cc7b98d6de68d4f">"自動 — 文字與邊緣"</string>
     <string name="ui_e9264e00db8a5420">"四角 — HUD"</string>
-    <string name="ui_9ed6722fce45f888">"30 → 最高60 FPS — 實驗性"</string>
-    <string name="ui_e0ad5c986673250d">"影象實驗室 — 實驗性"</string>
     <string name="ui_aec08916b99dc11d">"預設關閉。請逐項啟用。重建與超取樣會改變影象，補幀可能增加延遲。保護機制會降低高開銷效果，不會更改已儲存的選擇。"</string>
     <string name="ui_d50d8fee0f3c7d5f">"記憶體不足：使用輕量重建；此裝置暫停神經處理、超取樣與補幀。"</string>
     <string name="ui_a877364109ff8ea4">"實驗室：{0}"</string>
@@ -1196,7 +1178,6 @@
     <string name="ui_b29787a85987a3b1" formatted="false">"說明與診斷"</string>
     <string name="ui_ea004de431a48442" formatted="false">"遊戲快捷操作"</string>
     <string name="ui_cb511e13be6742ac" formatted="false">"遊戲位元率、區域和語言將在下一次遊戲工作階段生效。"</string>
-    <string name="ui_bab1bbd31394bce7" formatted="false">"Xbox 按鈕 — 實驗性"</string>
     <string name="ui_de6cc609150213bf" formatted="false">"帳戶與好友"</string>
     <string name="ui_9aaf293c14684f61" formatted="false">"結束遊戲並返回目錄？"</string>
     <string name="ui_9406485f39b5779e" formatted="false">"此遊戲"</string>
@@ -1596,7 +1577,6 @@
     <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · 動作配置"</string>
     <string name="ui_84fb6315ca240856" formatted="false">"匯入 HUD"</string>
     <string name="ui_327a38dadcad916b" formatted="false">"我的 HUD"</string>
-    <string name="ui_2eb6db3b403310f5" formatted="false">"遠端遊玩麥克風（實驗性）"</string>
     <string name="ui_89bbb417aa1df051" formatted="false">"無法存取 HUD 檔案。"</string>
     <string name="ui_33c74ff7ca6566b0" formatted="false">"檔案未包含相容的 xCLOUD HUD。"</string>
     <string name="ui_2bbb69370f7e596b" formatted="false">"麥克風一開始為靜音。如果 Xbox 提供語音頻道，可在遊戲中啟用。"</string>
@@ -1713,7 +1693,6 @@
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"設定儲存位置"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC 拒絕了 H.265。本次連線將使用 H.264。"</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox 僅以 H.264 回應 H.265 提議。"</string>
-    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud 目前不支援 H.265。是否儲存此實驗性偏好設定並切換至自適應模式的原生轉譯器？"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"備份與還原"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"平板電腦與外接螢幕"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"將手機當作控制器"</string>
@@ -1755,4 +1734,19 @@
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"第一個按鈕"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"第二個按鈕"</string>
     <string name="ui_e2506275ddb53085" formatted="false" tools:ignore="UnusedResources">"使用原生算繪器或直接輸出時，同時按下主要控制器上的兩個按鈕。遊戲會收到兩個按鍵指令，請選擇遊戲未使用的組合。"</string>
+    <string name="ui_3490fae11400f78b" formatted="false" tools:ignore="UnusedResources">"評估中"</string>
+    <string name="ui_3dc9f569422dcfda" formatted="false" tools:ignore="UnusedResources">"實驗性"</string>
+    <string name="ui_3e8a18169bb7a29f" formatted="false" tools:ignore="UnusedResources">"預留支援"</string>
+    <string name="ui_e7a858d37ac69d38" formatted="false" tools:ignore="UnusedResources">"影像實驗室"</string>
+    <string name="ui_e8c62d33aa3016ba" formatted="false" tools:ignore="UnusedResources">"流暢"</string>
+    <string name="ui_99d1076746a0c2ae" formatted="false" tools:ignore="UnusedResources">"低延遲"</string>
+    <string name="ui_7f565ce0bc7d9924" formatted="false" tools:ignore="UnusedResources">"Xbox 原生觸控"</string>
+    <string name="ui_93be423d17fa98e5" formatted="false" tools:ignore="UnusedResources">"Xbox 按鈕"</string>
+    <string name="ui_b424f6bdf9b380ff" formatted="false" tools:ignore="UnusedResources">"遠端遊玩麥克風"</string>
+    <string name="ui_52eaf6ebe3954fb7" formatted="false" tools:ignore="UnusedResources">"H.264 High、H.265 (HEVC)、VP9 和 AV1 是為 Microsoft 日後可能提供的支援預留的偏好設定。"</string>
+    <string name="ui_2f730c5f120e6480" formatted="false" tools:ignore="UnusedResources">"xCloud 尚未支援 H.265。要儲存此偏好設定並切換到自適應模式的原生轉譯器嗎？"</string>
+    <string name="ui_deffaa790575a0f9" formatted="false" tools:ignore="UnusedResources">"相容模式會停用影像處理。請在視訊設定中變更模式以使用濾鏡。"</string>
+    <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"選用的 Xbox 360/XInput 模式，應用程式啟動時預設關閉。請使用遙控器或觸控螢幕授權接收器。"</string>
+    <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"在電視上使用直接輸出時，開啟遊戲選單並按住 Y 鍵 1 秒，放開即可匯出診斷資訊。"</string>
+    <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
 </resources>

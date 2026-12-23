@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 object TransmissionRecoveryPanel {
@@ -31,7 +32,7 @@ object TransmissionRecoveryPanel {
         ConsoleDialog(context,UiText.text("Recuperar transmissão")).apply {
             body.addView(text(UiText.text("Recuperar imagem reinicia a exibição e solicita um novo quadro. Recarregar transmissão tenta refazer áudio, vídeo e controles na sessão Xbox atual. O jogo continua rodando durante a tentativa."),19,color=DashboardTheme.muted))
             addMenuItem(UiText.text("Recuperar imagem"),repair)
-            addMenuItem(UiText.text("Recarregar transmissão — experimental")) {
+            addMenuItem(FeatureStatus.REVIEW.label(UiText.text("Recarregar transmissão"))) {
                 ConsoleDialogs.message(context,UiText.text("Recarregar transmissão"),
                     UiText.text("A conexão atual será substituída. A tentativa usa a mesma sessão Xbox e não inicia outra partida nem entra em uma nova fila. Se o Xbox já encerrou a sessão, não será possível recuperá-la. O microfone voltará mudo."),
                     listOf(ConsoleAction(UiText.text("Recarregar transmissão"),reload),ConsoleAction(UiText.text("Voltar")) { show(context,repair,reload,back) }),

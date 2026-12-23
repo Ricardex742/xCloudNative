@@ -153,6 +153,10 @@ class ImageLabUiTest {
             assertEquals(ImageSupersampling.X150,store.read().imageLab.supersampling)
             click("Geração de quadros:")
             fun rows() = all(latest().body).filterIsInstance<TextView>().map {it.text.toString()}
+            val guide = rows().first { it.startsWith("30 →") }.lines()
+            assertEquals("30 → 60 FPS", guide[0])
+            assertEquals("30 → 45 FPS · Em avaliação", guide[1])
+            assertEquals("60 → 90 / 120 FPS · Experimental", guide[2])
             assertTrue(rows().containsAll(listOf("○  Desativado","●  Automático","○  Personalizado")))
             click("○  Desativado")
             assertEquals(ExperimentalFrameGeneration.OFF,store.read().imageLab.frameGeneration)

@@ -443,7 +443,6 @@
     <string name="ui_8daf0c9652bbce83" formatted="false">"FPS dekodiert"</string>
     <string name="ui_8dcf516ab73b515d" formatted="false">"ZURÜCKGEHEN"</string>
     <string name="ui_8e6585681b74fcb7" formatted="false">"Ziehen Sie den Bewegungsstab nach oben in Laufrichtung über die Kante des Stabes hinaus. Beim Sichern wird der Ausführungsbefehl freigegeben; Wenn Sie Ihren Finger loslassen, wird die Bewegung ebenfalls zurückgesetzt. Spieloptionen definieren das Rennverhalten. Die Schaltfläche „Ausführen“ funktioniert auch per Berührung."</string>
-    <string name="ui_8ea1b4a47e8ff6fa" formatted="false">"4K – 3840×2160 (experimentell)"</string>
     <string name="ui_8ea541b087ec2c75" formatted="false">"Fehler ohne technische Klassifizierung"</string>
     <string name="ui_8f593701d1d0bb29" formatted="false">"Eingabe: {0} wartet | {1} konsolidierte Übergänge\n"</string>
     <string name="ui_90b7766e2c2b1cb8" formatted="false">"Das Spiel verlassen…"</string>
@@ -647,7 +646,6 @@
     <string name="ui_ce841257afc795fe" formatted="false">"{0}, {1}. Einstellungen öffnen"</string>
     <string name="ui_cee3aa77fe99ae5a" formatted="false">"anderes Videoformat"</string>
     <string name="ui_cfec65af653e127f" formatted="false">"Stellen Sie das HUD dieses Spiels wieder her"</string>
-    <string name="ui_d00d630e6c32f971" formatted="false">" • Experimenteller nativer Touch"</string>
     <string name="ui_d0bb4a4037d8fd3d" formatted="false">"Vorbereitung des Shortcut-Spiels…"</string>
     <string name="ui_d109c6d44ff057b7" formatted="false">"{0} {1} • Android {2}"</string>
     <string name="ui_d1225458fd479a1f" formatted="false">"Deaktiviert – Renderer-Skalierung"</string>
@@ -667,7 +665,6 @@
     <string name="ui_d48c492ec604a5a0" formatted="false">"Schätzung Xbox: derzeit nicht verfügbar."</string>
     <string name="ui_d49877fbdb35a493" formatted="false">"HUD BEARBEITEN • ZIEHEN SIE DIE TASTEN"</string>
     <string name="ui_d4a0ecff23664366" formatted="false">"GRUND FÜR DIE SCHLIESSUNG\n"</string>
-    <string name="ui_d5f9cf0229d64cd8" formatted="false">"Native Xbox-Touch-Steuerung — experimentell"</string>
     <string name="ui_d5fc8994d873c100" formatted="false">"Android hat auf diesem Gerät kein Gyroskop gemeldet."</string>
     <string name="ui_d61df2985b00e754" formatted="false">"AMD FSR 1.0.2: im Kompatibilitätsmodus inaktiv"</string>
     <string name="ui_d67d7a22a9d85ee1" formatted="false">"Gyroskop"</string>
@@ -750,7 +747,6 @@
     <string name="ui_ecbc02a1d1b01fe4" formatted="false">"#{0} unangekündigt"</string>
     <string name="ui_eccf310fa9817174" formatted="false">"Kurve: {0}"</string>
     <string name="ui_ece0fd9e5729873e" formatted="false">"↓ Bass"</string>
-    <string name="ui_ed57b826da4ae9b2" formatted="false">"Aktiviert – experimentell"</string>
     <string name="ui_eda02893d340c1be" formatted="false">"Wiederherstellen"</string>
     <string name="ui_eda74028f3497040" formatted="false">"Konto verbunden. Ihr Katalog wird geladen…"</string>
     <string name="ui_edbc01e14a74f6c4" formatted="false">"Erlauben Sie xCLOUD in Ihren TV-Einstellungen, Spielverknüpfungen zu installieren."</string>
@@ -818,7 +814,6 @@
     <string name="ui_53a7786ecd3d9110" formatted="false">"Skalierer: {0}"</string>
     <string name="ui_2fc10d86856e698a" formatted="false">"Skalierer-Ausgabe: {0}"</string>
     <string name="ui_afc818a5b59cbae3" formatted="false">"Bildbearbeitung"</string>
-    <string name="ui_bf8fb0ad74709273" formatted="false">"Main ist experimentell. Es wird nur angeboten, wenn der Hardware-Decoder dieses Profil deklariert und die gewählte Auflösung bei 60 FPS unterstützt. Baseline bleibt während der Aushandlung verfügbar. Xbox wählt das empfangene Profil; Überprüfen Sie die Diagnose."</string>
     <string name="ui_0714f5039a12ca60" formatted="false">"Frame-Tempo"</string>
     <string name="ui_4d440994fa1026b6" formatted="false">"Smooth Pacing plant Frames mit einer kurzen Wartezeit und kann die Controller-Latenz erhöhen. Es behält nur den letzten ausstehenden Frame bei und generiert keine Frames. Es funktioniert nur im adaptiven Modus. Geringe Latenz und Kompatibilität stellen Frames sofort dar. Gilt für die nächste Sitzung."</string>
     <string name="ui_01ff7b9877fd2590" formatted="false">"Bildskalierer"</string>
@@ -848,9 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptiv RCAS – Leuchtdichte"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM – Leuchtdichte"</string>
-    <string name="ui_bb3b1f11046a95a8" formatted="false">"Sanft – experimentell"</string>
     <string name="ui_7932320500d19442" formatted="false">"Mit aktivem Leistungsschutz startet der Automatikmodus mit einer niedrigen Ausgabeauflösung und testet höhere Stufen bei flüssiger Wiedergabe. Sinkt die Bildrate, wird die Ausgabeauflösung gesenkt. Die von Xbox empfangene Auflösung bleibt gleich."</string>
-    <string name="ui_8555935b67caf434" formatted="false">"Experimentelle Verarbeitung für ein klareres Videobild, auch bei 1080p ohne Vergrößerung. Xbox-Auflösung und Bitrate bleiben unverändert. Beginnen Sie mit automatischer Qualität, 50% Stärke und automatischer Ausgabe. Andere optionale Filter behalten Ihre Einstellungen."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Mit automatischer Ausgabe aktivieren"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Verarbeitungsqualität: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Verarbeitungsqualität"</string>
@@ -870,7 +863,6 @@
     <string name="ui_421fc3b80d653c41" formatted="false">"Gerätestandard"</string>
     <string name="ui_1915d14ae05fb304" formatted="false">"Verwendet die Standardskalierung des Geräts. Schärfung und zusätzliche Filter unten sind optional."</string>
     <string name="ui_c75da833acbd4f43" formatted="false">"Skalierung und Bildverarbeitung"</string>
-    <string name="ui_38b562e06a2e6f8a" formatted="false">"Kompatibilität ist aktiv und deaktiviert experimentelle Methoden und Filter. Ändern Sie den Modus unter Video und Streaming, um sie zu verwenden."</string>
     <string name="ui_57dcc836395931d8" formatted="false">"Methode: {0}"</string>
     <string name="ui_8a4b6093d87902de" formatted="false">"Zusätzliche Filter: {0}"</string>
     <string name="ui_dcb5d6a4ed215b52" formatted="false">"Aktiviert"</string>
@@ -902,12 +894,7 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"{0} von WebRTC nicht angeboten • H.264 als Alternative"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"das SDK hat kein mit dem gewählten Codec kompatibles Angebot erzeugt"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"der Dienst antwortete mit einem Format außerhalb der angebotenen Codecs"</string>
-    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 und AV1 sind experimentelle Optionen für den Fall, dass Microsoft sie künftig unterstützt."</string>
     <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"H.264 Light und der Kompatibilitätsmodus fordern das Baseline-Profil in 720p an, im Automatikmodus mit bis zu 6 Mbit/s. Die Diagnose zeigt den empfangenen Codec."</string>
-    <string name="ui_90ab319797841779" formatted="false">"H.264 High – experimentell"</string>
-    <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main – experimentell"</string>
-    <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 – experimentell"</string>
-    <string name="ui_38d1a1c91951cdbf" formatted="false">"AV1 – experimentell"</string>
     <string name="ui_eaf8a9350ab6d3e2">"Stündlich"</string>
     <string name="ui_6f5d471e66730ec2">"A: Hintergrund wählen · X: Favorit · B: zurück"</string>
     <string name="ui_b617239d4365e3e8">"Abstrakt"</string>
@@ -975,7 +962,6 @@
     <string name="ui_aa906b2908f8daa1">"Bei der Anmeldung angeforderte Regionsumgehung: {0}"</string>
     <string name="ui_2b0e063afdb272b2">"Versucht, mit einem Referenzland bei der Anmeldung auf xCloud zuzugreifen. Dies ist kein VPN und ändert deine echte IP-Adresse nicht. Xbox kann die Anfrage ablehnen. Die Änderung gilt nach erneuter Kontoverbindung oder erneutem Öffnen der App; die gespeicherte Anmeldung bleibt erhalten."</string>
     <string name="ui_0758c00e6ea0ca61">"Standard"</string>
-    <string name="ui_4253893f5051c439">"Niedrige Latenz — experimentell"</string>
     <string name="ui_b946ef5c5fe755ae">"mit dieser API nicht verfügbar"</string>
     <string name="ui_e849deb259052254">"angefordert"</string>
     <string name="ui_88ac27b213eb7c22">"nicht angefordert"</string>
@@ -1030,7 +1016,6 @@
     <string name="ui_7796f1c85514d4d5">"Verworfene Frames"</string>
     <string name="ui_f64831ca4ccf5611">"Audio und Video der aktuellen Spielsitzung werden neu geladen…"</string>
     <string name="ui_6280dfa3fc528467">"Stream neu laden"</string>
-    <string name="ui_4020792eb3f30da2">"Stream neu laden — experimentell"</string>
     <string name="ui_3873be0f369142d3">"Stream wiederherstellen / neu laden"</string>
     <string name="ui_53fd3168df9e541a">"Bild wiederherstellen"</string>
     <string name="ui_8d38ffa3ca351fc9">"Stream wiederherstellen"</string>
@@ -1066,7 +1051,6 @@
     <string name="ui_a07dfe8a2f94d7ef">"USB-Kommunikation fehlgeschlagen"</string>
     <string name="ui_050404354c946cf9">"Direkt-USB erfordert Android 8 oder neuer"</string>
     <string name="ui_d52c8f3832fe2377">"USB-Controller getrennt"</string>
-    <string name="ui_358392589edafa9a">"Optionaler experimenteller Modus für Xbox 360/XInput. Beim App-Start deaktiviert. Erlauben Sie den Empfänger per Fernbedienung oder Touchscreen."</string>
     <string name="ui_8b9c22c5634326ba">"Direkt-USB aktivieren"</string>
     <string name="ui_67afbeec3df01c59">"Deaktivieren"</string>
     <string name="ui_74e8c96a742aed8b">"Vibration testen"</string>
@@ -1087,8 +1071,6 @@
     <string name="ui_593568ec86b6df4c">"USB geöffnet — Eingaben werden erwartet"</string>
     <string name="ui_0cc7b98d6de68d4f">"Automatisch — Text und Kanten"</string>
     <string name="ui_e9264e00db8a5420">"Vier Ecken — HUDs"</string>
-    <string name="ui_9ed6722fce45f888">"30 → bis zu 60 FPS — experimentell"</string>
-    <string name="ui_e0ad5c986673250d">"Bildlabor — experimentell"</string>
     <string name="ui_aec08916b99dc11d">"Anfangs deaktiviert. Jeweils nur eine Option aktivieren. Rekonstruktion und Supersampling verändern das Bild; Bilderzeugung kann die Latenz erhöhen. Der Schutz reduziert aufwendige Effekte, ohne gespeicherte Einstellungen zu ändern."</string>
     <string name="ui_d50d8fee0f3c7d5f">"Wenig Speicher: leichte Rekonstruktion; neuronale Verarbeitung, Supersampling und Bilderzeugung sind auf diesem Gerät ausgesetzt."</string>
     <string name="ui_a877364109ff8ea4">"Labor: {0}"</string>
@@ -1196,7 +1178,6 @@
     <string name="ui_b29787a85987a3b1" formatted="false">"Hilfe und Diagnose"</string>
     <string name="ui_ea004de431a48442" formatted="false">"Spiel-Schnellzugriffe"</string>
     <string name="ui_cb511e13be6742ac" formatted="false">"Bitrate, Region und Spielsprache gelten für die nächste Sitzung."</string>
-    <string name="ui_bab1bbd31394bce7" formatted="false">"Xbox-Taste — experimentell"</string>
     <string name="ui_de6cc609150213bf" formatted="false">"Konto und Freunde"</string>
     <string name="ui_9aaf293c14684f61" formatted="false">"Sitzung beenden und zum Katalog zurückkehren?"</string>
     <string name="ui_9406485f39b5779e" formatted="false">"Dieses Spiel"</string>
@@ -1596,7 +1577,6 @@
     <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Action-Layout"</string>
     <string name="ui_84fb6315ca240856" formatted="false">"HUD importieren"</string>
     <string name="ui_327a38dadcad916b" formatted="false">"Meine HUDs"</string>
-    <string name="ui_2eb6db3b403310f5" formatted="false">"Remote-Play-Mikrofon (experimentell)"</string>
     <string name="ui_89bbb417aa1df051" formatted="false">"Auf die HUD-Datei konnte nicht zugegriffen werden."</string>
     <string name="ui_33c74ff7ca6566b0" formatted="false">"Die Datei enthält kein kompatibles xCLOUD-HUD."</string>
     <string name="ui_2bbb69370f7e596b" formatted="false">"Das Mikrofon ist zunächst stumm. Du kannst es im Spiel aktivieren, wenn Xbox einen Sprachkanal bereitstellt."</string>
@@ -1713,7 +1693,6 @@
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Einstellungen speichern für"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC hat H.265 abgelehnt. Diese Sitzung nutzt H.264."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"Xbox hat auf das H.265-Angebot nur mit H.264 geantwortet."</string>
-    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"xCloud unterstützt H.265 derzeit nicht. Diese experimentelle Einstellung speichern und zum nativen Renderer im adaptiven Modus wechseln?"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Sichern und wiederherstellen"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Tablet und externer Bildschirm"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Handy als Controller"</string>
@@ -1755,4 +1734,19 @@
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"Erste Taste"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"Zweite Taste"</string>
     <string name="ui_e2506275ddb53085" formatted="false" tools:ignore="UnusedResources">"Drücke beim nativen Renderer oder bei direkter Ausgabe beide Tasten am Hauptcontroller gleichzeitig. Beide Eingaben erreichen das Spiel. Wähle eine Kombination, die das Spiel nicht verwendet."</string>
+    <string name="ui_3490fae11400f78b" formatted="false" tools:ignore="UnusedResources">"In Erprobung"</string>
+    <string name="ui_3dc9f569422dcfda" formatted="false" tools:ignore="UnusedResources">"Experimentell"</string>
+    <string name="ui_3e8a18169bb7a29f" formatted="false" tools:ignore="UnusedResources">"Künftige Unterstützung"</string>
+    <string name="ui_e7a858d37ac69d38" formatted="false" tools:ignore="UnusedResources">"Bildlabor"</string>
+    <string name="ui_e8c62d33aa3016ba" formatted="false" tools:ignore="UnusedResources">"Flüssig"</string>
+    <string name="ui_99d1076746a0c2ae" formatted="false" tools:ignore="UnusedResources">"Geringe Latenz"</string>
+    <string name="ui_7f565ce0bc7d9924" formatted="false" tools:ignore="UnusedResources">"Native Xbox-Touchsteuerung"</string>
+    <string name="ui_93be423d17fa98e5" formatted="false" tools:ignore="UnusedResources">"Xbox-Taste"</string>
+    <string name="ui_b424f6bdf9b380ff" formatted="false" tools:ignore="UnusedResources">"Mikrofon bei Remote Play"</string>
+    <string name="ui_52eaf6ebe3954fb7" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 und AV1 sind als Einstellungen für eine mögliche künftige Unterstützung durch Microsoft vorgesehen."</string>
+    <string name="ui_2f730c5f120e6480" formatted="false" tools:ignore="UnusedResources">"xCloud bietet H.265 noch nicht an. Einstellung speichern und im adaptiven Modus zum nativen Renderer wechseln?"</string>
+    <string name="ui_deffaa790575a0f9" formatted="false" tools:ignore="UnusedResources">"Der Kompatibilitätsmodus deaktiviert die Bildverarbeitung. Ändere den Modus unter Video, um Filter zu verwenden."</string>
+    <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Optionaler Xbox 360/XInput-Modus. Beim Start deaktiviert. Erlaube den Empfänger per Fernbedienung oder Touchscreen."</string>
+    <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"Öffne am Fernseher bei Direktausgabe das Spielmenü und halte Y eine Sekunde gedrückt. Zum Exportieren der Diagnose loslassen."</string>
+    <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
 </resources>

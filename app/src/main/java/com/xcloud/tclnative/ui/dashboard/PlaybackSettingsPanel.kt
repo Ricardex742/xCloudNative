@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.ui.dashboard
 
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
@@ -236,7 +237,7 @@ class PlaybackSettingsPanel(
 
     private fun ConsoleDialog.addTrial(label: String, enabled: Boolean, hint: String, toggle: () -> Unit) {
         val state = if (enabled) UiText.text("Ativado") else UiText.text("Desativado")
-        addSetting(UiText.text("{0}: {1}", UiText.nested(label), UiText.nested(state)),
+        addSetting(FeatureStatus.EXPERIMENTAL.label(UiText.text("{0}: {1}", UiText.nested(label), UiText.nested(state))),
             UiText.join(hint, " ", UiText.text("Vale na próxima partida.")), ConsoleGlyph.SPEED, toggle)
     }
 
@@ -458,7 +459,7 @@ class PlaybackSettingsPanel(
             }
         }
         if (direct || compatibility(value)) {
-            val notice = if (direct) directNotice() else UiText.text("Compatibilidade está ativa e desativa os métodos e filtros experimentais. Mude o modo em Vídeo e transmissão para usá-los.")
+            val notice = if (direct) directNotice() else UiText.text("O modo Compatibilidade desativa o tratamento de imagem. Mude o modo em Vídeo para usar os filtros.")
             body.addView(text(notice, 18, color=DashboardTheme.muted))
             if (!live) addMenuItem(ConsoleGlyph.DISPLAY, UiText.text("Vídeo e transmissão")) { showVideo() }
             return@with
@@ -666,7 +667,7 @@ class PlaybackSettingsPanel(
                 nativeUpscaling=true,sharpness=0,saturation=100,videoCodec=VideoCodecMode.H264,fsr=FsrMode.OFF,brightness=0,contrast=100) else current.copy(videoMode=mode))
         }
     }
-    private fun rendererLabel(direct: Boolean) = if (direct) UiText.text("Saída direta") else UiText.text("Renderizador Nativo")
+    private fun rendererLabel(direct: Boolean) = if (direct) UiText.text("Saída direta — experimental") else UiText.text("Renderizador Nativo")
 
     private fun chooseRenderer(): ConsoleDialog {
         enter(SettingsPage.VIDEO)
@@ -719,14 +720,14 @@ class PlaybackSettingsPanel(
         val current=store.read()
         val description = UiText.join(
             UiText.text("Atualmente, o xCloud só negocia H.264 padrão e H.264 Main."), "\n",
-            UiText.text("H.264 High, H.265 (HEVC), VP9 e AV1 são opções experimentais para o caso de a Microsoft oferecer suporte no futuro."), "\n\n",
+            UiText.text("H.264 High, H.265 (HEVC), VP9 e AV1 são preferências para possível suporte futuro da Microsoft."), "\n\n",
             UiText.text("H.264 leve e Compatibilidade solicitam o perfil Baseline em 720p, com até 6 Mbps no Automático. Confira o codec recebido no diagnóstico."), " ", UiText.text("Vale na próxima partida.")
         )
         return choices(UiText.text("Codec de vídeo"), description,
             VideoCodecMode.entries.map { it.label to (it==sessionCodec(current)) }) {
             val selected=current.copy(videoCodec=VideoCodecMode.entries[it])
             if (selected.videoCodec == VideoCodecMode.H265 && (directOutput(current) || compatibility(current))) {
-                choices(selected.videoCodec.label, UiText.text("O xCloud ainda não oferece H.265. Salvar essa preferência experimental e mudar para o Renderizador Nativo no modo Adaptativo?"),
+                choices(selected.videoCodec.label, UiText.text("O xCloud ainda não oferece H.265. Salvar essa preferência e mudar para o Renderizador Nativo no modo Adaptativo?"),
                     listOf(UiText.text("Cancelar") to true, UiText.text("Confirmar") to false), { chooseCodec() }) { choice ->
                     if (choice == 0) chooseCodec()
                     else save(current, selected.copy(tryDirectOutput = false, videoMode = VideoMode.ADAPTIVE))
@@ -867,8 +868,16 @@ class PlaybackSettingsPanel(
             addMenuItem(ConsoleGlyph.VIDEO,UiText.text("Limpeza de compressão: {0}%",UiText.nested(image.cleanup))) { level(UiText.text("Limpeza de compressão"),image.cleanup) { s,n -> s.copy(cleanup=n) } }
             addMenuItem(ConsoleGlyph.PALETTE,UiText.text("Cor nas bordas: {0}%",UiText.nested(image.chroma))) { level(UiText.text("Cor nas bordas"),image.chroma) { s,n -> s.copy(chroma=n) } }
             addMenuItem(ConsoleGlyph.FILTER,UiText.text("Antialiasing: {0}%",UiText.nested(image.antialias))) { level("Antialiasing",image.antialias) { s,n -> s.copy(antialias=n) } }
-            addMenuItem(ConsoleGlyph.SPEED,if (value.autoFilters) UiText.join(UiText.text("Estabilidade temporal")," · ",UiText.text("Automático")) else UiText.text("Estabilidade temporal: {0}%",UiText.nested(image.temporal))) { level(UiText.text("Estabilidade temporal"),image.temporal,50) { s,n -> s.copy(temporal=n) } }
-            addMenuItem(ConsoleGlyph.IMAGE,if (value.autoFilters) UiText.join(UiText.text("Reconstrução neural")," · ",UiText.text("Automático")) else UiText.text("Reconstrução neural: {0}%",UiText.nested(image.neural))) { level(UiText.text("Reconstrução neural"),image.neural) { s,n -> s.copy(neural=n) } }
+            val temporal = if (value.autoFilters) UiText.join(UiText.text("Estabilidade temporal"), " · ", UiText.text("Automático"))
+                else UiText.text("Estabilidade temporal: {0}%", UiText.nested(image.temporal))
+            addMenuItem(ConsoleGlyph.SPEED, FeatureStatus.REVIEW.label(temporal)) {
+                level(UiText.text("Estabilidade temporal"), image.temporal, 50) { s, n -> s.copy(temporal = n) }
+            }
+            val neural = if (value.autoFilters) UiText.join(UiText.text("Reconstrução neural"), " · ", UiText.text("Automático"))
+                else UiText.text("Reconstrução neural: {0}%", UiText.nested(image.neural))
+            addMenuItem(ConsoleGlyph.IMAGE, FeatureStatus.EXPERIMENTAL.label(neural)) {
+                level(UiText.text("Reconstrução neural"), image.neural) { s, n -> s.copy(neural = n) }
+            }
             addAction(UiText.text("Voltar"), ::returnToImage);setOnCancelListener { returnToImage() };show()
         }
     }
@@ -882,7 +891,7 @@ class PlaybackSettingsPanel(
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Controle físico e coop local")) { showPhysical() }
         addIdleGamepadCadence(value) { showControls() }
         nanoCloudConnect?.let { test ->
-            addMenuItem(ConsoleGlyph.NETWORK,UiText.text("Teste do Xbox Nano")) { test { showControls() } }
+            addMenuItem(ConsoleGlyph.NETWORK,FeatureStatus.EXPERIMENTAL.label(UiText.text("Teste do Xbox Nano"))) { test { showControls() } }
         }
         addMenuItem(ConsoleGlyph.GYROSCOPE,UiText.text("Giroscópio: {0}",UiText.nested(value.gyroMode.label))) { showGyro() }
         addMenuItem(ConsoleGlyph.CONTROLLER,UiText.text("Vibração do controle e celular")) { showRumble() }
@@ -893,8 +902,8 @@ class PlaybackSettingsPanel(
     }
     private fun ConsoleDialog.addIdleGamepadCadence(value: PlaybackSettings, onReturn: () -> Unit) {
         val state = if (value.tryIdleGamepadCadence) UiText.text("Ativado") else UiText.text("Desativado")
-        addMenuItem(ConsoleGlyph.SPEED, UiText.text("{0}: {1}",
-            UiText.nested(UiText.text("Cadência reduzida no controle neutro")), UiText.nested(state))) {
+        addMenuItem(ConsoleGlyph.SPEED, FeatureStatus.EXPERIMENTAL.label(UiText.text("{0}: {1}",
+            UiText.nested(UiText.text("Cadência reduzida no controle neutro")), UiText.nested(state)))) {
             save(value, value.copy(tryIdleGamepadCadence = !value.tryIdleGamepadCadence), onReturn)
         }
     }
@@ -951,7 +960,8 @@ class PlaybackSettingsPanel(
                 UiText.nested(if(value.gyroInvertY) UiText.text("Ativado") else UiText.text("Desativado")))) {
                 save(value,value.copy(gyroInvertY=!value.gyroInvertY)) { showGyro() }
             },
-            settingAction(ConsoleGlyph.TOUCH,UiText.text("Toque nativo Xbox: {0}",UiText.nested(if(value.gyroNativeTouch) UiText.text("Ativado — experimental") else UiText.text("Desativado")))) { chooseNativeGyro() }
+            settingAction(ConsoleGlyph.TOUCH, FeatureStatus.REVIEW.label(UiText.text("Toque nativo Xbox: {0}",
+                UiText.nested(if (value.gyroNativeTouch) UiText.text("Ativado") else UiText.text("Desativado"))))) { chooseNativeGyro() }
         ),back=onBack)
     }
 
@@ -1034,7 +1044,7 @@ class PlaybackSettingsPanel(
     fun chooseNativeGyro(): ConsoleDialog {
         enter(SettingsPage.GYRO);val value=store.read()
         return choices(UiText.text("Giroscópio com toque nativo Xbox"),UiText.text("Teste opcional: mantém os dedos no toque nativo e envia a mira pelo analógico direito. Alguns jogos podem alternar a interface de entrada. Se o modo estiver Desativado, ativar este teste escolhe Sempre. LT/LB exigem controle físico no toque nativo. {0}", UiText.nested(gyroApplyLabel())),
-            listOf(UiText.text("Desativado") to !value.gyroNativeTouch,UiText.text("Ativado — experimental") to value.gyroNativeTouch)) {
+            listOf(UiText.text("Desativado") to !value.gyroNativeTouch,FeatureStatus.REVIEW.label(UiText.text("Ativado")) to value.gyroNativeTouch)) {
             save(value,value.copy(gyroNativeTouch=it==1,gyroMode=if(it==1 && value.gyroMode==GyroMode.OFF) GyroMode.ALWAYS else value.gyroMode))
         }
     }
@@ -1118,7 +1128,9 @@ class PlaybackSettingsPanel(
                 choices(UiText.text("Ganho de áudio"),UiText.text("100% preserva o volume. Acima disso, o app aumenta gradualmente e reduz o ganho ao detectar picos no áudio. Transientes ainda podem distorcer. Comece em 125%. O foco e o volume do Android continuam ativos."),
                     values.map { "$it%" to (it==current.audioGain) },{ onReturn() }) { save(current,current.copy(audioGain=values[it])) { onReturn() } }
             },
-            if(liveVideoMode!=null) null else settingAction(ConsoleGlyph.MICROPHONE,UiText.text("Microfone nas próximas partidas: {0}",UiText.nested(if(current.microphone) UiText.text("Disponível — inicia mudo") else UiText.text("Desativado")))) {
+            if (liveVideoMode != null) null else settingAction(ConsoleGlyph.MICROPHONE,
+                FeatureStatus.REVIEW.label(UiText.text("Microfone nas próximas partidas: {0}",
+                    UiText.nested(if (current.microphone) UiText.text("Disponível — inicia mudo") else UiText.text("Desativado"))))) {
                 choices(UiText.text("Microfone opcional"),UiText.text("A sessão sempre inicia muda. Com esta opção, o app consulta suporte a chat; ative a captura no menu da partida, após conceder a permissão do Android. Ir para segundo plano silencia. Alguns servidores podem não oferecer chat."),
                     listOf(UiText.text("Desativado") to !current.microphone,UiText.text("Disponível — iniciar mudo") to current.microphone),{ onReturn() }) { save(current,current.copy(microphone=it==1)) { onReturn() } }
             }

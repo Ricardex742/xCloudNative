@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.xcloud.tclnative.diagnostics.NanoCloudConnectTest
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 internal class NanoCloudConnectPanel(
@@ -17,7 +18,7 @@ internal class NanoCloudConnectPanel(
     private val back: () -> Unit
 ) {
     fun show(test: NanoCloudConnectTest?): ConsoleDialog =
-        settingsPanel(context, UiText.text("Teste do Xbox Nano"), ConsoleGlyph.CONTROLLER,
+        settingsPanel(context, FeatureStatus.EXPERIMENTAL.label(UiText.text("Teste do Xbox Nano")), ConsoleGlyph.CONTROLLER,
             ConsolePanelPurpose.SETTINGS_LIST).apply {
             when {
                 test == null -> prepare()

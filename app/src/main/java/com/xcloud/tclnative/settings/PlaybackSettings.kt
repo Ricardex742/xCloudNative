@@ -1,13 +1,14 @@
 package com.xcloud.tclnative.settings
 
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
 import com.xcloud.tclnative.webrtc.StreamResolution
 
 enum class AudioPlaybackMode(private val source: String) {
-    STANDARD("Padrão"), LOW_LATENCY("Baixa latência — experimental");
-    val label get() = UiText.text(source)
+    STANDARD("Padrão"), LOW_LATENCY("Baixa latência");
+    val label get() = if (this == LOW_LATENCY) FeatureStatus.REVIEW.label(UiText.text(source)) else UiText.text(source)
 }
 
 enum class VideoMode(private val sourceLabel: String, val lowLatency: Boolean) {
@@ -17,9 +18,12 @@ enum class VideoMode(private val sourceLabel: String, val lowLatency: Boolean) {
 }
 enum class VideoCodecMode(private val sourceLabel: String) {
     H264("H.264 — padrão"), H264_BASELINE("H.264 leve — Baseline (720p)"), H264_MAIN("H.264 Main"),
-    H264_HIGH_HW("H.264 High — experimental"), H265("H.265/HEVC Main — experimental"),
-    VP9("VP9 — experimental"), AV1("AV1 — experimental");
-    val label: String get()=UiText.text(sourceLabel)
+    H264_HIGH_HW("H.264 High"), H265("H.265/HEVC Main"),
+    VP9("VP9"), AV1("AV1");
+    val label: String get() = when (this) {
+        H264, H264_BASELINE, H264_MAIN -> UiText.text(sourceLabel)
+        H264_HIGH_HW, H265, VP9, AV1 -> FeatureStatus.FUTURE.label(sourceLabel)
+    }
 }
 /** The persisted scaler selector retains its original preference key. */
 enum class FsrMode(private val sourceLabel: String) {
@@ -40,13 +44,13 @@ internal fun retiredScaleMigration(mode: String?, strength: Int, sharpening: Str
 }
 
 enum class FsrOutput(private val sourceLabel: String) {
-    AUTO("Automático"), QHD_1440("1440p — 2560×1440"), UHD_4K("4K — 3840×2160 (experimental)");
-    val label: String get()=UiText.text(sourceLabel)
+    AUTO("Automático"), QHD_1440("1440p — 2560×1440"), UHD_4K("4K — 3840×2160");
+    val label: String get() = if (this == UHD_4K) FeatureStatus.REVIEW.label(UiText.text(sourceLabel)) else UiText.text(sourceLabel)
 }
 enum class TouchMode(private val sourceLabel: String) {
     AUTO("Automático — detectar dispositivo e jogo"), OFF("Desativado — controle físico"), VIRTUAL("Exclusivo — controle virtual"),
-    NATIVE("Toque nativo Xbox — experimental");
-    val label: String get()=UiText.text(sourceLabel)
+    NATIVE("Toque nativo Xbox");
+    val label: String get() = if (this == NATIVE) FeatureStatus.REVIEW.label(UiText.text(sourceLabel)) else UiText.text(sourceLabel)
 }
 
 enum class VideoAspect(private val sourceLabel: String, val ratio: Double? = null, val stretch: Boolean = false) {

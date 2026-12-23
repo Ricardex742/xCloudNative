@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.settings
 
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import org.webrtc.TreatmentOptions
 
@@ -9,8 +10,8 @@ enum class ImageSharpening(private val text: String) {
 }
 
 enum class PresentationPacing(private val text: String) {
-    OFF("Desativado"), SMOOTH("Suave — experimental");
-    val label: String get() = UiText.text(text)
+    OFF("Desativado"), SMOOTH("Suave");
+    val label: String get() = if (this == SMOOTH) FeatureStatus.REVIEW.label(UiText.text(text)) else UiText.text(text)
 }
 
 /** Display-referred SDR rendering only. Never advertises an HDR surface or changes the stream. */

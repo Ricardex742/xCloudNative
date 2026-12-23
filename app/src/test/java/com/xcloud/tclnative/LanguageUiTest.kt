@@ -134,6 +134,12 @@ class LanguageUiTest {
                     assertTrue("${language.tag} $term", future.contains(term))
                 }
                 assertEquals("H.264 Main", VideoCodecMode.H264_MAIN.label)
+                val futureStatus = UiText.text("Suporte futuro")
+                for (codec in listOf(VideoCodecMode.H264_HIGH_HW, VideoCodecMode.H265, VideoCodecMode.VP9, VideoCodecMode.AV1)) {
+                    assertTrue(language.tag, codec.label.endsWith(" · $futureStatus"))
+                }
+                assertTrue(language.tag, FsrOutput.UHD_4K.label.endsWith(" · " + UiText.text("Em avaliação")))
+                assertFalse(language.tag, FsrOutput.QHD_1440.label.contains(" · "))
                 if (language == AppLanguage.ENGLISH || language == AppLanguage.PORTUGUESE) {
                     assertTrue(support.contains(if (language == AppLanguage.ENGLISH) "only" else "só negocia"))
                     assertTrue(future.contains(if (language == AppLanguage.ENGLISH) "future" else "futuro"))

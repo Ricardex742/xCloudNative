@@ -285,7 +285,7 @@ class SessionControlsUiTest {
         val sensor=ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE);shadowOf(manager).addSensor(sensor)
         choose(panel.showGyro(),"Toque nativo Xbox")
         assertFalse(store.read().gyroNativeTouch);assertEquals(GyroMode.OFF,store.read().gyroMode)
-        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"Ativado — experimental")
+        choose(ShadowDialog.getLatestDialog() as ConsoleDialog,"Ativado · Em avaliação")
         assertTrue(store.read().gyroNativeTouch);assertEquals(GyroMode.ALWAYS,store.read().gyroMode)
         assertTrue(PlaybackSettingsStore(activity).read().gyroNativeTouch)
         assertNull(shadowOf(activity).lastRequestedPermission)

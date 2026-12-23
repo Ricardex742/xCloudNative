@@ -443,7 +443,6 @@
     <string name="ui_8daf0c9652bbce83" formatted="false">"FPS декодирован"</string>
     <string name="ui_8dcf516ab73b515d" formatted="false">"НАЗАД"</string>
     <string name="ui_8e6585681b74fcb7" formatted="false">"Перетащите джойстик движения вверх в направлении «Бег» за край джойстика. Резервное копирование отменяет команду запуска; отпускание пальца также сбрасывает движение. Опции игры определяют поведение расы. Кнопка «Выполнить» также работает на ощупь."</string>
-    <string name="ui_8ea1b4a47e8ff6fa" formatted="false">"4К — 3840×2160 (экспериментальное)"</string>
     <string name="ui_8ea541b087ec2c75" formatted="false">"ошибка без технической классификации"</string>
     <string name="ui_8f593701d1d0bb29" formatted="false">"Ввод: {0} ждет | {1} консолидированные переходы\n"</string>
     <string name="ui_90b7766e2c2b1cb8" formatted="false">"Выход из игры…"</string>
@@ -647,7 +646,6 @@
     <string name="ui_ce841257afc795fe" formatted="false">"{0}, {1}. Открыть настройки"</string>
     <string name="ui_cee3aa77fe99ae5a" formatted="false">"другой формат видео"</string>
     <string name="ui_cfec65af653e127f" formatted="false">"Восстановить HUD этой игры"</string>
-    <string name="ui_d00d630e6c32f971" formatted="false">" • экспериментальное нативное управление"</string>
     <string name="ui_d0bb4a4037d8fd3d" formatted="false">"Подготовка ярлыка игры…"</string>
     <string name="ui_d109c6d44ff057b7" formatted="false">"{0} {1} • Android {2}"</string>
     <string name="ui_d1225458fd479a1f" formatted="false">"Отключено — масштаб рендерера"</string>
@@ -667,7 +665,6 @@
     <string name="ui_d48c492ec604a5a0" formatted="false">"Оценка Xbox: на данный момент недоступна."</string>
     <string name="ui_d49877fbdb35a493" formatted="false">"РЕДАКТИРОВАНИЕ HUD • ПЕРЕТАЩИВАЙТЕ КНОПКИ"</string>
     <string name="ui_d4a0ecff23664366" formatted="false">"ПРИЧИНА ЗАКРЫТИЯ\n"</string>
-    <string name="ui_d5f9cf0229d64cd8" formatted="false">"Нативное сенсорное управление Xbox — экспериментально"</string>
     <string name="ui_d5fc8994d873c100" formatted="false">"Android не сообщил о наличии гироскопа на этом устройстве."</string>
     <string name="ui_d61df2985b00e754" formatted="false">"AMD FSR 1.0.2: неактивен в режиме совместимости"</string>
     <string name="ui_d67d7a22a9d85ee1" formatted="false">"Гироскоп"</string>
@@ -750,7 +747,6 @@
     <string name="ui_ecbc02a1d1b01fe4" formatted="false">"#{0} без объявления"</string>
     <string name="ui_eccf310fa9817174" formatted="false">"Кривая: {0}"</string>
     <string name="ui_ece0fd9e5729873e" formatted="false">"↓ Бас"</string>
-    <string name="ui_ed57b826da4ae9b2" formatted="false">"Включено — экспериментально"</string>
     <string name="ui_eda02893d340c1be" formatted="false">"Восстановить"</string>
     <string name="ui_eda74028f3497040" formatted="false">"Аккаунт подключен. Загрузка каталога…"</string>
     <string name="ui_edbc01e14a74f6c4" formatted="false">"В настройках телевизора разрешите xCLOUD устанавливать ярлыки игр."</string>
@@ -818,7 +814,6 @@
     <string name="ui_53a7786ecd3d9110" formatted="false">"Масштабирование: {0}"</string>
     <string name="ui_2fc10d86856e698a" formatted="false">"Разрешение масштабирования: {0}"</string>
     <string name="ui_afc818a5b59cbae3" formatted="false">"Обработка изображений"</string>
-    <string name="ui_bf8fb0ad74709273" formatted="false">"Main является экспериментальным. Он предлагается только в том случае, если аппаратный декодер декларирует этот профиль и поддерживает выбранное разрешение 60 FPS. Baseline остается доступным во время переговоров. Xbox выбирает полученный профиль; проверьте диагностику."</string>
     <string name="ui_0714f5039a12ca60" formatted="false">"Шаг кадров"</string>
     <string name="ui_4d440994fa1026b6" formatted="false">"При плавном темпе кадры планируются с коротким ожиданием и могут увеличить задержку контроллера. Он сохраняет только последний ожидающий кадр и не генерирует кадры. Работает только в адаптивном режиме. Низкая задержка и совместимость отображают кадры немедленно. Применяется к следующему сеансу."</string>
     <string name="ui_01ff7b9877fd2590" formatted="false">"Масштабирование изображения"</string>
@@ -848,9 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Адаптивный RCAS — яркость"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — яркость"</string>
-    <string name="ui_bb3b1f11046a95a8" formatted="false">"Гладкий — экспериментальный"</string>
     <string name="ui_7932320500d19442" formatted="false">"При включённой защите производительности автоматический режим начинает с низкого разрешения вывода и пробует повысить его при плавном воспроизведении. Если частота кадров падает, разрешение вывода снижается. Разрешение потока Xbox остаётся прежним."</string>
-    <string name="ui_8555935b67caf434" formatted="false">"Экспериментальная обработка для очистки видео и улучшения деталей, включая 1080p без увеличения. Она не меняет разрешение или битрейт Xbox. Начните с автоматического качества, интенсивности 50% и автоматического вывода. Настройки других необязательных фильтров сохраняются."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Включить с автоматическим выводом"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Качество обработки: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Качество обработки"</string>
@@ -870,7 +863,6 @@
     <string name="ui_421fc3b80d653c41" formatted="false">"Стандарт устройства"</string>
     <string name="ui_1915d14ae05fb304" formatted="false">"Использует стандартное масштабирование устройства. Резкость и дополнительные фильтры ниже необязательны."</string>
     <string name="ui_c75da833acbd4f43" formatted="false">"Масштабирование и обработка"</string>
-    <string name="ui_38b562e06a2e6f8a" formatted="false">"Активен режим совместимости, отключающий экспериментальные методы и фильтры. Измените режим в разделе «Видео и трансляция», чтобы их использовать."</string>
     <string name="ui_57dcc836395931d8" formatted="false">"Метод: {0}"</string>
     <string name="ui_8a4b6093d87902de" formatted="false">"Дополнительные фильтры: {0}"</string>
     <string name="ui_dcb5d6a4ed215b52" formatted="false">"Включены"</string>
@@ -902,12 +894,7 @@
     <string name="ui_1e1d0350d1e0fdf3" formatted="false">"WebRTC не объявил {0} • запасной H.264"</string>
     <string name="ui_6d1df819bf62900a" formatted="false">"SDK не создал предложение, совместимое с выбранным кодеком"</string>
     <string name="ui_bb9d025b5c755e2d" formatted="false">"сервис ответил форматом, отсутствующим среди предложенных кодеков"</string>
-    <string name="ui_e8bd638803de95db" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 и AV1 доступны как экспериментальные варианты на случай, если Microsoft добавит их поддержку в будущем."</string>
     <string name="ui_25a86b1f8b44e074" formatted="false" tools:ignore="UnusedResources">"Облегчённый H.264 и режим совместимости запрашивают профиль Baseline в 720p с потоком до 6 Мбит/с в автоматическом режиме. Полученный кодек указан в диагностике."</string>
-    <string name="ui_90ab319797841779" formatted="false">"H.264 High — экспериментальный"</string>
-    <string name="ui_b274e0da21e8b52f" formatted="false">"H.265/HEVC Main — экспериментальный"</string>
-    <string name="ui_58fcf72f6192db0b" formatted="false">"VP9 — экспериментальный"</string>
-    <string name="ui_38d1a1c91951cdbf" formatted="false">"AV1 — экспериментальный"</string>
     <string name="ui_eaf8a9350ab6d3e2">"Каждый час"</string>
     <string name="ui_6f5d471e66730ec2">"A: выбрать фон · X: в избранное · B: назад"</string>
     <string name="ui_b617239d4365e3e8">"Абстрактные"</string>
@@ -975,7 +962,6 @@
     <string name="ui_aa906b2908f8daa1">"Обход региона, запрошенный при входе: {0}"</string>
     <string name="ui_2b0e063afdb272b2">"Пытается подключиться к xCloud с указанием страны при входе. Это не VPN, ваш реальный IP не меняется. Xbox может отклонить запрос. Изменение применяется при повторном подключении аккаунта или открытии приложения; сохранённые данные входа остаются."</string>
     <string name="ui_0758c00e6ea0ca61">"Стандартный"</string>
-    <string name="ui_4253893f5051c439">"Низкая задержка — экспериментально"</string>
     <string name="ui_b946ef5c5fe755ae">"недоступно в этой API"</string>
     <string name="ui_e849deb259052254">"запрошена"</string>
     <string name="ui_88ac27b213eb7c22">"не запрошена"</string>
@@ -1030,7 +1016,6 @@
     <string name="ui_7796f1c85514d4d5">"Пропущенные кадры"</string>
     <string name="ui_f64831ca4ccf5611">"Перезагрузка звука и видео текущей игры…"</string>
     <string name="ui_6280dfa3fc528467">"Перезагрузить трансляцию"</string>
-    <string name="ui_4020792eb3f30da2">"Перезагрузить трансляцию — экспериментально"</string>
     <string name="ui_3873be0f369142d3">"Восстановить / перезагрузить трансляцию"</string>
     <string name="ui_53fd3168df9e541a">"Восстановить изображение"</string>
     <string name="ui_8d38ffa3ca351fc9">"Восстановить трансляцию"</string>
@@ -1066,7 +1051,6 @@
     <string name="ui_a07dfe8a2f94d7ef">"Ошибка связи USB"</string>
     <string name="ui_050404354c946cf9">"Для прямого USB нужен Android 8 или новее"</string>
     <string name="ui_d52c8f3832fe2377">"USB-контроллер отключён"</string>
-    <string name="ui_358392589edafa9a">"Необязательный экспериментальный режим для Xbox 360/XInput. При запуске приложения выключен. Разрешите доступ к приёмнику с помощью пульта или сенсорного экрана."</string>
     <string name="ui_8b9c22c5634326ba">"Включить прямой USB"</string>
     <string name="ui_67afbeec3df01c59">"Отключить"</string>
     <string name="ui_74e8c96a742aed8b">"Проверить вибрацию"</string>
@@ -1087,8 +1071,6 @@
     <string name="ui_593568ec86b6df4c">"USB открыт — ожидание ввода"</string>
     <string name="ui_0cc7b98d6de68d4f">"Авто — текст и контуры"</string>
     <string name="ui_e9264e00db8a5420">"Четыре угла — HUD"</string>
-    <string name="ui_9ed6722fce45f888">"30 → до 60 FPS — эксперимент"</string>
-    <string name="ui_e0ad5c986673250d">"Лаборатория изображения — эксперимент"</string>
     <string name="ui_aec08916b99dc11d">"Изначально отключено. Включайте по одной опции. Реконструкция и суперсэмплинг меняют изображение; генерация кадров может увеличить задержку. Защита снижает тяжёлые эффекты, не меняя сохранённые настройки."</string>
     <string name="ui_d50d8fee0f3c7d5f">"Мало памяти: используется лёгкая реконструкция; нейрообработка, суперсэмплинг и генерация приостановлены на этом устройстве."</string>
     <string name="ui_a877364109ff8ea4">"Лаборатория: {0}"</string>
@@ -1196,7 +1178,6 @@
     <string name="ui_b29787a85987a3b1" formatted="false">"Помощь и диагностика"</string>
     <string name="ui_ea004de431a48442" formatted="false">"Быстрые действия в игре"</string>
     <string name="ui_cb511e13be6742ac" formatted="false">"Битрейт, регион и язык игры применяются в следующем сеансе."</string>
-    <string name="ui_bab1bbd31394bce7" formatted="false">"Кнопка Xbox — экспериментально"</string>
     <string name="ui_de6cc609150213bf" formatted="false">"Учётная запись и друзья"</string>
     <string name="ui_9aaf293c14684f61" formatted="false">"Завершить сеанс и вернуться в каталог?"</string>
     <string name="ui_9406485f39b5779e" formatted="false">"Эта игра"</string>
@@ -1596,7 +1577,6 @@
     <string name="ui_abaf36f9740d3b2d" formatted="false">"Hades · Раскладка для экшена"</string>
     <string name="ui_84fb6315ca240856" formatted="false">"Импорт HUD"</string>
     <string name="ui_327a38dadcad916b" formatted="false">"Мои HUD"</string>
-    <string name="ui_2eb6db3b403310f5" formatted="false">"Микрофон в Remote Play (экспериментальный)"</string>
     <string name="ui_89bbb417aa1df051" formatted="false">"Не удалось открыть файл HUD."</string>
     <string name="ui_33c74ff7ca6566b0" formatted="false">"В файле нет совместимого HUD xCLOUD."</string>
     <string name="ui_2bbb69370f7e596b" formatted="false">"Микрофон изначально отключён. Его можно включить в игре, если Xbox предоставит голосовой канал."</string>
@@ -1713,7 +1693,6 @@
     <string name="ui_1867639b29389697" formatted="false" tools:ignore="UnusedResources">"Сохранить настройки для"</string>
     <string name="ui_b7bcb4875e6a4449" formatted="false" tools:ignore="UnusedResources">"WebRTC отклонил H.265. В этом сеансе используется H.264."</string>
     <string name="ui_7bbfe308f3f01dfa" formatted="false" tools:ignore="UnusedResources">"В ответ на предложение H.265 Xbox вернул только H.264."</string>
-    <string name="ui_efd576ad7a84d5f9" formatted="false" tools:ignore="UnusedResources">"Сейчас xCloud не поддерживает H.265. Сохранить этот экспериментальный вариант и перейти на встроенный рендерер в адаптивном режиме?"</string>
     <string name="ui_38f320a52a810ba9" formatted="false" tools:ignore="UnusedResources">"Резервное копирование и восстановление"</string>
     <string name="ui_b07acb5ed0a91593" formatted="false" tools:ignore="UnusedResources">"Планшет и внешний дисплей"</string>
     <string name="ui_07f6cc4c96e4aa6c" formatted="false" tools:ignore="UnusedResources">"Телефон как геймпад"</string>
@@ -1755,4 +1734,19 @@
     <string name="ui_7e9725bc97544fc4" formatted="false" tools:ignore="UnusedResources">"Первая кнопка"</string>
     <string name="ui_98b84004cda8a19e" formatted="false" tools:ignore="UnusedResources">"Вторая кнопка"</string>
     <string name="ui_e2506275ddb53085" formatted="false" tools:ignore="UnusedResources">"При нативном рендеринге или прямом выводе нажмите обе кнопки основного геймпада одновременно. Игра получит обе команды. Выберите сочетание, которое не используется в игре."</string>
+    <string name="ui_3490fae11400f78b" formatted="false" tools:ignore="UnusedResources">"На проверке"</string>
+    <string name="ui_3dc9f569422dcfda" formatted="false" tools:ignore="UnusedResources">"Экспериментально"</string>
+    <string name="ui_3e8a18169bb7a29f" formatted="false" tools:ignore="UnusedResources">"Поддержка в будущем"</string>
+    <string name="ui_e7a858d37ac69d38" formatted="false" tools:ignore="UnusedResources">"Лаборатория изображения"</string>
+    <string name="ui_e8c62d33aa3016ba" formatted="false" tools:ignore="UnusedResources">"Плавно"</string>
+    <string name="ui_99d1076746a0c2ae" formatted="false" tools:ignore="UnusedResources">"Низкая задержка"</string>
+    <string name="ui_7f565ce0bc7d9924" formatted="false" tools:ignore="UnusedResources">"Встроенное сенсорное управление Xbox"</string>
+    <string name="ui_93be423d17fa98e5" formatted="false" tools:ignore="UnusedResources">"Кнопка Xbox"</string>
+    <string name="ui_b424f6bdf9b380ff" formatted="false" tools:ignore="UnusedResources">"Микрофон в Remote Play"</string>
+    <string name="ui_52eaf6ebe3954fb7" formatted="false" tools:ignore="UnusedResources">"H.264 High, H.265 (HEVC), VP9 и AV1 доступны как настройки на случай их поддержки Microsoft в будущем."</string>
+    <string name="ui_2f730c5f120e6480" formatted="false" tools:ignore="UnusedResources">"xCloud пока не поддерживает H.265. Сохранить настройку и перейти на встроенный рендерер в адаптивном режиме?"</string>
+    <string name="ui_deffaa790575a0f9" formatted="false" tools:ignore="UnusedResources">"Режим совместимости отключает обработку изображения. Чтобы использовать фильтры, измените режим в разделе «Видео»."</string>
+    <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Дополнительный режим Xbox 360/XInput при запуске отключён. Разрешите доступ к приёмнику с пульта или касанием."</string>
+    <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"На ТВ с прямым выводом откройте игровое меню и удерживайте Y одну секунду. Отпустите кнопку для экспорта диагностики."</string>
+    <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
 </resources>

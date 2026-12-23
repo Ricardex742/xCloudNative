@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.settings
 
 import android.content.Context
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 internal enum class GameShortcutId(private val source: String) {
@@ -9,10 +10,14 @@ internal enum class GameShortcutId(private val source: String) {
     HUD("Controles"), BITRATE("Bitrate máximo"), NATIVE_TOUCH("Toque nativo"), GYRO("Giroscópio"),
     REMAPPING("Perfis de controle"), MOUSE_CAPTURE("Mouse e teclado"), STATISTICS("Estatísticas"),
     STATISTICS_LAYOUT("Escolher indicadores"), DIAGNOSTICS("Diagnóstico da partida"),
-    RECOVERY("Recuperar imagem"), XBOX("Botão Xbox — experimental"), SAVE_SESSION("Salvar sessão"),
+    RECOVERY("Recuperar imagem"), XBOX("Botão Xbox"), SAVE_SESSION("Salvar sessão"),
     REMOTE_INPUT("Controle do Remote Play"), NANO_TEST("Teste do Xbox Nano"), MINI_PLAYER("Miniplayer"), ORIENTATION("Orientação da partida"), CAPTURE("Capturar imagem"), RECORD("Gravação da partida");
 
-    val label get() = UiText.text(source)
+    val label get() = when (this) {
+        XBOX -> FeatureStatus.REVIEW.label(UiText.text(source))
+        NANO_TEST -> FeatureStatus.EXPERIMENTAL.label(UiText.text(source))
+        else -> UiText.text(source)
+    }
 }
 
 internal class GameShortcutSettings(context: Context) {

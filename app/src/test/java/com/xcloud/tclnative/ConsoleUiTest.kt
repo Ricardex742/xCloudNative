@@ -212,7 +212,7 @@ class ConsoleUiTest {
         val standard=panel.chooseCodec()
         val choices=all(standard.body).filterIsInstance<TextView>().filter { it.isClickable }
         for(name in listOf("H.264 High","H.265/HEVC Main","VP9","AV1")) {
-            assertTrue(choices.single { it.text.contains(name) }.text.contains("experimental"))
+            assertTrue(choices.single { it.text.contains(name) }.text.contains("Suporte futuro"))
         }
         assertEquals(original.copy(videoCodec=VideoCodecMode.H264_BASELINE),store.read())
         assertEquals(1,updates.size)

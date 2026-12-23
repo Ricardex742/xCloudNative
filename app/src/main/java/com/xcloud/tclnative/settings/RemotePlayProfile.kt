@@ -2,6 +2,7 @@ package com.xcloud.tclnative.settings
 
 import android.content.Context
 import com.xcloud.tclnative.catalog.GameLibrary
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.net.RemoteMediaRoute
 import com.xcloud.tclnative.net.RemoteRouteObservation
@@ -12,7 +13,7 @@ internal enum class RemoteResolution(val stream: StreamResolution?) {
     AUTO(null), HD(StreamResolution.HD_720), FULL_HD(StreamResolution.HD_1080),
     QHD(StreamResolution.QHD_1440);
 
-    val label get() = if (this == QHD) "1440p · experimental" else stream?.label ?: UiText.text("Automático")
+    val label get() = if (this == QHD) FeatureStatus.REVIEW.label("1440p") else stream?.label ?: UiText.text("Automático")
 }
 
 internal data class RemotePlayProfile(

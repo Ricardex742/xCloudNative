@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.MarkerButton
 import com.xcloud.tclnative.settings.MarkerShortcut
@@ -22,6 +23,7 @@ internal class LatencyMarkerPanel(
         val second = UiText.text("Segundo botão")
         settingsPanel(context, title, ConsoleGlyph.CONTROLLER, ConsolePanelPurpose.SETTINGS_LIST).apply {
             body.addView(text(UiText.text("No Nativo ou na Saída direta, clique nos dois botões juntos no controle principal. O jogo também recebe os dois cliques. Escolha uma combinação que o jogo não use."), 18, color = DashboardTheme.muted))
+            body.addView(text(FeatureStatus.REVIEW.label(UiText.text("Na TV com Saída direta, abra o menu da partida e segure Y por 1 segundo. Solte para exportar o diagnóstico.")), 18, color = DashboardTheme.muted))
             val status = if (value.enabled) UiText.text("Ativado") else UiText.text("Desativado")
             addMenuItem(label(title, status)) { save(value.copy(enabled = !value.enabled)) }
             addMenuItem(label(first, value.first.name)) {

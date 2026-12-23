@@ -1,5 +1,6 @@
 package com.xcloud.tclnative.ui.dashboard
 
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 
 import android.content.Context
@@ -41,7 +42,7 @@ class SessionOptionsPanel(private val context: Context,private val store: Sessio
                     val row=addMenuItem(UiText.text("{0}  {1}",UiText.nested(if(value==current) "✓" else "○"),UiText.nested(bitrateLabel(value)))) {
                         if(value==current) back() else ConsoleDialogs.message(context,UiText.text("Bitrate máximo: {0}",UiText.nested(bitrateLabel(value))),notice,
                             listOf(ConsoleAction(UiText.text("Voltar")) { liveBitrate(context,current,back,reload) },
-                                ConsoleAction(UiText.text("Recarregar transmissão — experimental")) { reload(value) }),
+                                ConsoleAction(FeatureStatus.REVIEW.label(UiText.text("Recarregar transmissão"))) { reload(value) }),
                             onCancel={ liveBitrate(context,current,back,reload) })
                     }
                     if(value==current) focusFirst(row)

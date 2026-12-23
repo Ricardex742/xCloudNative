@@ -2,6 +2,7 @@ package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
 import com.xcloud.tclnative.diagnostics.NetworkSnapshot
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.settings.RemotePlayProfile
 import com.xcloud.tclnative.settings.RemotePlayProfileStore
@@ -41,8 +42,8 @@ internal class RemotePlayProfilePanel(
                 choices(UiText.text("Bitrate máximo"), SessionOptionsPanel.bitrateOptions, profile.maxBitrateKbps,
                     { SessionOptionsPanel.bitrateLabel(it) }) { save(profile.copy(maxBitrateKbps = it)) }
             }
-            addSetting(UiText.text("Microfone no Remote Play — experimental"), microphoneLabel(profile), ConsoleGlyph.MICROPHONE) {
-                replace(UiText.text("Microfone no Remote Play — experimental"), ConsoleGlyph.MICROPHONE) {
+            addSetting(FeatureStatus.REVIEW.label(UiText.text("Microfone no Remote Play")), microphoneLabel(profile), ConsoleGlyph.MICROPHONE) {
+                replace(FeatureStatus.REVIEW.label(UiText.text("Microfone no Remote Play")), ConsoleGlyph.MICROPHONE) {
                     body.addView(text(UiText.text("O microfone começa mudo. Você pode ativá-lo na partida quando o Xbox oferecer o canal de voz."), 20))
                     listOf(false, true).forEach { enabled ->
                         choice(microphoneLabel(profile.copy(microphone = enabled)), profile.microphone == enabled) {

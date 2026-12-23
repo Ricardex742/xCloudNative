@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.xcloud.tclnative.i18n.FeatureStatus
 import com.xcloud.tclnative.i18n.UiText
 import com.xcloud.tclnative.webrtc.*
 import java.util.Locale
@@ -16,8 +17,8 @@ class UsbControllerPanel(private val context: Context,private val port: UsbContr
     private val androidSnapshot: () -> AndroidControllerMonitor.Snapshot=AndroidControllerMonitor::snapshot,
     private val profiles: ((() -> Unit) -> Unit)?=null) {
     fun show(back: () -> Unit): ConsoleDialog {
-        val dialog=settingsPanel(context,UiText.text("USB direto e teste de comandos"),ConsoleGlyph.CONTROLLER)
-        dialog.body.addView(dialog.text(UiText.text("Modo opcional e experimental para Xbox 360/XInput. Começa desativado ao abrir o app. Autorize o receptor usando o controle remoto ou o toque."),18))
+        val dialog=settingsPanel(context,FeatureStatus.REVIEW.label(UiText.text("USB direto e teste de comandos")),ConsoleGlyph.CONTROLLER)
+        dialog.body.addView(dialog.text(UiText.text("Modo opcional para Xbox 360/XInput. Começa desativado ao abrir o app. Autorize o receptor usando o controle remoto ou o toque."),18))
         val status=dialog.text("",22,true)
         val details=dialog.text("",17).apply { typeface=android.graphics.Typeface.MONOSPACE }
         dialog.body.addView(status);dialog.body.addView(details)
