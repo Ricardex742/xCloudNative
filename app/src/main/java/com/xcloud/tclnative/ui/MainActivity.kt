@@ -3492,8 +3492,24 @@ open class MainActivity : Activity() {
     }
 
     private fun dispatchGameplayButton(event: KeyEvent): Boolean {
-        val mask = gamepadButton(event.keyCode, event)
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
+            if (!down && event.action != KeyEvent.ACTION_UP) return false
+            if (down && event.repeatCount > 0) {
+                controllerPath.ignoredRepeat()
+                return true
+            }
+            if (down && event.isCanceled) return true
+            val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = down &&
+                televisionInput && AndroidGamepadPolicy.confirmsGamepad(event), register = down) ?: return true
+            val isRight = event.keyCode == KeyEvent.KEYCODE_BUTTON_R2
+            if (controllers.updateAndroidTrigger(slot, event.deviceId, event.keyCode, isRight, down)) {
+                if (down) touchView.physicalInput(controllers.physical(slot))
+                publishGamepad(slot)
+            }
+            return true
+        }
+        val mask = gamepadButton(event.keyCode, event)
         if (mask == 0 || (!down && event.action != KeyEvent.ACTION_UP)) return false
         if (down && event.repeatCount > 0) {
             controllerPath.ignoredRepeat()
