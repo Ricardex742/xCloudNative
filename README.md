@@ -203,72 +203,27 @@ A pesquisa e as configurações acompanham o visual de cada console.
 
 **Forza Horizon 6** · [Amanhecer](#amanhecer) · [Manhã](#manhã) · [Noite](#noite)
 
-À esquerda, a imagem original. À direita, cada perfil com nitidez e intensidade a 100%. Clique nas capturas para ampliar em 1920 × 1080.
+Em cada quadro, a metade esquerda mostra a imagem original e a direita mostra o perfil com nitidez e intensidade a 100%. O trânsito pode variar entre as capturas.
 
-O carro e a câmera permanecem na mesma posição em cada cena. O trânsito varia entre as capturas.
+Clique na colagem para ampliar ou abra uma das capturas em 1080p pelos links abaixo dela.
 
 #### Amanhecer
 
-<table>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp" alt="Forza Horizon 6 ao amanhecer — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp" alt="Forza Horizon 6 ao amanhecer — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp" alt="Forza Horizon 6 ao amanhecer — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp" alt="Forza Horizon 6 ao amanhecer — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
-  </tr>
-</table>
+[![Forza Horizon 6 ao amanhecer com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/amanhecer.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/amanhecer.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp?raw=true)
 
 #### Manhã
 
-<table>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp" alt="Forza Horizon 6 pela manhã — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp" alt="Forza Horizon 6 pela manhã — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp" alt="Forza Horizon 6 pela manhã — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp" alt="Forza Horizon 6 pela manhã — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
-  </tr>
-</table>
+[![Forza Horizon 6 pela manhã com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/manha.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/manha.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp?raw=true)
 
 #### Noite
 
-<table>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp" alt="Forza Horizon 6 à noite — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp" alt="Forza Horizon 6 à noite — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp" alt="Forza Horizon 6 à noite — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp" alt="Forza Horizon 6 à noite — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
-  </tr>
-</table>
+[![Forza Horizon 6 à noite com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/noite.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/noite.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp?raw=true)
 
 ### Geração de quadros
 
