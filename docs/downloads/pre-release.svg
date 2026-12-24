@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="242" height="64" viewBox="0 0 242 64" role="img" aria-labelledby="title">
+  <title id="title">Baixar APK da pré-release 1.0.0-beta.1</title>
+  <rect x="1" y="2" width="240" height="60" rx="10" fill="#AD4809"/>
+  <path d="M30 19v17m-7-7 7 7 7-7M19 38v4a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2v-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff" font-family="Arial, Helvetica, sans-serif">
+    <text x="56" y="28" font-size="18" font-weight="700">Pré-release</text>
+    <text x="56" y="48" font-size="14">Baixar APK · 1.0.0-beta.1</text>
+  </g>
+</svg>
