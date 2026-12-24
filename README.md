@@ -201,30 +201,72 @@ A pesquisa e as configurações acompanham o visual de cada console.
 
 ### Comparação dos perfis
 
-À esquerda, a imagem original de Fortnite. À direita, o mesmo quadro com cada perfil. Clique nas imagens para ampliar.
+**Forza Horizon 6** · [Amanhecer](#amanhecer) · [Manhã](#manhã) · [Noite](#noite)
 
-Recortes do mesmo teste em 1080p nativo, renderizado por software com os filtros do app. Nitidez e intensidade em 100%, sem filtros adicionais.
+À esquerda, a imagem original. À direita, cada perfil com nitidez e intensidade a 100%. Clique nas capturas para ampliar em 1920 × 1080.
+
+O carro e a câmera permanecem na mesma posição em cada cena. O trânsito varia entre as capturas.
+
+#### Amanhecer
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/original.webp"><img src="docs/screenshots/image-profiles/original.webp" alt="Fortnite ao pôr do sol — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/leve.webp"><img src="docs/screenshots/image-profiles/leve.webp" alt="Fortnite ao pôr do sol — Perfil leve" /></a><br /><strong>Perfil leve</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp" alt="Forza Horizon 6 ao amanhecer — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/original.webp"><img src="docs/screenshots/image-profiles/original.webp" alt="Fortnite ao pôr do sol — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/amd-fsr.webp"><img src="docs/screenshots/image-profiles/amd-fsr.webp" alt="Fortnite ao pôr do sol — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp" alt="Forza Horizon 6 ao amanhecer — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/original.webp"><img src="docs/screenshots/image-profiles/original.webp" alt="Fortnite ao pôr do sol — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/hdr10-plus.webp" alt="Fortnite ao pôr do sol — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp" alt="Forza Horizon 6 ao amanhecer — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/original.webp"><img src="docs/screenshots/image-profiles/original.webp" alt="Fortnite ao pôr do sol — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/dolby-vision-bright.webp" alt="Fortnite ao pôr do sol — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp" alt="Forza Horizon 6 ao amanhecer — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp" alt="Forza Horizon 6 ao amanhecer — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
+  </tr>
+</table>
+
+#### Manhã
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp" alt="Forza Horizon 6 pela manhã — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/image-profiles/original.webp"><img src="docs/screenshots/image-profiles/original.webp" alt="Fortnite ao pôr do sol — Imagem original" /></a><br /><strong>Imagem original</strong></td>
-    <td width="50%"><a href="docs/screenshots/image-profiles/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/dolby-vision-dark.webp" alt="Fortnite ao pôr do sol — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp" alt="Forza Horizon 6 pela manhã — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp" alt="Forza Horizon 6 pela manhã — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp" alt="Forza Horizon 6 pela manhã — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp" alt="Forza Horizon 6 pela manhã — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
+  </tr>
+</table>
+
+#### Noite
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp" alt="Forza Horizon 6 à noite — AMD FSR 1.0.2" /></a><br /><strong>AMD FSR 1.0.2</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp" alt="Forza Horizon 6 à noite — HDR10+ simulado" /></a><br /><strong>HDR10+ simulado</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp" alt="Forza Horizon 6 à noite — Dolby Vision Bright" /></a><br /><strong>Dolby Vision Bright</strong></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp" alt="Forza Horizon 6 à noite — Imagem original" /></a><br /><strong>Imagem original</strong></td>
+    <td width="50%"><a href="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp"><img src="docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp" alt="Forza Horizon 6 à noite — Dolby Vision Dark" /></a><br /><strong>Dolby Vision Dark</strong></td>
   </tr>
 </table>
 
