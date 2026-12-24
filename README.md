@@ -2,7 +2,7 @@
   <img src="app/src/main/res/drawable-nodpi/brand_logo.png" width="112" alt="Logo xCLOUD" />
   <h1>xCLOUD</h1>
   <p><strong>Seus jogos. Na sua tela.</strong></p>
-  <p>Cliente Android independente para Xbox Cloud Gaming, com transmissão nativa e interface para Android TV, Google TV e celulares.</p>
+  <p>Cliente Android independente para Xbox Cloud Gaming e Remote Play, com interface para Android TV, Google TV, tablets e celulares.</p>
   <p><a href="#conta-e-biblioteca">Biblioteca e amigos</a> · <a href="#aparência-e-temas">Temas</a> · <a href="#idiomas-do-aplicativo">Idiomas</a> · <a href="#transmissão-e-fila">Transmissão</a> · <a href="#imagem-e-tela">Imagem</a> · <a href="#controles-e-periféricos">Controles</a> · <a href="#touch-nativo">Touch nativo</a> · <a href="#controles-de-toque">HUDs</a><br /><a href="#áudio-e-microfone">Áudio</a> · <a href="#rede-e-preferências">Rede</a> · <a href="#estatísticas-e-diagnósticos">Diagnósticos</a> · <a href="#atalhos-na-tela-inicial">Atalhos</a> · <a href="#compatibilidade">Compatibilidade</a></p>
 </div>
 
@@ -10,38 +10,22 @@
 
 ## Telas do aplicativo
 
-A galeria reúne capturas dos menus nativos, da fila e de partidas. As telas de diagnóstico usam dados de demonstração. O QR Code é ilustrativo.
+Algumas capturas mostram versões anteriores. Os diagnósticos usam dados de demonstração e o QR Code é ilustrativo.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/transition-startup.png" alt="Abertura — Restauração da sessão com a identidade do aplicativo." /><br /><strong>Abertura</strong> — Restauração da sessão com a identidade do aplicativo.</td>
-    <td width="50%"><img src="docs/screenshots/settings-tabs.png" alt="Configurações com as abas Geral, Vídeo, Rede, Controles e Áudio." /><br /><strong>Configurações</strong> — Abas fixas com navegação por toque e controle.</td>
+    <td width="50%"><img src="docs/screenshots/settings-tabs.png" alt="Configurações com as abas Geral, Vídeo, Imagem, Rede, Controles e Áudio." /><br /><strong>Configurações</strong> — Abas fixas com navegação por toque e controle.</td>
   </tr>
 </table>
 
 ## Conta e biblioteca
 
-- Login direto na página oficial da Microsoft pelo próprio aparelho, com QR Code como alternativa e restauração da sessão salva. Celulares priorizam o login direto; TVs e boxes mantêm o QR Code em primeiro lugar.
-- Perfil Xbox com avatar e identificação do plano. O app consulta as assinaturas da conta Xbox e exibe **Free** para contas sem Game Pass.
-- **Conta e amigos › Trocar conta** permite adicionar contas Microsoft e voltar a um login salvo neste aparelho. **Comprar horas de jogo** abre a compra oficial do Xbox e oferece QR Code na TV.
-- **Tempo restante de nuvem** abaixo da assinatura, com selos do plano e do saldo que acompanham cada tema, consultado no serviço Xbox: horas disponíveis, ilimitado ou indisponível quando não há confirmação. Atualiza ao entrar, retornar da partida ou usar **Conta e amigos › Atualizar tempo restante**; não é uma contagem regressiva local. Pode ser exibido nas estatísticas durante a partida; com o painel visível, a consulta se renova a cada cinco minutos. **Detalhes do tempo restante** informa o motivo de uma consulta indisponível, sem expor dados da conta.
-- **Voltar a jogar** com o histórico da conta no Xbox Cloud Gaming.
-- Favoritos separados por conta e salvos no aparelho.
-- **Game Pass**, **Transmita seu jogo**, **Adições recentes** e **Todos os jogos**.
-- Catálogos oficiais com nomes, capas e identificação das edições.
-- Segure uma capa ou pressione **A** sobre ela para abrir os detalhes. A tela usa arte desfocada do jogo ao fundo e reúne editora, ano, descrição, classificação brasileira, avisos de conteúdo e capturas quando disponíveis. O rodapé reúne jogo na nuvem, opções da partida, loja, favoritos e o ícone de seta para criar um atalho. Um toque curto na capa inicia o jogo diretamente.
-- **Conquistas** mostra a lista do jogo e o Gamerscore no cartão de detalhes. Selecione uma linha para expandir a descrição, o progresso e a porcentagem de jogadores que desbloquearam a conquista, quando o Xbox informa esses dados.
-- **Controles neste jogo** mostra o suporte informado pelo Xbox para controle físico, toque e mouse e teclado. A tela indica se há um controle conectado e abre os ajustes de entrada.
-- **Amigos jogando agora** mostra na ficha do jogo o gamertag e a foto de perfil dos amigos que o Xbox informa estarem online naquele título.
-- **Melhor DNS para a sessão** compara o resolvedor do sistema e Cloudflare, Google, Quad9, AdGuard e OpenDNS ao conectar à nuvem. A opção fica em **Opções das partidas** e vale para a resolução do servidor de sinalização.
-- Ao iniciar uma partida na nuvem, um aviso confirma o início. Quando o Xbox informa o prazo, o aviso mostra o tempo restante e o menu da partida mantém uma contagem atualizada enquanto está aberto.
-- Selos de Game Pass e Xbox Series X|S conforme a inclusão e otimização informadas pelo catálogo.
-- Pesquisa por nome, tolerando diferenças de acentos, pontuação e marcas.
-- Navegação **A–Z** e filtro por gênero nas galerias. **Jogar com toque** reúne os jogos que anunciam toque ou têm layout oficial identificado.
-- Em **Pesquisa › Jogos**, filtro experimental por **Adquiridos**, **Não adquiridos** ou **Propriedade não confirmada**, usando as licenças da conta. O filtro se aplica ao catálogo disponível no app; acesso por assinatura não comprova propriedade. Consultas incompletas ou indisponíveis ficam sem confirmação.
-- Informações detalhadas e avisos do catálogo em **Configurações › Biblioteca e conta › Informações do catálogo**.
-- Navegação por controle ou toque e cache de imagens do catálogo.
-- **Amigos** fica em **Geral › Conta e amigos**, no guia Series X|S e no menu da partida. Mostra avatar, presença e atividade informados pelo Xbox, com atualização manual. Quando o jogo é identificado no catálogo, **Abrir jogo na nuvem** inicia uma sessão própria.
+- Entre pela página oficial da Microsoft ou pelo QR Code da TV. Em **Trocar conta**, alterne entre os perfis salvos.
+- Consulte seu plano, o tempo de nuvem disponível e os favoritos de cada conta.
+- Retome uma partida em **Voltar a jogar** ou explore **Game Pass**, **Transmita seu jogo** e **Adições recentes**.
+- Pesquise por nome, gênero ou suporte a toque. O filtro de jogos adquiridos está em avaliação.
+- Pressione **A** sobre uma capa para ver conquistas, controles compatíveis e amigos que estão jogando.
 
 <table>
   <tr>
@@ -58,38 +42,16 @@ A galeria reúne capturas dos menus nativos, da fila e de partidas. As telas de 
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/friends.png" alt="Menu de amigos com presença e atividade de demonstração." /><br /><strong>Amigos</strong> — Presença e atividade, com atualização manual.</td>
-    <td width="50%"><img src="docs/screenshots/friend-game.png" alt="Detalhes de um amigo de demonstração com opção de abrir o jogo em uma sessão própria." /><br /><strong>Jogo do amigo</strong> — Acesso ao título identificado no catálogo, em sua própria sessão.</td>
+    <td width="50%"><img src="docs/screenshots/friend-game.png" alt="Detalhes de um amigo de demonstração com opção de abrir o jogo em uma sessão própria." /><br /><strong>Jogo do amigo</strong> — Abra o título na sua própria sessão.</td>
   </tr>
 </table>
 
 ## Aparência e temas
 
-- O tema **xCLOUD** usa **Verde** por padrão. Em **Cores**, oferece **Azul Cibernético**, **Vermelho Vulcânico**, **Dourado Prestígio**, **Laranja Industrial**, **Roxo Galáxia** e **Prata Platina**.
-- **Xbox Series X|S › Cores** oferece azul, vermelho, roxo, laranja e prata, além da cor padrão. O cartão de detalhes acompanha a paleta e o estilo do dashboard selecionado.
-- Dashboards nativos opcionais, com composição e navegação próprias:
-  - **Xbox 360 — Blades de 2005:** lâminas metálicas curvas, abas com títulos destacados, painel claro, pesquisa acima do perfil e lista de jogos.
-  - **Xbox 360 — NXE de 2008:** navegação vertical, cartões em perspectiva, horizonte e piso reflexivo.
-  - **Xbox 360 — Metro de 2011:** navegação por texto, coluna verde de atalhos e mosaico assimétrico de jogos.
-  - **Xbox One:** blocos retangulares, destaque grande para o jogo selecionado, catálogo em mosaico e contorno branco de seleção.
-  - **Xbox Series X|S:** arte panorâmica do jogo quando disponível, navegação por ícones vetoriais, relógio, jogo selecionado ampliado na faixa horizontal e atalhos ilustrados para a biblioteca.
-  - **Xbox Original:** núcleo verde luminoso, categorias em menus e biblioteca em listas. A abre a categoria; B retorna ao menu.
-  - **PlayStation 4:** fundo azul com ondas, abas de jogos recentes, Todos os jogos, Biblioteca e Favoritos, faixa de capas quadradas, barra de início e título do jogo abaixo. Inclui variante noturna, fila e painéis azuis.
-  - **PlayStation 5:** arte panorâmica do jogo, seletor compacto, botão de jogar com opções, cartões de controles, imagem e tempo de nuvem, e centro de controle inferior durante a partida. Inclui variante noturna e painéis escuros.
-- Os temas PlayStation usam Views, Canvas e o mesmo catálogo nativo dos Xbox. O app funciona em paisagem; os temas adaptam tamanhos e textos à área útil do celular. A apresentação acompanha pesquisa, fila, preparação, retorno ao catálogo, configurações e atalhos da partida.
-- Logos das gerações Xbox, selos Game Pass/Series vetoriais e marcadores de favoritos com acabamento correspondente ao tema, mantendo a identificação informada pelo catálogo.
-- Pesquisa e configurações com painéis, fontes, campos e foco próprios para cada dashboard; One, Series e Metro organizam as categorias de configuração em blocos.
-- **Fundo dinâmico** opcional nos temas de console: Automático, Ativado ou Desativado. Automático respeita economia de energia, animações do sistema, pouca memória e interfaces acima de 1440p. Ativado mantém um movimento leve e reduz a frequência em aparelhos modestos ou em economia de energia. O movimento pausa durante partidas e enquanto o catálogo não está visível. No Series e PS5, a própria arte panorâmica do jogo se move quando disponível.
-- **Ajuda e diagnóstico › Memória e última saída do app** mostra o uso de memória atual e o último encerramento do processo registrado pelo Android 11 ou superior.
-- **Personalização do Series X|S** em Aparência e temas: galeria com seis fundos vetoriais próprios, artes panorâmicas disponíveis no catálogo, categorias, prévia e favoritos de fundos independentes dos jogos favoritos.
-- **Oficiais Xbox:** artes da galeria pública do Xbox, nas versões disponibilizadas para console, com pesquisa, páginas e carregamento somente das miniaturas visíveis. A coleção participa dos favoritos e da troca automática.
-- **Recriações animadas:** efeitos próprios de partículas, luz, névoa, ondas, fogo e deformação localizada sobre as artes reais. Escolha **Animar esta arte** para testar um efeito na prévia antes de aplicar. A galeria também reúne interpretações procedurais de fundos Xbox, com núcleos orgânicos, nebulosas e outros motivos. As recriações ficam identificadas; os arquivos de animação originais do console não estão incluídos.
-- A arte permanece fixa nos efeitos de partículas, luz e névoa; água e deformação localizada podem alterar regiões da imagem. Apenas a prévia e o fundo visível são animados. Em aparelhos com pouca memória, Automático mantém o fundo estático; a ativação manual usa menos elementos e uma frequência reduzida. As animações pausam durante partidas.
-- **Troca automática de fundos** ao abrir o aplicativo, a cada hora, diariamente ou semanalmente, usando favoritos ou uma coleção. A escolha permanece salva; a troca pausa durante a partida e é atualizada no retorno ao menu.
-- **Guia lateral opcional** à esquerda ou à direita, com perfil e atalhos do aplicativo. Na partida, reúne os ajustes e diagnósticos disponíveis. O menu central continua como padrão.
-- **Biblioteca completa em grade**, opcional no Series X|S, mantendo a Home em faixa horizontal. Os selos Game Pass e Series podem ser exibidos ou ocultados separadamente nesse tema.
-- Escolha o layout em **Configurações › Aparência e temas › Tema do aplicativo**. Em **Cores**, você pode escolher as variantes do xCLOUD, PS4 e PS5. O app lembra a cor de cada tema.
-- Aplicação imediata e escolha salva no aparelho, inclusive ao reabrir o app.
-- Cores dos menus, catálogo, destaques e janelas; as artes e a imagem do jogo mantêm suas cores.
+- Em **Aparência e temas**, escolha a interface e as cores. O xCLOUD começa em verde e oferece mais seis cores.
+- Os temas de console incluem Xbox Original, Xbox 360 (Blades, NXE e Metro), Xbox One, Xbox Series X|S, PS4 e PS5.
+- No **Series X|S**, personalize os fundos, ative a troca automática e exiba a biblioteca em grade.
+- Posicione o guia lateral à esquerda ou à direita para acessar o perfil e os atalhos durante a partida.
 
 <table>
   <tr>
@@ -122,7 +84,7 @@ A galeria reúne capturas dos menus nativos, da fila e de partidas. As telas de 
   </tr>
 </table>
 
-Pesquisa e configurações acompanham a identidade de cada console:
+A pesquisa e as configurações acompanham o visual de cada console.
 
 <table>
   <tr>
@@ -157,12 +119,8 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 ## Idiomas do aplicativo
 
-- **Português (Brasil)** como padrão, com 15 opções de idioma e região disponíveis sem baixar pacotes.
-- Troca em **Configurações › Aparência e temas › Idioma do aplicativo**, na tela de login ou no menu da partida.
-- Aplicação imediata e preferência salva no aparelho, sem reiniciar o app ou desconectar a partida.
-- Chinês simplificado para China continental e Singapura; chinês tradicional para Taiwan, Hong Kong e Macau.
-- Nomes dos idiomas exibidos em sua forma nativa, para facilitar a volta ao idioma desejado.
-- O idioma dos menus é independente do idioma solicitado aos jogos nas opções da sessão.
+- O app começa em **Português (Brasil)** e oferece 15 opções de idioma e região.
+- Troque o idioma na tela de entrada, em **Aparência e temas** ou durante a partida. A mudança é imediata.
 
 | País ou região | Idioma |
 |---|---|
@@ -191,26 +149,20 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 ## Transmissão e fila
 
-- Reprodução nativa por WebRTC/H.264, com preferência por decodificação de hardware.
-- Perfis solicitados de **720p, 1080p, 1080p HQ e 1440p (2560×1440)**.
-- Pedido de qualidade enviado ao Xbox pelo canal de controle. A resolução recebida depende da assinatura, do jogo e do serviço e pode ser menor que a escolhida.
-- Modos **Menor atraso**, **Adaptativo** e **Compatibilidade — TVs mais fracas**.
-- Opção **H.264 leve — Baseline (720p)**.
-- **H.264 Main experimental**, oferecido quando o decoder de hardware declara suporte ao perfil e à resolução solicitada a 60 FPS. Baseline permanece disponível na negociação; o diagnóstico informa o perfil realmente recebido.
-- **Experimentos de codec:** H.264 High, H.265/HEVC Main, VP9 e AV1, oferecidos somente quando há decoder de hardware compatível com a resolução solicitada a 60 FPS. H.264 Main/Baseline continuam como alternativas. O diagnóstico separa capacidade local, oferta e resposta do serviço; selecionar uma preferência não garante recebê-la.
-- **Fluidez da apresentação opcional** em Adaptativo, com fila de um quadro pendente e descarte de quadros substituídos. Pode acrescentar atraso; Menor atraso e Compatibilidade usam apresentação imediata.
-- Fila com arte do jogo, estimativa do serviço, tempo aguardado e cancelamento. Os seis dashboards Xbox têm telas de espera próprias, acompanhando o visual do tema escolhido.
-- Recuperação de vídeo por solicitação de quadro-chave, decoder e superfície de exibição. O diagnóstico preserva o estado de input anterior à substituição da transmissão e identifica o canal encerrado.
-- Reconexão manual da transmissão na mesma sessão Xbox. Sessões confirmadas como encerradas pelo serviço orientam o retorno ao catálogo; a reconexão não cria uma nova partida ou fila.
-- Menu da partida com ajustes e desconexão para retornar ao catálogo.
-- **Salvar sessão** retorna ao catálogo e permite retomar a partida enquanto o Xbox a mantiver aberta. Em celulares compatíveis, **Miniplayer** abre o vídeo na janela flutuante do Android e restaura a imagem à proporção escolhida ao voltar à tela cheia.
-- **Ocultar notificações durante o jogo** fica em **Configurações › Geral** no Android 10 ou superior. Com acesso ao Não Perturbe, silencia notificações comuns e oculta seus banners enquanto a partida estiver em tela cheia. As mensagens ficam na central de notificações e a regra permite chamadas, alarmes e áudio do jogo.
+- A fila mostra a arte do jogo, o tempo de espera e a estimativa do Xbox, quando disponível.
+- Solicite **720p, 1080p, 1080p HQ ou 1440p**. Mude a resolução na partida e confira nas estatísticas o que o Xbox enviou.
+- Em **Vídeo**, escolha **Menor atraso**, **Adaptativo** ou **Compatibilidade**. Use o **Renderizador Nativo** para filtros e geração de quadros.
+- A **Saída direta** exibe o vídeo sem filtros nem geração de quadros. Esse modo e o **MediaCodec assíncrono** são experimentais.
+- No **Remote Play**, ligue o Xbox e abra jogos instalados. Cada console guarda resolução, bitrate, microfone e preferência de rede.
+- Em **Só tela**, use o controle conectado ao Xbox. O pedido de 1440p no Remote Play está em avaliação.
+- No menu da partida, salve a sessão, use o miniplayer ou capture a imagem original ou tratada.
+- Grave em MP4 até 720p e 30 FPS, com áudio quando disponível. No Android 10 ou superior, você também pode ocultar notificações.
 
 ![Painel Ocultar notificações durante o jogo, com controle de ativação e autorização do Não Perturbe](docs/screenshots/gameplay-notifications.png)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/queue-hades-ii.jpg" alt="Hades II na fila — Arte do jogo, estimativa do Xbox e etapas da conexão." /><br /><strong>Fila</strong> — Hades II aguardando uma vaga, com estimativa do Xbox e etapas da conexão.</td>
+    <td width="50%"><img src="docs/screenshots/queue-hades-ii.jpg" alt="Hades II na fila — Arte do jogo, estimativa do Xbox e etapas da conexão." /><br /><strong>Fila</strong> — Tempo estimado para jogar Hades II.</td>
     <td width="50%"><img src="docs/screenshots/video-settings.png" alt="Vídeo e transmissão — Modo de vídeo, codec e resolução." /><br /><strong>Vídeo e transmissão</strong> — Modo de vídeo, codec e resolução.</td>
   </tr>
   <tr>
@@ -218,7 +170,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
     <td width="50%"><img src="docs/screenshots/video-modes.png" alt="Modo de vídeo — Menor atraso, adaptativo e compatibilidade." /><br /><strong>Modo de vídeo</strong> — Menor atraso, adaptativo e compatibilidade.</td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/game-menu.png" width="70%" alt="Menu da partida — Atalhos para controle, estatísticas, áudio, vídeo, amigos e configurações." /><br /><strong>Menu da partida</strong> — Atalhos para controle, estatísticas, áudio, vídeo, amigos e configurações.</td>
+    <td colspan="2" align="center"><img src="docs/screenshots/game-menu.png" width="70%" alt="Menu da partida — Atalhos para ajustes, amigos e estatísticas." /><br /><strong>Menu da partida</strong> — Atalhos para ajustes, amigos e estatísticas.</td>
   </tr>
 </table>
 
@@ -239,32 +191,59 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 ## Imagem e tela
 
-- Upscaling nativo do Android.
-- Proporção original, 16:9, 18:9, 21:9, 16:10, 4:3, esticar e zoom.
-- Troca de proporção durante o jogo pelo menu da partida, com aplicação imediata.
-- Original preserva o quadro recebido; Esticar preenche a tela com deformação; Zoom preenche com corte, mantendo a proporção.
-- Ajustes de nitidez, saturação, brilho e contraste durante a partida.
-- **AMD FSR 1.0.2 experimental**, com ampliação EASU e nitidez RCAS, RCAS adaptativo ou USM por luminância; em resolução nativa, aplica somente o realce escolhido.
-- Saída do FSR em **Automático, 1440p ou 4K experimental**, com proteção para retorno à escala padrão.
-- **Perfil de imagem** em **Vídeo** oferece **Imagem original**, **Perfil leve** e **AMD FSR 1.0.2**. Os ajustes avançados ficam disponíveis para personalização. O perfil FSR usa ampliação e nitidez e evita a etapa de FSR quando a intensidade está em 0%.
-- Compare **imagem original, tratada ou dividida no mesmo quadro**. A comparação suspende a geração de quadros até a próxima partida.
-- Tratamento opcional com **RCAS adaptativo ou USM na luminância**, limite de halos e proteção contra ruído.
-- **Debanding com dithering**, limpeza seletiva de compressão, reconstrução de cor nas bordas e antialiasing ajustáveis.
-- **Estabilização temporal** com alinhamento por movimento estimado da imagem em fontes de até 1080p, busca local como alternativa, descarte de histórico em mudanças de geometria e rejeição de mudanças de cena. A geração de quadros suspende esse histórico temporal durante a sessão.
-- **Reconstrução neural experimental** na luminância, com buffers half-float verificados e fonte de até 1080p; disponibilidade efetiva mostrada no diagnóstico.
-- **Vídeo › Ajustes avançados** reúne os controles de tratamento, fluidez e codec. Os filtros de imagem atuam no vídeo recebido. Filtros desativados são retirados do shader compilado.
-- Proteção progressiva reduz efeitos e saída quando os desenhos ficam abaixo da cadência recebida, preservando as preferências salvas e registrando os cortes da partida.
-- **Geração de quadros experimental de 30 para até 60 quadros enviados/s**, com estimativa de movimento a partir da imagem e suspensão por custo ou atraso excessivo. O diagnóstico mostra o estado efetivo, o total gerado, os envios e os desenhos por segundo; essas medidas não são FPS físicos da tela nem do jogo. Ativar somente a geração dispensa as etapas neutras do laboratório de imagem.
-- Preferência por uma taxa de atualização compatível com a apresentação do vídeo.
+- Compare a **Imagem original** com o tratamento em tela dividida. Ajuste nitidez, intensidade, cores e proporção durante a partida.
+- O **Perfil leve** reduz a carga. O **AMD FSR** amplia a imagem ou realça a nitidez em resolução nativa.
+- O **HDR10+ simulado** adapta o contraste à cena. **Dolby Vision Bright** abre as sombras e **Dolby Vision Dark** mantém os pretos mais profundos.
+- Os três perfis de cor simulam o efeito em SDR, sem saída HDR nativa.
+- O **Laboratório automático** adapta a nitidez e a redução de artefatos ao aparelho, preservando textos e HUDs.
+- A estabilidade temporal, a superamostragem e a saída FSR em 4K estão em avaliação. A reconstrução neural é experimental.
+- Em **Salvar ajustes em**, defina padrões separados para xCloud e Remote Play. No xCloud, **Este jogo** salva um perfil por título.
+
+### Comparação dos perfis
+
+**Forza Horizon 6** · [Amanhecer](#amanhecer) · [Manhã](#manhã) · [Noite](#noite)
+
+O vídeo compara a imagem original com cada perfil ao amanhecer, pela manhã e à noite. As capturas foram feitas em 1080p com nitidez e intensidade a 100%. O trânsito varia entre elas.
+
+[![Prévia animada de Forza Horizon 6 com a transição da imagem original para AMD FSR, HDR10+ simulado, Dolby Vision Bright e Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/previa.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/forza-horizon-6-perfis-1080p.mp4?raw=true)
+
+**[Baixar vídeo em 1080p](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/forza-horizon-6-perfis-1080p.mp4?raw=true)** · MP4 · 1 min 15 s · 14,4 MB
+
+Nas colagens, o original fica à esquerda de cada quadro e o perfil à direita. Clique para ampliar ou abra as capturas completas pelos links abaixo de cada cena.
+
+#### Amanhecer
+
+[![Forza Horizon 6 ao amanhecer com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/amanhecer.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/amanhecer.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/amanhecer/dolby-vision-dark.webp?raw=true)
+
+#### Manhã
+
+[![Forza Horizon 6 pela manhã com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/manha.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/manha.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/manha/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/manha/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/manha/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/manha/dolby-vision-dark.webp?raw=true)
+
+#### Noite
+
+[![Forza Horizon 6 à noite com a imagem original à esquerda de cada perfil. Acima, AMD FSR e HDR10+ simulado. Abaixo, Dolby Vision Bright e Dark.](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/noite.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/noite.webp?raw=true)
+
+[Original](docs/screenshots/image-profiles/forza-horizon-6/noite/original.webp?raw=true) · [AMD FSR](docs/screenshots/image-profiles/forza-horizon-6/noite/amd-fsr.webp?raw=true) · [HDR10+ simulado](docs/screenshots/image-profiles/forza-horizon-6/noite/hdr10-plus.webp?raw=true) · [Dolby Vision Bright](docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-bright.webp?raw=true) · [Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/noite/dolby-vision-dark.webp?raw=true)
+
+### Geração de quadros
+
+- Use o **Renderizador Nativo** com **FPS de exibição** em **Automático**. As mudanças valem na próxima partida.
+- A geração **30 → 60 FPS** funciona nos modos Automático e Personalizado. Neste último, escolha origem, destino e multiplicador.
+- **30 → 45 FPS** está em avaliação. **60 → 90 ou 120 FPS** é experimental e depende da tela e do aparelho.
+- A interpolação pode aumentar o atraso. Mantenha as proteções de desempenho e temperatura ligadas.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/image-settings.png" alt="Imagem e tela — Opções de proporção, escala e FSR." /><br /><strong>Imagem e tela</strong> — Opções de proporção, escala e FSR.</td>
+    <td width="50%"><img src="docs/screenshots/image-settings.png" alt="Aba Imagem com perfil, nitidez, cores e comparação." /><br /><strong>Imagem</strong> — Perfil, nitidez, cores e comparação.</td>
     <td width="50%"><img src="docs/screenshots/image.png" alt="Ajustes básicos — Nitidez e saturação do vídeo." /><br /><strong>Ajustes básicos</strong> — Nitidez e saturação do vídeo.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/fsr-settings.png" alt="AMD FSR — Explicação e ativação do filtro experimental." /><br /><strong>AMD FSR</strong> — Explicação e ativação do filtro experimental.</td>
-    <td width="50%"><img src="docs/screenshots/fsr-output.png" alt="Saída do FSR — Automático, 1440p e 4K experimental." /><br /><strong>Saída do FSR</strong> — Automático, 1440p e 4K experimental.</td>
+    <td width="50%"><img src="docs/screenshots/fsr-settings.png" alt="AMD FSR — Ampliação e realce dos detalhes." /><br /><strong>AMD FSR</strong> — Ampliação e realce dos detalhes.</td>
+    <td width="50%"><img src="docs/screenshots/fsr-output.png" alt="Saída do FSR — Automático, 1440p e 4K em avaliação." /><br /><strong>Saída do FSR</strong> — Automático, 1440p e 4K em avaliação.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/image-adjustments.png" alt="Ajustes da imagem — RCAS, nitidez, brilho, contraste e saturação." /><br /><strong>Ajustes da imagem</strong> — RCAS, nitidez, brilho, contraste e saturação.</td>
@@ -274,17 +253,10 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 ## Controles e periféricos
 
-- Controles USB, Bluetooth e dongles reconhecidos pelo Android.
-- Perfis por controle com zonas mortas, sensibilidade, curvas dos analógicos, inversão, gatilhos e remapeamento.
-- Coop local com até quatro controles, quando aceito pelo jogo e pela sessão.
-- Mouse e teclado nativos nos jogos compatíveis ou emulação de controle.
-- Giroscópio opcional para mira, com sensibilidade, inversão vertical e ativação por LT, LB ou contínua. Selecione o aparelho ou um controle com sensor reconhecido pelo Android 12 ou superior. **Testar giroscópio** mostra amostras e a resposta do analógico.
-- **Teste do Xbox Nano** guia a verificação experimental do Cloud Connect. O vínculo com a conta e o Wi-Fi é feito nos aplicativos oficiais do Xbox.
-- O **Guia Xbox**, nas sessões compatíveis, oferece botões de toque para navegação pelo guia.
-- Opção experimental de giroscópio junto ao toque nativo Xbox.
-- Vibração nos dispositivos compatíveis, teste USB/XInput opcional e vibração do celular no toque.
-- **USB direto — experimental:** leitura de botões, analógicos e gatilhos Xbox 360/XInput no próprio app, com navegação, perfis e vibração na mesma conexão. Requer Android 8 ou posterior e autorização USB; começa desativado. Inclui painel de teste e captura curta de pacotes para diagnóstico. A compatibilidade depende do protocolo do receptor.
-- Pesquisa com teclado dentro do aplicativo quando o USB direto está ativo, sem precisar injetar comandos no sistema Android.
+- Conecte controles por Bluetooth ou USB e ajuste botões, analógicos, gatilhos e vibração por controle.
+- O app identifica gatilhos digitais e preserva a pressão dos analógicos. Jogos compatíveis aceitam até quatro controles locais.
+- Use mouse e teclado, mire com o giroscópio ou pareie o celular como controle da TV pela rede local.
+- O **USB direto** e o **Botão Xbox** estão em avaliação. A captura USB exclusiva e o teste do Xbox Nano são experimentais.
 
 <table>
   <tr>
@@ -297,7 +269,7 @@ Pesquisa e configurações acompanham a identidade de cada console:
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/rumble-settings.png" alt="Vibração — Opções para o controle e para o celular." /><br /><strong>Vibração</strong> — Opções para o controle e para o celular.</td>
-    <td width="50%"><img src="docs/screenshots/native-touch-gyro.png" alt="Giroscópio com toque nativo — Ativação experimental quando há sensor." /><br /><strong>Giroscópio com toque nativo</strong> — Ativação experimental quando há sensor.</td>
+    <td width="50%"><img src="docs/screenshots/native-touch-gyro.png" alt="Giroscópio com toque nativo — Mira por movimento em avaliação." /><br /><strong>Giroscópio com toque nativo</strong> — Mira por movimento em avaliação.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/xbox-guide-touch.png" alt="Botões virtuais para navegar no Guia Xbox." /><br /><strong>Guia Xbox</strong> — Comandos de navegação por toque.</td>
@@ -307,32 +279,19 @@ Pesquisa e configurações acompanham a identidade de cada console:
 
 ## Touch nativo
 
-- Toque nativo Xbox nos jogos que anunciam suporte no catálogo, incluindo **Fortnite**.
-- Quando a sessão disponibiliza layouts oficiais, use o editor para ajustar posições e tamanhos. A seleção manual permite escolher entre os layouts oferecidos para a partida.
-- Os toques são enviados ao jogo, que apresenta seus próprios botões e gestos, sem o HUD virtual do aplicativo.
-- Se a sessão continuar sem os metadados necessários ao toque, o app oferece aguardar ou usar seu HUD virtual na mesma partida; a troca depende da escolha do usuário.
-- Abrir os ajustes do HUD preserva o modo de toque atual. Em uma sessão iniciada com toque nativo, é possível usar o HUD temporariamente para menus e voltar ao toque nativo pelo mesmo painel.
-- **Usar toque nativo nesta partida** fica no primeiro nível do menu quando a conexão já negociou esse suporte. **Modo de toque da próxima partida** abre diretamente a seleção entre Automático, toque nativo, controle virtual e desativado; mudar essa preferência não reinicia a sessão atual.
-- No celular, **Automático** prioriza o toque nativo quando disponível; a opção **Toque nativo Xbox — experimental** permite selecioná-lo manualmente nos títulos compatíveis.
-- Mapeamento dos toques conforme a área do vídeo, incluindo os modos Original, Esticar e Zoom.
-- Manutenção experimental do transporte de toque nativo v8 durante períodos sem interação, com relatórios vazios que não geram comandos no jogo.
-- Giroscópio opcional junto ao toque nativo, em aparelhos com sensor e jogos que aceitem essa combinação de entradas.
+- Em jogos compatíveis, como **Fortnite**, o toque nativo envia os gestos diretamente ao jogo.
+- No celular, **Automático** prioriza o toque nativo quando disponível. Ajuste os layouts oficiais oferecidos pela sessão.
+- O toque nativo Xbox e o uso simultâneo do giroscópio estão em avaliação.
 
 ![Fortnite no celular com toque nativo Xbox](docs/screenshots/native-touch-fortnite.jpg)
 
-O suporte depende do jogo e da sessão. Ter um layout de controle virtual na nuvem não significa ter toque nativo direto. Jogos com vídeo 16:9 podem apresentar barras laterais em celulares largos.
+Quando o jogo não oferecer toque nativo, use o controle virtual do aplicativo.
 
 ## Controles de toque
 
-- Controle Xbox virtual e layouts para tiro, corrida, futebol e ação.
-- HUDs para Call of Duty, Forza, EA SPORTS FC/FIFA e Hades.
-- Movimento com múltiplos dedos, câmera por arrasto e pedais nos jogos de corrida.
-- Alternância manual entre ataque e defesa no futebol, com esquemas Clássico e Alternativo.
-- Aplicação do esquema de futebol com restauração dos comandos, mantendo posições e tamanhos personalizados.
-- No CoD, arrasto no botão de mira, opção de mirar ao atirar e corrida ao estender o analógico na direção de Correr.
-- Editor de posição, tamanho, opacidade, comandos combinados e gestos por jogo.
-- **Mostrar / ocultar controle virtual** no primeiro nível do menu da partida, mantendo o botão de menu acessível no celular.
-- **Ocultação automática opcional por jogo**, em **HUD e controles deste jogo › Ocultar automaticamente**: após 10 segundos sem toque, ao usar um controle físico ou nas duas situações. Vem desativada. Botões segurados permanecem ativos até serem soltos; um toque revela os controles novamente sem acionar um comando no jogo. O botão de menu permanece visível.
+- Escolha um HUD para tiro, corrida, futebol ou ação. O editor permite ajustar posição, tamanho, opacidade e gestos por jogo.
+- Na **Biblioteca de HUDs**, visualize, salve, importe e compartilhe layouts ou restaure o anterior.
+- Mostre ou oculte o controle virtual pelo menu da partida. A ocultação automática pode ser definida por jogo.
 
 <table>
   <tr>
@@ -355,23 +314,21 @@ O suporte depende do jogo e da sessão. Ter um layout de controle virtual na nuv
     <td width="50%"><img src="docs/screenshots/touch-modes.png" alt="Modo de toque — Detecção automática, HUD virtual ou toque nativo." /><br /><strong>Modo de toque</strong> — Detecção automática, HUD virtual ou toque nativo.</td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/quick-controls.png" width="70%" alt="Menu da partida com ações diretas para ocultar o controle virtual, restaurar toque nativo e escolher o modo da próxima partida." /><br /><strong>Controles rápidos</strong> — Mostrar ou ocultar o HUD e acessar o modo de toque no primeiro nível.</td>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-controls.png" width="70%" alt="Menu da partida com ações diretas para ocultar o controle virtual, restaurar toque nativo e escolher o modo da próxima partida." /><br /><strong>Controles rápidos</strong> — Visibilidade do HUD e modo de toque.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/hud-cod-options.png" alt="Opções de mira e corrida do HUD de CoD" /><br /><strong>CoD</strong> — mirar ao atirar e corrida por gesto, configuráveis por jogo.</td>
-    <td width="50%"><img src="docs/screenshots/hud-football-scheme.png" alt="Seleção do esquema Alternativo no HUD de futebol" /><br /><strong>Esquema de futebol</strong> — aplicar Clássico ou Alternativo e restaurar os comandos sem mover os botões.</td>
+    <td width="50%"><img src="docs/screenshots/hud-football-scheme.png" alt="Seleção do esquema Alternativo no HUD de futebol" /><br /><strong>Esquema de futebol</strong> — Clássico ou Alternativo sem mover os botões.</td>
   </tr>
 </table>
 
-As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futebol, a alternância entre ataque e defesa é manual.
+No futebol, alterne manualmente entre os esquemas de ataque e defesa.
 
 ## Áudio e microfone
 
-- Reprodução estéreo com gerenciamento de foco de áudio do Android.
-- **Perfil de áudio opcional:** Padrão ou Baixa latência experimental, independente do modo de vídeo e aplicado na próxima partida. A opção solicita baixa latência à saída do Android 8 ou superior; o sistema pode ignorar o pedido. Padrão preserva o comportamento anterior.
-- Ganho ajustável até 300%, com redução adaptativa de picos.
-- Microfone opcional com permissão ao ativar e início em mudo.
-- Controle de mudo durante a sessão.
+- Escolha a saída de áudio, ajuste graves, médios e agudos e controle o ganho até 300% com redução de picos.
+- Teste a entrada do microfone antes de jogar. Ele começa mudo e pode ser aberto no menu da partida.
+- O microfone e o perfil de áudio **Baixa latência** estão em avaliação.
 
 <table>
   <tr>
@@ -385,19 +342,11 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Rede e preferências
 
-- Abas fixas **Geral**, **Vídeo**, **Rede**, **Controles** e **Áudio**. A aba Geral dá acesso a aparência, conta e diagnóstico.
-- **X no canto superior** fecha os ajustes e retorna ao jogo ou catálogo. **Voltar/B** sobe um nível, preservando as escolhas; encerrar a partida é uma ação separada e pede confirmação.
-- Na pesquisa, **segurar X do controle** limpa o campo; o botão visível de limpar continua disponível.
-- Teto de bitrate solicitado em Automático ou entre 1 e 50 Mbps, salvo por jogo.
-- **Vídeo › Perfil da transmissão** oferece **Balanceado**, **Economia de dados**, **Priorizar latência**, **Priorizar qualidade** e **Personalizado**. Escolha o padrão ou ajuste um jogo. No perfil personalizado, resolução, proporção, quadros, bitrate e adaptação à conexão têm controles próprios.
-- Escolha entre as regiões oferecidas à conta.
-- **Bypass de região experimental**, opcional e desativado por padrão, disponível antes do login e em **Rede › Rede avançada**. Oferece Brasil, Estados Unidos, Japão, Coreia do Sul e Polônia como referência no login do xCloud. O acesso depende da resposta do Xbox.
-- **Este jogo / Padrão das partidas** indica a origem dos ajustes de transmissão, região e idioma do jogo. Cada campo pode voltar a herdar o padrão individualmente.
-- Idioma solicitado ao jogo configurável por partida, incluindo **Chinês simplificado (`zh-CN`)**. A escolha é independente do idioma da interface e vale na próxima sessão; o jogo pode usar suas próprias configurações.
-- Modo automático IPv4/IPv6 e opções de preferência por uma família de rede.
-- **Testar conexão** funciona no catálogo e na partida. Fora da partida, mede a resposta HTTPS da região e baixa uma amostra de referência por cerca de 10 segundos. Na partida, usa leituras do WebRTC, incluindo bitrate, RTT e perda de pacotes.
-- **Comparar regiões** mostra a referência HTTPS e, quando houver amostras recentes, o RTT observado nas partidas por região.
-- **Uso de dados** mostra o total da sessão e permite configurar um aviso. **Só Wi-Fi ou cabo** restringe a transmissão a essas conexões e oferece retomada quando a rede voltar e o Xbox ainda mantiver a sessão aberta.
+- Escolha um perfil de transmissão ou ajuste bitrate, região e idioma da sessão por jogo.
+- Use **Testar conexão** e **Comparar regiões** para avaliar a rede. O DNS adaptativo é opcional.
+- Em **Uso de dados**, defina um aviso de consumo ou limite as partidas a Wi-Fi e cabo.
+- A preferência por IPv6 e o bypass de região são experimentais.
+- **Backup e restauração** transfere favoritos, imagem, transmissão e controles sem incluir o login.
 
 <table>
   <tr>
@@ -423,23 +372,12 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Estatísticas e diagnósticos
 
-- Resolução e codec recebidos, FPS decodificados e bitrate.
-- RTT, jitter, perda de pacotes, buffer, descartes e tempo de decodificação.
-- **Painel de atalhos da partida** com ícones e nomes para controle virtual, estatísticas, áudio, vídeo, amigos e configurações. O acesso no celular tem área de toque de pelo menos 48 dp e permanece disponível com o HUD oculto ou toque nativo.
-- **Ordenar menu** permite arrastar uma ação pelo toque ou usar o direcional com o controle. **Editar atalhos** configura as até quatro ações fixadas na barra da partida.
-- **Botão Xbox — experimental** envia um pressionamento e uma soltura pelo canal de controle. A abertura do guia e os recursos sociais disponíveis dependem da sessão Xbox.
-- Estatísticas durante a partida com ativação manual pelo atalho ou INFO/F10, alternando diretamente entre mostrar e ocultar. Segure o atalho de estatísticas para abrir a personalização diretamente.
-- **Estatísticas personalizáveis:** escolha individual de FPS do vídeo, ping/RTT, bitrate, resolução recebida, codec, decodificação, jitter, perda, buffer, descartes, agendador de input e tempo restante de nuvem (incluindo ilimitado). O padrão mostra apenas FPS, ping e bitrate; o modo completo continua disponível.
-- Posição nos quatro cantos, tamanho do texto e opacidade do fundo ajustáveis. As escolhas ficam salvas e cada partida começa com o painel oculto.
-- **Recuperar imagem** pelo menu da partida: recria a exibição e solicita a recuperação do decodificador sem encerrar a sessão Xbox.
-- **Recarregar transmissão — experimental:** tenta reconstruir áudio, vídeo e controles na mesma sessão Xbox, mantendo sua manutenção ativa e sem solicitar outra partida ou nova fila. A reconexão depende da sessão ainda estar disponível e da resposta do serviço. O microfone retorna mudo; uma tentativa malsucedida oferece nova tentativa e saída explícita.
-- Resumo local pós-partida com médias, picos, pausas observadas e recuperações.
-- **Histórico de diagnósticos** guarda até dez partidas com vídeo. A **Linha do tempo da sessão** permite alternar entre as métricas registradas, consultar mínimo, média e máximo e localizar eventos de rede, imagem e reconexão.
-- **Início da partida** mostra o tempo até a primeira imagem, as etapas de conexão e o tempo de preparo dos filtros. A opção **Exportar diagnóstico** também está disponível para tentativas de abertura sem vídeo que tenham dados registrados.
-- Motivo do encerramento em destaque, quando identificado.
-- Diagnóstico do HUD com idade dos toques, opções do layout e último controle identificado.
-- Perfil de áudio solicitado e última amostra de codec, jitter, buffer WebRTC, alvo e perdas do áudio, separados das métricas de vídeo. Esses valores não medem o atraso dos alto-falantes nem o sincronismo completo.
-- Último diagnóstico salvo no aparelho e exibição automática opcional.
+- Personalize o painel com FPS, resolução, codec, bitrate, ping e perda de pacotes. Escolha o tamanho e a posição na tela.
+- Consulte o resumo, a linha do tempo e o diagnóstico das últimas dez partidas com vídeo.
+- Na TV, pressione **L3 e R3** ao mesmo tempo para marcar um atraso. O diagnóstico guarda as três últimas marcações.
+- Os cliques também chegam ao jogo. Em **Marcador de atraso**, troque a combinação ou desative o atalho.
+- Na TV com **Saída direta**, abra o menu, segure **Y** por um segundo e solte para exportar o diagnóstico, mesmo se o menu estiver invisível.
+- Esse atalho está em avaliação. No Android 10 ou superior, procure o arquivo em **Downloads/xCLOUD**.
 
 <table>
   <tr>
@@ -454,11 +392,8 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Atalhos na tela inicial
 
-- Atalhos instaláveis para abrir jogos diretamente no xCLOUD, no celular e na TV.
-- Pressione uma capa por alguns instantes ou use **View** no catálogo para abrir as opções do atalho. Também há **Atalho do jogo selecionado** no primeiro nível de Configurações e **Atalho na tela inicial** no menu da partida e no guia Series X|S.
-- Canal de favoritos nos launchers compatíveis.
-- **Fixar na tela inicial** quando o launcher oferecer suporte, ou **Instalar atalho do jogo** por meio da confirmação do Android. A disponibilidade e a posição do atalho dependem do launcher.
-- Restauração da sessão e entrada na fila ao abrir um atalho.
+- Segure uma capa ou pressione **View** para criar um atalho do jogo no celular ou na TV.
+- Em TVs compatíveis, adicione os canais de favoritos e **Jogados recentemente na TV** à tela inicial.
 
 <table>
   <tr>
@@ -469,22 +404,21 @@ As posições, tamanhos, ações e gestos podem ser ajustados por jogo. No futeb
 
 ## Compatibilidade
 
-- Android 7.0 ou superior, incluindo Android TV, Google TV e celulares compatíveis.
-- **Ajuste para pouca memória:** novas instalações em aparelhos com cerca de 1 GB de RAM ou heap limitado começam em 720p com H.264 leve. Capas, fundos e carregamentos usam um orçamento menor; o fundo dinâmico em Automático fica estático. As configurações de vídeo já salvas são preservadas e continuam editáveis.
-- Interface adaptada para navegação pelo controle e por toque.
-- Recursos experimentais e suporte a periféricos dependem do aparelho, do driver, do jogo e do serviço.
-- A disponibilidade dos jogos depende da conta, região, assinatura ou licença exigida pelo Xbox Cloud Gaming.
+- [Baixe o APK da versão estável](https://github.com/Ricardex742/xCloudNative/releases/latest) para Android 7.0 ou superior, incluindo Android TV e Google TV.
+- O xCloud negocia **H.264 padrão** e **H.264 Main**. H.264 High, H.265/HEVC, VP9 e AV1 ficam reservados para possível suporte futuro.
+- Em aparelhos com pouca memória, o modo **Compatibilidade** usa H.264 leve e solicita 720p.
+- A disponibilidade dos jogos e a resolução recebida dependem da conta, da região e do serviço Xbox.
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/compatibility.png" alt="Modo de compatibilidade — Opção de vídeo para dispositivos mais modestos." /><br /><strong>Modo de compatibilidade</strong> — Opção de vídeo para dispositivos mais modestos.</td>
-    <td width="50%"><img src="docs/screenshots/light-codec.png" alt="H.264 leve — Perfil Baseline com solicitação de 720p." /><br /><strong>H.264 leve</strong> — Perfil Baseline com solicitação de 720p.</td>
+    <td width="50%"><img src="docs/screenshots/light-codec.png" alt="Tela de seleção do codec de vídeo." /><br /><strong>Codec de vídeo</strong> — Perfis H.264 e opções para suporte futuro.</td>
   </tr>
 </table>
 
 ## Licença
 
-O código original do projeto está sob a [licença MIT](LICENSE). Bibliotecas, fontes e componentes de terceiros mantêm suas próprias licenças; consulte os [avisos de terceiros](THIRD_PARTY_NOTICES.md). A licença do código não concede direitos sobre nomes, marcas ou artes de jogos de terceiros.
+O código original está sob a [licença MIT](LICENSE). Para bibliotecas, fontes e outros componentes, consulte os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
 
 ---
 
