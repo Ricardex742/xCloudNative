@@ -203,9 +203,13 @@ A pesquisa e as configurações acompanham o visual de cada console.
 
 **Forza Horizon 6** · [Amanhecer](#amanhecer) · [Manhã](#manhã) · [Noite](#noite)
 
-Em cada quadro, a metade esquerda mostra a imagem original e a direita mostra o perfil com nitidez e intensidade a 100%. O trânsito pode variar entre as capturas.
+O vídeo compara a imagem original com cada perfil ao amanhecer, pela manhã e à noite. As capturas foram feitas em 1080p com nitidez e intensidade a 100%. O trânsito varia entre elas.
 
-Clique na colagem para ampliar ou abra uma das capturas em 1080p pelos links abaixo dela.
+[![Prévia animada de Forza Horizon 6 com a transição da imagem original para AMD FSR, HDR10+ simulado, Dolby Vision Bright e Dolby Vision Dark](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/previa.webp)](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/forza-horizon-6-perfis-1080p.mp4?raw=true)
+
+**[Baixar vídeo em 1080p](docs/screenshots/image-profiles/forza-horizon-6/comparacoes/forza-horizon-6-perfis-1080p.mp4?raw=true)** · MP4 · 1 min 15 s · 14,4 MB
+
+Nas colagens, o original fica à esquerda de cada quadro e o perfil à direita. Clique para ampliar ou abra as capturas completas pelos links abaixo de cada cena.
 
 #### Amanhecer
 
