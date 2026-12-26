@@ -261,6 +261,18 @@ class DirectSurfaceVideoDecoderTest {
     }
 
     @Test @Config(shadows = [OutputDriver::class])
+    fun deepStallSkipsOnlyAlreadyAvailablePicturesAndBoundsRecovery() {
+        for (async in listOf(false, true)) {
+            val stalled = List(60) { 1000 - it * 16 }
+            assertEquals(listOf(12), burst(async, stalled, 12))
+            assertEquals(listOf(1), burst(async, stalled, 1))
+            assertEquals(listOf(12,24,36,48,60), burst(async, stalled))
+            assertEquals(listOf(2), burst(async, stalled, 2, interactive = true))
+            assertEquals(listOf(1,2,3), burst(async, listOf(17,16,15)))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
     fun boundedCatchUpPreservesNormalFramesAndLastKnownPicture() {
         for (async in listOf(false, true)) {
             assertEquals(listOf(1,2,3), burst(async, listOf(45,28,11)))

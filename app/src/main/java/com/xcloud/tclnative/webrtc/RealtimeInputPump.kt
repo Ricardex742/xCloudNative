@@ -133,11 +133,11 @@ data class InputMetrics(val bufferedBytes: Long = 0, val maxSchedulerDelayMs: Do
                         val xboxPresses: Long=0,val xboxReleases: Long=0,val expiredGamepadEdges: Long=0,
                         val polls: Long=0,val neutralGamepadReports: Long=0,
                         val earlyDrainSends: Long = 0, val acceptedEdges: Long = 0,
-                        val edgeTotalNs: Long = 0, val edgeMaxNs: Long = 0) {
+                        val edgeTotalNs: Long = 0, val edgeMaxNs: Long = 0, val stickInterruptions: Long = 0) {
     fun queueDiagnostics(): String {
         val mean = if (acceptedEdges == 0L) "n/d" else (edgeTotalNs / acceptedEdges / 1000).toString()
         val peak = if (acceptedEdges == 0L) "n/d" else (edgeMaxNs / 1000).toString()
-        return "INPUT_QUEUE/edges=$acceptedEdges; mean_us=$mean; max_us=$peak; early_sends=$earlyDrainSends"
+        return "INPUT_QUEUE/edges=$acceptedEdges; mean_us=$mean; max_us=$peak; early_sends=$earlyDrainSends; ui_stalls=$stickInterruptions"
     }
 }
 
@@ -158,7 +158,8 @@ internal class RealtimeInputPump(
     private val clockNs: () -> Long = System::nanoTime,
     private val tryIdleGamepadCadence: Boolean = false,
     private val responsivePad: Boolean = false,
-    private val latency: NativeLatencyTrace? = null
+    private val latency: NativeLatencyTrace? = null,
+    private val dispatchGuard: PadDispatchGuard? = null
 ) {
     init { require(inputHz in 60..INPUT_HZ) }
     private val running = AtomicBoolean(false)
@@ -187,13 +188,22 @@ internal class RealtimeInputPump(
 
     @Volatile var metrics = InputMetrics()
         private set
-    fun update(state: GamepadState, index: Int = 0, officialTouch: Boolean = false, eventNs: Long = -1) {
+    fun update(state: GamepadState, index: Int = 0, officialTouch: Boolean = false, eventNs: Long = -1,
+               androidPrimary: Boolean = false) {
         require(index in 0..3)
         synchronized(lock) {
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
             revisions[index]++;retireAfterNeutral.remove(index)
-            active.add(index); if (buffers[index].update(state, clockNs(), eventNs, latency)) thread?.let(LockSupport::unpark)
+            val now = clockNs()
+            if (index == 0) dispatchGuard?.observe(state, androidPrimary, now, eventNs)
+            active.add(index)
+            if (buffers[index].update(state, now, eventNs, latency)) {
+                // A channel can drain without a callback while an unchanged report
+                // is parked. Allow a fresh command to recheck capacity immediately.
+                if (responsivePad && watchingDrain) amountChanged = true
+                thread?.let(LockSupport::unpark)
+            }
         }
     }
     fun desktopKey(key: NativeKey) { desktop.key(key);thread?.let(LockSupport::unpark) }
@@ -201,6 +211,7 @@ internal class RealtimeInputPump(
     fun releaseDesktop() { desktop.release();thread?.let(LockSupport::unpark) }
     fun resetGamepads() = synchronized(lock) {
         for (index in active) buffers[index].cancel()
+        dispatchGuard?.observe(GamepadState(),false,clockNs(),-1)
         thread?.let(LockSupport::unpark)
     }
 
@@ -213,11 +224,13 @@ internal class RealtimeInputPump(
 
     fun resetPrimary() = synchronized(lock) {
         if (0 in active) buffers[0].cancel()
+        dispatchGuard?.observe(GamepadState(),false,clockNs(),-1)
         thread?.let(LockSupport::unpark)
     }
 
     fun remove(index: Int) = synchronized(lock) {
         active.remove(index)
+        if (index == 0) dispatchGuard?.observe(GamepadState(),false,clockNs(),-1)
         retireAfterNeutral.remove(index)
         revisions[index]++
         buffers[index].cancel(disconnected = true)
@@ -248,10 +261,10 @@ internal class RealtimeInputPump(
                 prioritize()
                 val period = 1_000_000_000L / inputHz
                 val idlePeriod = 1_000_000_000L / 60
-                // Refresh an unchanged pad at most twice per 60 Hz frame.
+                // One unchanged TV report per 60 Hz frame. Live input is event driven.
                 // A change wakes the worker and bypasses this deadline, including
                 // releases, trigger pressure changes and simultaneous sticks.
-                val heldPeriod = maxOf(period, 1_000_000_000L / 120)
+                val heldPeriod = maxOf(period, idlePeriod)
                 val started = clockNs()
                 var lastReportAt=started
                 var initialStatePending=initializeTouchSlot
@@ -294,7 +307,8 @@ internal class RealtimeInputPump(
                             xboxPresses = xboxPresses, xboxReleases = xboxReleases,
                             expiredGamepadEdges = buffers.sumOf { it.expiredEdges }, polls = polls,
                             neutralGamepadReports = neutralGamepadReports, earlyDrainSends = earlyDrainSends,
-                            acceptedEdges = acceptedEdges, edgeTotalNs = edgeTotalNs, edgeMaxNs = edgeMaxNs)
+                            acceptedEdges = acceptedEdges, edgeTotalNs = edgeTotalNs, edgeMaxNs = edgeMaxNs,
+                            stickInterruptions = dispatchGuard?.interruptions ?: 0)
                     }
                     lastSnapshot = now
                     publishedBackpressure = backpressured
@@ -321,12 +335,15 @@ internal class RealtimeInputPump(
                     watchingDrain = true
                     val queryStart = if (latency != null) clockNs() else 0L
                     queued = bufferedAmount()
-                    val queried = if (latency != null) clockNs() else 0L
+                    val queried = if (latency != null || dispatchGuard != null) clockNs() else 0L
                     polls++
                     if (!running.get()) break
                     var idleCadence = false
                     var heldCadence = false
-                    val gamepadBytes=synchronized(lock) { if(active.isEmpty()) 0 else 1+23*active.size }
+                    val gamepadBytes=synchronized(lock) {
+                        if (queued >= MAX_BUFFERED_BYTES && 0 in active) dispatchGuard?.blocked(queried)
+                        if(active.isEmpty()) 0 else 1+23*active.size
+                    }
                     val contactCount=if(dimensions == null) 0 else touch.nextCount()
                     val maximum=maxOf(MAX_BUFFERED_BYTES,2L*(14+gamepadBytes+(if(contactCount==0) 0 else 2+20*contactCount)))
                     // On the TV pad path, keep the second report available for
@@ -335,7 +352,7 @@ internal class RealtimeInputPump(
                     val padOnly = responsivePad && dimensions == null && gamepadBytes > 0
                     val deferRefresh = padOnly && queued in 1 until maximum && !desktop.pending() &&
                         synchronized(lock) {
-                            retireAfterNeutral.isEmpty() && officialTouchSlots == 0 &&
+                            dispatchGuard?.blocked(queried) != true && retireAfterNeutral.isEmpty() && officialTouchSlots == 0 &&
                                 states.size == active.size && active.all { buffers[it].isRefresh(states[it]) }
                         }
                     latency?.poll(queried, (now - deadline).coerceAtLeast(0), queried - queryStart,
@@ -359,7 +376,9 @@ internal class RealtimeInputPump(
                                     continue
                                 }
                                 val buffer = buffers[index]
-                                states[index] = buffer.nextForSend(clockNs)
+                                val next = buffer.nextForSend(clockNs)
+                                states[index] = if (index == 0 && dispatchGuard?.blocked(queried) == true)
+                                    next.copy(leftX=0f, leftY=0f, rightX=0f, rightY=0f) else next
                                 if (buffer.dispatchedEdgeNs != Long.MIN_VALUE) {
                                     edgeMask = edgeMask or (1 shl index)
                                     edgeTimes[index] = buffer.dispatchedEdgeNs

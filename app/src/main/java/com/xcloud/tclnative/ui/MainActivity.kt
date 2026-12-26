@@ -246,6 +246,9 @@ open class MainActivity : Activity() {
             getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator else null
     }.apply {
         motorOrder = { pad -> motors.read(pad) }
+        systemMotor = {
+            if (devicePlatform.television) null else getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
         directRumble={ command ->
             val source=controllers.sourceFor(command.player) as? ControllerSource.Usb
             if(source==null) false else { usbDirect.play(command,source);true }
@@ -2164,8 +2167,14 @@ open class MainActivity : Activity() {
             actions+=ConsoleAction(UiText.text("Desativar")) { usbDirect.disable { if(!isFinishing && !isDestroyed) showRumbleDiagnostics(back) } }
         } else {
             actions+=ConsoleAction(UiText.text("Testar via Android")) { rumble.test();showRumbleDiagnostics(back) }
-            actions += ConsoleAction("Testar intensidade") {
-                ConsoleDialogs.menu(this, "Intensidade da vibração", listOf(25,50,75,100).map { strength ->
+            if (!devicePlatform.television && rumble.systemMotor()?.hasVibrator() == true) {
+                actions += ConsoleAction(UiText.text("Testar vibração do aparelho")) {
+                    rumble.testDevice(playbackSettings.rumbleStrength)
+                    showRumbleDiagnostics(back)
+                }
+            }
+            actions += ConsoleAction(UiText.text("Testar intensidade")) {
+                ConsoleDialogs.menu(this, UiText.text("Intensidade da vibração"), listOf(25,50,75,100).map { strength ->
                     ConsoleAction("$strength%") { rumble.test(strength); showRumbleDiagnostics(back) }
                 }) { showRumbleDiagnostics(back) }
             }
@@ -2173,7 +2182,7 @@ open class MainActivity : Activity() {
                 InputDevice.getDeviceIds().map(InputDevice::getDevice).filterNotNull()
                     .filter { UsbControllerRumble.isGamepad(it) && it.vibratorManager.vibratorIds.size >= 4 }
                     .forEach { pad ->
-                        actions += ConsoleAction("Motores e gatilhos · ${pad.name}") {
+                        actions += ConsoleAction(UiText.text("Motores e gatilhos") + " · " + pad.name) {
                             motors.setup(this, pad) { showRumbleDiagnostics(back) }
                         }
                     }
@@ -3572,6 +3581,8 @@ open class MainActivity : Activity() {
                 startupInput += "; primary=$source; catalog_preference=${primary is ControllerSource.Android && primary.deviceId == preferredControllerId}"
                 rumble.enabled=!screenOnly && settings.rumble
                 rumble.touchRumble=settings.touchRumble
+                rumble.strength=settings.rumbleStrength
+                rumble.output=settings.rumbleOutput
                 val playbackEgl=try { prepareSessionRenderer(settings) } catch(error: Exception) {
                     if(error is CancellationException) throw error
                     throw RenderFailureException(error)
@@ -4491,7 +4502,8 @@ open class MainActivity : Activity() {
             (temporary || sessionSettings?.gyroNativeTouch==true)
         val officialTouch = slot == 0 && currentTouchMode == TouchMode.NATIVE &&
             controllers.sourceFor(0) == null && touchView.usingOfficialControls
-        webrtcClient?.updateGamepad(combinedInput(slot), slot, auxiliary, preserveButtonEdges, officialTouch, eventNs)
+        webrtcClient?.updateGamepad(combinedInput(slot), slot, auxiliary, preserveButtonEdges, officialTouch, eventNs,
+            androidPrimary = slot == 0 && televisionInput && controllers.sourceFor(0) is ControllerSource.Android)
         if (slot == 0 && reportTracker?.imagePerformance?.latency?.buttons(controllers.physical(0).buttons,
                 android.os.SystemClock::elapsedRealtimeNanos) == true) {
             Toast.makeText(this, "✓ " + UiText.text("Diagnóstico da partida"), Toast.LENGTH_SHORT).show()

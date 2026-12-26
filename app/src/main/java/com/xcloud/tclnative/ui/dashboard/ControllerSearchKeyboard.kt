@@ -5,7 +5,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.xcloud.tclnative.i18n.UiText
 
-/** App-local keyboard for USB navigation, which cannot send keys to another process's IME. */
+/** TV and direct USB navigation stay inside the app even without a system IME. */
 internal object ControllerSearchKeyboard {
     fun attach(dialog: ConsoleDialog,field: EditText): View {
         var first: View?=null

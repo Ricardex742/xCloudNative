@@ -26,7 +26,7 @@ internal class PortablePreferences(
     private val gameKeys = types.keys.filterTo(mutableSetOf(), ::isImageKey)
     private val imageKeys = gameKeys + "aspect"
     private val controlKeys = types.keys.filter { it.startsWith("gyro_") || it in setOf("touch_mode","local_coop",
-        "try_idle_gamepad_cadence","rumble","touch_rumble","desktop_input","mouse_sensitivity") }
+        "try_idle_gamepad_cadence","rumble","rumble_strength","rumble_output","touch_rumble","desktop_input","mouse_sensitivity") }
     private val streamKeys = types.keys - imageKeys - controlKeys.toSet() - setOf("microphone", "session_report")
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val index = prefs(GameImageSettings.indexName(account))

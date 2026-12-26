@@ -129,6 +129,7 @@ internal class ConsoleControlPlate(private val scene: ConsoleScene,private val c
 /** Static structural layers. Wallpaper animation is isolated in ConsoleThemeBackdrop. */
 internal class ConsoleDashboardChrome(private val selected: () -> Int): Drawable() {
     var motionPhase=0f
+    var importedScene=false
     private val motionMatrix=Matrix()
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val panel=Path()
@@ -199,7 +200,9 @@ internal class ConsoleDashboardChrome(private val selected: () -> Int): Drawable
                 paint.color=0xff181818.toInt();canvas.drawRect(0f,95f,w,169f,paint)
             }
             ConsoleScene.XBOX_SERIES -> {
+                paint.alpha=if(importedScene) 215 else 255
                 paint.shader=shade;canvas.drawRect(0f,0f,w,720f,paint)
+                paint.alpha=if(importedScene) 165 else 255
                 paint.shader=sideShade;canvas.drawRect(0f,0f,w,720f,paint);paint.shader=null
                 paint.color=0x70000000;canvas.drawRect(0f,670f,w,720f,paint)
             }

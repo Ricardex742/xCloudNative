@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.ui.dashboard
 
 import android.content.Context
+import com.xcloud.tclnative.i18n.UiText
 import android.os.VibrationEffect
 import android.view.InputDevice
 import androidx.annotation.RequiresApi
@@ -16,14 +17,14 @@ internal class TriggerMotors(context: Context) {
         val roles = listOf("Motor forte", "Motor fraco", "Gatilho esquerdo", "Gatilho direito")
         val order = mutableListOf<Int>()
         fun step() {
-            val page = ConsoleDialog(context, roles[order.size])
-            page.body.addView(page.text("Teste cada motor e escolha o que corresponde à posição indicada.",19))
+            val page = ConsoleDialog(context, UiText.text(roles[order.size]))
+            page.body.addView(page.text(UiText.text("Teste cada motor e escolha o que corresponde à posição indicada."),19))
             for (id in manager.vibratorIds.filterNot(order::contains)) {
-                page.addMenuItem("Testar motor $id") {
+                page.addMenuItem(UiText.text("Testar motor") + " " + id) {
                     runCatching { manager.getVibrator(id).vibrate(VibrationEffect.createOneShot(250,160)) }
                     step()
                 }
-                page.addMenuItem("Usar motor $id") {
+                page.addMenuItem(UiText.text("Usar motor") + " " + id) {
                     order.add(id)
                     if (order.size == roles.size) {
                         prefs.edit().putString(pad.descriptor,order.joinToString(",")).apply()
@@ -31,11 +32,11 @@ internal class TriggerMotors(context: Context) {
                     } else step()
                 }
             }
-            page.addMenuItem("Usar vibração padrão") {
+            page.addMenuItem(UiText.text("Usar vibração padrão")) {
                 prefs.edit().remove(pad.descriptor).apply()
                 back()
             }
-            page.addAction("Voltar",back)
+            page.addAction(UiText.text("Voltar"),back)
             page.setOnCancelListener { back() }
             page.show()
         }

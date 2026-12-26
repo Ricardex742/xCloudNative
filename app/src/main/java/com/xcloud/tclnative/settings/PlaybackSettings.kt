@@ -6,6 +6,11 @@ import com.xcloud.tclnative.i18n.UiText
 import android.content.Context
 import com.xcloud.tclnative.webrtc.StreamResolution
 
+enum class RumbleOutput(private val source: String) {
+    AUTO("Automático"), PAD("Controle físico"), DEVICE("Motor do aparelho");
+    val label get() = UiText.text(source)
+}
+
 enum class AudioPlaybackMode(private val source: String) {
     STANDARD("Padrão"), LOW_LATENCY("Baixa latência");
     val label get() = if (this == LOW_LATENCY) FeatureStatus.REVIEW.label(UiText.text(source)) else UiText.text(source)
@@ -109,7 +114,9 @@ data class PlaybackSettings(
     val savedFsrIntensity: Int = 50,
     val neutralOriginal: Boolean = false,
     val autoFilters: Boolean = !imageTreatment.hasAdditionalFilters,
-    val autoNativeSharpness: Boolean = sharpness == 0
+    val autoNativeSharpness: Boolean = sharpness == 0,
+    val rumbleStrength: Int = 100,
+    val rumbleOutput: RumbleOutput = RumbleOutput.AUTO
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -306,7 +313,9 @@ class PlaybackSettingsStore(context: Context,
             savedFsrIntensity=prefs.getInt("image_fsr_intensity",50).coerceIn(0,100),
             neutralOriginal=prefs.getBoolean("image_neutral_original",false),
             autoFilters=prefs.getBoolean("image_auto_filters", true),
-            autoNativeSharpness=prefs.getBoolean("image_auto_native_sharpness",true))
+            autoNativeSharpness=prefs.getBoolean("image_auto_native_sharpness",true),
+            rumbleStrength=prefs.getInt("rumble_strength",100).coerceIn(1,100),
+            rumbleOutput=RumbleOutput.entries.firstOrNull { it.name==prefs.getString("rumble_output",null) } ?: RumbleOutput.AUTO)
     }
     fun save(settings: PlaybackSettings) = synchronized(writes) { write(values(settings)) }
 
@@ -365,6 +374,8 @@ class PlaybackSettingsStore(context: Context,
         "aspect" to settings.aspect.name,
         "local_coop" to settings.localCoOp,
         "rumble" to settings.rumble,
+        "rumble_strength" to settings.rumbleStrength.coerceIn(1,100),
+        "rumble_output" to settings.rumbleOutput.name,
         "touch_mode" to settings.touchMode.name,
         "sharpness" to settings.sharpness.coerceIn(0,100),
         "saturation" to settings.saturation.coerceIn(0,200),

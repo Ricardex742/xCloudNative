@@ -1757,4 +1757,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Importando fundos…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Seletor de arquivos indisponível neste dispositivo."</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Verifique o pacote, o espaço livre e o limite de 16 fundos."</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"Testar intensidade"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"Intensidade da vibração"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"Motores e gatilhos"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"Motor forte"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"Motor fraco"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"Gatilho esquerdo"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"Gatilho direito"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"Teste cada motor e escolha o que corresponde à posição indicada."</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"Testar motor"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"Usar motor"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"Usar vibração padrão"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"Vibração do jogador 1"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Motor do aparelho"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Testar vibração do aparelho"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"No automático, controles integrados podem usar o motor do aparelho. Vale na próxima partida."</string>
 </resources>

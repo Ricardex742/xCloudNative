@@ -21,6 +21,13 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // Never starve the Surface under sustained load. Only supersede late pictures
   // when a later decoded output (not just another input) has been reserved.
   private static final int MAX_SKIPS = 3;
+
+  // After a long preemption a single decoder turn can contain a whole GOP of
+  // already decoded pictures. Do not present every fourth stale picture. Keep
+  // the recovery bounded, even if the producer continues to feed the codec.
+  private static int burstLimit(DirectFrameQueue.Frame first) {
+    return first.ageNs >= 160_000_000L ? 11 : MAX_SKIPS;
+  }
   private final String codecName;
   private final DirectVideoTarget target;
   private final DecoderMeasurements measurements;
@@ -215,7 +222,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
     DirectFrameQueue.Frame current = frame;
     long pts = info.presentationTimeUs;
-    for (int skipped = 0; next != null && running && skipped < MAX_SKIPS && lookAhead(current); skipped++) {
+    int limit = burstLimit(current);
+    for (int skipped = 0; next != null && running && skipped < limit && lookAhead(current); skipped++) {
       int following = decoder.dequeueOutputBuffer(next, 0);
       if (following < 0) {
         submit(decoder, index, current, false);
@@ -329,7 +337,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
     // Callback mode forbids dequeueOutputBuffer. If the looper already has work,
     // keep at most one late slot until the end of this burst. No timer or extra pixel copy.
-    private int heldIndex = -1, skipped;
+    private int heldIndex = -1, skipped, limit;
     private long heldPts;
     private DirectFrameQueue.Frame held;
     private boolean flushPosted;
@@ -360,12 +368,13 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         if (heldIndex >= 0) {
           boolean newer = info.presentationTimeUs > heldPts;
           finishHeld(decoder, newer);
-          if (!newer || ++skipped >= MAX_SKIPS) {
+          if (!newer || ++skipped >= limit) {
             submit(decoder, index, current, false);
             return;
           }
         } else {
           skipped = 0;
+          limit = burstLimit(current);
         }
         if (running && lookAhead(current) && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
           if (!flushPosted) flushPosted = handler.post(flush);

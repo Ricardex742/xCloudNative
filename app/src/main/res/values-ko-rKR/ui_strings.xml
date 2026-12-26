@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"배경 가져오는 중…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"이 기기에서는 파일을 선택할 수 없습니다."</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"패키지와 저장 공간을 확인하세요. 배경은 최대 16개입니다."</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"강도 테스트"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"진동 강도"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"모터 및 트리거"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"강한 모터"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"약한 모터"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"왼쪽 트리거"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"오른쪽 트리거"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"각 모터를 테스트하고 표시된 위치에 맞는 모터를 선택하세요."</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"모터 테스트"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"모터 사용"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"기본 진동 사용"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"플레이어 1 진동"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"기기 모터"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"기기 진동 테스트"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"자동 모드에서는 내장 컨트롤러가 기기 모터를 사용할 수 있습니다. 다음 게임부터 적용됩니다."</string>
 </resources>

@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Hintergründe werden importiert…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Auf diesem Gerät ist keine Dateiauswahl verfügbar."</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Prüfe das Paket, den freien Speicher und das Limit von 16 Hintergründen."</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"Stärke testen"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"Vibrationsstärke"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"Motoren und Trigger"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"Starker Motor"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"Schwacher Motor"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"Linker Trigger"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"Rechter Trigger"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"Teste jeden Motor und wähle den für die angegebene Position aus."</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"Motor testen"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"Motor verwenden"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"Standardvibration verwenden"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"Vibration für Spieler 1"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Gerätemotor"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Gerätevibration testen"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"Im Automatikmodus können integrierte Controller den Gerätemotor nutzen. Gilt ab der nächsten Sitzung."</string>
 </resources>

@@ -415,6 +415,9 @@ class GameDashboardView(
         addView(consoleBackdrop,LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT))
         ImmersiveWindow.protectContent(this,heroBackdrop,consoleBackdrop)
         consoleBackdrop.setChrome(consoleChrome)
+        consoleBackdrop.onFramingChanged = {
+            if (!closed) { lastGeometry=0L;requestLayout() }
+        }
         addView(consoleBrand);addView(dashboardClock);addView(sectionTitle);addView(launchButton);addView(consoleBack);addView(shortcuts)
         addView(playStationBenefits);playStationBenefits.addView(playStationAccountTitle)
         addView(playStationFavorite);addView(playStationFriends)
@@ -2341,15 +2344,24 @@ class GameDashboardView(
                     v.setPadding((3*s).roundToInt(),(59*s).roundToInt(),(3*s).roundToInt(),(2*s).roundToInt());text(v,14f)
                 }
                 pos(headerIcon,wide-420f,139f,320f,174f);headerIcon.visibility=INVISIBLE
-                pos(sectionTitle,58f,292f,wide-116f,32f);text(sectionTitle,22f)
-                pos(grid,52f,329f,wide-104f,240f);cardWidth=(168*s).roundToInt();coverHeight=(240*s).roundToInt()
-                pos(emptyState,58f,329f,wide-116f,240f)
+                val imported = consoleBackdrop.importedScene && !seriesGrid
+                val shift = if (imported) 44f else 0f
+                pos(sectionTitle,58f,292f+shift,wide-116f,32f);text(sectionTitle,22f)
+                pos(grid,52f,329f+shift,wide-104f,240f);cardWidth=(168*s).roundToInt();coverHeight=(240*s).roundToInt()
+                pos(emptyState,58f,329f+shift,wide-116f,240f)
                 headerArtSize=ArtworkSize(320,192)
-                pos(shortcuts,58f,581f,wide-116f,91f)
+                val compact = if (imported) 38f else 0f
+                pos(shortcuts,58f,581f+compact,wide-116f,91f-compact)
                 val qw=(wide-116f)/4f
                 quickActions.forEachIndexed { i,v ->
-                    pos(v,i*qw,0f,qw-12f,90f);text(v,18f);v.gravity=Gravity.BOTTOM or Gravity.START
-                    v.setPadding((15*s).roundToInt(),(42*s).roundToInt(),(10*s).roundToInt(),(10*s).roundToInt())
+                    pos(v,i*qw,0f,qw-12f,90f-compact);text(v,18f)
+                    if (imported) {
+                        v.gravity=Gravity.CENTER_VERTICAL or Gravity.START
+                        v.setPadding(maxOf(43f*s,22f+16f*s).roundToInt(),0,(8*s).roundToInt(),0)
+                    } else {
+                        v.gravity=Gravity.BOTTOM or Gravity.START
+                        v.setPadding((15*s).roundToInt(),(42*s).roundToInt(),(10*s).roundToInt(),(10*s).roundToInt())
+                    }
                 }
                 pos(metadataNote,58f,166f,430f,50f);text(metadataNote,15f);metadataNote.maxLines=2
                 metadataNote.setPadding((9*s).roundToInt(),(5*s).roundToInt(),(9*s).roundToInt(),(4*s).roundToInt())

@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"正在匯入背景…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"此裝置無法選取檔案。"</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"請檢查套件和可用空間。最多可匯入 16 個背景。"</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"測試強度"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"震動強度"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"馬達與扳機"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"強馬達"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"弱馬達"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"左扳機"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"右扳機"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"逐一測試馬達並選擇與指定位置相符的馬達。"</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"測試馬達"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"使用馬達"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"使用預設震動"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"玩家 1 震動"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"裝置馬達"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"測試裝置震動"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"自動模式下，內建控制器可使用裝置馬達。下次遊戲生效。"</string>
 </resources>

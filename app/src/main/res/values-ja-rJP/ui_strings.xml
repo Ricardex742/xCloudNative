@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"背景をインポート中…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"この端末ではファイルを選択できません。"</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"パッケージ、空き容量、背景数の上限（16 件）を確認してください。"</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"強度をテスト"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"振動の強さ"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"モーターとトリガー"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"強いモーター"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"弱いモーター"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"左トリガー"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"右トリガー"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"各モーターをテストして指定の位置に合うものを選択してください。"</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"モーターをテスト"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"モーターを使用"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"標準の振動を使用"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"プレイヤー1の振動"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"本体のモーター"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"本体の振動をテスト"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"自動モードでは内蔵コントローラーが本体のモーターを使用できます。次のプレイから適用されます。"</string>
 </resources>

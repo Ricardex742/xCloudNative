@@ -24,14 +24,48 @@ internal class DynamicWallpaperArt(private val timeline: DynamicTimeline, images
     }
     private val layers = timeline.segments.map { Layer(it, images.getValue(it.layer)) }.toTypedArray()
 
+    private var viewport = WallpaperViewport(0,0)
+    override fun onBoundsChange(bounds: Rect) {
+        viewport = WallpaperViewport(bounds.width(),bounds.height())
+    }
+
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
         val time = if (animationEnabled) phase * timeline.seconds else 0f
-        val fit = maxOf(bounds.width()/1920f, bounds.height()/1080f)
+        val v = viewport
         val saved = canvas.save()
-        canvas.clipRect(bounds)
-        canvas.translate(bounds.exactCenterX() - fit*960f, bounds.exactCenterY() - fit*540f)
-        canvas.scale(fit, fit)
+        canvas.translate(bounds.left.toFloat(),bounds.top.toFloat())
+        val w = bounds.width()
+        val h = bounds.height()
+        canvas.clipRect(0,0,w,h)
+        if (v.bands == 1) {
+            canvas.scale(w/1920f,h/1080f)
+            drawStage(canvas,time)
+        } else {
+            // Same transform for all layers, including tiled rain and moving sprites.
+            // No full-screen intermediate bitmap or offscreen surface.
+            for (band in 0..2) {
+                val n = canvas.save()
+                val length = if (v.horizontal) w else h
+                val begin = when(band) { 0 -> 0; 1 -> v.cut; else -> length-v.cut }
+                val end = when(band) { 0 -> v.cut; 1 -> length-v.cut; else -> length }
+                if (v.horizontal) {
+                    canvas.clipRect(begin,0,end,h)
+                    canvas.translate(v.offset(band),0f)
+                    canvas.scale(v.stretch(band),v.scale)
+                } else {
+                    canvas.clipRect(0,begin,w,end)
+                    canvas.translate(0f,v.offset(band))
+                    canvas.scale(v.scale,v.stretch(band))
+                }
+                drawStage(canvas,time)
+                canvas.restoreToCount(n)
+            }
+        }
+        canvas.restoreToCount(saved)
+    }
+
+    private fun drawStage(canvas: Canvas, time: Float) {
         canvas.drawBitmap(background, null, area, paint)
         for (layer in layers) {
             val s = layer.segment
@@ -39,12 +73,17 @@ internal class DynamicWallpaperArt(private val timeline: DynamicTimeline, images
             if (t < 0f || t >= s.duration) continue
             val u = t / s.duration
             val p = s.data
-            val x = p[0] + (p[2]-p[0])*u
-            val y = p[1] + (p[3]-p[1])*u
+            val left = p[0] + (p[2]-p[0])*u
+            val top = p[1] + (p[3]-p[1])*u
             val scale = p[16] + (p[17]-p[16])*u
             if (scale <= 0f) continue
             val w = p[4]*scale
             val h = p[5]*scale
+            // The common 500/500 anchor in exported packs is the unscaled
+            // rectangle's centre. Tiled layers keep their scrolling origin.
+            val centered = s.type != 6 && p[8] == 500f && p[9] == 500f
+            val x = if (centered) left + (p[4]-w)*.5f else left
+            val y = if (centered) top + (p[5]-h)*.5f else top
             val angle = p[18] + (p[19]-p[18])*u
             val bitmap = layer.image
             if (angle != 0f) {
@@ -75,7 +114,6 @@ internal class DynamicWallpaperArt(private val timeline: DynamicTimeline, images
             }
             if (angle != 0f) canvas.restore()
         }
-        canvas.restoreToCount(saved)
     }
     override fun setAlpha(value: Int) { paint.alpha=value }
     override fun setColorFilter(value: ColorFilter?) { paint.colorFilter=value }

@@ -1050,10 +1050,25 @@ class PlaybackSettingsPanel(
     }
     fun showRumble(): ConsoleDialog {
         val value=store.read()
-        return category(SettingsPage.RUMBLE,UiText.text("Controles › Vibração"),listOf(
+        return category(SettingsPage.RUMBLE,UiText.text("Controles › Vibração"),listOfNotNull(
             settingAction(ConsoleGlyph.CONTROLLER,UiText.text("Vibração: {0}",UiText.nested(if(value.rumble) UiText.text("Ativada") else UiText.text("Desativada")))) {
                 choices(UiText.text("Vibração"),UiText.text("Aciona o controle correspondente quando Android ou o teste USB oferecem suporte. Vale na próxima partida."),
                     listOf(UiText.text("Ativada") to value.rumble,UiText.text("Desativada") to !value.rumble)) { save(value,value.copy(rumble=it==0)) }
+            },
+            settingAction(ConsoleGlyph.CONTROLLER, UiText.text("Intensidade da vibração") + " · " + value.rumbleStrength + "%") {
+                val levels = listOf(25,50,75,100)
+                choices(UiText.text("Intensidade da vibração"), UiText.text("Vale na próxima partida."),
+                    levels.map { "$it%" to (it == value.rumbleStrength) }) {
+                    save(value,value.copy(rumbleStrength=levels[it]))
+                }
+            },
+            if (television) null else settingAction(ConsoleGlyph.CONTROLLER,
+                UiText.text("Vibração do jogador 1") + " · " + value.rumbleOutput.label) {
+                choices(UiText.text("Vibração do jogador 1"),
+                    UiText.text("No automático, controles integrados podem usar o motor do aparelho. Vale na próxima partida."),
+                    RumbleOutput.entries.map { it.label to (it == value.rumbleOutput) }) {
+                    save(value,value.copy(rumbleOutput=RumbleOutput.entries[it]))
+                }
             },
             settingAction(ConsoleGlyph.TOUCH,UiText.text("Vibração do celular no toque: {0}",UiText.nested(if(value.touchRumble) UiText.text("Ativada") else UiText.text("Desativada")))) {
                 choices(UiText.text("Vibração do celular"),UiText.text("Usa rumble do jogador de toque quando não há controle físico associado. Requer Vibração ativada e vibrador no celular. Vale na próxima partida."),

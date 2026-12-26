@@ -59,8 +59,8 @@ class XCloudWebRtcClient(
     private val preferLan: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
-    private val lowPlayout = VideoLatencyPolicy.forceShortPlayout(network, lowLatencyVideo,
-        DevicePerformancePolicy.read(context).compactVideo)
+    private val playoutLimit = VideoLatencyPolicy.playoutLimit(network, lowLatencyVideo,
+        DevicePerformancePolicy.read(context), cloudTv = responsiveTvPad && !compatibility && !remotePlay)
     private val appContext=context.applicationContext
     private val factory: PeerConnectionFactory
     private var peerConnection: PeerConnection? = null
@@ -293,14 +293,14 @@ class XCloudWebRtcClient(
         "\nINPUT_CADENCE/${if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +
         (if (nativeTouch) "\nTOUCH_SLOT_INIT/${inputPump?.metrics?.initialStateReportsSent ?: 0}\n" +
             (inputPump?.officialTouchDiagnostics() ?: "TOUCH_HUD_CHANNEL/NONE") else "")
-    fun latencyDiagnostics(): String = (if (lowPlayout) "Playout solicitado: 0–40 ms" else "Playout: adaptativo") +
+    fun latencyDiagnostics(): String = (if (playoutLimit != null) "Playout solicitado: 0–$playoutLimit ms" else "Playout: adaptativo") +
         " | " + (if (lowLatencyVideo) decoderLatency.get() else UiText.text("codec padrão")) +
         " | CODEC_MEASUREMENT_STALE=${decoderMeasurements.snapshot().staleFrames}" +
         if(nativeTouch) UiText.text(" | Toque: {0}, {1}, {2} eventos enviados",UiText.nested(if(touchEnabled) UiText.text("ativo") else UiText.text("desativado")),UiText.nested(inputDimensions?.let { "${it.width}×${it.height}" } ?: UiText.text("aguardando metadata")),UiText.nested(inputPump?.metrics?.pointerEventsSent ?: 0)) else ""
 
     init {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
-            .setFieldTrials(VideoLatencyPolicy.fieldTrials(lowPlayout))
+            .setFieldTrials(VideoLatencyPolicy.fieldTrials(playoutLimit))
             .setEnableInternalTracer(false).createInitializationOptions())
         // Receive-only Surface decoding does not need a shared GL context. Keep the
         // encoder factory for SDP negotiation, including when its context is null.
@@ -579,6 +579,10 @@ class XCloudWebRtcClient(
                 tryIdleGamepadCadence=idleGamepadTrial, latency=latency,
                 clockNs=if (latency != null) android.os.SystemClock::elapsedRealtimeNanos else System::nanoTime,
                 responsivePad=responsivePad,
+                dispatchGuard = if (latency != null && !nativeTouch && !nativeKeyboardMouse) {
+                    val main = android.os.Handler(android.os.Looper.getMainLooper())
+                    PadDispatchGuard(main::post, android.os.SystemClock::elapsedRealtimeNanos)
+                } else null,
                 initializeTouchSlot=nativeTouch && negotiatedInputVersion==8
             )
                 inputPump = pump
@@ -704,7 +708,7 @@ class XCloudWebRtcClient(
         return accepted
     }
     fun updateGamepad(state: GamepadState, index: Int = 0, auxiliary: Boolean = false,
-                      preserveButtonEdges: Boolean = false, officialTouch: Boolean = false, eventNs: Long = -1) {
+                      preserveButtonEdges: Boolean = false, officialTouch: Boolean = false, eventNs: Long = -1, androidPrimary: Boolean = false) {
         require(index in 0..3)
         synchronized(pumpLock) {
             if(closed.get() || inputRegistrationFailed) return
@@ -722,7 +726,7 @@ class XCloudWebRtcClient(
             val previous = gamepads.put(index, state)
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
-            inputPump?.update(state,index,officialTouch,eventNs)
+            inputPump?.update(state,index,officialTouch,eventNs,androidPrimary)
             if (directVideoTarget != null && previous != state) {
                 val action = previous == null || state.buttons != previous.buttons ||
                     (state.leftTrigger > 0) != (previous.leftTrigger > 0) ||

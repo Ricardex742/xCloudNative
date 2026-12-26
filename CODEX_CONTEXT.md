@@ -2,6 +2,14 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Entrada, vibração e apresentação na TV
+
+- Em partidas de TV com controle Android no jogador 1, o envio verifica a resposta da fila de eventos da interface enquanto há movimento. Após 150 ms sem resposta e uma sondagem pendente, centraliza só os eixos. Eventos novos têm prioridade. O contador `INPUT_QUEUE/ui_stalls` mede essa intervenção local. A falta de movimento, sozinha, é normal ao segurar o analógico.
+- Um estado inalterado de controle único na rota responsiva do xCloud pode ser renovado a 60 Hz. Botões, solturas e alterações dos eixos acordam o envio. Na TV com memória restrita, xCloud e menor atraso, a opção de rede padrão solicita 0–100 ms ao WebRTC. A opção de priorizar latência mantém 0–40 ms.
+- Na Saída direta, os dois modos podem substituir até 11 imagens já decodificadas numa rajada que começa com atraso de pelo menos 160 ms. Sempre exigir um sucessor pronto. Validar novamente em Fire OS com diagnóstico marcado.
+- A busca em TVs e no USB direto usa teclado interno. Em portáteis, o jogador 1 pode escolher o motor do aparelho para o controle Android. O padrão automático mantém o USB e prefere os motores do controle. Validar intensidade e destino em hardware físico.
+- Para fundos importados do Series X|S, a parte central da cena mantém escala uniforme e somente as bordas absorvem a diferença de proporção. O carrossel usa atalhos compactos enquanto o fundo importado está carregado. Conferir rotação e retorno da partida em telas reais.
+
 ## Fundos importados do Series X|S
 
 - A galeria usa o seletor de documentos para copiar uma pasta ou ZIP para o armazenamento privado local. Apenas o arquivo binário DynamicConfig e as camadas PNG referenciadas são necessárias. São aceitos deslocamento, sequências de sprites e repetição de textura em tela base de 1920 × 1080. Testar os provedores de arquivos da TV, a ordem das camadas e a volta da partida em aparelho físico.

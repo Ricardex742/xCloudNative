@@ -399,4 +399,31 @@ class ConsoleUiTest {
             }
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test @Config(sdk=[28]) fun fireTvSearchExposesKeysToBluetoothAndRemoteWithoutDirectUsb() {
+        val controller=Robolectric.buildActivity(Activity::class.java).setup()
+        val activity=controller.get().apply { setContentView(FrameLayout(this)) }
+        val pm=org.robolectric.Shadows.shadowOf(activity.packageManager)
+        pm.setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK,true)
+        try {
+            layout(activity.window.decorView,1280,720)
+            var query=""
+            val dialog=ConsoleDialogs.search(activity,"") { query=it }
+            layout(dialog.window!!.decorView,1280,720)
+            val texts=all(dialog.panel).filterIsInstance<TextView>().toList()
+            fun key(label:String)=texts.single { it !is EditText && it.text.toString().equals(label,true) }
+            val letter=key("A")
+            assertTrue(letter.isFocusable)
+            assertTrue(letter.requestFocus())
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER))
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            key("B").performClick()
+            key("Buscar").performClick()
+            assertEquals("AB",query)
+        } finally {
+            pm.setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK,false)
+            controller.pause().stop().destroy()
+        }
+    }
 }

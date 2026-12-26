@@ -43,7 +43,17 @@ internal class ConsoleThemeBackdrop(context: Context): View(context) {
     private val wallpaperTarget=FixedArtworkView(context)
     private var wallpaper: SeriesWallpaper?=null
     private var dynamicLoad: Job?=null
+    val importedScene get() = wallpaperArt is DynamicWallpaperArt
+    var onFramingChanged: (() -> Unit)? = null
     private var wallpaperArt: MotionWallpaperArt?=null
+        set(value) {
+            val wasImported = importedScene
+            field = value
+            if (wasImported != importedScene) {
+                chrome?.importedScene = importedScene
+                onFramingChanged?.invoke()
+            }
+        }
     private var galleryBitmap: Bitmap?=null
     private var wallpaperRefreshPending=false
     internal var rotationPending=false

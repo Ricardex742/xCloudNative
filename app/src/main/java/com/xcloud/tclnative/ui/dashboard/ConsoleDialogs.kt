@@ -704,7 +704,9 @@ object ConsoleDialogs {
                             filter: ConsoleAction? = null, openKeyboard: Boolean = false,
                             onClearApplied: (() -> Unit)? = null): ConsoleDialog {
         val dialog = ConsoleDialog(context,title,ConsolePanelPurpose.SEARCH)
-        val localKeyboard=AppControllerWindows.usbActive(context as? Activity)
+        val usb = AppControllerWindows.usbActive(context as? Activity)
+        // A Bluetooth pad or remote cannot depend on a TV IME being installed.
+        val localKeyboard = usb || BackgroundMotionPolicy.television(context)
         val ime = context.getSystemService(InputMethodManager::class.java)
         val skin=ConsolePanelSkin()
         val field = EditText(dialog.context).apply {
@@ -723,7 +725,7 @@ object ConsoleDialogs {
             if(skin.enabled) background=skin.input(dialog.scale)
             imeOptions=EditorInfo.IME_ACTION_SEARCH
             showSoftInputOnFocus = openKeyboard && !localKeyboard
-            if (!localKeyboard && !openKeyboard) setOnClickListener {
+            if (!usb && (!openKeyboard || localKeyboard)) setOnClickListener {
                 if (requestFocus()) ime?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
             }
             setOnEditorActionListener { _, action, _ ->
@@ -755,7 +757,7 @@ object ConsoleDialogs {
             }
             false
         }
-        dialog.focusFirst(if (!openKeyboard && query.isNotBlank()) clear else keyboard ?: field)
+        dialog.focusFirst(keyboard ?: if (!openKeyboard && query.isNotBlank()) clear else field)
         dialog.show()
         if(openKeyboard && !localKeyboard && context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)) {
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)

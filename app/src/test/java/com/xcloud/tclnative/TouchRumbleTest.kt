@@ -31,4 +31,28 @@ class TouchRumbleTest {
         rumble.enabled=false;rumble.play(command);shadowOf(Looper.getMainLooper()).idle()
         assertFalse(shadowOf(vibrator).isVibrating)
     }
+
+    @Test fun intensityIsPersistentAndScalesAllChannelsWithoutChangingStopsOrTiming() {
+        val store=com.xcloud.tclnative.settings.PlaybackSettingsStore(RuntimeEnvironment.getApplication())
+        val original=store.read()
+        val target=com.xcloud.tclnative.settings.RumbleOutput.DEVICE
+        store.save(original.copy(rumbleStrength=25,rumbleOutput=target))
+        try {
+            assertEquals(25,store.read().rumbleStrength)
+            assertEquals(target,store.read().rumbleOutput)
+            val command=RumbleCommand(0,100,40,1,0,350,20,3)
+            val sent=mutableListOf<RumbleCommand>()
+            val rumble=ControllerRumble({null}).apply {
+                strength=store.read().rumbleStrength
+                directRumble={sent.add(it)}
+            }
+            rumble.play(command)
+            rumble.play(command.copy(strong=0,weak=0,leftTrigger=0,durationMs=0))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(command.copy(strong=25,weak=10),sent.first())
+            assertEquals(0,sent.last().intensity)
+            assertEquals(0,sent.last().durationMs)
+            rumble.stop()
+        } finally { store.save(original) }
+    }
 }

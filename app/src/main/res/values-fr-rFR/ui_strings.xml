@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Importation des arrière-plans…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Sélecteur de fichiers indisponible sur cet appareil."</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Vérifiez le paquet, l’espace libre et la limite de 16 arrière-plans."</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"Tester l’intensité"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"Intensité des vibrations"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"Moteurs et gâchettes"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"Moteur puissant"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"Moteur faible"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"Gâchette gauche"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"Gâchette droite"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"Testez chaque moteur et choisissez celui qui correspond à la position indiquée."</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"Tester le moteur"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"Utiliser le moteur"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"Utiliser les vibrations par défaut"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"Vibrations du joueur 1"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Moteur de l’appareil"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Tester les vibrations de l’appareil"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"En mode automatique, les manettes intégrées peuvent utiliser le moteur de l’appareil. Prend effet à la prochaine partie."</string>
 </resources>

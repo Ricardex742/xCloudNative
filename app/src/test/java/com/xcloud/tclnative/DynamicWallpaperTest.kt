@@ -102,4 +102,42 @@ class DynamicWallpaperTest {
         assertEquals(Color.RED,sample(6,0f,58))
         assertEquals(Color.GREEN,sample(6,0f,84))
     }
+
+    @Test fun outerBandsFillWideAndNarrowDisplaysWithoutCroppingOrStretchingTheCenter() {
+        val bg=solid(1920,1080,Color.BLUE)
+        val c=Canvas(bg)
+        val p=Paint().apply { color=Color.GREEN }
+        c.drawRect(0f,0f,40f,1080f,p)
+        c.drawRect(1880f,0f,1920f,1080f,p)
+        p.color=Color.YELLOW
+        c.drawRect(40f,0f,1880f,40f,p)
+        c.drawRect(40f,1040f,1880f,1080f,p)
+        val timeline=DynamicTimeline.parse(config())
+        val layer=timeline.segments.single().data
+        layer[0]=910f;layer[1]=490f;layer[4]=100f;layer[5]=100f
+        layer[8]=500f;layer[9]=500f;layer[16]=2f;layer[17]=2f
+        val art=DynamicWallpaperArt(timeline,mapOf(0 to bg,1 to solid(10,10,Color.RED)))
+        for ((w,h) in listOf(2048 to 945,1920 to 1080,1440 to 1080,2400 to 1080,1080 to 1920)) {
+            val screen=solid(w+6,h+6,Color.BLACK)
+            art.setBounds(3,3,w+3,h+3)
+            art.draw(Canvas(screen))
+            val cx=w/2+3;val cy=h/2+3
+            assertEquals(Color.BLACK,screen.getPixel(2,cy))
+            assertEquals(Color.GREEN,screen.getPixel(4,cy))
+            assertEquals(Color.GREEN,screen.getPixel(w+1,cy))
+            assertEquals(Color.YELLOW,screen.getPixel(cx,4))
+            assertEquals(Color.YELLOW,screen.getPixel(cx,h+1))
+            val radius=(100*minOf(w/1920f,h/1080f)).toInt()
+            for (sign in listOf(-1,1)) {
+                assertEquals(Color.RED,screen.getPixel(cx+sign*(radius-2),cy))
+                assertEquals(Color.RED,screen.getPixel(cx,cy+sign*(radius-2)))
+                assertEquals(Color.BLUE,screen.getPixel(cx+sign*(radius+2),cy))
+                assertEquals(Color.BLUE,screen.getPixel(cx,cy+sign*(radius+2)))
+            }
+            val row=IntArray(w)
+            screen.getPixels(row,0,w,3,cy,w,1)
+            assertFalse(row.contains(Color.BLACK))
+            screen.recycle()
+        }
+    }
 }

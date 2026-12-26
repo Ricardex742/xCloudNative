@@ -1755,4 +1755,19 @@
     <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Arka planlar içe aktarılıyor…"</string>
     <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Bu cihazda dosya seçici yok."</string>
     <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Paketi, boş alanı ve 16 arka plan sınırını kontrol edin."</string>
+    <string name="ui_415020f8c2b7f09a" formatted="false" tools:ignore="UnusedResources">"Şiddeti dene"</string>
+    <string name="ui_2d6728b7e846152f" formatted="false" tools:ignore="UnusedResources">"Titreşim şiddeti"</string>
+    <string name="ui_f9c5c28106db2338" formatted="false" tools:ignore="UnusedResources">"Motorlar ve tetikler"</string>
+    <string name="ui_1c45fb9c7c5e4480" formatted="false" tools:ignore="UnusedResources">"Güçlü motor"</string>
+    <string name="ui_3cba3754f76eb258" formatted="false" tools:ignore="UnusedResources">"Zayıf motor"</string>
+    <string name="ui_d2091285e865203f" formatted="false" tools:ignore="UnusedResources">"Sol tetik"</string>
+    <string name="ui_fe5e019af1903ba2" formatted="false" tools:ignore="UnusedResources">"Sağ tetik"</string>
+    <string name="ui_8a106bda03e0d719" formatted="false" tools:ignore="UnusedResources">"Her motoru deneyin ve belirtilen konuma uygun olanı seçin."</string>
+    <string name="ui_4133f740ff6646d2" formatted="false" tools:ignore="UnusedResources">"Motoru dene"</string>
+    <string name="ui_b14c857f37fd29e6" formatted="false" tools:ignore="UnusedResources">"Motoru kullan"</string>
+    <string name="ui_015216a015d0eeb4" formatted="false" tools:ignore="UnusedResources">"Varsayılan titreşimi kullan"</string>
+    <string name="ui_bf2d993e8a2fc661" formatted="false" tools:ignore="UnusedResources">"1. oyuncu titreşimi"</string>
+    <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Cihaz motoru"</string>
+    <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Cihaz titreşimini dene"</string>
+    <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"Otomatik modda dahili kontrolcüler cihazın motorunu kullanabilir. Bir sonraki oyunda uygulanır."</string>
 </resources>
