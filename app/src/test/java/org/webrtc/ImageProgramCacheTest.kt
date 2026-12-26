@@ -83,11 +83,13 @@ class ImageProgramCacheTest {
             }
             assertTrue(Gl.programs.isEmpty())
         }
-        // At maximum strength, economy and paused cleanup now use identical code.
-        // Keep distinct programs for positive cleanup and for partial strength.
+        // Paused cleanup and economy now use identical code at partial
+        // and full strength. Only positive cleanup needs another pair.
         exercise(100,0,false,"peak/axis")
         exercise(100,20,true,"peak/axis")
-        exercise(99,0,true,"economy")
+        exercise(99,0,false,"slider")
+        exercise(25,20,true,"slider")
+        exercise(25,0,false,"slider")
     }
 
     @Test fun peakOnlyUsesAlignedTapsWhenTheMatrixPreservesBothAxes() {
@@ -111,7 +113,16 @@ class ImageProgramCacheTest {
         assertEquals(rotated,draw(2))
         matrix[4] = 0f
         assertEquals(bright,draw(2))
-        assertNotEquals(bright,draw(2,99))
+        val partial = draw(2,99)
+        assertNotEquals(bright,partial)
+        assertEquals(partial,draw(3,25))
+        assertEquals(.25f,Gl.floats.getValue(partial to "tone_amount"),0f)
+        assertNotEquals(partial,run {
+            filter.configure(TreatmentOptions(0,0,0,0,0,0,0,3,25,false),100,110,0,100,true)
+            filter.drawOes(700,matrix,1920,1080,0,0,1920,1080)
+            Gl.currentProgram
+        })
+        assertEquals(partial,draw(2,50))
         val hdr = draw(1)
         assertTrue(filter.diagnostics("test").contains("last=OES/native/grade/peak/axis"))
         assertNotEquals(bright,hdr)

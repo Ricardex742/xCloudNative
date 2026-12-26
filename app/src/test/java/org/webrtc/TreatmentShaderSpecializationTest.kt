@@ -67,6 +67,25 @@ class TreatmentShaderSpecializationTest {
         }
     }
 
+    @Test fun variableTvProfilesKeepLiveControlsAndExcludeManualColorAndWideDetail() {
+        val options=TreatmentOptions(0,0,0,0,0,0,0,2,25,false)
+        for (strength in listOf(.25f,1f)) {
+            val base=TreatmentShaderDrawer.nativeMask(16,options,true,false,0,strength)
+            fun mask(m: Int=base,sat: Float=1f,b: Float=0f,c: Float=0f)=
+                TreatmentShaderDrawer.sliderMask(m,sat,b,c)
+            val packed=mask()
+            assertNotEquals(0,packed and TreatmentShaderDrawer.SLIDER_PROFILE)
+            assertEquals(0,packed and TreatmentShaderDrawer.PEAK_PROFILE)
+            assertEquals(TreatmentShaderDrawer.cleanupMask(packed,0f),
+                mask(TreatmentShaderDrawer.economyMask(base,true)))
+            assertEquals(base,mask(sat=.99f))
+            assertEquals(base,mask(b=.01f))
+            assertEquals(base,mask(c=.1f))
+            for (other in listOf(base or 32,base or TreatmentShaderDrawer.PEAK_PROFILE,
+                base and TreatmentShaderDrawer.SIMPLE.inv(),16)) assertEquals(other,mask(other))
+        }
+    }
+
     @Test fun cachedControlsAreIndependentPerProgramAndEveryLiveChangeInvalidatesThem() {
         val original=TreatmentShaderDrawer.Parameters()
         val generated=TreatmentShaderDrawer.Parameters()
@@ -183,6 +202,13 @@ class TreatmentShaderSpecializationTest {
                 val compact = TreatmentShaderDrawer.economyMask(mask, true)
                 assertEquals(mask,TreatmentShaderDrawer.economyMask(mask,false))
                 if (base==16 && level>0) {
+                    val slider=TreatmentShaderDrawer.tvMask(TreatmentShaderDrawer.sliderMask(mask,1f,0f,0f))
+                    for (axisAligned in listOf(false,true)) {
+                        val key=if (axisAligned) slider or TreatmentShaderDrawer.AXIS_PEAK else slider
+                        val shader=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,key),kind,key)
+                        val suffix=if (axisAligned) "axis" else "rotated"
+                        File(folder,"slider-${kind.name.lowercase()}-$mode-$level-$suffix.frag").writeText(shader)
+                    }
                     assertNotEquals(compact,mask)
                     assertEquals(compact,TreatmentShaderDrawer.cleanupMask(compact,0f))
                     val fast=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,compact),kind,TreatmentShaderDrawer.tvMask(compact))

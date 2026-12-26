@@ -28,6 +28,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static final int GRADE_ONLY = 1 << 14;
   static final int LIGHT_RCAS = 1 << 15;
   static final int AXIS_PEAK = 1 << 20;
+  static final int SLIDER_PROFILE = 1 << 21;
   private static final int LAB_FINISH=1 << 16, LAB_HISTORY=1 << 17;
   private static final int SHARED_CINEMA=1 << 18, NO_AUTO=1 << 19;
   private final Context context;
@@ -109,6 +110,15 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     if ((mask & ECONOMY)!=0) mask=(mask & ~ECONOMY)|NO_AUTO;
     return mask|PEAK_PROFILE;
   }
+  // Changing intensity must not force full-precision color math and three
+  // neutral adjustments per pixel. Keep both controls live in the program.
+  static int sliderMask(int mask, float saturation, float brightness, float contrast) {
+    int required = NATIVE | SIMPLE | 16;
+    if ((mask & (required | 32 | PEAK_PROFILE)) != required ||
+        saturation != 1f || brightness != 0f || contrast != 0f) return mask;
+    if ((mask & ECONOMY) != 0) mask = (mask & ~ECONOMY) | NO_AUTO;
+    return mask | SLIDER_PROFILE;
+  }
   // The 1x1 meter and its exposure terms are uniform across the entire frame.
   // Fetch them at the four vertices instead of at every Full HD fragment.
   static String nativeVertex(int mask) {
@@ -151,9 +161,10 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       prefix += "#define TV_FIXED_FINISH 1\n";
     // Pack bounded color weights on the native TV grid only. Keep coordinates,
     // neighborhood luma and exposure at high precision. No extra render target.
-    if (reuseQuad && (mask & PEAK_PROFILE) != 0)
+    if (reuseQuad && (mask & (PEAK_PROFILE|SLIDER_PROFILE)) != 0)
       prefix += "#define TV_PACKED_GRADE 1\n#define SPATIAL_PRECISION mediump\n";
     if ((mask & AXIS_PEAK) != 0) prefix += "#define TV_AXIS_PEAK 1\n";
+    if ((mask & SLIDER_PROFILE) != 0) prefix += "#define TV_SLIDER_PROFILE 1\n";
     if ((mask & NO_AUTO) != 0) prefix += "#define TV_NO_AUTO 1\n";
     if ((mask & LIGHT_RCAS) != 0) {
       prefix += "#define LIGHT_RCAS 1\n";
@@ -179,7 +190,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     String shader = prefix + fragment(code,type,(mask&64)!=0);
     // Keep all five external fetches in one precision through the cross.
     // Round together at the boundary of the packed finish, not between taps.
-    if (reuseQuad && (mask & PEAK_PROFILE)!=0 && type==GlGenericDrawer.ShaderType.OES)
+    if (reuseQuad && (mask & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && type==GlGenericDrawer.ShaderType.OES)
       shader=shader.replace("uniform samplerExternalOES tex;", "uniform highp samplerExternalOES tex;");
     // Keep explicit symmetric taps for the simple finish. This avoids dynamic
     // derivative branches, including the fallback reads on coarse-derivative GPUs.
@@ -208,7 +219,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
           GlShader program=ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
           route=type+"/"+(nativeGrid?"native":"scaled")+
               ((features&SHARED_CINEMA)!=0?"/cinema":(features&16)!=0?"/grade":"")+
-              ((features&ECONOMY)!=0?"/economy":(features&AXIS_PEAK)!=0?"/peak/axis":
+              ((features&ECONOMY)!=0?"/economy":(features&SLIDER_PROFILE)!=0?"/slider":(features&AXIS_PEAK)!=0?"/peak/axis":
                (features&PEAK_PROFILE)!=0?"/peak":"");
           return program;
         } catch (RuntimeException unsupported) {
@@ -236,8 +247,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
     if(nativeGrid) {
+      desired=sliderMask(desired,values.saturation,values.brightness,values.contrast);
       desired=cleanupMask(tvMask(desired),values.automatic);
-      if ((desired & PEAK_PROFILE)!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
+      if ((desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
     }
     boolean optimized=desired!=mask;
     desired|=labMask;

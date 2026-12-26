@@ -2,6 +2,11 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Imagem em movimento e rajadas de vídeo
+
+- Na Saída direta de TV a 60 Hz com entrada recente, dois quadros capturados com intervalo próximo de um ciclo podem ter chegado ao codec em menos de meio ciclo. Nos modos síncrono e assíncrono, conferir o sucessor já decodificado antes de substituir o anterior. O campo `packed_skips` em `DIRECT_CODEC_QUEUE` é o subconjunto de `superseded` referente às rajadas curtas. Validar os dois modos durante ações simultâneas na TV e verificar se a frequência das intervenções acompanha a sensação de atraso.
+- No Nativo 1080p, os perfis SDR com controle simples de nitidez, sem detalhe amplo e com correções manuais neutras usam a variante `slider` em intensidades parciais. Conferir o retorno ao programa de intensidade máxima e as alterações manuais com o Laboratório automático. O limite de nitidez considera os dois gradientes nas diagonais. Verificar textos finos, contornos em movimento e ruído de cor em cenas claras. As comparações GLES e a estimativa de custo do compilador não confirmam cadência sustentada no aparelho.
+
 ## Entrada, vibração e apresentação na TV
 
 - Em partidas de TV com controle Android no jogador 1, o envio verifica a resposta da fila de eventos da interface enquanto há movimento. Após 150 ms sem resposta e uma sondagem pendente, centraliza só os eixos. Eventos novos têm prioridade. O contador `INPUT_QUEUE/ui_stalls` mede essa intervenção local. A falta de movimento, sozinha, é normal ao segurar o analógico.

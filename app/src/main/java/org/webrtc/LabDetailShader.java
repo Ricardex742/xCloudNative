@@ -65,11 +65,11 @@ final class LabDetailShader {
         // spike. Keep the bright point without increasing its amplitude.
         gain=min(gain,smoothstep(0.,8./255.,span));
         // Preserve hue by limiting a single gain, including on isoluminant edges.
-        // Strong steps get at most four code values of additional contrast.
-        float hard=smoothstep(.12,.30,max(span,2.3*peak));
+        // Limit the boost across medium steps before bright rims form.
+        float hard=clamp(23.*max(across,.44*peak)-1.81,0.,1.);
         // Retain microcontrast on supported mid-frequency texture.
         gain+=.35*max(0.,gain)*(1.-hard);
-        float limit=mix(.068,4./255.,hard);
+        float limit=mix(.058,2.8/255.,hard);
         return d*(amount*min(gain,limit/max(peak,.0001)));
       }
       """;

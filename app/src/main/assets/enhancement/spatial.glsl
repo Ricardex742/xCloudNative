@@ -48,6 +48,8 @@ uniform float simple_sharpness;
 #endif
 #ifdef TV_PEAK_PROFILE
 const float sharpness=1.,tone_amount=1.;
+#elif defined(TV_SLIDER_PROFILE) && defined(TV_FULL_SHARPNESS)
+const float sharpness=1.;
 #else
 uniform float sharpness,saturation,brightness,contrast_adjust;
 #endif
@@ -109,7 +111,11 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float fine=y-.25*(l+r+t+b);
  // Evaluate the seam and cleanup ramps in pairs. Share both differences
  // with the rim limiter instead of recalculating the cross.
- float rim=abs(4.*abs(fine)-across);
+ // Two comparable gradients can be the same diagonal step. Count the
+ // second one only as the slopes converge. Opposite taps still cancel
+ // on a real stroke. Only outward residuals need a wider sharpening limit.
+ float stepHeight=max(across,3.*min(dx,dy)-across);
+ float rim=max(0.,4.*abs(fine)-stepHeight);
  vec2 edge=vec2(span,span-across);
  vec2 gates=clamp(vec2(2.75,11./9.)-vec2(31.875,255./9.)*(edge+vec2(0.,rim)),0.,1.);
  float seam=gates.y*gates.x;
@@ -120,12 +126,10 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float gain=(1.-seam)*(.06+support*(1.58+lab_residual))-.52;
  // Both endpoints are at least -.52. This floor also protects isolated bright points.
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
- // Adjacent to a lone edge the residual equals one quarter of its
- // height. Keep such rims below three codes, give textured areas room.
- // Keep the original slope on moderate detail. Reduce the maximum
- // excursion faster above 20% contrast (wires, fences and bright text).
- vec2 limits=vec2(.206,1.15/255.)+vec2(-.276,.52)*vec2(span,rim);
- float limit=min(limits.y,max(.018,limits.x));
+ // Allow less than one input code on a clean step, with a wider
+ // envelope for supported texture and a ceiling on hard transitions.
+ vec2 limits=vec2(.181,.80/255.)+vec2(-.267,.45)*vec2(span,rim);
+ float limit=min(limits.y,max(2./255.,limits.x));
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
  vec2 cleanupWeights=clamp(vec2(1.392,1.44)-vec2(12.,36.)*edge,0.,1.);
@@ -137,13 +141,13 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
  // exceeds this range and must not be blended with the background.
  vec3 fringe=(c-.25*((w+e)+(n+s)))-fine;
- float quiet=clamp(1.323-21.*peak(fringe),0.,1.);
- float chroma=.67*sharpness;
- // At full sharpness, .67 already exceeds the largest cleanup weight (.65).
+ float quiet=clamp(1.41-24.*peak(fringe),0.,1.);
+ float chroma=.83*sharpness;
+ // At full sharpness, .83 already exceeds the largest cleanup weight (.65).
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)
  chroma=max(chroma,auto_filter*.65*clean);
  #endif
- return c+(shift-fringe*(quiet*chroma));
+ return c+shift-fringe*(quiet*chroma);
 }
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
@@ -501,7 +505,7 @@ void main(){
  result=gradeSdr(result,c,west,east,north,south);
  #endif
  #endif
- #if !defined(TV_PEAK_PROFILE) && !defined(TV_GRADE_ONLY)
+ #if !defined(TV_PEAK_PROFILE) && !defined(TV_SLIDER_PROFILE) && !defined(TV_GRADE_ONLY)
  #ifndef TV_FIXED_FINISH
  if(finish_image)
  #endif

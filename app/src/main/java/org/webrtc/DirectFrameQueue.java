@@ -12,7 +12,16 @@ final class DirectFrameQueue {
 
   static final class Frame {
     long captureNs, ptsUs;
-    long ageNs;
+    long ageNs, queuedNs;
+    long nextCaptureNs, nextQueuedNs;
+
+    // A catch-up burst released upstream can have almost zero codec age.
+    // Compare deltas within each clock, never the two clock origins.
+    boolean packed(long period, long capture, long queued) {
+      if (period <= 0 || captureNs <= 0 || capture <= captureNs || queued < queuedNs) return false;
+      long cadence = capture - captureNs;
+      return cadence >= period * 3 / 4 && cadence <= period * 5 / 4 && queued - queuedNs < period / 2;
+    }
     boolean checkForNewer, hasLater;
   }
 
@@ -22,7 +31,7 @@ final class DirectFrameQueue {
   private int head, count, peak;
   private boolean waitingForInput, stopping;
   private long lastAttemptNs = -1, waitingSinceNs = -1, noSlotSinceNs = -1;
-  private long outputs, totalNs, maxNs, superseded, noInput, evicted, unmatched;
+  private long outputs, totalNs, maxNs, superseded, packedSkips, noInput, evicted, unmatched;
 
   // No wall-clock timeout while the network is quiet. Also catch a codec which
   // stops returning input slots after accepting the first access units.
@@ -75,7 +84,13 @@ final class DirectFrameQueue {
   private void read(int slot, long nowNs, boolean hasLater, Frame frame) {
     frame.ptsUs = pts[slot];
     frame.captureNs = capture[slot];
-    frame.ageNs = nowNs - queued[slot];
+    frame.queuedNs = queued[slot];
+    frame.ageNs = nowNs - frame.queuedNs;
+    if (hasLater) {
+      int next = (slot + 1) % CAPACITY;
+      frame.nextCaptureNs = capture[next];
+      frame.nextQueuedNs = queued[next];
+    }
     frame.hasLater = hasLater;
     frame.checkForNewer = frame.ageNs >= LATE_NS && hasLater;
   }
@@ -106,7 +121,10 @@ final class DirectFrameQueue {
     queued[dst] = queued[src];
   }
 
-  synchronized void superseded() { superseded++; }
+  synchronized void superseded(boolean packed) {
+    superseded++;
+    if (packed) packedSkips++;
+  }
   synchronized void inputTimeout() {
     if (noSlotSinceNs < 0) noSlotSinceNs = lastAttemptNs;
     noInput++;
@@ -139,7 +157,7 @@ final class DirectFrameQueue {
     return "pending=" + count + " peak=" + peak + " outputs=" + outputs
         + " mean_us=" + (outputs == 0 ? "n/d" : totalNs / outputs / 1000)
         + " max_us=" + (outputs == 0 ? "n/d" : maxNs / 1000)
-        + " superseded=" + superseded + " input_timeouts=" + noInput
+        + " superseded=" + superseded + " packed_skips=" + packedSkips + " input_timeouts=" + noInput
         + " evicted=" + evicted + " unmatched=" + unmatched;
   }
 }

@@ -174,6 +174,7 @@ class DirectSurfaceVideoDecoderTest {
     // A single callback turn can contain multiple outputs after the TV stalls.
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
                       order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
+                      expectedPacked: Int? = null, idleTv: Boolean = false,
                       capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
@@ -196,10 +197,8 @@ class DirectSurfaceVideoDecoderTest {
                     MediaFormat.createVideoFormat("video/avc",1920,1080)))
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
-            if (interactive) {
-                target.setTvRefreshRate(60f)
-                target.noteInput()
-            }
+            if (interactive || idleTv) target.setTvRefreshRate(60f)
+            if (interactive) target.noteInput()
             agesMs.forEachIndexed { i, age -> queue.queue(i+1L, capture(i+1), now-age*1_000_000L) }
             fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
             if (async) {
@@ -230,6 +229,8 @@ class DirectSurfaceVideoDecoderTest {
             }
             assertEquals(order, driver.released.map { it.first })
             assertEquals(driver.released.filter { it.second }.map { it.first }, delivered)
+            if (expectedPacked != null) assertTrue(queue.diagnostics(),
+                queue.diagnostics().contains(" packed_skips=$expectedPacked "))
             return delivered
         } finally {
             assertEquals(VideoCodecStatus.OK, decoder.release())
@@ -281,6 +282,37 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(3,4), burst(async, listOf(82,65,48,31)))
             assertEquals(listOf(4), burst(async, listOf(107,90,73,56)))
             assertEquals(listOf(4,6), burst(async, listOf(148,131,114,97,80,63)))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun compressedArrivalsCatchUpWithReadyVideoWithoutWaitingForNetwork() {
+        val period = 16_666_667L
+        for (async in listOf(false,true)) {
+            // Six frames captured over 83ms, submitted to the codec over 10ms.
+            val packed = listOf(14,12,10,8,6,4)
+            assertEquals(listOf(4,6), burst(async,packed,interactive=true,expectedPacked=4) { it*period })
+            assertEquals(listOf(2), burst(async,packed,2,interactive=true) { it*period })
+            assertEquals(listOf(1), burst(async,packed,1,interactive=true,expectedPacked=0) { it*period })
+            assertEquals(listOf(1,2), burst(async,listOf(19,2),interactive=true) { it*period })
+            assertEquals(listOf(1,2), burst(async,listOf(14,12),interactive=true) { it*500_000_000L })
+            assertEquals(listOf(1,2), burst(async,listOf(14,12),interactive=true) { (3-it)*period })
+            assertEquals(listOf(1,2), burst(async,listOf(14,12),interactive=true) { it.toLong() })
+            assertEquals(listOf(1,2), burst(async,listOf(14,12)) { it*period })
+            assertEquals(listOf(1,2), burst(async,listOf(14,12),idleTv=true) { it*period })
+            // The adjacent input is newer but the actual output has an older capture.
+            assertEquals(listOf(1,3), burst(async,listOf(14,12,10),order=listOf(1,3),interactive=true) {
+                if (it == 3) period else (it+1)*period
+            })
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun packedPairsRespectCadenceOutsideTheBurst() {
+        for (async in listOf(false,true)) {
+            val ages = listOf(19,16,3,1)
+            assertEquals(listOf(2,4),burst(async,ages,interactive=true) { it*16_666_667L })
+            assertEquals(listOf(1,2,3,4),burst(async,ages,interactive=true))
         }
     }
 

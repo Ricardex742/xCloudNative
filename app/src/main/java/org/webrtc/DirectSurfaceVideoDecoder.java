@@ -206,13 +206,24 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   }
 
   // The TV may deliver multiple outputs together after preemption. During input
-  // look for a *ready* successor once this picture is more than one refresh late.
+  // look for a *ready* successor after a late decode or a compressed input pair.
   // Outside the interaction window retain the normal 50 ms catch-up policy.
   private boolean lookAhead(DirectFrameQueue.Frame picture) {
     if (picture.checkForNewer) return true;
     long period = target.refreshPeriodNs;
-    if (!picture.hasLater || period == 0 || picture.ageNs < period + 4_000_000L) return false;
+    if (!picture.hasLater || period == 0) return false;
+    if (picture.ageNs < period + 4_000_000L &&
+        !picture.packed(period, picture.nextCaptureNs, picture.nextQueuedNs)) return false;
     return DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs);
+  }
+
+  private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate) {
+    if (candidate.ptsUs <= current.ptsUs) return false;
+    long period = target.refreshPeriodNs;
+    // Keep the existing late-frame policy. For a fresh pair, the codec
+    // may have returned a different successor from the one in the queue.
+    return current.checkForNewer || (period > 0 && (current.ageNs >= period + 4_000_000L ||
+        current.packed(period, candidate.captureNs, candidate.queuedNs)));
   }
 
   private void present(MediaCodec decoder, int index, MediaCodec.BufferInfo info, MediaCodec.BufferInfo next) {
@@ -221,7 +232,6 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       return;
     }
     DirectFrameQueue.Frame current = frame;
-    long pts = info.presentationTimeUs;
     int limit = burstLimit(current);
     for (int skipped = 0; next != null && running && skipped < limit && lookAhead(current); skipped++) {
       int following = decoder.dequeueOutputBuffer(next, 0);
@@ -237,11 +247,10 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         decoder.releaseOutputBuffer(following, false);
         return;
       }
-      boolean newer = next.presentationTimeUs > pts;
+      boolean newer = replaces(current, candidate);
       submit(decoder, index, current, newer);
       current = candidate;
       index = following;
-      pts = next.presentationTimeUs;
       if (!newer) break;
     }
     submit(decoder, index, current, false);
@@ -254,6 +263,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Preserve legitimate codec reordering when capture time advances,
     // is unavailable, or appears to have restarted on a new timeline.
     long period = target.refreshPeriodNs;
+    boolean packed = skip && !picture.checkForNewer && picture.ageNs < period + 4_000_000L;
     if (!skip && period > 0 && picture.ptsUs < submittedPtsUs && picture.captureNs > 0) {
       long backwards = submittedCaptureNs - picture.captureNs;
       if (backwards >= period / 2 && backwards <= 8 * period) skip = true;
@@ -267,7 +277,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (deadline != 0) decoder.releaseOutputBuffer(index, deadline);
     else decoder.releaseOutputBuffer(index, render);
     long after = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
-    if (skip) queue.superseded();
+    if (skip) queue.superseded(packed);
     // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
     if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
       submittedPtsUs = picture.ptsUs;
@@ -338,7 +348,6 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Callback mode forbids dequeueOutputBuffer. If the looper already has work,
     // keep at most one late slot until the end of this burst. No timer or extra pixel copy.
     private int heldIndex = -1, skipped, limit;
-    private long heldPts;
     private DirectFrameQueue.Frame held;
     private boolean flushPosted;
     private final Runnable flush = () -> {
@@ -366,7 +375,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           return;
         }
         if (heldIndex >= 0) {
-          boolean newer = info.presentationTimeUs > heldPts;
+          boolean newer = replaces(held, current);
           finishHeld(decoder, newer);
           if (!newer || ++skipped >= limit) {
             submit(decoder, index, current, false);
@@ -380,7 +389,6 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           if (!flushPosted) flushPosted = handler.post(flush);
           if (flushPosted) {
             heldIndex = index;
-            heldPts = info.presentationTimeUs;
             held = current;
             return;
           }

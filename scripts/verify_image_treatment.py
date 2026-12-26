@@ -343,6 +343,26 @@ def verify_native_tv():
                         actual=draw(phone,{"tex":source,"scene_key":key},23,13,params,matrix=mat)
                         error=max(abs(a-b) for a,b in zip(actual,expected))
                         verify(error<=1,f"Mobile {kind} {mode}/{base} at {amount}% differs by {error}")
+                # Non-maximal presets keep live intensity and scene/cleanup inputs,
+                # including 100% sharpness with the intensity slider at 25%.
+                if base==16:
+                    for tag in ("axis","rotated"):
+                        vert=(folder/f"axis-{mode}.vert").read_text() if tag=="axis" else vertex
+                        adjustable=program((folder/f"slider-{kind}-{mode}-{amount}-{tag}.frag").read_text(),
+                                           vertex=vert)
+                        verify(uniform_location(adjustable,b"tone_amount")>=0,"Lost live tone intensity")
+                        verify(uniform_location(adjustable,b"saturation")<0,"Neutral saturation still active")
+                        rotate=[0.,1.,0.,0.,-1.,0.,0.,0.,0.,0.,1.,0.,1.,0.,0.,1.]
+                        for intensity in (.01,.25,.5,.99):
+                            for mat,key in zip((IDENTITY,flip if tag=="axis" else rotate),keys):
+                                params=dict(finish_image=1,use_scene=1,sharpness=amount/100.,tone_amount=intensity,
+                                            night=float(mode==3),cinema=float(mode-1),auto_filter=.2,lab_residual=.12)
+                                expected=draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
+                                actual=draw(adjustable,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
+                                verify(max(abs(a-b) for a,b in zip(expected,actual))<=1,
+                                       f"TV slider mismatch {mode}/{amount}/{kind}/{tag}/{intensity}")
+                        # The reference program is shared with the following cases.
+                        draw(reference,{"rgb_tex":rgb,"scene_key":key},16,16,params|{"lab_residual":0.})
                 versions=[code]
                 if base==16:
                     versions.append((folder/f"economy-{kind}-{mode}-{amount}.frag").read_text())
@@ -501,6 +521,31 @@ for mode in (1,2,3):
             verify(boundary[0]<=boundary[pos-1]<=boundary[pos]<=boundary[-1],
                    f"Moving block acquired an outline at {mode}/{base}/{pos}")
             verify(line[pos]-line[0]>=13,f"Thin line lost at {mode}/{base}/{pos}")
+
+# The transition on a staircase step can have two opposite-side taps.
+# Compare against *graded* flat fields so the result measures only ringing.
+for mode in (1,2,3):
+    shader=program((folder/f"axis-rgb-{mode}.frag").read_text(), vertex=(folder/f"axis-{mode}.vert").read_text())
+    for start,end in ((48,112),(88,180),(75,220),(174,224)):
+        for direction in (1,-1):
+            for phase in (-1,0,1):
+                tex=gray_fixture(lambda x,y: end if x-8+direction*(y-8)>=phase else start)
+                result=draw(shader,{"tex":tex},16,16,dict(night=float(mode==3),auto_filter=.2,lab_residual=.12))
+                for channel in range(3):
+                    plane=result[channel::4]
+                    lo,hi=sorted((plane[8*16],plane[8*16+15]))
+                    verify(hi-lo>=20 and min(plane)>=lo-2 and max(plane)<=hi+2,
+                           f"Ringing on diagonal step {mode}/{start}/{end}/{direction}/{phase}/{channel}")
+
+light=program((folder/"light-paused-rgb.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+use_program(light)
+uniform2f(uniform_location(light,b"light_params"),1.,.5)
+for step in (32,64,128):
+    for slope in (-1,1):
+        result=draw(light,{"tex":gray_fixture(lambda x,y: 64+step*(x-8+slope*(y-8)>=0))},
+                    16,16,dict(sharpness=1.,simple_sharpness=1.))
+        verify(61<=min(result[::4])<=64 and 64+step<=max(result[::4])<=67+step,
+               f"Light preset outline on {step} code step")
 
 # All SDR profiles meter the cropped source on the GPU before rendering the overlay.
 meter_dir=root/"app/build/reports/treatment-shaders"

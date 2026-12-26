@@ -470,8 +470,9 @@ for variant in (app_rcas,direct_programs["rgb"]["rcas"]):
     # the 60/50/60 change gives a Rec.709 span of 52.848 codes. Derive the
     # expected outward bound independently of the sampled implementation.
     span = (.2126 * 60 + .7152 * 50 + .0722 * 60) / 255
-    t = (span - .12) / (.30 - .12)
-    limit = .068 * 255 + (4 - .068 * 255) * t**2 * (3 - 2*t)
+    # Only one tap differs here, so the gradient equals the full span.
+    hard = max(0., min(1., 23 * span - 1.81))
+    limit = .058 * 255 * (1 - hard) + 2.8 * hard
     for column, direction in [(3, -1), (4, 1)]:
         for channel, ratio in enumerate((1., 5/6, 1.)):
             index = column*4 + channel
@@ -580,6 +581,18 @@ for gray in (42,176):
         assert 0 < out[4*(4*8+4)]-out[0] <= 16, "FSR amplified an isolated error"
         checks+=1
     delete_textures(1,C.byref(source))
+# Slanted steps at maximum TV settings must not gain a second bright rim.
+for direction in (-1,1):
+    for offset in (-1,0,1):
+        data=[v for y in range(16) for x in range(16)
+              for v in (64+32*(x-8+direction*(y-8)>=offset),)*3+(255,)]
+        source=texture(16,16,data)
+        out=draw(compact_programs["rgb"][0],source,16,16,16,16,strength=1.,adaptive=True,
+                 simple_sharpness=1.,profile_amount=1.,lab_residual=.12,source_matrix=identity)
+        row=out[8*64:9*64:4]
+        assert min(out[::4])>=row[0]-2 and max(out[::4])<=row[-1]+2 and row[-1]-row[0]>=28
+        checks+=1
+        delete_textures(1,C.byref(source))
 # Moderate steps in a compressed scene must not grow a second outline at
 # the maximum profile, manual sharpness and integrated TV detail settings.
 for lo in (44,112,164):

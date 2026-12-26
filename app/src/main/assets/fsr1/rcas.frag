@@ -105,7 +105,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  delta*=(1.+lab_residual)*smoothstep(4./255.,9./255.,highTap-lowTap);
  // Restore soft transitions inside the local envelope. Strong edges and
  // shallow codec steps get a narrower outward margin, even at max strength.
- float margin=min(range*.135,(2.+3.5*amount)*(1.-.75*smoothstep(.16,.42,range))/255.);
+ float margin=min(range*.135,(2.+3.5*amount)*(1.-.75*clamp(15.*range-.72,0.,1.))/255.);
  if(mode==1){
   // SGSR-style edge voting on RCAS's existing taps keeps the finish luma-only and single-pass.
   float vote=abs(y-yn)+abs(y-ys)+abs(y-yw)+abs(y-yr);
@@ -136,7 +136,9 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
   float supported=clamp(38.*span-.72,0.,1.);
-  float hard=clamp(9.5*range-.665,0.,1.);
+  // Moderate 4:2:0 steps can already ring at maximum sharpness.
+  // Bound only new extrema; supported contrast inside the range stays live.
+  float hard=clamp(15.*range-.72,0.,1.);
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
   // Both y and the tap mean lie inside the same range.
