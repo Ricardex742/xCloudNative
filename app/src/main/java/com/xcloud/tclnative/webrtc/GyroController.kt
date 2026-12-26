@@ -59,13 +59,18 @@ internal fun controllerMotionNodes(devices: List<InputDevice>, controllerId: Int
 
     return gamepads.filter { controllerId == null || it.id == controllerId }.flatMap { gamepad ->
         // Two identical controllers can have indistinguishable sensor nodes. Keep their inputs separate.
-        val companion = if (gamepads.count { sameModel(gamepad, it) } == 1) sensors.singleOrNull {
-            it.vendorId == gamepad.vendorId && it.productId == gamepad.productId &&
-                listOf("", " Motion Sensor", " Motion Sensors", " IMU", " Accelerometer", " Gyroscope", " Sensor", " Sensors").any { suffix ->
-                    it.name.equals(gamepad.name + suffix, ignoreCase = true)
-                }
-        } else null
-        listOfNotNull(gamepad, companion)
+        if (gamepads.count { sameModel(gamepad, it) } != 1) return@flatMap listOf(gamepad)
+        val names = listOf("Motion Sensor", "Motion Sensors", "IMU", "Accelerometer", "Gyroscope", "Sensor", "Sensors")
+        val companions = sensors.filter { node ->
+            node.vendorId == gamepad.vendorId && node.productId == gamepad.productId &&
+                (node.name.equals(gamepad.name, ignoreCase = true) || names.any { suffix ->
+                    node.name.equals("${gamepad.name} $suffix", ignoreCase = true) ||
+                        node.name.equals("${gamepad.name} ($suffix)", ignoreCase = true)
+                })
+        }
+        // A controller may expose acceleration and rotation on distinct nodes.
+        // Discard indistinguishable duplicates instead of picking the first by enumeration order.
+        listOf(gamepad) + companions.filter { node -> companions.count { sameModel(node, it) } == 1 }
     }
 }
 

@@ -186,6 +186,15 @@ class VirtualGyroTest {
             val pad = device(11,name,InputDevice.SOURCE_JOYSTICK)
             val sensor = device(12,"$name Accelerometer",InputDevice.SOURCE_SENSOR)
             val other = device(13,name,InputDevice.SOURCE_GAMEPAD)
+            val rotation = device(14,"$name Gyroscope",InputDevice.SOURCE_SENSOR)
+            assertEquals(listOf(pad,sensor,rotation),controllerMotionNodes(listOf(sensor,pad,rotation),11))
+            val duplicate = device(15,"$name Gyroscope",InputDevice.SOURCE_SENSOR)
+            assertEquals(listOf(pad,sensor),controllerMotionNodes(listOf(sensor,pad,rotation,duplicate),11))
+            for (suffix in listOf(" (IMU)", " Motion Sensors", " IMU")) {
+                val imu = device(16,name + suffix,InputDevice.SOURCE_SENSOR)
+                assertEquals(listOf(pad,imu),controllerMotionNodes(listOf(imu,pad),11))
+                assertEquals(listOf(pad),controllerMotionNodes(listOf(pad,other,imu),11))
+            }
             assertEquals(listOf(pad,sensor),controllerMotionNodes(listOf(sensor,pad),11))
             assertEquals(listOf(pad),controllerMotionNodes(listOf(pad,other,sensor),11))
             assertTrue(controllerMotionNodes(listOf(pad,sensor),13).isEmpty())
@@ -210,7 +219,7 @@ class VirtualGyroTest {
             devices.put(id,it)
         }
         input(3,"Generic",InputDevice.SOURCE_GAMEPAD)
-        val node = input(6,"Generic IMU",InputDevice.SOURCE_SENSOR)
+        val node = input(6,"Generic (IMU)",InputDevice.SOURCE_SENSOR)
         val sensors = ctx.getSystemService(SensorManager::class.java)
         val accel = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)
         shadowOf(sensors).addSensor(accel)
