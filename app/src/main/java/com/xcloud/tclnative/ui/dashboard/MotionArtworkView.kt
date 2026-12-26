@@ -30,7 +30,7 @@ internal class MotionArtworkView(context: Context): ImageView(context) {
             framePending=false
             if(!visibleForMotion()) { refreshMotion();return }
             val interval=step ?: return
-            val now=SystemClock.uptimeMillis();phase=(phase+(now-last).coerceIn(0L,500L)/16000f)%1f;last=now
+            val now=SystemClock.uptimeMillis();phase=(phase+(now-last).coerceIn(0L,500L)/((drawable as? MotionWallpaperArt)?.cycleMillis ?: 16000f))%1f;last=now
             (drawable as? MotionWallpaperArt)?.let { it.phase=phase;it.invalidateSelf() };ticks++;invalidate()
             framePending=postDelayed(this,interval)
         }
@@ -58,8 +58,8 @@ internal class MotionArtworkView(context: Context): ImageView(context) {
         val animations=if(Build.VERSION.SDK_INT>=26) ValueAnimator.areAnimatorsEnabled()
             else Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0
         val motion=AppearanceSettingsStore(context).motion()
-        art.animationEnabled=BackgroundMotionPolicy.interval(motion,ConsoleScene.XBOX_SERIES,low,false,power,animations,true,art is RecreatedWallpaperArt)!=null
-        step=BackgroundMotionPolicy.interval(motion,ConsoleScene.XBOX_SERIES,low,false,power,animations,visibleForMotion(),art is RecreatedWallpaperArt)
+        art.animationEnabled=BackgroundMotionPolicy.interval(motion,ConsoleScene.XBOX_SERIES,low,false,power,animations,true,art is RecreatedWallpaperArt || art is DynamicWallpaperArt)!=null
+        step=BackgroundMotionPolicy.interval(motion,ConsoleScene.XBOX_SERIES,low,false,power,animations,visibleForMotion(),art is RecreatedWallpaperArt || art is DynamicWallpaperArt)
         if(motion==BackgroundMotion.OFF) { phase=0f;art.phase=0f;invalidate() }
         step?.let { last=SystemClock.uptimeMillis();framePending=postDelayed(tick,it) }
     }

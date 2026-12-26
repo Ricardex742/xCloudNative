@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Mode Xbox 360/XInput facultatif, désactivé au démarrage. Autorisez le récepteur avec la télécommande ou l’écran tactile."</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"Sur TV en sortie directe, ouvrez le menu en jeu et maintenez Y pendant 1 seconde. Relâchez pour exporter le diagnostic."</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"Arrière-plans importés"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"Importer un dossier"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"Importer un ZIP"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Importation des arrière-plans…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Sélecteur de fichiers indisponible sur cet appareil."</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Vérifiez le paquet, l’espace libre et la limite de 16 arrière-plans."</string>
 </resources>

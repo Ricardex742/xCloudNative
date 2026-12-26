@@ -43,16 +43,16 @@ final class DirectDisplayClock {
     return inputNs != 0 && now >= inputNs && now - inputNs <= INPUT_WINDOW_NS;
   }
 
-  // Some TV codecs report render times two or three refreshes downstream.
+  // Some TV codecs report render times one to three refreshes downstream.
   // A fixed whole-cycle offset preserves the phase. Infer it only from a
   // coherent run of unshifted matches. Never subtract it from diagnostics.
   private long pipelineFloor = Long.MAX_VALUE, pipelineOffset;
-  private int pipelineSamples;
+  private int pipelineSamples, deepMatches;
   private long lastPipelineAdjustment;
   private static final long BUTTON_WINDOW_NS = 100_000_000L;
 
   private void clearPipeline() {
-    pipelineSamples = 0;
+    pipelineSamples = deepMatches = 0;
     pipelineOffset = 0;
     pipelineFloor = Long.MAX_VALUE;
   }
@@ -63,7 +63,8 @@ final class DirectDisplayClock {
     // using the requested delay as evidence of a deeper pipeline.
     if (shifted && coherent && pipelineOffset != 0 && elapsed >= pipelineOffset &&
         elapsed - pipelineOffset <= period + MAX_LEAD_NS) return pipelineOffset;
-    if (!coherent || elapsed < 2 * period || elapsed >= 4 * period) {
+    if (!coherent || elapsed < period - TOLERANCE_NS / 8 || elapsed >= 4 * period ||
+        (pipelineOffset >= 2 * period && elapsed < pipelineOffset - TOLERANCE_NS / 8)) {
       if (pipelineOffset != 0) resetPhase();
       clearPipeline();
       return 0;
@@ -71,7 +72,11 @@ final class DirectDisplayClock {
     if (!shifted) {
       pipelineFloor = Math.min(pipelineFloor, elapsed);
       if (pipelineSamples < 24) pipelineSamples++;
-      long offset = pipelineSamples < 24 ? 0 : pipelineFloor / period * period;
+      // Near a latch deadline a normal pipeline can also exceed one
+      // refresh. Require repeated evidence beyond the entire latch window,
+      // either from the visible picture or the preceding replaced one.
+      if (elapsed > period + MAX_LEAD_NS && deepMatches < 12) deepMatches++;
+      long offset = pipelineSamples < 24 || deepMatches < 12 ? 0 : (pipelineFloor + TOLERANCE_NS / 8) / period * period;
       if (offset != pipelineOffset) {
         resetPhase();
         pipelineOffset = offset;
@@ -265,8 +270,15 @@ final class DirectDisplayClock {
       long cycles = period > 0 ? (dt + period / 2) / period : 0;
       boolean coherent = period > 0 && period == lastPeriod && cycles >= 1 && cycles <= 4 &&
           Math.abs(dt - cycles * period) <= TOLERANCE_NS;
+      if (coherent && intervening == 1 && !scheduled[i] && elapsed >= period &&
+          elapsed <= period + MAX_LEAD_NS && deepMatches < 12) {
+        int before = (int) ((seq - 1) % SLOTS);
+        long span = rendered - releases[before];
+        if (!scheduled[before] && span > period + MAX_LEAD_NS && span <= 2 * period)
+          deepMatches++;
+      }
       long offset = pipeline(elapsed, period, scheduled[i], coherent);
-      long phaseDelay = elapsed - offset;
+      long phaseDelay = Math.max(0, elapsed - offset);
       if (seq / 60 != lastSeen / 60) {
         previousLatch = latch;
         latch = 0;

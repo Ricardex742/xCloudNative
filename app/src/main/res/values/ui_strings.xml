@@ -1751,4 +1751,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Modo opcional para Xbox 360/XInput. Começa desativado ao abrir o app. Autorize o receptor usando o controle remoto ou o toque."</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"Na TV com Saída direta, abra o menu da partida e segure Y por 1 segundo. Solte para exportar o diagnóstico."</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"Fundos importados"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"Importar pasta"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"Importar ZIP"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Importando fundos…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Seletor de arquivos indisponível neste dispositivo."</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Verifique o pacote, o espaço livre e o limite de 16 fundos."</string>
 </resources>

@@ -42,6 +42,7 @@ internal class ConsoleThemeBackdrop(context: Context): View(context) {
     private val wallpaperLoader=lazy { PosterLoader(context,wallpaperScope) }
     private val wallpaperTarget=FixedArtworkView(context)
     private var wallpaper: SeriesWallpaper?=null
+    private var dynamicLoad: Job?=null
     private var wallpaperArt: MotionWallpaperArt?=null
     private var galleryBitmap: Bitmap?=null
     private var wallpaperRefreshPending=false
@@ -78,7 +79,7 @@ internal class ConsoleThemeBackdrop(context: Context): View(context) {
             if(!canPresent()) { refreshScheduling();return }
             val step=interval ?: return
             val now=SystemClock.uptimeMillis()
-            phase=(phase+(now-lastTick).coerceIn(0L,500L)/16000f)%1f;lastTick=now
+            phase=(phase+(now-lastTick).coerceIn(0L,500L)/(wallpaperArt?.cycleMillis ?: 16000f))%1f;lastTick=now
             renderedTicks++;invalidate()
             framePending=postDelayed(this,step)
         }
@@ -162,7 +163,7 @@ internal class ConsoleThemeBackdrop(context: Context): View(context) {
         wallpaperArt?.animationEnabled=BackgroundMotionPolicy.interval(mode,DashboardTheme.palette.theme.scene,
             lowRam,width.toLong()*height>2560L*1440L,powerSave,animations,true,true)!=null
         val next=BackgroundMotionPolicy.interval(mode,DashboardTheme.palette.theme.scene,
-            lowRam,width.toLong()*height>2560L*1440L,powerSave,animations,canPresent(),wallpaper?.recreation!=null || DashboardTheme.palette.theme.scene==ConsoleScene.XBOX_ORIGINAL)
+            lowRam,width.toLong()*height>2560L*1440L,powerSave,animations,canPresent(),wallpaper?.recreation!=null || wallpaper?.imported==true || DashboardTheme.palette.theme.scene==ConsoleScene.XBOX_ORIGINAL)
         if(next==interval && framePending) return
         stop();interval=next
         if(mode==BackgroundMotion.OFF) { phase=0f;invalidate() }
@@ -179,12 +180,24 @@ internal class ConsoleThemeBackdrop(context: Context): View(context) {
         val active=visible && DashboardTheme.palette.theme.scene==ConsoleScene.XBOX_SERIES
         val next=if(active) series.resolve(System.currentTimeMillis(),opening) else null
         if(next==null) {
+            dynamicLoad?.cancel();dynamicLoad=null
             if(wallpaperLoader.isInitialized()) wallpaperLoader.value.cancel(wallpaperTarget)
             galleryBitmap=null;wallpaper=null;wallpaperArt=null;invalidate();return
         }
         if(wallpaper?.id!=next.id || wallpaper?.artUrl!=next.artUrl) {
             if(wallpaperLoader.isInitialized()) wallpaperLoader.value.cancel(wallpaperTarget)
-            galleryBitmap=null;wallpaper=next;wallpaperArt=MotionWallpaperArt.create(next)
+            dynamicLoad?.cancel()
+            galleryBitmap=null;wallpaper=next
+            wallpaperArt=if(next.imported) null else MotionWallpaperArt.create(next)
+            if(next.imported) dynamicLoad=wallpaperScope.launch {
+                val art=DynamicWallpaperArt.load(context,next,false)
+                if(!closed && wallpaper?.id==next.id) {
+                    phase=0f
+                    wallpaperArt=art ?: MotionWallpaperArt.create(SeriesWallpaper.builtIns.first())
+                    refreshScheduling()
+                    invalidate()
+                }
+            }
         }
         wallpaperArt?.setBounds(0,0,width,height)
         if(next.artUrl!=null) {

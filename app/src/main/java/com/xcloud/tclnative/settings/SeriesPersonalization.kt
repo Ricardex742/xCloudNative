@@ -14,7 +14,7 @@ enum class WallpaperShuffle(private val source: String,val periodMs: Long=0) {
     val label get()=UiText.text(source)
 }
 enum class WallpaperCategory(private val source: String) {
-    ALL("Todos os fundos"), OFFICIAL("Oficiais Xbox"), RECREATIONS("Recriações"), XBOX("Do aplicativo"), ABSTRACT("Abstratos"), GAMES("Jogos"), FAVORITES("Favoritos");
+    ALL("Todos os fundos"), OFFICIAL("Oficiais Xbox"), RECREATIONS("Recriações"), XBOX("Do aplicativo"), ABSTRACT("Abstratos"), GAMES("Jogos"), FAVORITES("Favoritos"), IMPORTED("Fundos importados");
     val label get()=UiText.text(source)
 }
 enum class WallpaperStyle { FLOW, HORIZON, AURORA, ORBIT, SUNSET, PLATINUM }
@@ -23,12 +23,13 @@ enum class WallpaperStyle { FLOW, HORIZON, AURORA, ORBIT, SUNSET, PLATINUM }
 data class SeriesWallpaper(val id: String,val name: String,val style: WallpaperStyle=WallpaperStyle.FLOW,
                            val artUrl: String?=null,val category: WallpaperCategory=WallpaperCategory.ABSTRACT,
                            val previewUrl: String?=null) {
+    val imported get()=category==WallpaperCategory.IMPORTED
     val official get()=category==WallpaperCategory.OFFICIAL && id.startsWith("official:")
     // Wallpaper metadata is immutable. Validation/palette selection must never run on each animation frame.
     val recreation by lazy(LazyThreadSafetyMode.PUBLICATION) {
         RecreatedXboxBackgrounds.find(id) ?: RecreatedXboxBackgrounds.artworkDesign(this)
     }
-    val label get()=if(recreation!=null) UiText.text("Recriação • {0}",UiText.nested(name)) else if(artUrl==null) UiText.text(name) else name
+    val label get()=if(imported) name else if(recreation!=null) UiText.text("Recriação • {0}",UiText.nested(name)) else if(artUrl==null) UiText.text(name) else name
     fun json(): String=JSONObject().put("id",id).put("name",name).put("style",style.name)
         .put("url",artUrl).put("category",category.name).put("preview",previewUrl).toString()
     companion object {
@@ -43,7 +44,10 @@ data class SeriesWallpaper(val id: String,val name: String,val style: WallpaperS
             val o=JSONObject(raw ?: "")
             val id=o.getString("id");val name=o.getString("name")
             val builtIn=builtIns.firstOrNull { it.id==id }
-            if(builtIn!=null) builtIn else if(id.startsWith("recreation-art:")) {
+            if(builtIn!=null) builtIn
+            else if(DynamicWallpaper.validId(id) && name.isNotBlank() && name.length<=100)
+                SeriesWallpaper(id,name,category=WallpaperCategory.IMPORTED)
+            else if(id.startsWith("recreation-art:")) {
                 val candidate=SeriesWallpaper(id,name,artUrl=o.optString("url"),category=WallpaperCategory.RECREATIONS,
                     previewUrl=o.optString("preview").takeIf { it.isNotBlank() })
                 val original=RecreatedXboxBackgrounds.originalArtwork(candidate)
@@ -77,6 +81,28 @@ class SeriesPersonalizationStore(context: Context) {
     fun save(value: SeriesPreferences) { prefs.edit().putBoolean("series_gallery",value.gallery).putString("series_guide",value.guide.name)
         .putBoolean("series_library_grid",value.libraryGrid).putBoolean("series_badge_pass",value.gamePassBadge)
         .putBoolean("series_badge_xs",value.seriesBadge).apply() }
+    internal fun imported()=decode(prefs.getStringSet("series_imports",emptySet()).orEmpty(),DynamicWallpaper.MAX_COUNT)
+        .filter { it.imported }
+    internal fun saveImports(items: List<SeriesWallpaper>) {
+        check(prefs.edit().putStringSet("series_imports",items.map { it.json() }.toSet()).commit())
+    }
+    internal fun removeImport(entry: SeriesWallpaper) {
+        require(entry.imported)
+        val editor=prefs.edit()
+        for(key in listOf("series_imports","series_wallpaper_favorites","series_shuffle_items")) {
+            val items=prefs.getStringSet(key,emptySet()).orEmpty()
+            editor.putStringSet(key,items.filterNot { SeriesWallpaper.parse(it)?.id==entry.id }.toSet())
+        }
+        val left=pool().filterNot { it.id==entry.id }
+        if(selected().id==entry.id) editor.remove("series_wallpaper")
+        if(shuffle()!=WallpaperShuffle.OFF && left.size<2 && pool().any { it.id==entry.id }) {
+            editor.putString("series_shuffle",WallpaperShuffle.OFF.name)
+            left.firstOrNull()?.let { editor.putString("series_wallpaper",it.json()) }
+        }
+        if(SeriesWallpaper.parse(prefs.getString("series_rotation_item",null))?.id==entry.id)
+            editor.remove("series_rotation_item").remove("series_rotation_slot").remove("series_rotation_time")
+        check(editor.commit())
+    }
     fun selected()=SeriesWallpaper.parse(prefs.getString("series_wallpaper",null)) ?: SeriesWallpaper.builtIns.first()
     fun select(value: SeriesWallpaper) {
         prefs.edit().putBoolean("series_gallery",true).putString("series_wallpaper",value.json())

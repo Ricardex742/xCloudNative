@@ -11,6 +11,7 @@ internal class SeriesPersonalizationPanel(private val context: Context,
         val value=store.read()
         return settingsMenu(context,UiText.text("Personalizar Series X|S"),ConsoleGlyph.PALETTE,listOf(
             ConsoleAction(UiText.text("Galeria de fundos")) { gallery() },
+            ConsoleAction(WallpaperCategory.IMPORTED.label) { imports() },
             ConsoleAction(UiText.text("Fundo: {0}",UiText.nested(if(!value.gallery) UiText.text("Arte do jogo selecionado")
                 else if(store.shuffle()!=WallpaperShuffle.OFF) store.category().label else store.selected().label))) { chooseSource() },
             ConsoleAction(UiText.text("Troca automática: {0}",UiText.nested(if(value.gallery) store.shuffle().label else WallpaperShuffle.OFF.label))) { chooseShuffle() },
@@ -20,6 +21,33 @@ internal class SeriesPersonalizationPanel(private val context: Context,
         ),back=back)
     }
     fun gallery(): ConsoleDialog = SeriesWallpaperGallery(context,backgrounds(),back={ show() }).show()
+    private fun imports() {
+        val picker=(context as? com.xcloud.tclnative.ui.MainActivity)?.wallpaperDocuments ?: return
+        fun pick(tree: Boolean) = picker.pick(tree) { item ->
+            if(item==null) imports()
+            else SeriesWallpaperGallery(context,backgrounds(),initialImport=item,back={ imports() }).show()
+        }
+        val items=store.imported()
+        val rows=mutableListOf(
+            ConsoleAction(UiText.text("Importar pasta")) { pick(true) },
+            ConsoleAction(UiText.text("Importar ZIP")) { pick(false) })
+        if(items.isNotEmpty()) {
+            rows.add(ConsoleAction(UiText.text("Galeria de fundos")) {
+                SeriesWallpaperGallery(context,backgrounds(),initialImport=items.first(),back={ imports() }).show()
+            })
+            rows.add(ConsoleAction(UiText.text("Remover")) {
+                settingsMenu(context,UiText.text("Remover"),ConsoleGlyph.IMAGE,items.map { item ->
+                    ConsoleAction(item.name) {
+                        settingsMenu(context,item.name,ConsoleGlyph.IMAGE,listOf(
+                            ConsoleAction(UiText.text("Cancelar")) { imports() },
+                            ConsoleAction(UiText.text("Remover")) { picker.remove(item) { imports() } }
+                        ),back=::imports)
+                    }
+                },back=::imports)
+            })
+        }
+        settingsMenu(context,WallpaperCategory.IMPORTED.label,ConsoleGlyph.IMAGE,rows,back=::show)
+    }
     private fun choices(title: String,entries: List<Pair<String,Boolean>>,choose: (Int) -> Unit)=settingsPanel(context,title,ConsoleGlyph.PALETTE).apply {
         entries.forEachIndexed { i,(label,selected) ->
             val row=addMenuItem(UiText.text("{0}  {1}",UiText.nested(if(selected) "✓" else "○"),UiText.nested(label))) { choose(i) }
@@ -59,7 +87,7 @@ internal class SeriesPersonalizationPanel(private val context: Context,
     private fun chooseCollection(mode: WallpaperShuffle): ConsoleDialog {
         val official=OfficialXboxWallpapers.read(context)
         val animated=official.mapNotNull { RecreatedXboxBackgrounds.animatedArtwork(it) }
-        val all=(SeriesWallpaper.builtIns+RecreatedXboxBackgrounds.wallpapers(context)+animated+official+backgrounds()+store.favorites()).distinctBy { it.id }
+        val all=(SeriesWallpaper.builtIns+RecreatedXboxBackgrounds.wallpapers(context)+animated+official+backgrounds()+store.imported()+store.favorites()).distinctBy { it.id }
         return settingsPanel(context,UiText.text("Coleção para troca automática"),ConsoleGlyph.IMAGE).apply {
             body.addView(text(UiText.text("Escolha uma coleção com pelo menos dois fundos. A troca pausa durante a partida e é atualizada ao voltar ao menu."),19,color=DashboardTheme.muted))
             WallpaperCategory.entries.forEach { category ->

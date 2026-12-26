@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"選用的 Xbox 360/XInput 模式，應用程式啟動時預設關閉。請使用遙控器或觸控螢幕授權接收器。"</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"在電視上使用直接輸出時，開啟遊戲選單並按住 Y 鍵 1 秒，放開即可匯出診斷資訊。"</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"已匯入的背景"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"匯入資料夾"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"匯入 ZIP"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"正在匯入背景…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"此裝置無法選取檔案。"</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"請檢查套件和可用空間。最多可匯入 16 個背景。"</string>
 </resources>

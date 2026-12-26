@@ -2,6 +2,11 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Fundos importados do Series X|S
+
+- A galeria usa o seletor de documentos para copiar uma pasta ou ZIP para o armazenamento privado local. Apenas o arquivo binário DynamicConfig e as camadas PNG referenciadas são necessárias. São aceitos deslocamento, sequências de sprites e repetição de textura em tela base de 1920 × 1080. Testar os provedores de arquivos da TV, a ordem das camadas e a volta da partida em aparelho físico.
+- A prévia usa o mesmo relógio do painel e respeita a preferência de movimento. As miniaturas são estáticas. A remoção deve limpar seleção, favoritos e rotação sem alterar a pasta de origem.
+
 ## Estado dos recursos e pré-release
 
 - Use `FeatureStatus` nos rótulos localizados sem mudar chaves, valores salvos ou negociação. A geração 30 → 60 é uma opção normal, 30 → 45 está em avaliação e 60 → 90/120 continua experimental. A Saída direta e o decoder assíncrono exigem nova validação de menu e cadência em TV física.
@@ -15,7 +20,11 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - Na otimização para controle físico de TV sem toque negociado, dimensões da tela anunciadas pelo servidor não devem ativar o caminho de toque. Mudanças de estado continuam antecipando o envio. Testar combinações, gatilhos e retorno ao neutro com o canal ocupado e livre.
 - Nos dois modos da Saída direta em TV, o menu cobre a camada de vídeo enquanto estiver aberto. Segurar Y por um segundo e soltar dentro do menu permite exportar um diagnóstico em andamento. Validar a composição física, o retorno da imagem e a exportação no aparelho. A confirmação de desenho pelo Android não comprova visibilidade no painel.
 
+- Conferir nos dois modos se o vídeo rejeita um quadro atrasado quando o horário da captura e a ordem de envio ao codec confirmam a inversão. Preservar reordenação com captura crescente e mudança de linha do tempo.
+
 ## Tratamento de imagem e apresentação na TV
+
+- Em 1080p, verificar halos nas bordas fortes, contraste de detalhes médios e preservação da cor nas luzes saturadas. Comparações de pixels e custo estimado do shader não medem a taxa sustentada no televisor.
 
 - No acabamento espacial, comparar os dois lados de cada eixo antes de proteger traços finos. Uma transição entre superfícies largas recebe a mesma curva de cor até a borda. No FSR da TV, limitar o ganho também em degraus de contraste médio. Validar com movimento, legendas e retículas em ambos os sentidos, com o Laboratório automático e a nitidez máxima.
 
@@ -31,7 +40,7 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - Na Saída direta, uma fase incoerente do relógio exige cautela por mais 15 ciclos. Para iniciar uma sequência de ajustes, verificar se a liberação anterior perdeu o ciclo anterior mesmo com a margem confirmada pelo codec e a tolerância das notificações. Os testes cobrem deriva lenta e alternância persistente. Na TV com decodificação assíncrona solicitada, a janela opaca cobre a tela e centraliza o painel. Deslocar a camada de vídeo para fora da tela enquanto o menu estiver aberto e restaurar sua posição ao fechar, sem desvincular o codec. No síncrono, a janela continua limitada ao painel. Os testes locais verificam o tamanho e o foco da janela, o registro das marcações e a leitura dos intervalos após salvar. Conferir no aparelho o primeiro desenho em ambos os modos e a resposta ao controle durante a correção de cadência.
 
 - Na Saída direta em TV, priorizar a saída do codec nos dois modos. Com comando recente, descartar saída atrasada apenas após confirmar outra imagem mais nova já decodificada. Nenhuma espera adicional por uma imagem futura. Validar as sequências com analógicos, gatilhos, saltos e deslizes.
-- Se os tempos de apresentação tiverem um deslocamento coerente de dois a três ciclos, estimar a fase com pelo menos 24 amostras sem ajuste. Manter as durações brutas no relatório. Exigir colisões recorrentes e limitar as correções nessa situação a uma em 24 ciclos. Nessa mesma situação, após transição de botão ou gatilho, priorizar a apresentação imediata por 100 ms. Conferir cadência e latência na TV física.
+- Se os tempos de apresentação tiverem um deslocamento coerente de um a três ciclos, estimar a fase com pelo menos 24 amostras sem ajuste. Distinguir um ciclo extra de uma entrega no limite do compositor e preservar as durações brutas no relatório. Exigir colisões recorrentes e limitar as correções nessa situação a uma em 24 ciclos. Nessa mesma situação, após transição de botão ou gatilho, priorizar a apresentação imediata por 100 ms. Conferir cadência e latência na TV física.
 
 ## Latência dos comandos em TV
 

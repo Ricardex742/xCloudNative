@@ -105,7 +105,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  delta*=(1.+lab_residual)*smoothstep(4./255.,9./255.,highTap-lowTap);
  // Restore soft transitions inside the local envelope. Strong edges and
  // shallow codec steps get a narrower outward margin, even at max strength.
- float margin=min(range*.15,(2.+4.*amount)*(1.-.67*smoothstep(.16,.42,range))/255.);
+ float margin=min(range*.135,(2.+3.5*amount)*(1.-.75*smoothstep(.16,.42,range))/255.);
  if(mode==1){
   // SGSR-style edge voting on RCAS's existing taps keeps the finish luma-only and single-pass.
   float vote=abs(y-yn)+abs(y-ys)+abs(y-yw)+abs(y-yr);
@@ -148,7 +148,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // Protect strong isolated strokes from the negative gain on quiet areas.
   float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
   float gain=mix(extra,manual*(3.1*supported-.45),manual_weight);
-  float margin=min(.22*range,(2.+9.*adaptive_amount)*(1.-.94*hard)/255.);
+  float margin=min(.19*range,(1.75+8.25*adaptive_amount)*(1.-.945*hard)/255.);
   float shift=clamp(dy*max(gain,min(10.*abs(dy)-1.21,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));

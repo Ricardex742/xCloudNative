@@ -84,7 +84,7 @@ class DirectDisplayClockTest {
 
     @Test fun recentButtonEdgesBypassDownstreamCorrectionsAndKeepTheFastPath() {
         assertEquals(exercise(inputAge = 0L), exercise(inputAge = 0L, buttonAge = 0L))
-        for (extra in listOf(2, 3)) {
+        for (extra in listOf(1, 2, 3)) {
             for (ageNs in listOf(0L, 50_000_000L, 100_000_000L))
                 assertEquals(300 to 0, exercise(pipeline = extra, inputAge = 0L, buttonAge = ageNs))
             assertTrue(exercise(pipeline = extra, inputAge = 0L, buttonAge = 100_000_001L).second > 0)
@@ -92,7 +92,7 @@ class DirectDisplayClockTest {
     }
 
     @Test fun downstreamRefreshOffsetPreservesRawDurationsAndDoesNotChainDuringInput() {
-        for (extra in listOf(2,3)) {
+        for (extra in listOf(1,2,3)) {
             val shifts = mutableListOf<Int>()
             val (conflicts, count) = exercise(pipeline = extra, inputAge = 0L, delay = 1, adjustments = shifts)
             assertTrue("conflicts=$conflicts count=$count", count in 15..25)

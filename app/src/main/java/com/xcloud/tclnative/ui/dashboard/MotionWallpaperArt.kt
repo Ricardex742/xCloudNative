@@ -5,6 +5,7 @@ import android.graphics.*
 import com.xcloud.tclnative.settings.SeriesWallpaper
 
 internal abstract class MotionWallpaperArt: Drawable() {
+    open val cycleMillis=16000f
     abstract var phase: Float
     var lowDetail=false
     var hasArtwork=false

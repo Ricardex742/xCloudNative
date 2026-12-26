@@ -173,7 +173,8 @@ class DirectSurfaceVideoDecoderTest {
 
     // A single callback turn can contain multiple outputs after the TV stalls.
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
-                      order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false): List<Int> {
+                      order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
+                      capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
         val target = DirectVideoTarget(surface, async, object : DirectVideoTarget.Listener {
@@ -187,7 +188,7 @@ class DirectSurfaceVideoDecoderTest {
         val decoder = DirectSurfaceVideoDecoder("OMX.test.avc", target, null)
         val delivered = mutableListOf<Int>()
         try {
-            decoder.initDecode(VideoDecoder.Settings(2, 1920, 1080)) { video, _, _ -> delivered += video.timestampNs.toInt() }
+            decoder.initDecode(VideoDecoder.Settings(2, 1920, 1080)) { video, _, _ -> delivered += agesMs.indices.first { capture(it+1)==video.timestampNs } + 1 }
             ReflectionHelpers.setField(decoder, "codec", codec)
             ReflectionHelpers.setField(decoder, "running", true)
             ReflectionHelpers.callInstanceMethod<Unit>(decoder, "formatChanged",
@@ -199,7 +200,7 @@ class DirectSurfaceVideoDecoderTest {
                 target.setTvRefreshRate(60f)
                 target.noteInput()
             }
-            agesMs.forEachIndexed { i, age -> queue.queue(i+1L, i+1L, now-age*1_000_000L) }
+            agesMs.forEachIndexed { i, age -> queue.queue(i+1L, capture(i+1), now-age*1_000_000L) }
             fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
             if (async) {
                 val constructor = decoder.javaClass.declaredClasses.single { it.simpleName == "AsyncOutput" }
@@ -244,6 +245,18 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(1), burst(async, listOf(45,28,11), 1, interactive = true))
             assertEquals(listOf(1,2), burst(async, listOf(19,2), interactive = true))
             assertEquals(listOf(2,1), burst(async, listOf(45,28,11), order = listOf(2,1), interactive = true))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun tvBurstsRejectOnlyConfirmedCaptureInversions() {
+        for (async in listOf(false,true)) {
+            val order=listOf(2,1,3)
+            assertEquals(listOf(2,3), burst(async,listOf(45,28,11),order=order,interactive=true) { it*16_666_667L })
+            assertEquals(order, burst(async,listOf(45,28,11),order=order,interactive=true) {
+                (order.indexOf(it)+1)*16_666_667L
+            })
+            assertEquals(order, burst(async,listOf(45,28,11),order=order,interactive=true) { it*500_000_000L })
         }
     }
 

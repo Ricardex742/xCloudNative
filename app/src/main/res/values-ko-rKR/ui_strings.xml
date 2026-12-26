@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"선택 가능한 Xbox 360/XInput 모드입니다. 시작 시 꺼져 있습니다. 리모컨이나 터치로 수신기를 승인하세요."</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"TV에서 직접 출력 사용 시 게임 메뉴를 열고 Y를 1초간 길게 눌렀다가 놓으면 진단 정보를 내보냅니다."</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"가져온 배경"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"폴더 가져오기"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"ZIP 가져오기"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"배경 가져오는 중…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"이 기기에서는 파일을 선택할 수 없습니다."</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"패키지와 저장 공간을 확인하세요. 배경은 최대 16개입니다."</string>
 </resources>

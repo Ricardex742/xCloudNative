@@ -36,6 +36,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private volatile boolean running;
   private volatile boolean failed;
   private long lastCodecPtsUs;
+  // Output thread only. Both clocks must agree before rejecting stale video.
+  private long submittedPtsUs, submittedCaptureNs;
   private int initialWidth, initialHeight;
   private SurfaceFrame dimensions;
 
@@ -59,7 +61,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (encodedWidth > 0) initialWidth = encodedWidth;
     if (encodedHeight > 0) initialHeight = encodedHeight;
     dimensions = new SurfaceFrame(initialWidth, initialHeight);
-    lastCodecPtsUs = 0;
+    lastCodecPtsUs = submittedPtsUs = submittedCaptureNs = 0;
     // Drivers can reject callbacks or priority/low latency hints. Each retry
     // gets a fresh codec. Never mix callback and dequeue APIs on one instance.
     boolean callbacks = target.requestAsync;
@@ -239,6 +241,15 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
   private void submit(MediaCodec decoder, int index, DirectFrameQueue.Frame picture, boolean skip) {
     Integer decodeMs = measurements == null ? null : measurements.recordDuration(picture.ageNs);
+    // A burst can include an older output after a fresh one. Sending both
+    // can replace the fresh picture on the Surface and reverse motion.
+    // Preserve legitimate codec reordering when capture time advances,
+    // is unavailable, or appears to have restarted on a new timeline.
+    long period = target.refreshPeriodNs;
+    if (!skip && period > 0 && picture.ptsUs < submittedPtsUs && picture.captureNs > 0) {
+      long backwards = submittedCaptureNs - picture.captureNs;
+      if (backwards >= period / 2 && backwards <= 8 * period) skip = true;
+    }
     boolean render = !skip && running && target.available();
     long before = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
     DirectDisplayClock clock = displayClock;
@@ -251,6 +262,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (skip) queue.superseded();
     // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
     if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
+      submittedPtsUs = picture.ptsUs;
+      submittedCaptureNs = picture.captureNs;
       if (target.measurements != null) {
         target.measurements.output(after, picture.ageNs, after - before, false);
         if (deadline != 0) target.measurements.adjusted(after, deadline - now);

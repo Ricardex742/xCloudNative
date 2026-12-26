@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Xbox 360/XInput 用のオプションです。起動時はオフです。リモコンまたはタッチ操作で受信機を許可してください。"</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"テレビのダイレクト出力でプレイ中にゲームメニューを開き、Y を 1 秒間長押しします。離すと診断データが書き出されます。"</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"インポートした背景"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"フォルダをインポート"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"ZIP をインポート"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"背景をインポート中…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"この端末ではファイルを選択できません。"</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"パッケージ、空き容量、背景数の上限（16 件）を確認してください。"</string>
 </resources>

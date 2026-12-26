@@ -2068,8 +2068,11 @@ open class MainActivity : Activity() {
             UiText.text("Não foi possível salvar o diagnóstico neste aparelho."), actions)
     }
 
+    internal val wallpaperDocuments by lazy { com.xcloud.tclnative.ui.dashboard.WallpaperDocuments(this,mainScope) }
+
     override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (wallpaperDocuments.result(requestCode,resultCode,data)) return
         if (requestCode in com.xcloud.tclnative.ui.dashboard.BackupPanel.OPEN..com.xcloud.tclnative.ui.dashboard.BackupPanel.SAVE) {
             backupPanel?.result(requestCode, data?.data?.takeIf { resultCode == RESULT_OK })
             return

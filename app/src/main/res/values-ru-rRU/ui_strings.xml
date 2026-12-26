@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Дополнительный режим Xbox 360/XInput при запуске отключён. Разрешите доступ к приёмнику с пульта или касанием."</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"На ТВ с прямым выводом откройте игровое меню и удерживайте Y одну секунду. Отпустите кнопку для экспорта диагностики."</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"Импортированные фоны"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"Импорт папки"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"Импорт ZIP"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Импорт фонов…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"На этом устройстве выбор файлов недоступен."</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Проверьте пакет и свободное место. Максимум 16 фонов."</string>
 </resources>

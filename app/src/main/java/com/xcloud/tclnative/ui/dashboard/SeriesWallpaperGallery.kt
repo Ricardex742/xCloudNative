@@ -27,6 +27,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
     backend: ArtworkBackend?=null,
     recreatedItems: List<SeriesWallpaper>?=null,
     private val catalogSource: (suspend () -> WallpaperGalleryCatalog)?=null,
+    initialImport: SeriesWallpaper?=null,
     private val back: () -> Unit) {
     private val store=SeriesPersonalizationStore(context)
     private val entries=items.take(SeriesPersonalizationStore.MAX_ITEMS)
@@ -39,7 +40,11 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
     internal var catalogReady=officialItems!=null;private set
     private var closed=false
     private val dialog=ConsoleDialog(context,UiText.text("Galeria de fundos"))
-    private var category=WallpaperCategory.ALL
+    private val imports=store.imported()
+    private val start=imports.firstOrNull { it.id==initialImport?.id }
+    private var category=if(start!=null) WallpaperCategory.IMPORTED else WallpaperCategory.ALL
+    private var previewJob: Job?=null
+    private val thumbnails=mutableMapOf<ImageView,Job>()
     private var page=0
     private var query=""
     private var pages=1
@@ -47,7 +52,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
     private var focusedId: String?=null
     private var pendingFocusId: String?=null
     private var focusGeneration=0
-    private var previewed=store.selected()
+    private var previewed=start ?: store.selected()
     private var previewReady=false
     private val preview=MotionArtworkView(context).apply { scaleType=ImageView.ScaleType.CENTER_CROP }
     private val previewArt=FixedArtworkView(context)
@@ -91,6 +96,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         }
         dialog.body.addView(previewFrame,LinearLayout.LayoutParams(-1,dialog.px(170)))
         WallpaperCategory.entries.forEach { value ->
+            if(value==WallpaperCategory.IMPORTED && imports.isEmpty()) return@forEach
             val button=DashboardTheme.button(context,value.label,dialog.scale) { changeCategory(value) }.apply {
                 id=View.generateViewId();setPadding(dialog.px(5),0,dialog.px(5),0)
                 typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
@@ -101,10 +107,16 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
                     } else false
                 }
             }
-            categories.addView(button,LinearLayout.LayoutParams(0,-1,1f).apply { marginEnd=dialog.px(5) })
+            categories.addView(button,LinearLayout.LayoutParams(if(imports.isEmpty()) 0 else -2,-1,1f).apply { marginEnd=dialog.px(5) })
             categoryButtons[value]=button
         }
-        dialog.body.addView(categories,LinearLayout.LayoutParams(-1,dialog.px(42)).apply { topMargin=dialog.px(8);bottomMargin=dialog.px(5) })
+        val bar=if(imports.isEmpty()) categories else HorizontalScrollView(context).apply {
+            isFillViewport=true
+            isHorizontalScrollBarEnabled=false
+            addView(categories,FrameLayout.LayoutParams(-2,-1))
+            if(start!=null) doOnLayout { scrollTo(categories.width,0) }
+        }
+        dialog.body.addView(bar,LinearLayout.LayoutParams(-1,dialog.px(42)).apply { topMargin=dialog.px(8);bottomMargin=dialog.px(5) })
         previous=pageButton("‹",UiText.text("Página anterior")) { movePage(-1,true) }
         next=pageButton("›",UiText.text("Próxima página")) { movePage(1,true) }
         search=pageButton(UiText.text("Pesquisar fundos"),UiText.text("Pesquisar fundos")) {
@@ -138,7 +150,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         }
         scroll.setOnScrollChangeListener { _,_,_,_,_ -> loadVisible() }
         dialog.addCleanup { closed=true;preview.close();posters.close();scope.cancel() };dialog.setOnCancelListener { back() }
-        page=(all().indexOfFirst { it.id==previewed.id }.coerceAtLeast(0))/PAGE_SIZE
+        page=(collection().indexOfFirst { it.id==previewed.id }.coerceAtLeast(0))/PAGE_SIZE
         renderPage();showPreview(previewed)
         dialog.focusFirst(tiles.firstOrNull { it.entry.id==previewed.id }?.view ?: categoryButtons.getValue(category))
         dialog.show();scroll.doOnLayout { loadVisible() }
@@ -162,7 +174,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,dialog.px(17).toFloat())
     }
-    private fun all()=(catalog.items+entries+store.favorites()+store.selected()).distinctBy { it.id }
+    private fun all()=(catalog.items+imports+entries+store.favorites()+store.selected()).distinctBy { it.id }
     private fun collection()=when(category) {
         WallpaperCategory.ALL -> all();WallpaperCategory.FAVORITES -> store.favorites()
         else -> all().filter { it.category==category }
@@ -208,6 +220,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         return true
     }
     private fun renderPage() {
+        thumbnails.values.forEach { it.cancel() };thumbnails.clear()
         tiles.forEach { posters.cancel(it.image) };tiles.clear();strip.removeAllViews()
         val source=collection();val filtered=if(query.isBlank()) source else source.filter { it.label.contains(query,true) }
         filteredEntries=filtered
@@ -222,7 +235,7 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         if(items.isEmpty()) strip.addView(dialog.text(UiText.text("Nenhum fundo nesta categoria."),20),LinearLayout.LayoutParams(-2,-2))
         items.forEach { entry ->
             val image=FixedArtworkView(context).apply { scaleType=ImageView.ScaleType.CENTER_CROP;setBackgroundColor(0xff10191e.toInt()) }
-            if(entry.artUrl==null || entry.recreation!=null) image.setImageDrawable(MotionWallpaperArt.create(entry).apply { lowDetail=true })
+            if(!entry.imported && (entry.artUrl==null || entry.recreation!=null)) image.setImageDrawable(MotionWallpaperArt.create(entry).apply { lowDetail=true })
             val label=dialog.text(entry.label,16).apply { maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.CENTER_VERTICAL;setPadding(dialog.px(5),0,dialog.px(5),0) }
             val tile=FrameLayout(context).apply {
                 id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
@@ -265,7 +278,8 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
     private fun showPreview(entry: SeriesWallpaper) {
         posters.cancelPending()
         posters.cancel(previewArt);preview.setBackdrop(null)
-        previewed=entry;previewReady=entry.artUrl==null
+        previewJob?.cancel()
+        previewed=entry;previewReady=entry.artUrl==null && !entry.imported
         preview.setPresentationEnabled(previewReady)
         val original=if(entry.official) entry else RecreatedXboxBackgrounds.originalArtwork(entry)
         animateButton.visibility=if(original!=null) View.VISIBLE else View.GONE
@@ -274,7 +288,19 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
         preview.setBackgroundColor(0xff10191e.toInt());previewNotice.visibility=if(previewReady) View.GONE else View.VISIBLE
         previewNotice.text=UiText.text("Carregando imagem…")
         applyButton.isEnabled=previewReady;applyButton.alpha=if(previewReady) 1f else .45f
-        if(entry.recreation!=null) {
+        if(entry.imported) {
+            posters.cancel(preview);preview.setImageDrawable(null)
+            previewJob=scope.launch {
+                val art=DynamicWallpaperArt.load(context,entry,true)
+                if(closed || previewed.id!=entry.id) return@launch
+                previewReady=art!=null
+                if(art!=null) {
+                    preview.showArt(art);preview.setPresentationEnabled(true)
+                    previewNotice.visibility=View.GONE
+                    applyButton.isEnabled=true;applyButton.alpha=1f
+                } else previewNotice.text=UiText.text("Imagem indisponível. Tente novamente.")
+            }
+        } else if(entry.recreation!=null) {
             posters.cancel(preview);preview.showArt(MotionWallpaperArt.create(entry))
             entry.artUrl?.let { url -> posters.load(previewArt,url,768,432,notifyPlaceholder=false) { ready ->
                 if(previewed.id==entry.id) {
@@ -330,7 +356,14 @@ internal class SeriesWallpaperGallery(private val context: Context,items: List<S
     }
     private fun loadVisible() {
         if(scroll.width<=0 || !dialog.isShowing) return
-        tiles.forEach { tile -> if(tile.entry.artUrl!=null) {
+        tiles.forEach { tile -> if(tile.entry.imported) {
+            if(tile.view.right>=scroll.scrollX-dialog.px(151) && tile.view.left<=scroll.scrollX+scroll.width+dialog.px(151)) {
+                if(tile.image.drawable==null && tile.image !in thumbnails)
+                    thumbnails[tile.image]=scope.launch {
+                        DynamicWallpaperArt.thumbnail(context,tile.entry)?.let { tile.image.setImageBitmap(it) }
+                    }
+            } else thumbnails.remove(tile.image)?.cancel()
+        } else if(tile.entry.artUrl!=null) {
             if(tile.view.right>=scroll.scrollX-dialog.px(151) && tile.view.left<=scroll.scrollX+scroll.width+dialog.px(151))
                 posters.load(tile.image,tile.entry.previewUrl ?: tile.entry.artUrl,256,144)
             else posters.cancel(tile.image)

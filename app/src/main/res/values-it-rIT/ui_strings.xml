@@ -1749,4 +1749,10 @@
     <string name="ui_2a966dcb910344b8" formatted="false" tools:ignore="UnusedResources">"Modalità opzionale per Xbox 360/XInput, disattivata all’avvio. Autorizza il ricevitore con il telecomando o il touchscreen."</string>
     <string name="ui_f4aee9f407252a4f" formatted="false" tools:ignore="UnusedResources">"Sulla TV con uscita diretta, apri il menu della partita e tieni premuto Y per 1 secondo. Rilascia per esportare la diagnostica."</string>
     <string name="ui_5a23fade3afc0321" formatted="false" tools:ignore="UnusedResources">"4K — 3840×2160"</string>
+    <string name="ui_90cddf431cb0a085" formatted="false" tools:ignore="UnusedResources">"Sfondi importati"</string>
+    <string name="ui_9bf58c02687fa289" formatted="false" tools:ignore="UnusedResources">"Importa cartella"</string>
+    <string name="ui_9a0e9892256d0bd9" formatted="false" tools:ignore="UnusedResources">"Importa ZIP"</string>
+    <string name="ui_4e8978c938fa92d2" formatted="false" tools:ignore="UnusedResources">"Importazione sfondi…"</string>
+    <string name="ui_143daa7114f6ea6a" formatted="false" tools:ignore="UnusedResources">"Selettore di file non disponibile su questo dispositivo."</string>
+    <string name="ui_c7eaa1e09565f947" formatted="false" tools:ignore="UnusedResources">"Verifica il pacchetto, lo spazio libero e il limite di 16 sfondi."</string>
 </resources>
