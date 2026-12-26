@@ -2,7 +2,7 @@
 #ifdef LAB_RESTORE
 varying vec2 tc;
 #ifdef LAB_EXTERNAL
-uniform highp samplerExternalOES source;
+uniform samplerExternalOES source;
 uniform vec2 mirror_axis;
 #else
 uniform sampler2D source;
@@ -39,9 +39,10 @@ uniform bool scaler_only;
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
 vec3 labAt(vec2 p){
 #ifdef LAB_EXTERNAL
- // Native grid only. OES clamps to the edge. Match the RGBA8 capture
- // before estimating gradients, including at flipped image boundaries.
- return floor(clamp(texture2D(source,abs(p-mirror_axis)).rgb,0.,1.)*255.+.5)/255.;
+ // Match WebRTC's OES copy and the original sampler2D precision.
+ // On the native grid the outer tap reaches at most half a texel
+ // beyond the edge. OES clamps it, including on mirrored axes.
+ return texture2D(source,abs(p-mirror_axis)).rgb;
 #else
  return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;
 #endif
