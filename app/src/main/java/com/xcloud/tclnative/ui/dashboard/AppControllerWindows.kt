@@ -14,6 +14,7 @@ internal object AppControllerWindows {
     private val triggerInputs = java.util.WeakHashMap<Activity,AndroidTriggerInput>()
     fun triggers(activity: Activity) = triggerInputs.getOrPut(activity) { AndroidTriggerInput(activity) }
     fun usb(activity: Activity,value: com.xcloud.tclnative.webrtc.UsbDirectController) { usb[activity]=WeakReference(value) }
+    fun directPad(activity: Activity?) = activity?.let { usb[it]?.get() }?.takeIf { it.source != null }
     fun usbActive(activity: Activity?)=activity?.let { usb[it]?.get()?.source!=null }==true
     fun suppressed(activity: Activity?,deviceId: Int)=activity?.let { usb[it]?.get()?.ownsAndroid(deviceId) }==true
     fun attach(activity: Activity,window: Window,followsPlaybackDisplay: Boolean = false) {

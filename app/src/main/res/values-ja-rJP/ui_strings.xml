@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"本体のモーター"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"本体の振動をテスト"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"自動モードでは内蔵コントローラーが本体のモーターを使用できます。次のプレイから適用されます。"</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"物理ジャイロ"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"仮想ジャイロ"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"傾き"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"スティック精密操作"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"中心をリセットしました"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"右スティック X：{0} / Y：{1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"仮想モードでは姿勢情報または加速度計とコンパスを使います。加速度計のみの場合は傾けて照準を動かし、中央に戻すと止まります。テレビの自動モードでは動きの情報が届かない場合に右スティックを使います。"</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"自動モードはコントローラーを優先します。USB と Bluetooth のセンサーには Android 12 以降と対応ドライバーが必要です。スティック精密操作にはセンサーもスマートフォンも不要です。"</string>
 </resources>

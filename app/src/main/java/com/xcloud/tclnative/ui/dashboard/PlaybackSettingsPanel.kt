@@ -17,6 +17,8 @@ import com.xcloud.tclnative.diagnostics.AppMemoryDiagnostics
 import com.xcloud.tclnative.settings.*
 import com.xcloud.tclnative.webrtc.GamepadState
 import com.xcloud.tclnative.webrtc.GyroController
+import com.xcloud.tclnative.webrtc.GyroInputProbe
+import com.xcloud.tclnative.webrtc.JoystickLayout
 import com.xcloud.tclnative.webrtc.StreamResolution
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -940,11 +942,18 @@ class PlaybackSettingsPanel(
         gyroBack=onBack
         enter(SettingsPage.GYRO)
         val value=store.read()
-        return settingsMenu(context,UiText.text("Configurações › {0}",UiText.nested(UiText.text("Controles › Giroscópio"))),ConsoleGlyph.GYROSCOPE,listOf(
+        return settingsMenu(context,UiText.text("Configurações › {0}",UiText.nested(UiText.text("Controles › Giroscópio"))),ConsoleGlyph.GYROSCOPE,listOfNotNull(
             ConsoleAction(UiText.text("Modo: {0}",UiText.nested(value.gyroMode.label))) { chooseGyro() },
-            settingAction(ConsoleGlyph.CONTROLLER,UiText.text("Fonte do giroscópio: {0}", UiText.nested(value.gyroSource.label))) {
+            settingAction(ConsoleGlyph.GYROSCOPE, UiText.text("Método: {0}",UiText.nested(value.gyroMethod.label))) {
+                choices(UiText.text("Mira por movimento"),
+                    UiText.text("O virtual usa a orientação ou o acelerômetro com bússola. Com apenas acelerômetro, incline para mirar e volte ao centro para parar. Na TV, o automático usa o analógico direito se o controle não enviar movimento."),
+                    GyroMethod.entries.map { it.label to (it == value.gyroMethod) },{ showGyro() }) {
+                    save(value,value.copy(gyroMethod=GyroMethod.entries[it])) { showGyro() }
+                }
+            },
+            if (value.gyroMethod == GyroMethod.STICK) null else settingAction(ConsoleGlyph.CONTROLLER,UiText.text("Fonte do giroscópio: {0}", UiText.nested(value.gyroSource.label))) {
                 choices(UiText.text("Fonte do giroscópio"),
-                    UiText.text("O modo Automático usa o sensor do controle quando disponível e recorre ao aparelho se necessário. O controle exige Android 12 ou superior e suporte do dispositivo."),
+                    UiText.text("O automático prioriza o controle. Sensores USB e Bluetooth dependem do Android 12 ou superior e do driver. A precisão do analógico funciona sem sensor ou celular."),
                     GyroSource.entries.map { it.label to (it==value.gyroSource) },{ showGyro() }) {
                     save(value,value.copy(gyroSource=GyroSource.entries[it])) { showGyro() }
                 }
@@ -989,6 +998,21 @@ class PlaybackSettingsPanel(
         val calibration = dialog.text("",19,color=DashboardTheme.muted)
         dialog.body.addView(calibration)
         val preview = GyroController(context,{ dialog.window?.decorView?.display?.rotation ?: Surface.ROTATION_0 }) {}
+        val detected = dialog.text("",18,color=DashboardTheme.muted)
+        dialog.body.addView(detected)
+        val activity = context as? android.app.Activity
+        var axes = GamepadState()
+        var layout: JoystickLayout? = null
+        var testId: Int? = null
+        dialog.observeGamepad = { event ->
+            if (preview.precision && (testId == null || testId == event.deviceId)) {
+                val device = event.device
+                val current = layout?.takeIf { it.matches(device,event.source) }
+                    ?: JoystickLayout(device,event.source).also { layout = it }
+                axes = current.read(event)
+                if (testId == null) testId = event.deviceId
+            }
+        }
         val calibrate = dialog.addPersistentAction(UiText.text("Calibrar em repouso")) { preview.calibrate() }
         calibrate.isEnabled = false
         dialog.addAction(UiText.text("Voltar")) { showGyro() }
@@ -997,13 +1021,17 @@ class PlaybackSettingsPanel(
         lateinit var poll: Runnable
         poll = Runnable {
             if (sample.hasWindowFocus()) {
-                val stick = preview.apply(GamepadState())
-                source.text = UiText.text("Fonte ativa: {0}", UiText.nested(
-                    preview.effectiveSource?.takeIf { preview.receivingSamples }?.label ?: UiText.text("Indisponível")))
+                val direct = AppControllerWindows.directPad(activity)
+                val stick = if (preview.precision) preview.applyStick(direct?.currentInput() ?: axes)
+                    else preview.apply(GamepadState())
+                val active = if (preview.precision && (direct != null || layout != null)) GyroSource.CONTROLLER
+                    else preview.effectiveSource?.takeIf { preview.receivingSamples }
+                source.text = UiText.text("Fonte ativa: {0}", UiText.nested(active?.label ?: UiText.text("Indisponível")))
                 val status = if (preview.listening && !preview.receivingSamples) UiText.text("Aguardando amostras do sensor…") else preview.status
-                sample.text = status + "\n" + UiText.text("Amostras: {0} • Analógico direito X: {1} / Y: {2}",
-                    UiText.nested(preview.samplesReceived),UiText.nested(String.format(Locale.US,"%.2f",stick.rightX)),
-                    UiText.nested(String.format(Locale.US,"%.2f",stick.rightY)))
+                val x = UiText.nested(String.format(Locale.US,"%.2f",stick.rightX))
+                val y = UiText.nested(String.format(Locale.US,"%.2f",stick.rightY))
+                sample.text = status + "\n" + if (preview.precision) UiText.text("Analógico direito X: {0} / Y: {1}", x, y)
+                    else UiText.text("Amostras: {0} • Analógico direito X: {1} / Y: {2}",UiText.nested(preview.samplesReceived),x,y)
                 calibrate.isEnabled = preview.receivingSamples
                 calibration.text = preview.calibrationStatus.orEmpty()
                 calibration.visibility = if (preview.calibrationStatus == null) View.GONE else View.VISIBLE
@@ -1015,14 +1043,22 @@ class PlaybackSettingsPanel(
             sample.removeCallbacks(poll)
             preview.stop()
             preview.resetDiagnostics()
+            layout = null
+            axes = GamepadState()
+            val direct = AppControllerWindows.directPad(activity)
+            testId = gyroControllerId() ?: direct?.let { it.androidAliases().singleOrNull() ?: -1 }
+            detected.text = if (settings.gyroSource != GyroSource.DEVICE || settings.gyroMethod == GyroMethod.STICK)
+                GyroInputProbe.describe(context,testId,direct != null) else ""
+            detected.visibility = if (detected.text.isEmpty()) View.GONE else View.VISIBLE
             preview.start(GyroMode.ALWAYS,settings.gyroSensitivity,nativeTouch=false,source=settings.gyroSource,
-                controllerId=gyroControllerId(),invertY=settings.gyroInvertY,sensitivityY=settings.gyroSensitivityY,invertX=settings.gyroInvertX)
+                controllerId=testId,invertY=settings.gyroInvertY,sensitivityY=settings.gyroSensitivityY,
+                invertX=settings.gyroInvertX,method=settings.gyroMethod)
             sample.post(poll)
         }
         val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
             if (focused) refreshSensor() else { sample.removeCallbacks(poll); preview.stop() }
         }
-        val inputs = if(settings.gyroSource!=GyroSource.DEVICE) context.getSystemService(InputManager::class.java) else null
+        val inputs = if(settings.gyroSource!=GyroSource.DEVICE || settings.gyroMethod==GyroMethod.STICK) context.getSystemService(InputManager::class.java) else null
         val devices = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) = refreshSensor()
             override fun onInputDeviceRemoved(deviceId: Int) = refreshSensor()
@@ -1034,6 +1070,7 @@ class PlaybackSettingsPanel(
         inputs?.registerInputDeviceListener(devices, android.os.Handler(android.os.Looper.getMainLooper()))
         refreshSensor()
         dialog.addCleanup {
+            dialog.observeGamepad = null
             inputs?.unregisterInputDeviceListener(devices)
             if (tree.isAlive) tree.removeOnWindowFocusChangeListener(focus)
             sample.removeCallbacks(poll)

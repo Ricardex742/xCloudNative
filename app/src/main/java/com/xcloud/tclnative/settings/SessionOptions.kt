@@ -22,6 +22,17 @@ enum class GyroSource(private val sourceLabel: String) {
     val label get() = UiText.text(sourceLabel)
 }
 
+enum class GyroMethod {
+    AUTO, PHYSICAL, VIRTUAL, TILT, STICK;
+    val label get() = when (this) {
+        AUTO -> UiText.text("Automático")
+        PHYSICAL -> UiText.text("Giroscópio físico")
+        VIRTUAL -> UiText.text("Giroscópio virtual")
+        TILT -> UiText.text("Inclinação")
+        STICK -> UiText.text("Precisão do analógico")
+    }
+}
+
 enum class GyroMode(private val sourceLabel: String) { OFF("Desativado"), LT("Enquanto segurar LT"), LB("Enquanto segurar LB"), ALWAYS("Sempre durante a partida") ;
     val label: String get()=UiText.text(sourceLabel)
 }

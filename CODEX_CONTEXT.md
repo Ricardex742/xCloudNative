@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Mira por movimento e controles genéricos
+
+- Em Controles › Giroscópio, a ativação (desligado, LT, LB ou sempre) é independente do método. Em TVs o automático prioriza o controle do jogador 1. Em celulares a fonte inicial é o aparelho. Preservar a fonte já salva.
+- No Android 12 ou posterior, procurar sensores que o sistema expõe via USB e Bluetooth, inclusive em um nó de movimento separado do mesmo modelo quando a associação é inequívoca. O teste consulta descritores USB sem tomar posse da interface. Em ordem de preferência, usar giroscópio físico, variação da orientação ou acelerômetro com bússola, depois inclinação. A inclinação guarda o centro por sensor e orientação, sem estimar a rotação em torno da gravidade.
+- Na TV em automático, se o controle não disponibilizar amostras, usar a curva do analógico direito do jogador 1 antes de combinar toque, mouse e controle remoto. XInput comum não informa movimento. Verificar no aparelho a calibração, reconexão, vibração e o comportamento de cada driver por USB e Bluetooth. Eventos simulados não comprovam compatibilidade física.
+
 ## Laboratório automático e filtros espaciais
 
 - No Nativo compacto, o ganho máximo integrado é 42% para HDR10+ simulado, 36% para os dois perfis Dolby Vision simulados e 34% para FSR. A intensidade do perfil ou a nitidez do FSR regula o ganho. O limite de contorno separa os degraus de compressão da textura. Manter as proteções de energia e memória e evitar somar o ganho a uma segunda restauração.

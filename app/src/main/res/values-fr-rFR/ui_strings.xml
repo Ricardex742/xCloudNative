@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Moteur de l’appareil"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Tester les vibrations de l’appareil"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"En mode automatique, les manettes intégrées peuvent utiliser le moteur de l’appareil. Prend effet à la prochaine partie."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Gyroscope physique"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Gyroscope virtuel"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Inclinaison"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Précision du stick"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Centre réinitialisé"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Stick droit X : {0} / Y : {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"Le mode virtuel utilise l’orientation ou l’accéléromètre avec boussole. Avec l’accéléromètre seul, inclinez pour viser et recentrez pour arrêter. Sur TV, le mode auto utilise le stick droit si la manette ne transmet aucun mouvement."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"Le mode auto privilégie la manette. Les capteurs USB et Bluetooth nécessitent Android 12 ou supérieur et un pilote compatible. La précision du stick fonctionne sans capteur ni téléphone."</string>
 </resources>

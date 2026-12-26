@@ -1772,4 +1772,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Motor do aparelho"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Testar vibração do aparelho"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"No automático, controles integrados podem usar o motor do aparelho. Vale na próxima partida."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Giroscópio físico"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Giroscópio virtual"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Inclinação"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Precisão do analógico"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Centro redefinido"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Analógico direito X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"O virtual usa a orientação ou o acelerômetro com bússola. Com apenas acelerômetro, incline para mirar e volte ao centro para parar. Na TV, o automático usa o analógico direito se o controle não enviar movimento."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"O automático prioriza o controle. Sensores USB e Bluetooth dependem do Android 12 ou superior e do driver. A precisão do analógico funciona sem sensor ou celular."</string>
 </resources>

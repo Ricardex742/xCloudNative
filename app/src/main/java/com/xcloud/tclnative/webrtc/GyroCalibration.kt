@@ -44,6 +44,19 @@ internal class GyroCalibrationStore(context: Context) {
     fun read(key: String): GyroReading = GyroReading(prefs.getFloat("$key/x", 0f), prefs.getFloat("$key/y", 0f),
         prefs.getFloat("$key/z", 0f)).takeIf { it.within(.18f) } ?: GyroReading.ZERO
 
+    fun readTilt(key: String, rotation: Int): FloatArray? {
+        val prefix = "tilt/$key/$rotation"
+        val xyz = floatArrayOf(prefs.getFloat("$prefix/x",0f),prefs.getFloat("$prefix/y",0f),prefs.getFloat("$prefix/z",0f))
+        val magnitudeSquared = xyz[0]*xyz[0] + xyz[1]*xyz[1] + xyz[2]*xyz[2]
+        return xyz.takeIf { magnitudeSquared in .99f..1.01f }
+    }
+
+    fun writeTilt(key: String, rotation: Int, unit: FloatArray) {
+        val prefix = "tilt/$key/$rotation"
+        prefs.edit().putFloat("$prefix/x",unit[0]).putFloat("$prefix/y",unit[1])
+            .putFloat("$prefix/z",unit[2]).apply()
+    }
+
     fun write(key: String, reading: GyroReading) {
         prefs.edit().putFloat("$key/x", reading.x).putFloat("$key/y", reading.y).putFloat("$key/z", reading.z).apply()
     }

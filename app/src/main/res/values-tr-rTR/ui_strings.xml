@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Cihaz motoru"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Cihaz titreşimini dene"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"Otomatik modda dahili kontrolcüler cihazın motorunu kullanabilir. Bir sonraki oyunda uygulanır."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Fiziksel jiroskop"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Sanal jiroskop"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Eğim"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Çubuk hassasiyeti"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Merkez sıfırlandı"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Sağ çubuk X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"Sanal mod yön bilgisini veya ivmeölçerle pusulayı kullanır. Yalnızca ivmeölçer varsa nişan almak için eğin, durmak için merkeze dönün. TV’de otomatik mod, kontrolcü hareket verisi göndermezse sağ çubuğu kullanır."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"Otomatik mod kontrolcüye öncelik verir. USB ve Bluetooth sensörleri Android 12 veya üzeri ve sürücü desteği gerektirir. Çubuk hassasiyeti sensör veya telefon olmadan çalışır."</string>
 </resources>

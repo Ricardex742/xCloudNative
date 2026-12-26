@@ -116,7 +116,8 @@ data class PlaybackSettings(
     val autoFilters: Boolean = !imageTreatment.hasAdditionalFilters,
     val autoNativeSharpness: Boolean = sharpness == 0,
     val rumbleStrength: Int = 100,
-    val rumbleOutput: RumbleOutput = RumbleOutput.AUTO
+    val rumbleOutput: RumbleOutput = RumbleOutput.AUTO,
+    val gyroMethod: GyroMethod = GyroMethod.AUTO
 ) {
     val displayCadence: Int get() = if (videoMode == VideoMode.COMPATIBILITY) 30 else presentationRate.fps.takeIf { it > 0 } ?: 60
 
@@ -172,6 +173,7 @@ class PlaybackSettingsStore(context: Context,
                             device: DevicePerformancePolicy = DevicePerformancePolicy.read(context),
                             preferenceName: String = "stream_preferences") : PlaybackSettingsEditor {
     private val prefs = context.getSharedPreferences(preferenceName,Context.MODE_PRIVATE)
+    private val defaultGyroSource = if (DevicePlatform.read(context).television) GyroSource.AUTO else GyroSource.DEVICE
     // Older installs may have only legacy keys. Never replace any existing playback choices.
     private val defaults = if(device.constrainedMemory && prefs.all.keys.all { it=="game_hud_migrated" })
         PlaybackSettings(resolution=StreamResolution.HD_720,videoCodec=VideoCodecMode.H264_BASELINE)
@@ -298,7 +300,8 @@ class PlaybackSettingsStore(context: Context,
                     it.custom && !it.name.startsWith("TRIAL_") && it.name == prefs.getString("image_lab_generation_source",null)
                 } ?: ExperimentalFrameGeneration.CUSTOM_AUTO).bounded(),
             imageComparison=ImageComparison.entries.firstOrNull { it.name==prefs.getString("image_comparison_all",null) } ?: ImageComparison.PROCESSED,
-            gyroSource=GyroSource.entries.firstOrNull { it.name==prefs.getString("gyro_source",null) } ?: GyroSource.DEVICE,
+            gyroSource=GyroSource.entries.firstOrNull { it.name==prefs.getString("gyro_source",null) } ?: defaultGyroSource,
+            gyroMethod=GyroMethod.entries.firstOrNull { it.name==prefs.getString("gyro_method",null) } ?: GyroMethod.AUTO,
             matchDisplayMode=prefs.getBoolean("match_display_mode",true),
             tryAlternateDecoder=prefs.getBoolean("try_alternate_decoder",false),
             tryMotionFence=prefs.getBoolean("try_motion_fence",false),
@@ -389,6 +392,7 @@ class PlaybackSettingsStore(context: Context,
         "desktop_input" to settings.desktopInput.name,
         "mouse_sensitivity" to settings.mouseSensitivity.coerceIn(25,300),
         "gyro_mode" to settings.gyroMode.name,
+        "gyro_method" to settings.gyroMethod.name,
         "gyro_sensitivity" to settings.gyroSensitivity.coerceIn(25,300),
         "gyro_invert_y" to settings.gyroInvertY,
         "gyro_sensitivity_y" to settings.gyroSensitivityY.coerceIn(25,300),

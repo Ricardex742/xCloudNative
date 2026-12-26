@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Device motor"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Test device vibration"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"In automatic mode, built-in controllers can use the device motor. Applies next session."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Physical gyroscope"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Virtual gyroscope"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Tilt"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Stick precision"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Center reset"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Right stick X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"Virtual uses orientation or an accelerometer with a compass. With only an accelerometer, tilt to aim and return to center to stop. On TV, Auto uses the right stick if the controller reports no motion."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"Auto prioritizes the controller. USB and Bluetooth sensors need Android 12 or later and driver support. Stick precision works without a sensor or phone."</string>
 </resources>

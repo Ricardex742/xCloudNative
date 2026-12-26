@@ -685,9 +685,11 @@ class ConsoleDialog(context: Context, private val heading: String,private val pu
         }
         return super.dispatchKeyEvent(event)
     }
+    internal var observeGamepad: ((android.view.MotionEvent) -> Unit)? = null
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         if(AppControllerWindows.suppressed(activity,event.deviceId)) return true
         activity?.let { AppControllerWindows.triggers(it).observe(event) }
+        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) observeGamepad?.invoke(event)
         return super.dispatchGenericMotionEvent(event)
     }
 }

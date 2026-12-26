@@ -2121,7 +2121,7 @@ open class MainActivity : Activity() {
     }
 
     private fun PlaybackSettings.withGyroSettings(configured: PlaybackSettings) = copy(
-        gyroMode = configured.gyroMode, gyroSensitivity = configured.gyroSensitivity,
+        gyroMode = configured.gyroMode, gyroMethod = configured.gyroMethod, gyroSensitivity = configured.gyroSensitivity,
         gyroNativeTouch = configured.gyroNativeTouch, gyroSource = configured.gyroSource,
         gyroInvertY = configured.gyroInvertY, gyroInvertX = configured.gyroInvertX,
         gyroSensitivityY = configured.gyroSensitivityY
@@ -4478,7 +4478,9 @@ open class MainActivity : Activity() {
         }
         val physical=profile?.apply(raw) ?: raw
         controllerPath.record(slot,source,raw,physical,profile)
-        val base=controllers.combined(slot,physical)
+        // Shape only player one's physical stick before merging any touch, phone or mouse input.
+        val primary = if (slot == 0 && source != null) gyro.applyStick(physical) else physical
+        val base=controllers.combined(slot,primary)
         if (slot!=0) return base
         val playerOne = if (phonePad != null) ControllerRouter.merge(base, phoneState) else base
         val merged=if(sessionDesktopMode==DesktopInputMode.EMULATED) ControllerRouter.merge(playerOne,desktopGamepad.state()) else playerOne
@@ -4537,7 +4539,7 @@ open class MainActivity : Activity() {
         gyro.start(settings.gyroMode,settings.gyroSensitivity,currentTouchMode==TouchMode.NATIVE,
             settings.gyroNativeTouch || controllers.sourceFor(0)!=null || localControllerPresent(),
             settings.gyroSource,controllerId,invertY=settings.gyroInvertY,
-            sensitivityY=settings.gyroSensitivityY,invertX=settings.gyroInvertX)
+            sensitivityY=settings.gyroSensitivityY,invertX=settings.gyroInvertX,method=settings.gyroMethod)
     }
 
     private fun gyroControllerId(): Int? = when (val primary = controllers.sourceFor(0)) {

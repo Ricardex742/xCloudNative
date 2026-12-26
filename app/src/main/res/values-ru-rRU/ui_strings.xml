@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Мотор устройства"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Проверить вибрацию устройства"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"В авторежиме встроенные контроллеры могут использовать мотор устройства. Действует со следующего сеанса."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Физический гироскоп"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Виртуальный гироскоп"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Наклон"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Точность стика"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Центр сброшен"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Правый стик X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"Виртуальный режим использует ориентацию или акселерометр с компасом. Если есть только акселерометр, наклоняйте устройство для прицеливания и возвращайте в центр для остановки. На ТВ авторежим использует правый стик, если геймпад не передаёт движение."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"Авторежим отдаёт приоритет геймпаду. Для датчиков USB и Bluetooth нужны Android 12 или новее и поддержка драйвера. Точность стика работает без датчика и телефона."</string>
 </resources>

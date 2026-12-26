@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Motore del dispositivo"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Prova vibrazione dispositivo"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"In modalità automatica i controller integrati possono usare il motore del dispositivo. Si applica dalla prossima partita."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Giroscopio fisico"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Giroscopio virtuale"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Inclinazione"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Precisione levetta"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Centro ripristinato"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Levetta destra X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"La modalità virtuale usa l’orientamento o l’accelerometro con bussola. Con il solo accelerometro, inclina per mirare e torna al centro per fermarti. Su TV, la modalità automatica usa la levetta destra se il controller non trasmette movimenti."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"La modalità automatica privilegia il controller. I sensori USB e Bluetooth richiedono Android 12 o versioni successive e driver compatibili. La precisione della levetta funziona senza sensori o telefono."</string>
 </resources>

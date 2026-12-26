@@ -1770,4 +1770,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"裝置馬達"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"測試裝置震動"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"自動模式下，內建控制器可使用裝置馬達。下次遊戲生效。"</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"物理陀螺儀"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"虛擬陀螺儀"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"傾斜"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"搖桿精準控制"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"已重設中心"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"右搖桿 X：{0} / Y：{1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"虛擬模式使用方向感測器或加速度計與指南針。只有加速度計時，傾斜裝置瞄準，回到中心即可停止。在電視上，若控制器未傳送動作資料，自動模式會使用右搖桿。"</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"自動模式優先使用控制器。USB 和藍牙感測器需要 Android 12 以上及驅動程式支援。搖桿精準控制不需要感測器或手機。"</string>
 </resources>

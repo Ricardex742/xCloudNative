@@ -255,7 +255,8 @@ Nas colagens, o original fica à esquerda de cada quadro e o perfil à direita. 
 
 - Conecte controles por Bluetooth ou USB e ajuste botões, analógicos, gatilhos e vibração por controle.
 - O app identifica gatilhos digitais e preserva a pressão dos analógicos. Jogos compatíveis aceitam até quatro controles locais.
-- Use mouse e teclado, mire com o giroscópio ou pareie o celular como controle da TV pela rede local.
+- Mire com giroscópio físico ou virtual, por inclinação ou com ajuste de precisão do analógico direito.
+- Use mouse e teclado ou pareie o celular como controle da TV pela rede local.
 - O **USB direto** e o **Botão Xbox** estão em avaliação. A captura USB exclusiva e o teste do Xbox Nano são experimentais.
 
 <table>

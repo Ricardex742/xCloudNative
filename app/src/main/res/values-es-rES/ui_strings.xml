@@ -1771,4 +1771,12 @@
     <string name="ui_5876bbc911a40394" formatted="false" tools:ignore="UnusedResources">"Motor del dispositivo"</string>
     <string name="ui_3172d5477804a526" formatted="false" tools:ignore="UnusedResources">"Probar vibración del dispositivo"</string>
     <string name="ui_770e4a08dc4fbe57" formatted="false" tools:ignore="UnusedResources">"En automático, los mandos integrados pueden usar el motor del dispositivo. Se aplica en la próxima partida."</string>
+    <string name="ui_cd8a3b20536f2848" formatted="false">"Giroscopio físico"</string>
+    <string name="ui_68e65539f1ef6a0b" formatted="false">"Giroscopio virtual"</string>
+    <string name="ui_8448302cbbb7d361" formatted="false">"Inclinación"</string>
+    <string name="ui_022f7a8c7dae0373" formatted="false">"Precisión del stick"</string>
+    <string name="ui_a7d48c3751e3f09d" formatted="false">"Centro restablecido"</string>
+    <string name="ui_c201679c0a3ef7fa" formatted="false">"Stick derecho X: {0} / Y: {1}"</string>
+    <string name="ui_3e5e86eff91d616c" formatted="false">"El virtual usa la orientación o el acelerómetro con brújula. Si solo hay acelerómetro, inclina para apuntar y vuelve al centro para parar. En TV, el modo automático usa el stick derecho si el mando no envía movimiento."</string>
+    <string name="ui_8bbda8af0bdd6e6c" formatted="false">"El modo automático prioriza el mando. Los sensores USB y Bluetooth requieren Android 12 o posterior y un controlador compatible. La precisión del stick funciona sin sensor ni móvil."</string>
 </resources>
