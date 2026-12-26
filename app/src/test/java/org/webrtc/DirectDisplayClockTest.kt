@@ -91,6 +91,16 @@ class DirectDisplayClockTest {
         }
     }
 
+    @Test fun calibrationDoesNotTreatDownstreamJitterAsAnImmediateDisplayDuringCombos() {
+        for (delay in listOf(0,1,3)) for (seed in 1528L..1551L) {
+            val random = java.util.Random(seed)
+            val (_, adjustments) = exercise(delay = delay, pipeline = 1,
+                offset = { random.nextInt(4_000_001) - 2_000_000L },
+                inputAge = 500_000L, buttonAge = 500_000L)
+            assertEquals("delay=$delay seed=$seed",0,adjustments)
+        }
+    }
+
     @Test fun downstreamRefreshOffsetPreservesRawDurationsAndDoesNotChainDuringInput() {
         for (extra in listOf(1,2,3)) {
             val shifts = mutableListOf<Int>()

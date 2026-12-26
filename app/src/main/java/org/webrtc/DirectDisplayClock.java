@@ -63,8 +63,12 @@ final class DirectDisplayClock {
     // using the requested delay as evidence of a deeper pipeline.
     if (shifted && coherent && pipelineOffset != 0 && elapsed >= pipelineOffset &&
         elapsed - pipelineOffset <= period + MAX_LEAD_NS) return pipelineOffset;
+    // Do not convert a nearly two-cycle match into evidence for one
+    // cycle. Until a shorter path has been measured it is ambiguous.
+    boolean ambiguous = elapsed < 2 * period && elapsed >= 2 * period - TOLERANCE_NS &&
+        pipelineFloor >= 2 * period;
     if (!coherent || elapsed < period - TOLERANCE_NS / 8 || elapsed >= 4 * period ||
-        (pipelineOffset >= 2 * period && elapsed < pipelineOffset - TOLERANCE_NS / 8)) {
+        ambiguous || (pipelineOffset >= 2 * period && elapsed < 2 * period)) {
       if (pipelineOffset != 0) resetPhase();
       clearPipeline();
       return 0;
@@ -76,7 +80,8 @@ final class DirectDisplayClock {
       // refresh. Require repeated evidence beyond the entire latch window,
       // either from the visible picture or the preceding replaced one.
       if (elapsed > period + MAX_LEAD_NS && deepMatches < 12) deepMatches++;
-      long offset = pipelineSamples < 24 || deepMatches < 12 ? 0 : (pipelineFloor + TOLERANCE_NS / 8) / period * period;
+      long offset = pipelineSamples < 24 || deepMatches < 12
+          ? 0 : Math.max(period, pipelineFloor / period * period);
       if (offset != pipelineOffset) {
         resetPhase();
         pipelineOffset = offset;
@@ -187,8 +192,9 @@ final class DirectDisplayClock {
     naturalSlot = slot;
     long prior = previousSlot;
     previousSlot = slot;
-    // Keep the low-delay path intact. Only suppress new downstream
-    // corrections during button and trigger transitions.
+    // Do not apply the low-delay policy while a deeper pipeline is
+    // being measured. Once calibrated preserve immediate button edges.
+    if (pipelineOffset == 0 && deepMatches >= 2) return 0;
     if ((action && pipelineOffset != 0) || recent < (adapt ? 2 : 5) || lastGap == 0 ||
         now - lastGap < period / 2 || now - lastGap > EVIDENCE_NS ||
         chain >= MAX_CONSECUTIVE || (chain > 0 && settled == 3) ||
@@ -278,7 +284,7 @@ final class DirectDisplayClock {
           deepMatches++;
       }
       long offset = pipeline(elapsed, period, scheduled[i], coherent);
-      long phaseDelay = Math.max(0, elapsed - offset);
+      long phaseDelay = Math.max(0L, elapsed - offset);
       if (seq / 60 != lastSeen / 60) {
         previousLatch = latch;
         latch = 0;
