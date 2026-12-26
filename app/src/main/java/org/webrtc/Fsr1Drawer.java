@@ -317,13 +317,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
         p.inputWidth==1920 && p.inputHeight==1080 && p.outputWidth==2560 && p.outputHeight==1440;
   }
 
-  // Compose the row reversal in the logical image grid, before crop and
-  // rotation. Never change WebRTC's matrix or reflect a cropped UV about 0.5.
-  static void reverseRows(float[] transform,int height) {
-    transform[0]+=(height-1)*transform[4];
-    transform[1]+=(height-1)*transform[5];
-    transform[4]=-transform[4];
-    transform[5]=-transform[5];
+  // Leave the decoder transform and the EASU sampling grid intact. The
+  // correction belongs to the final read of the RGBA8 intermediate only.
+  static String windowRcasShader(String fragment, boolean reverse) {
+    return reverse ? "#define FSR_WINDOW_FLIP_Y 1\n"+fragment : fragment;
   }
   // Private to a single linked program. GLES keeps its uniforms across program
   // switches, but texture bindings, vertex state and the viewport are context state.
@@ -363,7 +360,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,Finish.STANDARD); }
     final boolean peak;
-    Pass(Sources source,boolean rcas,Input direct,Finish finish) {
+    Pass(Sources source,boolean rcas,Input direct,Finish finish) { this(source,rcas,direct,finish,false); }
+    Pass(Sources source,boolean rcas,Input direct,Finish finish,boolean flipRows) {
       boolean paused=finish==Finish.TV_PAUSED;
       peak=paused || finish==Finish.TV_PEAK;
       boolean nativeLuma=finish!=Finish.STANDARD;
@@ -371,6 +369,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if (paused) fragment=pausedRcasShader(fragment);
       else if (peak) fragment=peakRcasShader(fragment);
       else if (nativeLuma) fragment = finish==Finish.TV ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
+      if (rcas && direct==null) fragment=windowRcasShader(fragment,flipRows);
       GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
       try {
         position=s.getAttribLocation("in_pos");
@@ -427,7 +426,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private boolean nativeRejected,peakRejected;
     private CopyDrawer copy;
     private GlTextureFrameBuffer input,upscaled;
-    private Pass easu,rcas,combined;
+    private Pass easu;
+    private final Pass[] rcas=new Pass[2],combined=new Pass[2];
     private volatile boolean combinedRejected,usedCombined;
     private final boolean videoSurface;
     private boolean targetSaved;
@@ -464,7 +464,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
       return new int[]{texture[0],renderbuffer[0],precision[0]};
     }
     @Override public void prepare(Fsr1Plan p) {
-      if(!p.directInput) reversedRows=false;
+      if (!p.directInput || p.nativeRcas || p.easuOnly) reversedRows=false;
       // Native direct RCAS draws into the current target like GlGenericDrawer.
       // Defer state queries until a pass actually needs to change targets.
       // This includes the same-frame retry if direct shading was rejected.
@@ -544,7 +544,6 @@ public final class Fsr1Drawer implements FsrUpscaler {
         boolean eligible=calibratedWindow(kind,p,framebuffer[0]);
         if (eligible && windowReversal==null) windowReversal=FsrWindowOrientation.read(context);
         reversedRows=eligible && windowReversal;
-        if (reversedRows) reverseRows(transform,p.inputHeight);
       }
       pass.sourceOrigin.set(transform[0],transform[1]);
       pass.sourceX.set(transform[2],transform[3]);
@@ -632,11 +631,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void rcas(Fsr1Plan p,int x,int y,float strength,float saturation) {
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+      int orientation=reversedRows?1:0;
       usedCombined=false;
       if(!combinedRejected && combinedFinish(p,finishingMode,adaptiveAmount,simpleAmount)) {
         try {
-          if(combined==null)combined=new Pass(sources(context),true,null,Finish.LUMA);
-          finishPrepared(combined,p,x,y,strength,saturation);
+          if(combined[orientation]==null) combined[orientation]=new Pass(sources(context),true,null,Finish.LUMA,reversedRows);
+          finishPrepared(combined[orientation],p,x,y,strength,saturation);
           usedCombined=true;
           return;
         } catch(RuntimeException unsupported) {
@@ -646,11 +646,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
           for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++){}
         }
       }
-      if(rcas==null)rcas=new Pass(sources(context),true);
-      finishPrepared(rcas,p,x,y,strength,saturation);
+      if(rcas[orientation]==null) rcas[orientation]=new Pass(sources(context),true,null,Finish.STANDARD,reversedRows);
+      finishPrepared(rcas[orientation],p,x,y,strength,saturation);
     }
     @Override public String finishStatus() {
-      return (reversedRows?" | EASU_OES_Y_CORRECTED":"")+
+      return (reversedRows?" | RCAS_WINDOW_Y_CORRECTED":"")+
           (usedCombined?" | RCAS_LUMA_COMBINED":combinedRejected?" | RCAS_LUMA_FALLBACK":"");
     }
     private void finishPrepared(Pass pass,Fsr1Plan p,int x,int y,float strength,float saturation) {
@@ -679,10 +679,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
     @Override public void release() {
       RuntimeException failure=null;
       Runnable[] cleanup={()->{if(input!=null) input.release();},()->{if(upscaled!=null) upscaled.release();},
-          ()->{if(easu!=null) easu.shader.release();},()->{if(rcas!=null) rcas.shader.release();},
-          ()->{if(combined!=null) combined.shader.release();},()->{if(copy!=null) copy.release();},this::discardDirect};
+          ()->{if(easu!=null) easu.shader.release();},()->{if(rcas[0]!=null) rcas[0].shader.release();},
+          ()->{if(rcas[1]!=null) rcas[1].shader.release();},()->{if(combined[0]!=null) combined[0].shader.release();},
+          ()->{if(combined[1]!=null) combined[1].shader.release();},()->{if(copy!=null) copy.release();},this::discardDirect};
       for(Runnable action:cleanup) try { action.run(); } catch(RuntimeException error) { if(failure==null) failure=error; }
-      input=null;upscaled=null;easu=null;rcas=null;combined=null;copy=null;
+      input=null;upscaled=null;easu=null;rcas[0]=rcas[1]=combined[0]=combined[1]=null;copy=null;
       if(failure!=null) throw failure;
     }
   }

@@ -14,7 +14,7 @@ public final class FsrWindowOrientation {
   private FsrWindowOrientation() {}
 
   private static AtomicFile calibration(Context context) {
-    return new AtomicFile(new File(context.getNoBackupFilesDir(),"fsr-oes-1080-1440-v1"));
+    return new AtomicFile(new File(context.getNoBackupFilesDir(),"fsr-rcas-1080-1440-v2"));
   }
 
   public static boolean defaultReversal(String hardware) {

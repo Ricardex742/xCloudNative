@@ -66,5 +66,7 @@ class FsrCopyShaderTest {
         for (flag in listOf("TV_QUAD","TV_RCAS","FSR_DIRECT_INPUT")) assertFalse(source.contains("#define $flag"))
         val directory=File("build/reports/dashboard").apply { mkdirs() }
         File(directory,"fsr1-combined.frag").writeText(source)
+        File(directory,"fsr1-window-rcas.frag").writeText(Fsr1Drawer.windowRcasShader(asset,true))
+        File(directory,"fsr1-window-combined.frag").writeText(Fsr1Drawer.windowRcasShader(source,true))
     }
 }

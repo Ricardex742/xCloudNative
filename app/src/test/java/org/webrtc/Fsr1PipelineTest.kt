@@ -279,20 +279,11 @@ class Fsr1PipelineTest {
         assertFalse(reverse(p=Fsr1Plan.create(1280,720,2560,1440,4096,4096,23,true,false)))
     }
 
-    @Test fun correctionUsesLastPixelCenterWithinTheCropForBothAxes() {
-        for(m in listOf(identity,
-            floatArrayOf(0f,-1f,0f,0f,.7f,0f,0f,0f,0f,0f,1f,0f,.1f,1f,0f,1f),
-            floatArrayOf(.8f,0f,0f,0f,0f,-.6f,0f,0f,0f,0f,1f,0f,.05f,.7f,0f,1f))) {
-            val tr=FloatArray(6)
-            Fsr1Drawer.sourceTransform(m,1920,1080,tr)
-            Fsr1Drawer.reverseRows(tr,1080)
-            for (y in listOf(0,1,539,1079)) for(x in listOf(0,959,1919)) {
-                val u=(x+.5f)/1920
-                val v=1f-(y+.5f)/1080
-                assertEquals(m[0]*u+m[4]*v+m[12],tr[0]+x*tr[2]+y*tr[4],.000001f)
-                assertEquals(m[1]*u+m[5]*v+m[13],tr[1]+x*tr[3]+y*tr[5],.000001f)
-            }
-        }
+    @Test fun correctedFinalPassDoesNotChangeTheRegularProgramOrTheSourceMatrix() {
+        val source="void main() {}"
+        assertSame(source,Fsr1Drawer.windowRcasShader(source,false))
+        assertEquals("#define FSR_WINDOW_FLIP_Y 1\n"+source,Fsr1Drawer.windowRcasShader(source,true))
+        assertSame(source,Fsr1Drawer.windowRcasShader(source,false))
     }
 
     @Test fun originalComparisonReleasesTheUltraHdTargetOnceAndKeepsProgramsUntilShutdown() {

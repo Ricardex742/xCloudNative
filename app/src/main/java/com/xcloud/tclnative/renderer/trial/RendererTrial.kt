@@ -128,18 +128,25 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 playback.await()
             }
             // The ending holds the identical quality target, while its ID still advances.
-            check(withTimeoutOrNull(8000) {
-                while (!copySurface(view, probe, main) ||
-                    (marker(probe) ?: marker(probe, fromBottom = true) ?: -1) < 210) delay(50)
-                true
-            } == true) { "$path did not present the reference frame (last observed ID $lastFrame)" }
+            // The probe and a subsequent full-size copy may be different buffers.
+            // Validate the marker on the same capture used for both measurements.
             val shot = Bitmap.createBitmap(reference.width, reference.height, Bitmap.Config.ARGB_8888)
-            val copied = copySurface(view, shot, main)
             val (psnr, inverted) = try {
-                val topId = marker(shot) ?: -1
-                val inverted = topId < 210 && (marker(shot, fromBottom = true) ?: -1) >= 210
-                check(copied && (inverted || topId >= 210)) { "$path returned a frame outside the reference interval" }
-                withContext(Dispatchers.Default) { surfacePsnr(shot, reference) } to inverted
+                val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                var bottom: Boolean
+                while (true) {
+                    // PixelCopy must relinquish this bitmap before cancellation recycles it.
+                    if (withContext(NonCancellable) { copySurface(view, shot, main) }) {
+                        val top = (marker(shot) ?: -1) >= 210
+                        bottom = !top && (marker(shot, fromBottom = true) ?: -1) >= 210
+                        if (top || bottom) break
+                    }
+                    check(android.os.SystemClock.elapsedRealtime() < deadline) {
+                        "$path did not present the reference frame (last observed ID $lastFrame)"
+                    }
+                    delay(50)
+                }
+                withContext(Dispatchers.Default) { surfacePsnr(shot, reference) } to bottom
             } finally {
                 shot.recycle()
             }

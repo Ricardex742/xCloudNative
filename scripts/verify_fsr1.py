@@ -741,6 +741,29 @@ for ow,oh in [(2560,1440),(3840,2160)]:
 delete_textures(1,C.byref(oes));assert destroy_image(display,image)
 delete_textures(1,C.byref(source))
 
+# A constant frame cannot distinguish reversed rows. Exercise the real OES
+# texture and both final passes with an asymmetric grid at the QHD window size.
+# Check all four corners, the center seam, and an offset viewport as well.
+rows=bytes(channel for y in range(1080) for x in range(2)
+           for channel in (30+170*x, 25+200*y//1080, 180-120*x, 255))
+source=texture(1920,1080,b"".join(rows[i:i+4]*960 for i in range(0,len(rows),4)))
+oes,image=external_texture(source)
+enlarged=draw(direct_programs["oes"]["easu"],oes,1920,1080,2560,1440,keep_texture=True,
+              source_target=0x8D65,source_matrix=identity)
+points=[(x,y) for y in (0,1,212,719,720,1031,1438,1439) for x in (0,1279,1280,2559)]
+for name,regular,amount in [("rcas",app_rcas,0.),("combined",combined,1.)]:
+    flipped=program((generated/f"fsr1-window-{name}.frag").read_text())
+    args=dict(origin=(3,5),adaptive=True,adaptive_amount=.5,simple_sharpness=amount)
+    normal=draw(regular,enlarged,2560,1440,2560,1440,sample_points=points,**args)
+    assert normal[1]+180<normal[-3] and normal[0]+130<normal[-4]
+    inverse=draw(flipped,enlarged,2560,1440,2560,1440,
+                 sample_points=[(x,1439-y) for x,y in points],**args)
+    assert max(abs(a-b) for a,b in zip(normal,inverse))<=1,(name,normal,inverse)
+    checks+=1
+delete_textures(1,C.byref(enlarged))
+delete_textures(1,C.byref(oes));assert destroy_image(display,image)
+delete_textures(1,C.byref(source))
+
 report=dict(renderer=get_string(0x1F01).decode(),version=get_string(0x1F02).decode(),checks=checks,
             upstream_commit="a21ffb8f6c13233ba336352bdff293894c706575",comparisons=comparisons,full_resolution=full_resolution,direct_comparisons=direct_checks,
             note="Readback is test-only. Software timings do not measure Android GPU or streaming latency.")

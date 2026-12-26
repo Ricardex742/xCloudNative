@@ -166,6 +166,11 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
 #endif
 void main() {
     vec2 p=floor(gl_FragCoord.xy-viewport_origin);
+#ifdef FSR_WINDOW_FLIP_Y
+    // Map the local output pixel to the matching row of the EASU target.
+    // The center and the entire sharpening cross use the same orientation.
+    p.y = input_size.y - 1.0 - p.y;
+#endif
 #ifdef TV_NATIVE
     // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
     // Direct decoder and RGBA8 TV sources are already normalized.
