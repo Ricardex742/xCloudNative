@@ -2,6 +2,12 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Laboratório automático e filtros espaciais
+
+- No Nativo compacto, o ganho máximo integrado é 42% para HDR10+ simulado, 36% para os dois perfis Dolby Vision simulados e 34% para FSR. A intensidade do perfil ou a nitidez do FSR regula o ganho. O limite de contorno separa os degraus de compressão da textura. Manter as proteções de energia e memória e evitar somar o ganho a uma segunda restauração.
+- A restauração básica isolada na superfície de vídeo da TV pode usar `LAB_COMPOSITE/EXTERNAL_RESTORE` até 1080p. A grade completa permite espelhar os eixos. Com recorte, histórico, comparação ou escala extra, conservar a captura intermediária. Em caso de rejeição pelo driver, repetir o quadro pelo caminho compatível.
+- Limpeza, redução de faixas, correção de crominância e antisserrilhamento compartilham programas por conjunto ativo e modo de nitidez. Os valores dos controles continuam variáveis. A validação GLES compara as variantes com o programa genérico e a restauração externa com a captura RGBA8. Conferir cadência, latência e contornos em movimento no aparelho, inclusive após trocas durante a partida.
+
 ## Orientação do FSR e cadência da TV
 
 - Na ampliação OES de 1920 × 1080 para 2560 × 1440 com EASU e RCAS em janela, a compensação de orientação relê as linhas do alvo intermediário na etapa final RCAS, sem alterar a matriz do decodificador. Goldfish e Ranchu usam a correção por padrão. A comparação no aparelho pode calibrar os demais sistemas após duas leituras invertidas com referência normal e uma verificação bem-sucedida com a outra orientação. O registro local perde validade quando muda a versão do sistema. A imagem do teste nunca é virada após a leitura.

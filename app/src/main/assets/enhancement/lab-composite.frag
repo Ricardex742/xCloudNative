@@ -1,7 +1,12 @@
 // xCloudNative image laboratory, MIT. Independent implementation; no vendor models.
 #ifdef LAB_RESTORE
 varying vec2 tc;
+#ifdef LAB_EXTERNAL
+uniform highp samplerExternalOES source;
+uniform vec2 mirror_axis;
+#else
 uniform sampler2D source;
+#endif
 uniform vec2 frame_size;
 uniform int protection,comparison;
 #define output_size frame_size
@@ -32,7 +37,15 @@ uniform int protection,comparison,graded_sdr;
 uniform bool scaler_only;
 #endif
 float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
-vec3 labAt(vec2 p){return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;}
+vec3 labAt(vec2 p){
+#ifdef LAB_EXTERNAL
+ // Native grid only. OES clamps to the edge. Match the RGBA8 capture
+ // before estimating gradients, including at flipped image boundaries.
+ return floor(clamp(texture2D(source,abs(p-mirror_axis)).rgb,0.,1.)*255.+.5)/255.;
+#else
+ return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;
+#endif
+}
 float box(vec2 p,vec2 lo,vec2 hi){
  vec2 a=smoothstep(lo-.015,lo+.015,p),b=1.-smoothstep(hi-.015,hi+.015,p);
  return a.x*a.y*b.x*b.y;

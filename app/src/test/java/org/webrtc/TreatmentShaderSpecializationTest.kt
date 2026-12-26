@@ -139,6 +139,19 @@ class TreatmentShaderSpecializationTest {
         val c=RuntimeEnvironment.getApplication()
         val source=LabDetailShader.expand(TreatmentShaderDrawer.asset(c,"spatial.glsl").replace("/* ADAPTIVE_SHARPEN */",TreatmentShaderDrawer.asset(c,"adaptive.glsl")))
         val folder=File("build/reports/treatment-shaders").apply { mkdirs() }
+        for (mask in listOf(1,2,4,8,15,31,63)) {
+            val generic=TreatmentShaderDrawer.specialize(source,mask)
+            val keys=mutableSetOf<Int>()
+            for (mode in -1..2) for (blend in 0..1) {
+                if (mode<=0 && blend==1) continue
+                val key=TreatmentShaderDrawer.advancedMask(mask,mode>=0,mode.coerceAtLeast(0),blend.toFloat())
+                assertTrue(keys.add(key))
+                assertEquals(key,TreatmentShaderDrawer.advancedMask(mask,mode>=0,mode.coerceAtLeast(0),blend*.2f))
+                val shader=TreatmentShaderDrawer.advancedShader(generic,key)
+                assertTrue(shader.startsWith("\n#define ADV_SHARPEN"))
+                File(folder,"advanced-$mask-$mode-$blend.glsl").writeText(shader)
+            }
+        }
         val tone = TreatmentOptions(0,0,0,0,0,0,0,2,75,false)
         val tvMask = TreatmentShaderDrawer.featureMask(tone,true,true,0f)
         assertEquals(80,tvMask)

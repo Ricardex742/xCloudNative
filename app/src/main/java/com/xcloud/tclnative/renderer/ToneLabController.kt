@@ -84,8 +84,8 @@ internal class ToneLabController {
     fun plan(image: ImageTreatmentSettings, saved: ImageLabSettings): ImageLabSettings {
         val restore = tier >= Tier.RESTORE
         // The cinema curve already lifts dark texture. Keep residual sharpening gentler there.
-        val strength = if (image.tone == SdrTone.HDR) 36 else 22
-        val residual = strength * image.toneIntensity * (200 - image.simpleSharpness) / 20_000
+        val strength = if (image.tone == SdrTone.HDR) 48 else 36
+        val residual = strength * image.toneIntensity * (300 - image.simpleSharpness) / 30_000
         return saved.copy(
             enabled = restore || saved.enabled,
             restoration = if (restore) residual.coerceAtLeast(1) else 0,

@@ -278,6 +278,47 @@ class ImageProgramCacheTest {
         assertTrue(Gl.programs.isEmpty())
     }
 
+    @Test fun nativeExternalLabAvoidsTheCaptureAndRestoresFallbacksOnTheSameFrame() {
+        val pipeline=ImageTreatmentPipeline.forVideoSurface(context,true,true)
+        val frame=1920L*1080*4
+        Gl.framebuffer=719
+        fun draw(strength:Int=35, sharp:Int=0, compare:Int=0, scale:Float=1f):Int {
+            pipeline.configure(TreatmentOptions.OFF,sharp,100,0,100,0)
+            pipeline.configureLab(true,strength,1,scale,compare,3,false)
+            Gl.targets.clear()
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1920,1080,
+                1920,1080,0,0,1920,1080,null,false))
+            assertEquals(719,Gl.framebuffer)
+            assertEquals(strength,pipeline.effectiveLab().restoration)
+            return Gl.targets.size
+        }
+        try {
+            repeat(60) { assertEquals(1,draw(if(it<30) 35 else 70)) }
+            assertEquals(0L,pipeline.estimatedTargetBytes())
+            assertTrue(pipeline.diagnostics().contains("LAB_COMPOSITE/EXTERNAL_RESTORE"))
+            matrix[5]=-1f;matrix[13]=1f
+            assertEquals(1,draw())
+            matrix[12]=.1f
+            assertEquals(2,draw())
+            assertEquals(frame,pipeline.estimatedTargetBytes())
+            matrix[12]=0f
+            assertEquals(3,draw(sharp=100))
+            assertEquals(2,draw(compare=2))
+            assertTrue(draw(scale=1.25f)>2)
+            assertEquals(1,draw())
+            assertEquals(0L,pipeline.estimatedTargetBytes())
+            Gl.failTarget=719;Gl.failuresLeft=1
+            assertEquals(3,draw())
+            assertEquals(2,draw())
+            assertEquals(frame,pipeline.estimatedTargetBytes())
+            assertTrue(pipeline.diagnostics().contains("LAB_COMPOSITE/NATIVE_RESTORE"))
+        } finally {
+            Gl.failTarget=-1;Gl.failuresLeft=0;pipeline.release()
+        }
+        assertTrue(Gl.programs.isEmpty())
+        assertTrue(Gl.textures.isEmpty())
+    }
+
     @Test fun labCombinesNativePassesUnlessResamplingOrShiftingDither() {
         val pipeline = ImageTreatmentPipeline(context,true)
         val frame = 1280L*720*4

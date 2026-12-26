@@ -40,6 +40,10 @@ class AdaptiveImageControllerTest {
     @Test fun plansKeepHeavyReconstructionPathsSeparate() {
         fun plan(input:Long=hd, scaling:Boolean=false, tone:Boolean=false, resolve:Boolean=false,
                  filters:Boolean=true)=AdaptiveImageController.plan(options.copy(filters=filters),3,input,full,tone,resolve,scaling)
+        val labOnly=options.copy(filters=false,detail=false)
+        assertEquals(listOf(0,25,35,50), (0..3).map { tier ->
+            AdaptiveImageController.plan(labOnly,tier,full,full,false,false,false).restoration
+        })
         assertEquals(75,plan(scaling=true).detail)
         assertEquals(0,plan(scaling=true).neural)
         assertEquals(50,plan().neural)

@@ -13,6 +13,8 @@ public final class ImageLabPipeline {
   private GlTextureFrameBuffer base,stage;
   private Program normal,temporal;
   private GlShader restore;
+  private ExternalRestore external;
+  private boolean externalRejected;
   private boolean restoreRejected;
   private int restorePos,restoreSize,restoreStrength,restoreProtection,restoreComparison;
   private int sentW,sentH,sentStrength,sentProtection,sentComparison;
@@ -72,7 +74,7 @@ public final class ImageLabPipeline {
     if(scalerOnly && (!request || rejected)) {
       // A disabled Lab commonly stays idle for an entire game. Retire the
       // previous targets once, including history from a scaler-only resolve.
-      if(base!=null || stage!=null || previous!=null || vectors!=null) releaseTargets();
+      if(base!=null || stage!=null || previous!=null || vectors!=null || applied!=Applied.OFF) releaseTargets();
       if(!"off".equals(reason)) reason="off";
       return false;
     }
@@ -204,6 +206,68 @@ public final class ImageLabPipeline {
     }
     composition="NATIVE_FINISH";
     commitHistory();
+  }
+  // A full, unrotated grid (including either mirror) needs no RGB
+  // capture when both the Lab and its guard consume the very same taps.
+  static boolean fullGrid(float[] m) {
+    return m[1]==0 && m[4]==0 && ((m[0]==1 && m[12]==0) || (m[0]==-1 && m[12]==1))
+        && ((m[5]==1 && m[13]==0) || (m[5]==-1 && m[13]==1));
+  }
+  private static final class ExternalRestore {
+    final GlShader program;
+    final int pos,size,amount,hud,axes;
+    int w,h,strength=-1,guard=-1,mirror=-1;
+    ExternalRestore(Context context) {
+      String prefix="#extension GL_OES_EGL_image_external : require\nprecision highp float;\n"+
+          "#define LAB_RESTORE 1\n#define LAB_EXTERNAL 1\n#define RECON_LEVEL 1\n";
+      program=ImageShaderPreparation.compile(VERTEX,prefix+
+          TreatmentShaderDrawer.asset(context,"reconstruction.glsl")+"\n"+
+          TreatmentShaderDrawer.asset(context,"lab-composite.frag"));
+      try {
+        pos=program.getAttribLocation("pos");
+        size=program.getUniformLocation("frame_size");
+        amount=program.getUniformLocation("reconstruction_strength");
+        hud=program.getUniformLocation("protection");
+        axes=program.getUniformLocation("mirror_axis");
+        program.useProgram();
+        GLES20.glUniform1i(program.getUniformLocation("source"),0);
+        GLES20.glUniform1i(program.getUniformLocation("comparison"),0);
+      } catch(RuntimeException failure) { program.release();throw failure; }
+    }
+    void draw(int texture,float[] matrix,int x,int y,int width,int height,int value,int mask) {
+      program.useProgram();
+      int flip=(matrix[12]==1?1:0)|(matrix[13]==1?2:0);
+      if(w!=width || h!=height) GLES20.glUniform2f(size,width,height);
+      if(value!=strength) GLES20.glUniform1f(amount,value/100f);
+      if(mask!=guard) GLES20.glUniform1i(hud,mask);
+      if(flip!=mirror) GLES20.glUniform2f(axes,matrix[12],matrix[13]);
+      w=width;h=height;strength=value;guard=mask;mirror=flip;
+      GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+      GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture);
+      try {
+        GLES20.glViewport(x,y,width,height);
+        quad(pos);
+        GlUtil.checkNoGLES2Error("external lab restoration");
+      } finally { GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,0); }
+    }
+  }
+  boolean restoreExternal(int texture,float[] matrix,int x,int y,int w,int h) {
+    if(externalRejected || !enabled() || restoration<=0 || neural() ||
+        (level>=3 && requestedScale>1) || !fullGrid(matrix)) return false;
+    try {
+      if(external==null) external=new ExternalRestore(context);
+      external.draw(texture,matrix,x,y,w,h,restoration,protection);
+    } catch(RuntimeException unsupported) {
+      externalRejected=true;
+      if(external!=null){external.program.release();external=null;}
+      for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++){}
+      return false;
+    }
+    if(base!=null || previous!=null || stage!=null || vectors!=null) releaseTargets();
+    stageW=w;stageH=h;appliedScale=1;active=true;scalerOnly=false;
+    composition="EXTERNAL_RESTORE";resolveState="off";reason="active";
+    completed(restoration,false);
+    return true;
   }
   // For a neutral level-one restoration, the composite and the restorer
   // read exactly the same source cross. No previous, filtered or scaled input.
@@ -344,6 +408,7 @@ public final class ImageLabPipeline {
     if(temporal!=null)temporal.shader.release();
     if(flow!=null)flow.release();
     if(restore!=null)restore.release();
+    if(external!=null){external.program.release();external=null;}
     normal=temporal=null;flow=restore=null;
   }
 }

@@ -278,6 +278,40 @@ def verify_native_tv():
     oes=uint();gen_textures(1,C.byref(oes));bind_texture(0x8D65,oes);image_target(0x8D65,image)
     for k,v in [(0x2801,0x2601),(0x2800,0x2601),(0x2802,0x812F),(0x2803,0x812F)]:tex_parameter(0x8D65,k,v)
     keys=[texture(data,1,1) for data in ([40,171,19,255],[192,9,148,255])]
+    # Compare the direct TV Lab against the previous RGBA8 source capture
+    # for every mirror and protection mode, including borders and HUD strokes.
+    lab_source="#define LAB_RESTORE 1\n#define RECON_LEVEL 1\n"+(ASSETS/"reconstruction.glsl").read_text()+"\n"+(ASSETS/"lab-composite.frag").read_text()
+    restored=program("precision highp float;\n"+lab_source)
+    direct=program("#extension GL_OES_EGL_image_external : require\nprecision highp float;\n#define LAB_EXTERNAL 1\n"+lab_source)
+    for mx,my in itertools.product((0,1),repeat=2):
+        captured=texture([pixels[4*((15-y if my else y)*16+(15-x if mx else x))+ch]
+                          for y in range(16) for x in range(16) for ch in range(4)],16,16)
+        use_program(direct)
+        uniform2f(uniform_location(direct,b"mirror_axis"),mx,my)
+        for strength,guard in itertools.product((.15,.35,1.),(0,1,2)):
+            options=dict(reconstruction_strength=strength,protection=guard,comparison=0)
+            expected=draw(restored,{"source":captured},16,16,options)
+            actual=draw(direct,{"source":(0x8D65,oes)},16,16,options)
+            verify(max(abs(a-b) for a,b in zip(expected,actual))<=1,
+                   f"External lab changed pixels, mirror={mx}/{my}, guard={guard}, strength={strength}")
+
+    # Compile the exact Android mask for source, simple, RCAS, USM and
+    # mixed sharpening. Slider changes must keep the same math and taps.
+    for mask in (1,2,4,8,15,31,63):
+        generic=program((folder/f"spatial-{mask}.glsl").read_text(),True)
+        for mode,blend in [(-1,0),(0,0),(1,0),(1,1),(2,0),(2,1)]:
+            shader=program((folder/f"advanced-{mask}-{mode}-{blend}.glsl").read_text(),True)
+            for amount in (.25,1.):
+                params=dict(finish_image=int(mode>=0),sharpen_mode=max(mode,0),sharpness=amount,
+                            simple_sharpness=amount*blend,auto_filter=.2,quantize=1,selective=1,
+                            saturation=1.10,brightness=.05,contrast_adjust=-.1,cinema=1.,tone_amount=.75,
+                            cleanup=amount if mask&1 else 0.,deband=amount if mask&2 else 0.,
+                            chroma=amount if mask&4 else 0.,antialias=amount if mask&8 else 0.,
+                            debandTaps=2. if amount<.5 else 4.)
+                expected=draw(generic,{"rgb_tex":rgb},16,16,params)
+                actual=draw(shader,{"rgb_tex":rgb},16,16,params)
+                verify(max(abs(a-b) for a,b in zip(expected,actual))<=1,
+                       f"Advanced spatial output changed, mask={mask}, mode={mode}, blend={blend}")
     plain=program((folder/"spatial-0.glsl").read_text(),True)
     for kind,source in (("rgb",rgb),("oes",(0x8D65,oes))):
         # The color pass preceding RCAS must keep the scene and HUD terms,

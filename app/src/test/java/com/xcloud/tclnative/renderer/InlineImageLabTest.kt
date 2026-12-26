@@ -14,7 +14,14 @@ class InlineImageLabTest {
             fun gain(compact: Boolean = true, blocked: Boolean = false, auto: Boolean = true,
                      sharpness: Int = 100, options: ImageTreatmentSettings = image) =
                 InlineImageLab.strength(options,auto,compact,scale,sharpness,blocked)
-            assertTrue(gain() in 1..15)
+            val peak = when (profile) {
+                ImageProfile.HDR -> 42
+                ImageProfile.FSR -> 34
+                else -> 36
+            }
+            assertEquals(peak,gain())
+            if (scale) assertEquals(peak/2,gain(sharpness=50))
+            else assertEquals(peak/2,gain(options=image.copy(toneIntensity=50)))
             assertTrue(gain(false) > gain())
             assertEquals(0, gain(blocked=true))
             assertEquals(0, gain(auto=false))

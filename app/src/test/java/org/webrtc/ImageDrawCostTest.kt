@@ -230,6 +230,38 @@ class ImageDrawCostTest {
         assertTrue(Gl.programs.isEmpty())
     }
 
+    @Test fun advancedSpatialControlsReuseOnePassUntilHistoryOrComparisonIsNeeded() {
+        val pipeline=ImageTreatmentPipeline.forVideoSurface(context,true,true)
+        Gl.framebuffer=731
+        fun draw() {
+            Gl.queries.clear()
+            Gl.targets.clear()
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,44,null,matrix,1920,1080,
+                1920,1080,0,0,1920,1080,null,false))
+            assertEquals(731,Gl.framebuffer)
+        }
+        try {
+            for (mask in 1..15) {
+                fun strength(bit:Int)=if (mask and bit==0) 0 else 75
+                val o=TreatmentOptions(0,strength(1),strength(2),strength(4),strength(8),0,0)
+                pipeline.configure(o,100,100,0,100,0)
+                repeat(3) {
+                    draw()
+                    assertEquals(listOf(731),Gl.targets)
+                    assertTrue(Gl.queries.isEmpty())
+                }
+            }
+            pipeline.configureComparison(2)
+            draw()
+            assertTrue(GLES20.GL_FRAMEBUFFER_BINDING in Gl.queries)
+            assertTrue(Gl.targets.size>=2)
+            pipeline.configureComparison(0)
+            pipeline.configure(TreatmentOptions(0,0,50,0,0,25,0),100,100,0,100,0)
+            draw()
+            assertTrue(GLES20.GL_FRAMEBUFFER_BINDING in Gl.queries)
+        } finally { pipeline.release() }
+    }
+
     @Test fun dedicatedTvSurfaceAvoidsDriverQueriesOnSteadyNativeDraws() {
         val pipeline=ImageTreatmentPipeline.forVideoSurface(context,true,true)
         val fsr=Fsr1Drawer.forVideoSurface(context,true)

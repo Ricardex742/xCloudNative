@@ -86,7 +86,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         "#define TV_SINGLE_SAMPLE 1\n#endif\n"+code;
   }
   static String specialize(String source,int mask) {
-    return "\n#define SPATIAL_CLEANUP "+((mask&1)!=0?1:0)+"\n#define SPATIAL_DEBAND "+((mask&2)!=0?1:0)+
+    // These are invariant for the Android spatial pass. Wide reconstruction
+    // and SDR local contrast are separate controls with their own programs.
+    return "\n#define SPATIAL_APP 1\n#define SPATIAL_CLEANUP "+((mask&1)!=0?1:0)+"\n#define SPATIAL_DEBAND "+((mask&2)!=0?1:0)+
       "\n#define SPATIAL_CHROMA "+((mask&4)!=0?1:0)+"\n#define SPATIAL_ANTIALIAS "+((mask&8)!=0?1:0)+
       "\n#define SDR_TONE "+((mask&16)!=0?1:0)+"\n#define SDR_DETAIL "+((mask&32)!=0?1:0)+"\n"+source;
   }
@@ -98,6 +100,23 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // The fine-detail term is exactly zero at 100% without wide detail taps.
     int full = sharpness == 1f && mask == 16 ? FULL_SHARPNESS : 0;
     return mask | NATIVE | full | (sharpeningMode == 0 ? SIMPLE : 0) | (options.tone << TONE_SHIFT);
+  }
+  // Specialize by operation, never by the slider value. A source pass
+  // ahead of Lab/FSR/history does not sharpen a second time.
+  private static final int ADV_SOURCE=1<<22, ADV_SIMPLE=2<<22, ADV_RCAS=3<<22, ADV_USM=4<<22;
+  private static final int ADV_MASK=7<<22, ADV_BLEND=1<<25;
+  static int advancedMask(int mask, boolean finish, int mode, float simple) {
+    if ((mask & 15)==0) return mask;
+    if (!finish) return mask|ADV_SOURCE;
+    if (mode==0) return mask|ADV_SIMPLE;
+    return mask|(mode==1?ADV_RCAS:ADV_USM)|(simple>0?ADV_BLEND:0);
+  }
+  static String advancedShader(String code,int mask) {
+    int kind=mask&ADV_MASK;
+    if (kind==0) return code;
+    int mode=kind==ADV_RCAS?1:kind==ADV_USM?2:0;
+    return "\n#define ADV_SHARPEN "+mode+"\n#define ADV_FINISH "+(kind==ADV_SOURCE?"false":"true")+
+        ((mask&ADV_BLEND)==0?"\n#define ADV_SINGLE 1":"")+"\n"+code;
   }
   // Only the compact, full-strength preset with neutral manual controls is constant.
   // Auto cleanup and the scene key remain live, including on interpolated RGB frames.
@@ -221,7 +240,16 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       this.code=code;
     }
     @Override GlShader createShader(ShaderType type) {
-      if (specialized) {
+      if ((features&ADV_MASK)!=0) {
+        try {
+          String shader=fragment(advancedShader(code,features),type,false);
+          GlShader program=ImageShaderPreparation.compile(Fsr1Drawer.copyVertexShader(),shader);
+          route=type+((features&ADV_MASK)==ADV_SOURCE?"/source":"/spatial");
+          return program;
+        } catch (RuntimeException unsupported) {
+          // Retain the generic uniform path for this driver and input.
+        }
+      } else if (specialized) {
         try {
           GlShader program=ImageShaderPreparation.compile(nativeVertex(features),specializedFragment(code,type,features,nativeGrid));
           route=type+"/"+(nativeGrid?"native":"scaled")+
@@ -258,6 +286,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       desired=cleanupMask(tvMask(desired),values.automatic);
       if ((desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
     }
+    desired=advancedMask(desired,values.finish,values.sharpeningMode,values.simpleSharpness);
     boolean optimized=desired!=mask;
     desired|=labMask;
     // The hot case touches only the first entry, with no allocation or keyed map.
@@ -434,9 +463,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         i("use_scene",sceneActive?1:0);
       }
       f("deband",options.deband/100f);
-      f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);f("detail",0);
+      f("cleanup",options.cleanup/100f);f("chroma",options.chroma/100f);
       f("antialias",options.antialias/100f);f("debandTaps",options.deband<50?2:4);
-      i("selective",1);i("quantize",1);i("finish_image",finish?1:0);i("finish_dither",dither?1:0);i("sharpen_mode",sharpeningMode);
+      i("finish_image",finish?1:0);i("finish_dither",dither?1:0);i("sharpen_mode",sharpeningMode);
       uploaded();
     }
   }

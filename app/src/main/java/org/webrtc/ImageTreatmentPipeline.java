@@ -221,7 +221,9 @@ public final class ImageTreatmentPipeline {
   static boolean reuseSinglePassTarget(TreatmentOptions options, boolean sampleScene, boolean lab,
       boolean scaler, boolean resolve, int comparison) {
     if(lab || scaler || resolve || comparison!=0 || options.history())return false;
-    return options.tone!=0 ? !sampleScene : options.sharpening!=0;
+    // Cleanup, deband, chroma and AA all use the existing input pass.
+    // With no scene-meter draw, none changes the caller's framebuffer.
+    return options.tone!=0 ? !sampleScene : options.sharpening!=0 || options.spatial();
   }
   public boolean draw(Input kind,int texture,int[] textures,float[] matrix,int fw,int fh,int iw,int ih,
       int x,int y,int width,int height,FsrUpscaler fsr,boolean interpolated) {
@@ -305,6 +307,19 @@ public final class ImageTreatmentPipeline {
       long spatialBytes=labNeural && options.neural==0 ? reserve-pixels*16 : -1;
       boolean identityFinish=fsr==null && options.tone==0 && options.deband==0 && sharpness==0 &&
           simpleSharpness==0 && automaticFilter==0 && saturation==100 && brightness==0 && contrast==100;
+      // Standalone native Lab on the dedicated TV video surface. Keep
+      // the original path for crop, comparison, history and all extra stages.
+      if (videoSurface && kind==Input.OES && identityFinish && !options.spatial() &&
+          !options.history() && !resolve && comparison==0 && lab.enabled() && !blend &&
+          iw==fw && ih==fh && iw==width && ih==height && pixels<=NEURAL_PIXELS) {
+        if (timer!=null) timer.stage(ImageGpuTimer.Stage.COMPOSITE);
+        if (lab.restoreExternal(texture,matrix,x,y,width,height)) {
+          if (a!=null || b!=null || history!=null || featureA!=null || motion!=null) releaseTargets();
+          passes=1;singlePassDone=true;workingBytes=0;neuralStatus="off";
+          long elapsed=System.nanoTime()-started;totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
+          return true;
+        }
+      }
       // The old finish always started at (0,0). Keep its texture if moving
       // the dither to the output would change its gl_FragCoord phase.
       boolean samePhase=options.deband==0 || (x==0 && y==0);

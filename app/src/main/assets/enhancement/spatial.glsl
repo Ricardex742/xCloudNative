@@ -28,9 +28,21 @@
 precision SPATIAL_PRECISION float;
 precision highp sampler2D;
 uniform highp vec2 step_x,step_y;
-uniform bool finish_image,finish_dither;
+#ifdef ADV_FINISH
+const bool finish_image=ADV_FINISH;
+#else
+uniform bool finish_image;
+#endif
+uniform bool finish_dither;
 uniform float lab_residual;
-#ifdef TV_SIMPLE
+#ifdef ADV_SHARPEN
+const int sharpen_mode=ADV_SHARPEN;
+#ifdef ADV_SINGLE
+const float simple_sharpness=0.;
+#else
+uniform float simple_sharpness;
+#endif
+#elif defined(TV_SIMPLE)
 const int sharpen_mode=0;
 const float simple_sharpness=0.;
 #elif defined(LIGHT_RCAS)
@@ -54,7 +66,10 @@ const float sharpness=1.;
 uniform float sharpness,saturation,brightness,contrast_adjust;
 #endif
 uniform float cleanup, deband, chroma, detail, antialias;
-#ifdef SPATIAL_FIXED
+#ifdef SPATIAL_APP
+uniform float debandTaps;
+const bool quantize=true,selective=true;
+#elif defined(SPATIAL_FIXED)
 const float debandTaps=SPATIAL_TAPS;
 const bool quantize=SPATIAL_QUANTIZE,selective=SPATIAL_SELECTIVE;
 #else
@@ -115,7 +130,8 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // second one only as the slopes converge. Opposite taps still cancel
  // on a real stroke. Only outward residuals need a wider sharpening limit.
  float stepHeight=max(across,3.*min(dx,dy)-across);
- float rim=max(0.,4.*abs(fine)-stepHeight);
+ // Reserve some slope for H.264 ringing before widening the envelope.
+ float rim=max(0.,3.5*abs(fine)-stepHeight);
  vec2 edge=vec2(span,span-across);
  vec2 gates=clamp(vec2(2.75,11./9.)-vec2(31.875,255./9.)*(edge+vec2(0.,rim)),0.,1.);
  float seam=gates.y*gates.x;
@@ -126,16 +142,16 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float gain=(1.-seam)*(.06+support*(1.58+lab_residual))-.52;
  // Both endpoints are at least -.52. This floor also protects isolated bright points.
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
- // Allow less than one input code on a clean step, with a wider
+ // Reserve a quarter-code on a clean step, with a wider
  // envelope for supported texture and a ceiling on hard transitions.
- vec2 limits=vec2(.181,.80/255.)+vec2(-.267,.45)*vec2(span,rim);
+ vec2 limits=vec2(.148,.25/255.)+vec2(-.243,.721)*vec2(span,rim);
  float limit=min(limits.y,max(2./255.,limits.x));
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
- vec2 cleanupWeights=clamp(vec2(1.392,1.44)-vec2(12.,36.)*edge,0.,1.);
- float clean=cleanupWeights.x*cleanupWeights.y;
+ vec2 cleanupWeights=clamp(vec2(1.58,1.44)-vec2(12.,31.)*edge,0.,1.);
+ float clean=min(cleanupWeights.x,cleanupWeights.y);
  vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
- float aa=.4*aaGate.x*aaGate.y;
+ float aa=aaGate.x*aaGate.y*.4;
  shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
  #endif
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
@@ -364,16 +380,22 @@ void main(){
  vec3 south=at(p-vec2(0,1)),north=at(p+vec2(0,1));
  // Gradient sign reversals identify fine texture/extrema, even at low contrast.
  // Reuse these neighbors for cleanup; no extra classification render target.
- float reversal=sqrt(max(0.,max(-lum(c-west)*lum(east-c),-lum(c-south)*lum(north-c))));
- float textureMask=smoothstep(.003,.015,reversal);
+ float reversal=max(-lum(c-west)*lum(east-c),-lum(c-south)*lum(north-c));
  // Color extrema matter even on nearly isoluminant colored text and fine lines.
  if(selective){
   vec3 rx=max(-(c-west)*(east-c),-(c-south)*(north-c));
-  textureMask=max(textureMask,smoothstep(.003,.015,sqrt(max(0.,max(max(rx.r,rx.g),rx.b)))));
+  reversal=max(reversal,max(max(rx.r,rx.g),rx.b));
  }
+ // Both ramps are monotonic. Apply the common ramp only to the stronger reversal.
+ float textureMask=smoothstep(.003,.015,sqrt(max(0.,reversal)));
+ // A specialized advanced pass includes exactly the positive controls.
+ // Generic and fallback programs still accept zero at draw time.
  // Detect a small step between smooth regions; do not assume a codec block grid.
  #if SPATIAL_CLEANUP
- if(cleanup>0.)for(int axis=0;axis<2;axis++){
+ #ifndef ADV_SHARPEN
+ if(cleanup>0.)
+ #endif
+ for(int axis=0;axis<2;axis++){
   vec2 d=axis==0?vec2(1,0):vec2(0,1);
   vec3 l=axis==0?west:south,ll=at(p-2.*d),r=axis==0?east:north,rr=at(p+2.*d);
   float left=selective?peak(c-l):abs(lum(c-l)),right=selective?peak(r-c):abs(lum(r-c));
@@ -392,7 +414,10 @@ void main(){
  }
  #endif
  #if SPATIAL_DEBAND
- if(deband>0.){
+ #ifndef ADV_SHARPEN
+ if(deband>0.)
+ #endif
+ {
   // Keep opposing taps paired. A single outlier used to veto all
   // directions, even when a second pair followed the smooth surface.
   vec3 correction=vec3(0.);
@@ -409,7 +434,10 @@ void main(){
  }
  #endif
  #if SPATIAL_CHROMA
- if(chroma>0.){
+ #ifndef ADV_SHARPEN
+ if(chroma>0.)
+ #endif
+ {
   // Chroma from luma. 4:2:0 color is upsampled with a ~2 px blur while luma
   // stays sharp. Across a luma edge, samples 2 px away on each side carry
   // clean color; the center luma says which side (or blend) it belongs to.
@@ -467,7 +495,10 @@ void main(){
  }
  #endif
  #if SPATIAL_ANTIALIAS
- if(antialias>0.){
+ #ifndef ADV_SHARPEN
+ if(antialias>0.)
+ #endif
+ {
   // Same directional AA as antialias.glsl, fused here when temporal is off:
   // saves a full-frame pass and render target (memory bandwidth on iGPUs).
   // Direction and blend come from the source; the blend is applied as a delta.
@@ -491,8 +522,13 @@ void main(){
  }
  #endif
  // On devices without float color targets, dither before this first quantization.
- if(quantize&&(deband>0.||finish_dither))result+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
- #if SDR_TONE
+ #ifdef ADV_SHARPEN
+ if(SPATIAL_DEBAND==1 || finish_dither)
+ #else
+ if(quantize&&(deband>0.||finish_dither))
+ #endif
+ result+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.;
+ #if SDR_TONE && !defined(ADV_SHARPEN)
  if(finish_image && sharpness>0. && sharpen_mode==0 && simple_sharpness==0. && !finish_dither
     && cleanup==0. && deband==0. && chroma==0. && antialias==0.){
   result=profileFinish(c,west,east,north,south);

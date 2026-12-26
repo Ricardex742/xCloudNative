@@ -73,7 +73,7 @@ internal class AdaptiveImageController {
                 neural = if (neural) (tier - 1) * 25 else 0,
                 detail = detail,
                 restoration = if (!options.lab || tone || neural || detail > 0) 0 else when (tier) {
-                    1 -> 15
+                    1 -> 25
                     2 -> 35
                     else -> 50
                 },
