@@ -342,15 +342,16 @@ def verify_native_tv():
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         exact=draw(aligned,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
-                        lab_params=params|{"lab_residual":.15 if mode==1 else .12}
-                        lab=draw(peak,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
-                        lab_ref=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,lab_params,matrix=mat)
-                        verify(max(abs(a-b) for a,b in zip(lab,lab_ref))<=1, "Inline restoration diverged on TV")
-                        verify(lab!=actual,"Inline restoration missing on supported texture")
-                        tv_lab=draw(aligned,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
-                        verify(max(abs(a-b) for a,b in zip(tv_lab,lab_ref))<=1,
-                               f"TV peak automatic lab mismatch {kind} tone {mode} auto {auto}")
-                        verify(tv_lab!=exact,"Aligned TV finish lost inline restoration")
+                        for residual in ((.15,.42) if mode==1 else (.12,.36)):
+                            lab_params=params|{"lab_residual":residual}
+                            lab=draw(peak,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
+                            lab_ref=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,lab_params,matrix=mat)
+                            verify(max(abs(a-b) for a,b in zip(lab,lab_ref))<=1, "Inline restoration diverged on TV")
+                            verify(lab!=actual,"Inline restoration missing on supported texture")
+                            tv_lab=draw(aligned,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
+                            verify(max(abs(a-b) for a,b in zip(tv_lab,lab_ref))<=1,
+                                   f"TV peak automatic lab mismatch {kind} tone {mode} auto {auto}")
+                            verify(tv_lab!=exact,"Aligned TV finish lost inline restoration")
                         draw(aligned,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
                         # Clear both programs before other tests reuse the uniform state.
                         draw(peak,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
@@ -564,12 +565,13 @@ for mode in (1,2,3):
         for direction in (1,-1):
             for phase in (-1,0,1):
                 tex=gray_fixture(lambda x,y: end if x-8+direction*(y-8)>=phase else start)
-                result=draw(shader,{"tex":tex},16,16,dict(night=float(mode==3),auto_filter=.2,lab_residual=.12))
-                for channel in range(3):
-                    plane=result[channel::4]
-                    lo,hi=sorted((plane[8*16],plane[8*16+15]))
-                    verify(hi-lo>=20 and min(plane)>=lo-2 and max(plane)<=hi+2,
-                           f"Ringing on diagonal step {mode}/{start}/{end}/{direction}/{phase}/{channel}")
+                for residual in (.12,.42 if mode==1 else .36):
+                    result=draw(shader,{"tex":tex},16,16,dict(night=float(mode==3),auto_filter=.2,lab_residual=residual))
+                    for channel in range(3):
+                        plane=result[channel::4]
+                        lo,hi=sorted((plane[8*16],plane[8*16+15]))
+                        verify(hi-lo>=20 and min(plane)>=lo-2 and max(plane)<=hi+2,
+                               f"Ringing on diagonal step {mode}/{start}/{end}/{direction}/{phase}/{channel}")
 
 light=program((folder/"light-paused-rgb.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
 use_program(light)

@@ -422,7 +422,7 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
                           for shader in (compact_programs[kind][0],peak_programs[kind])]
                     assert pair[0]==pair[1],(kind,matrix,auto)
                     if auto==0.:
-                        for residual in (0.,.12):
+                        for residual in (0.,.12,.34):
                             paused,normal=(draw(shader,source,1920,1080,1920,1080,strength=1.,adaptive=True,
                                 adaptive_amount=1.,simple_sharpness=1.,profile_amount=1.,source_target=target,
                                 source_matrix=matrix,sample_points=coords,lab_residual=residual)
@@ -587,22 +587,24 @@ for direction in (-1,1):
         data=[v for y in range(16) for x in range(16)
               for v in (64+32*(x-8+direction*(y-8)>=offset),)*3+(255,)]
         source=texture(16,16,data)
-        out=draw(compact_programs["rgb"][0],source,16,16,16,16,strength=1.,adaptive=True,
-                 simple_sharpness=1.,profile_amount=1.,lab_residual=.12,source_matrix=identity)
-        row=out[8*64:9*64:4]
-        assert min(out[::4])>=row[0]-2 and max(out[::4])<=row[-1]+2 and row[-1]-row[0]>=28
-        checks+=1
+        for residual in (.12,.34):
+            out=draw(compact_programs["rgb"][0],source,16,16,16,16,strength=1.,adaptive=True,
+                     simple_sharpness=1.,profile_amount=1.,lab_residual=residual,source_matrix=identity)
+            row=out[8*64:9*64:4]
+            assert min(out[::4])>=row[0]-2 and max(out[::4])<=row[-1]+2 and row[-1]-row[0]>=28
+            checks+=1
         delete_textures(1,C.byref(source))
 # Moderate steps in a compressed scene must not grow a second outline at
 # the maximum profile, manual sharpness and integrated TV detail settings.
 for lo in (44,112,164):
     source=texture(8,8,[v for y in range(8) for x in range(8)
                         for v in (lo+40*(x>=4),)*3+(255,)])
-    out=draw(compact_programs["rgb"][0],source,8,8,8,8,strength=1.,adaptive=True,
-             simple_sharpness=1.,profile_amount=1.,lab_residual=.12,source_matrix=identity)
-    assert max(abs(out[3*4]-out[4]),abs(out[4*4]-out[6*4]))<=4, "FSR outlined a broad step"
-    assert out[4*4]-out[3*4]>=38, "FSR blurred the transition"
-    checks+=2
+    for residual in (.12,.34):
+        out=draw(compact_programs["rgb"][0],source,8,8,8,8,strength=1.,adaptive=True,
+                 simple_sharpness=1.,profile_amount=1.,lab_residual=residual,source_matrix=identity)
+        assert max(abs(out[3*4]-out[4]),abs(out[4*4]-out[6*4]))<=4, "FSR outlined a broad step"
+        assert out[4*4]-out[3*4]>=38, "FSR blurred the transition"
+        checks+=2
     delete_textures(1,C.byref(source))
 # A moving stroke crossing quad boundaries should retain the same local
 # contrast. Do not sharpen a weak codec step into a visible contour.

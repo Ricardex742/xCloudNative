@@ -138,7 +138,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float supported=clamp(41.*span-.84,0.,1.);
   // Moderate 4:2:0 steps can already ring at maximum sharpness.
   // Bound only new extrema; supported contrast inside the range stays live.
-  float hard=clamp(15.*range-1.16,0.,1.);
+  float hard=clamp(30.*range-2.66,0.,1.);
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
   // Both y and the tap mean lie inside the same range.
@@ -150,7 +150,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // Protect strong isolated strokes from the negative gain on quiet areas.
   float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
   float gain=mix(extra,manual*(3.1*supported-.45),manual_weight);
-  float margin=min(.19*range,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
+  float margin=min(0.205*range,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
   float shift=clamp(dy*max(gain,min(10.*abs(dy)-1.21,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 across=abs(taps.xz-taps.yw);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
