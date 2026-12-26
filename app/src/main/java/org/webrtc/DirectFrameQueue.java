@@ -20,7 +20,14 @@ final class DirectFrameQueue {
     boolean packed(long period, long capture, long queued) {
       if (period <= 0 || captureNs <= 0 || capture <= captureNs || queued < queuedNs) return false;
       long cadence = capture - captureNs;
-      return cadence >= period * 3 / 4 && cadence <= period * 5 / 4 && queued - queuedNs < period / 2;
+      if (cadence < period * 3 / 4 || cadence > period * 5 / 4) return false;
+      long gap = queued - queuedNs;
+      if (gap < period / 2) return true;
+      // A partially drained burst can still compress 16.7 ms into 9–12 ms.
+      // Only count missing time if the first picture has aged enough that
+      // this compressed pair accounts for more than one refresh plus slack.
+      return gap < period * 3 / 4 && cadence - gap >= period / 4 &&
+          ageNs + cadence - gap >= period + 4_000_000L;
     }
     boolean checkForNewer, hasLater;
   }

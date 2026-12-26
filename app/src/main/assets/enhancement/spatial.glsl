@@ -312,6 +312,9 @@ highp vec3 tvSample(vec2 p,vec2 offset){
  return at(offset);
  #endif
 }
+#if defined(TV_AXIS_PEAK) && defined(TV_EXTERNAL_EDGE)
+varying highp vec4 cross_uv;
+#endif
 /* TV_CROSS */
 #endif
 #ifdef LAB_FINISH
@@ -324,7 +327,15 @@ void main(){
  vec3 result=gradeSdr(c,c,at(vec2(-1.,0.)),at(vec2(1.,0.)),at(vec2(0.,1.)),at(vec2(0.,-1.)));
  #elif defined(TV_NATIVE)
  highp vec3 c=sample(tc).rgb,west,east,south,north;
+ #if defined(TV_AXIS_PEAK) && defined(TV_EXTERNAL_EDGE)
+ // External samplers clamp at the image edge, including the last column.
+ west=sample(vec2(cross_uv.x,tc.y)).rgb;
+ east=sample(vec2(cross_uv.z,tc.y)).rgb;
+ south=sample(vec2(tc.x,cross_uv.y)).rgb;
+ north=sample(vec2(tc.x,cross_uv.w)).rgb;
+ #else
  tvCross(vec2(0.),c,west,east,south,north);
+ #endif
  vec3 result=c;
  #if SDR_TONE && defined(TV_SIMPLE)
  result=profileFinish(c,west,east,north,south);

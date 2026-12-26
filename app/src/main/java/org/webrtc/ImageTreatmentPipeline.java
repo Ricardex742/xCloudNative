@@ -55,9 +55,17 @@ public final class ImageTreatmentPipeline {
   public void setGpuTimer(ImageGpuTimer timer) { this.timer=timer; }
   public long estimatedTargetBytes() { return workingBytes; }
 
+  private final boolean videoSurface;
+  public static ImageTreatmentPipeline forVideoSurface(Context context,boolean television,boolean compact) {
+    return new ImageTreatmentPipeline(context,television,compact,television);
+  }
   public ImageTreatmentPipeline(Context context) { this(context,false); }
   public ImageTreatmentPipeline(Context context,boolean television) { this(context,television,false); }
   public ImageTreatmentPipeline(Context context,boolean television,boolean compact) {
+    this(context,television,compact,false);
+  }
+  private ImageTreatmentPipeline(Context context,boolean television,boolean compact,boolean videoSurface) {
+    this.videoSurface=videoSurface;
     this.context=context.getApplicationContext();
     this.television=television;
     programLimit=compact ? TreatmentShaderDrawer.COMPACT_LIMIT : TreatmentShaderDrawer.NORMAL_LIMIT;
@@ -234,8 +242,13 @@ public final class ImageTreatmentPipeline {
       if(comparison==2) GLES20.glGetIntegerv(GLES20.GL_SCISSOR_BOX,scissorBox,0);
       scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
     }
-    GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
-    GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
+    // Every top-level WebRTC draw establishes its own viewport and starts
+    // from texture unit zero. Do not serialize the TV driver to ask for
+    // state which will be overwritten before the next draw.
+    if (!videoSurface) {
+      GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
+      GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
+    }
     boolean singlePassDone=false, colorScaleDone=false;
     finalX=x;finalY=y;finalWidth=width;finalHeight=height;
     try {
@@ -552,14 +565,14 @@ public final class ImageTreatmentPipeline {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0);
       }
-      GLES20.glActiveTexture(activeTexture[0]);
+      GLES20.glActiveTexture(videoSurface?GLES20.GL_TEXTURE0:activeTexture[0]);
       if (!reuseTarget) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
         if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);else GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
         if(comparison==2) GLES20.glScissor(scissorBox[0],scissorBox[1],scissorBox[2],scissorBox[3]);
         if(blend) GLES20.glEnable(GLES20.GL_BLEND);else GLES20.glDisable(GLES20.GL_BLEND);
       }
-      GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+      if (!videoSurface) GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
     }
   }
   private TreatmentShaderDrawer prepareFinish(boolean scaled) {

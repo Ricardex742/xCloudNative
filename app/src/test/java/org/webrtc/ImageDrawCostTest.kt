@@ -229,4 +229,54 @@ class ImageDrawCostTest {
         pipeline.release()
         assertTrue(Gl.programs.isEmpty())
     }
+
+    @Test fun dedicatedTvSurfaceAvoidsDriverQueriesOnSteadyNativeDraws() {
+        val pipeline=ImageTreatmentPipeline.forVideoSurface(context,true,true)
+        val fsr=Fsr1Drawer.forVideoSurface(context,true)
+        fsr.configure(1920,1080,100,100)
+        fsr.setSimpleSharpness(100)
+        fsr.setTreatmentFinishing(1,false)
+        fsr.setAutomaticFilter(20)
+        pipeline.configure(TreatmentOptions(1,0,0,0,0,0,0),100,100,0,100,100)
+        Gl.framebuffer=730
+        assertTrue(fsr.drawOes(37,matrix,1920,1080,0,0,1920,1080))
+        repeat(60) {
+            Gl.queries.clear()
+            Gl.targets.clear()
+            assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,44,null,matrix,1920,1080,
+                1920,1080,0,0,1920,1080,null,false))
+            assertTrue(fsr.drawOes(37,matrix,1920,1080,0,0,1920,1080))
+            assertEquals(listOf(730,730),Gl.targets)
+            assertTrue(Gl.queries.toString(),Gl.queries.isEmpty())
+        }
+        // A resize needs an intermediate, and must switch back to its actual target.
+        Gl.queries.clear()
+        assertTrue(fsr.drawOes(37,matrix,1920,1080,0,0,2560,1440))
+        assertTrue(GLES20.GL_FRAMEBUFFER_BINDING in Gl.queries)
+        assertEquals(730,Gl.framebuffer)
+        assertEquals(730,Gl.targets.last())
+        Gl.queries.clear()
+        assertTrue(fsr.drawOes(37,matrix,1920,1080,0,0,1920,1080))
+        assertTrue(Gl.queries.isEmpty())
+        assertEquals(730,Gl.targets.last())
+        fsr.release()
+        pipeline.release()
+    }
+
+    @Test fun nativeTvCompatibilityRetrySavesTheTargetBeforeTheIntermediatePass() {
+        val fsr=Fsr1Drawer.forVideoSurface(context,true)
+        fsr.configure(1920,1080,100,100)
+        Gl.framebuffer=732
+        Gl.targets.clear()
+        Gl.queries.clear()
+        Gl.failTarget=732
+        Gl.failuresLeft=1
+        assertTrue(fsr.drawOes(73,matrix,1920,1080,0,0,1920,1080))
+        assertEquals(0,Gl.failuresLeft)
+        assertEquals(732,Gl.framebuffer)
+        assertEquals(732,Gl.targets.last())
+        assertEquals(1,Gl.queries.count { it==GLES20.GL_FRAMEBUFFER_BINDING })
+        assertEquals(2,fsr.lastPassCount())
+        fsr.release()
+    }
 }

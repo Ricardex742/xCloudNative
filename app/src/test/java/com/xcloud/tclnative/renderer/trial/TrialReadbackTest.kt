@@ -51,6 +51,36 @@ class TrialReadbackTest {
         assertEquals(id, marker(image, fromBottom = true))
     }
 
+    @Test fun correctionRequiresMatchingControlFramesAndAnUprightRecheck() {
+        fun reading(path: TrialPath) = org.json.JSONObject().put("path",path.name)
+            .put("decoder","codec").put("surfaceWidth",path.width).put("surfaceHeight",path.height)
+            .put("filterApplied",true).put("reversedRows",false)
+            .put("verticallyInverted", path==TrialPath.FSR1)
+        val rows=(TrialPath.entries + TrialPath.entries.reversed()).map(::reading)
+        assertEquals(true,proposedReversal(rows))
+        assertNull(proposedReversal(rows.dropLast(1)))
+        rows[0].put("verticallyInverted",true)
+        assertNull(proposedReversal(rows))
+        rows[0].put("verticallyInverted",false)
+        rows[3].put("decoder","another")
+        assertNull(proposedReversal(rows))
+        rows[3].put("decoder","codec").put("verticallyInverted",false)
+        assertNull(proposedReversal(rows))
+        rows[3].put("verticallyInverted",true).put("filterApplied",false)
+        assertNull(proposedReversal(rows))
+        rows[3].put("filterApplied",true).put("reversedRows",true)
+        assertNull(proposedReversal(rows))
+        rows[4].put("reversedRows",true)
+        assertEquals(false,proposedReversal(rows))
+        val check=reading(TrialPath.FSR1).put("surfacePsnr",23.4).put("reversedRows",true)
+        assertFalse(confirmsOrientation(check,true,"codec"))
+        check.put("verticallyInverted",false)
+        assertFalse(confirmsOrientation(check,false,"codec"))
+        assertTrue(confirmsOrientation(check,true,"codec"))
+        check.put("surfacePsnr",12.3)
+        assertFalse(confirmsOrientation(check,true,"codec"))
+    }
+
     @Test fun psnrUsesRgbAndExcludesTheTimestampStrip() {
         val frame = Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888)
         val reference = Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888)

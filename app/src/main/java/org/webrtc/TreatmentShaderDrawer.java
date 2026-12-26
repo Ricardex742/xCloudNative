@@ -135,6 +135,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
     String preset = peak && !hdr ?
         "uniform highp float night;\nvarying mediump vec2 film_params;\n" : "";
+    // Axis-aligned TV OES: the four neighbor coordinates are affine over
+    // the whole quad. Keep full precision and the original sampling grid.
+    // RGB variants do not consume the varying, so it is linked out there.
+    if (peak) {
+      preset+="uniform highp vec2 step_x,step_y;\nvarying highp vec4 cross_uv;\n";
+      exposure+="cross_uv=tc.xyxy+vec4(-step_x.x,-step_y.y,step_x.x,step_y.y);";
+    }
     return preset + """
         varying highp vec2 tc;
         varying highp vec3 scene_params;
@@ -190,7 +197,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     String shader = prefix + fragment(code,type,(mask&64)!=0);
     // Keep all five external fetches in one precision through the cross.
     // Round together at the boundary of the packed finish, not between taps.
-    if (reuseQuad && (mask & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && type==GlGenericDrawer.ShaderType.OES)
+    if (reuseQuad && (mask & (PEAK_PROFILE|SLIDER_PROFILE|LIGHT_RCAS))!=0 && type==GlGenericDrawer.ShaderType.OES)
       shader=shader.replace("uniform samplerExternalOES tex;", "uniform highp samplerExternalOES tex;");
     // Keep explicit symmetric taps for the simple finish. This avoids dynamic
     // derivative branches, including the fallback reads on coarse-derivative GPUs.

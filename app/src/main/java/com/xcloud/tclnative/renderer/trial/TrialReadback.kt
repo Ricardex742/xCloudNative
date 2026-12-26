@@ -57,3 +57,27 @@ internal fun surfacePsnr(frame: Bitmap, reference: Bitmap): Double {
     check(squared > 0) { "Unexpected lossless readback" }
     return 10 * log10(255.0*255*w*(frame.height-2*margin)*3/squared)
 }
+
+// Only a reproducible inversion specific to FSR qualifies. Require the
+// same decoder and a correctly oriented control in both trial orders.
+internal fun proposedReversal(rows: List<org.json.JSONObject>): Boolean? {
+    val pairs = rows.groupBy { it.optString("path") }
+    if (rows.size != 2 * TrialPath.entries.size || rows.any { it.has("error") } ||
+        rows.map { it.optString("decoder") }.distinct().size != 1 ||
+        rows.first().optString("decoder").isEmpty()) return null
+    for (path in TrialPath.entries) {
+        val pair = pairs[path.name] ?: return null
+        if (pair.size != 2 || pair.any { path.rejection(it) != null ||
+                !it.has("verticallyInverted") || it.optBoolean("verticallyInverted") != (path == TrialPath.FSR1)
+            }) return null
+    }
+    val fsr = pairs.getValue(TrialPath.FSR1.name)
+    if (fsr.any { !it.has("reversedRows") } || fsr[0].getBoolean("reversedRows") != fsr[1].getBoolean("reversedRows")) return null
+    return !fsr.first().getBoolean("reversedRows")
+}
+
+internal fun confirmsOrientation(row: org.json.JSONObject, proposed: Boolean, decoder: String): Boolean =
+    row.optString("path") == TrialPath.FSR1.name && row.optString("decoder") == decoder &&
+        !row.has("error") && TrialPath.FSR1.rejection(row) == null &&
+        !row.optBoolean("verticallyInverted", true) && row.optBoolean("reversedRows", !proposed) == proposed &&
+        row.optDouble("surfacePsnr") >= 20.0

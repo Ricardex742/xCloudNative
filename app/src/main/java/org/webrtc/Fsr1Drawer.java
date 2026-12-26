@@ -56,7 +56,18 @@ public final class Fsr1Drawer implements FsrUpscaler {
   private volatile long frames,totalNs,maxNs;
   public Fsr1Drawer(Context context) { this(context, false); }
   public Fsr1Drawer(Context context,boolean allowReducedRcas) {
-    this(new GlesBackend(context.getApplicationContext(),allowReducedRcas),allowReducedRcas);
+    this(new GlesBackend(context.getApplicationContext(),allowReducedRcas,false),allowReducedRcas);
+  }
+  // Only the top-level video drawer owns the viewport and sampler unit
+  // between frames. Generic offscreen callers still get full state restoration.
+  public static Fsr1Drawer forVideoSurface(Context context,boolean television) {
+    return new Fsr1Drawer(new GlesBackend(context.getApplicationContext(),television,television),television);
+  }
+  public boolean reversedWindowRows() { return backend instanceof GlesBackend driver && driver.reversedRows; }
+  public static Fsr1Drawer forOrientationCheck(Context context,boolean reverse) {
+    GlesBackend driver=new GlesBackend(context.getApplicationContext(),false,false);
+    driver.windowReversal=reverse;
+    return new Fsr1Drawer(driver);
   }
   Fsr1Drawer(Backend backend) { this(backend,false); }
   Fsr1Drawer(Backend backend,boolean allowReducedRcas) {
@@ -285,7 +296,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static String tvRcasShader(String source) {
     // Use the same symmetric cross on decoder and RGB frames. Fixed offsets
     // avoid the per-pixel derivative check and conditional fallback texture reads.
-    return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,false);
+    return "#define TV_RCAS 1\n"+TvNativeShader.fragment(source,false)
+        .replace("uniform samplerExternalOES source_tex;", "uniform highp samplerExternalOES source_tex;");
   }
   static String directShader(String source,Input kind) {
     if(kind==null) return source;
@@ -296,6 +308,22 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static void sourceTransform(float[] m,int width,int height,float[] out) {
     out[2]=m[0]/width;out[3]=m[1]/width;out[4]=m[4]/height;out[5]=m[5]/height;
     out[0]=m[12]+out[2]*.5f+out[4]*.5f;out[1]=m[13]+out[3]*.5f+out[5]*.5f;
+  }
+  // The calibration is specific to a decoder texture enlarged to QHD via
+  // an intermediate, then sharpened onto a window. Other paths have their
+  // own texture transforms and must not inherit this correction.
+  static boolean calibratedWindow(Input kind,Fsr1Plan p,int target) {
+    return kind==Input.OES && p.directInput && !p.nativeRcas && !p.easuOnly && target==0 &&
+        p.inputWidth==1920 && p.inputHeight==1080 && p.outputWidth==2560 && p.outputHeight==1440;
+  }
+
+  // Compose the row reversal in the logical image grid, before crop and
+  // rotation. Never change WebRTC's matrix or reflect a cropped UV about 0.5.
+  static void reverseRows(float[] transform,int height) {
+    transform[0]+=(height-1)*transform[4];
+    transform[1]+=(height-1)*transform[5];
+    transform[4]=-transform[4];
+    transform[5]=-transform[5];
   }
   // Private to a single linked program. GLES keeps its uniforms across program
   // switches, but texture bindings, vertex state and the viewport are context state.
@@ -388,6 +416,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final Context context;
     private final int[] framebuffer=new int[1],viewport=new int[4],activeTexture=new int[1];
     private boolean scissor,blend,boundOes,treatmentTarget;
+    private volatile boolean reversedRows;
+    private Boolean windowReversal;
     private final float[] transform=new float[6];
     private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
@@ -399,7 +429,11 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private GlTextureFrameBuffer input,upscaled;
     private Pass easu,rcas,combined;
     private volatile boolean combinedRejected,usedCombined;
-    GlesBackend(Context context,boolean television) { this.context=context;this.television=television; }
+    private final boolean videoSurface;
+    private boolean targetSaved;
+    GlesBackend(Context context,boolean television,boolean videoSurface) {
+      this.context=context;this.television=television;this.videoSurface=videoSurface;
+    }
     @Override public void beginTreatment(int target,boolean clipped) {
       treatmentTarget=true;
       framebuffer[0]=target;
@@ -408,11 +442,18 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     @Override public void begin() {
       treatmentTarget=false;
-      GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
-      GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
-      GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
       boundOes=false;
+      targetSaved=false;
+      if (!videoSurface) {
+        saveTarget();
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT,viewport,0);
+        GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE,activeTexture,0);
+      }
+    }
+    private void saveTarget() {
+      GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
       scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
+      targetSaved=true;
     }
     @Override public int[] capabilities() {
       int[] texture=new int[1],renderbuffer=new int[1],range=new int[2],precision=new int[1];
@@ -423,8 +464,14 @@ public final class Fsr1Drawer implements FsrUpscaler {
       return new int[]{texture[0],renderbuffer[0],precision[0]};
     }
     @Override public void prepare(Fsr1Plan p) {
-      // Also reset for the same-frame compatibility retry after a failed final pass.
-      GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
+      if(!p.directInput) reversedRows=false;
+      // Native direct RCAS draws into the current target like GlGenericDrawer.
+      // Defer state queries until a pass actually needs to change targets.
+      // This includes the same-frame retry if direct shading was rejected.
+      if (!treatmentTarget && !targetSaved && !(p.nativeRcas && p.directInput)) saveTarget();
+      if (treatmentTarget || targetSaved) {
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST);GLES20.glDisable(GLES20.GL_BLEND);
+      }
       if(!p.directInput) {
         if(copy==null) copy=new CopyDrawer();
         if(input==null) input=new GlTextureFrameBuffer(GLES20.GL_RGBA);
@@ -493,6 +540,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
       if(kind==Input.OES) boundOes=true;
       start(pass,texture,target,p.inputWidth,p.inputHeight,x,y,p.outputWidth,p.outputHeight);
       sourceTransform(m,p.inputWidth,p.inputHeight,transform);
+      if (!p.nativeRcas) {
+        boolean eligible=calibratedWindow(kind,p,framebuffer[0]);
+        if (eligible && windowReversal==null) windowReversal=FsrWindowOrientation.read(context);
+        reversedRows=eligible && windowReversal;
+        if (reversedRows) reverseRows(transform,p.inputHeight);
+      }
       pass.sourceOrigin.set(transform[0],transform[1]);
       pass.sourceX.set(transform[2],transform[3]);
       pass.sourceY.set(transform[4],transform[5]);
@@ -506,8 +559,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private volatile String directFinish="";
     @Override public String nativeStatus() { return directFinish; }
     @Override public void rcasDirect(Input kind,int texture,float[] m,Fsr1Plan p,int x,int y,float strength,float saturation) {
-      GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
-      if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+      if (treatmentTarget || targetSaved) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
+        if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+      }
       Pass pass=rcasPass(kind,p,x,y,m,strength,saturation);
       startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
@@ -595,7 +650,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
       finishPrepared(rcas,p,x,y,strength,saturation);
     }
     @Override public String finishStatus() {
-      return usedCombined?" | RCAS_LUMA_COMBINED":combinedRejected?" | RCAS_LUMA_FALLBACK":"";
+      return (reversedRows?" | EASU_OES_Y_CORRECTED":"")+
+          (usedCombined?" | RCAS_LUMA_COMBINED":combinedRejected?" | RCAS_LUMA_FALLBACK":"");
     }
     private void finishPrepared(Pass pass,Fsr1Plan p,int x,int y,float strength,float saturation) {
       start(pass,(p.nativeRcas?input:upscaled).getTextureId(),p.outputWidth,p.outputHeight,x,y,p.outputWidth,p.outputHeight);
@@ -607,9 +663,12 @@ public final class Fsr1Drawer implements FsrUpscaler {
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
       GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0);
       if(boundOes) GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,0);
-      GLES20.glActiveTexture(activeTexture[0]);
+      if(!videoSurface) {
+        GLES20.glActiveTexture(activeTexture[0]);
+        GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+      }
+      if(!targetSaved) return;
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
-      GLES20.glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
       if(scissor) GLES20.glEnable(GLES20.GL_SCISSOR_TEST);else GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
       if(blend) GLES20.glEnable(GLES20.GL_BLEND);else GLES20.glDisable(GLES20.GL_BLEND);
     }

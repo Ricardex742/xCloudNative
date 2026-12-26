@@ -45,7 +45,7 @@ internal enum class TrialPath(val upscale: FsrMode = FsrMode.OFF) {
 internal class RendererTrial(private val stage: FrameLayout, private val reference: Bitmap) {
     private val main = Handler(Looper.getMainLooper())
 
-    suspend fun run(path: TrialPath): JSONObject {
+    suspend fun run(path: TrialPath, confirmReversal: Boolean? = null): JSONObject {
         val context = stage.context
         val height = path.height
         val width = path.width
@@ -56,13 +56,19 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
         var helper: SurfaceTextureHelper? = null
         var inputSurface: Surface? = null
         var drawer: AspectVideoDrawer? = null
+        var scale: Fsr1Drawer? = null
         val filtered = AtomicInteger()
         val draws = AtomicInteger()
         var initialized = false
         try {
             if (video != null) {
                 val shared = EglBase.create().also { egl = it }
-                val gl = AspectVideoDrawer(false, fsrFactory = { Fsr1Drawer(context) }).apply {
+                val gl = AspectVideoDrawer(false, fsrFactory = {
+                    val driver = if (confirmReversal == null) Fsr1Drawer(context)
+                    else Fsr1Drawer.forOrientationCheck(context, confirmReversal)
+                    scale = driver
+                    driver
+                }).apply {
                     sharpness = if (path == TrialPath.SHARP_100) 100 else 0
                     fsrMode = path.upscale
                     fsrEnabled = path.upscale != FsrMode.OFF
@@ -146,6 +152,7 @@ internal class RendererTrial(private val stage: FrameLayout, private val referen
                 put("gapP95ms", percentile95(gaps) ?: JSONObject.NULL)
                 put("surfacePsnr", psnr)
                 put("verticallyInverted", inverted)
+                if (path == TrialPath.FSR1) put("reversedRows", scale?.reversedWindowRows() == true)
                 put("surfaceWidth", view.holder.surfaceFrame.width())
                 put("surfaceHeight", view.holder.surfaceFrame.height())
                 if (path.upscale != FsrMode.OFF) {

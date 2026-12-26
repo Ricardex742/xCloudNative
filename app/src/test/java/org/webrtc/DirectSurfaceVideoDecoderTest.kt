@@ -291,7 +291,7 @@ class DirectSurfaceVideoDecoderTest {
         for (async in listOf(false,true)) {
             // Six frames captured over 83ms, submitted to the codec over 10ms.
             val packed = listOf(14,12,10,8,6,4)
-            assertEquals(listOf(4,6), burst(async,packed,interactive=true,expectedPacked=4) { it*period })
+            assertEquals(listOf(6), burst(async,packed,interactive=true,expectedPacked=5) { it*period })
             assertEquals(listOf(2), burst(async,packed,2,interactive=true) { it*period })
             assertEquals(listOf(1), burst(async,packed,1,interactive=true,expectedPacked=0) { it*period })
             assertEquals(listOf(1,2), burst(async,listOf(19,2),interactive=true) { it*period })
@@ -304,6 +304,26 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(1,3), burst(async,listOf(14,12,10),order=listOf(1,3),interactive=true) {
                 if (it == 3) period else (it+1)*period
             })
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun catchesPartiallyDrainedPairsAndStopsWhenCadenceResumes() {
+        val p = 16_666_667L
+        for (async in listOf(false,true)) {
+            // A fresh output arriving ahead of a ready successor by 9–12 ms.
+            for(gap in 9..12) {
+                val pair=listOf(19,19-gap)
+                assertEquals(listOf(2),burst(async,pair,interactive=true,expectedPacked=1) { it*p })
+                assertEquals(listOf(1),burst(async,pair,1,interactive=true) { it*p })
+                assertEquals(listOf(1,2),burst(async,pair,idleTv=true) { it*p })
+            }
+            for(pair in listOf(listOf(12,3), listOf(19,6), listOf(19,3))) {
+                assertEquals(listOf(1,2),burst(async,pair,interactive=true,expectedPacked=0) { it*p })
+            }
+            val train=List(11) { 16-it }
+            assertEquals(listOf(8,11),burst(async,train,interactive=true,expectedPacked=9) { it*p })
+            assertEquals(listOf(4,5),burst(async,listOf(24,22,20,18,2),interactive=true) { it*p })
         }
     }
 

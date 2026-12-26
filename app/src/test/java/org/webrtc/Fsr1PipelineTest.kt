@@ -258,6 +258,43 @@ class Fsr1PipelineTest {
     }
 
 
+    @Test fun externalEasuWindowCorrectsOnlyTheAffectedTwoPassBackend() {
+        fun plan(native: Boolean=false, direct: Boolean=true, only: Boolean=false) =
+            Fsr1Plan.create(1920,1080,if(native) 1920 else 2560,if(native) 1080 else 1440,
+                4096,4096,23,direct,native,only)
+        fun reverse(hw: String="ranchu", kind: Fsr1Drawer.Input=Fsr1Drawer.Input.OES,
+                    p: Fsr1Plan=plan(), target: Int=0) = Fsr1Drawer.calibratedWindow(kind,p,target) &&
+                        FsrWindowOrientation.defaultReversal(hw)
+        assertTrue(reverse())
+        assertTrue(reverse("goldfish"))
+        assertFalse(reverse("mt5896"))
+        assertFalse(reverse("exynos"))
+        assertFalse(reverse(p=plan(native=true)))
+        assertFalse(reverse(p=plan(only=true)))
+        assertFalse(reverse(p=plan(direct=false)))
+        assertFalse(reverse(kind=Fsr1Drawer.Input.RGB))
+        assertFalse(reverse(kind=Fsr1Drawer.Input.YUV))
+        assertFalse(reverse(target=42))
+        assertFalse(reverse(p=Fsr1Plan.create(1920,1080,3840,2160,4096,4096,23,true,false)))
+        assertFalse(reverse(p=Fsr1Plan.create(1280,720,2560,1440,4096,4096,23,true,false)))
+    }
+
+    @Test fun correctionUsesLastPixelCenterWithinTheCropForBothAxes() {
+        for(m in listOf(identity,
+            floatArrayOf(0f,-1f,0f,0f,.7f,0f,0f,0f,0f,0f,1f,0f,.1f,1f,0f,1f),
+            floatArrayOf(.8f,0f,0f,0f,0f,-.6f,0f,0f,0f,0f,1f,0f,.05f,.7f,0f,1f))) {
+            val tr=FloatArray(6)
+            Fsr1Drawer.sourceTransform(m,1920,1080,tr)
+            Fsr1Drawer.reverseRows(tr,1080)
+            for (y in listOf(0,1,539,1079)) for(x in listOf(0,959,1919)) {
+                val u=(x+.5f)/1920
+                val v=1f-(y+.5f)/1080
+                assertEquals(m[0]*u+m[4]*v+m[12],tr[0]+x*tr[2]+y*tr[4],.000001f)
+                assertEquals(m[1]*u+m[5]*v+m[13],tr[1]+x*tr[3]+y*tr[5],.000001f)
+            }
+        }
+    }
+
     @Test fun originalComparisonReleasesTheUltraHdTargetOnceAndKeepsProgramsUntilShutdown() {
         val gpu=Gpu()
         val drawer=Fsr1Drawer(gpu)

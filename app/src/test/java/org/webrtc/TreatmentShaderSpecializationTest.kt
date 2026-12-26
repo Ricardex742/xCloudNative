@@ -178,6 +178,8 @@ class TreatmentShaderSpecializationTest {
                 val axis = peak or TreatmentShaderDrawer.AXIS_PEAK
                 val aligned = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis)
                 assertTrue(aligned.contains("#define TV_AXIS_PEAK"))
+                assertTrue(TreatmentShaderDrawer.nativeVertex(axis).contains("varying highp vec4 cross_uv"))
+                assertFalse(TreatmentShaderDrawer.nativeVertex(peak).contains("cross_uv"))
                 assertTrue(aligned.contains("#define TV_PACKED_GRADE"))
                 assertTrue(aligned.contains("#define LUMA_PRECISION highp"))
                 assertTrue(aligned.contains("uniform highp vec2 step_x,step_y"))

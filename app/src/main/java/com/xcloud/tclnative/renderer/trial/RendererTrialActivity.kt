@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.FsrWindowOrientation
 
 class RendererTrialActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -95,6 +96,19 @@ class RendererTrialActivity : Activity() {
                         }
                         runs.put(result)
                         Log.i("RendererTrial", "PASS ${token.orEmpty()} $index $result")
+                    }
+                    // Keep both original measurements, even on devices where a third
+                    // draw verifies a correction for subsequent playback.
+                    val rows = List(runs.length()) { runs.getJSONObject(it) }
+                    val proposed = proposedReversal(rows)
+                    if (proposed != null) {
+                        val verification = trial.run(TrialPath.FSR1, proposed)
+                        if (confirmsOrientation(verification, proposed, rows.first().getString("decoder"))) {
+                            val saved = withContext(Dispatchers.IO) {
+                                FsrWindowOrientation.save(applicationContext, proposed)
+                            }
+                            report.put("orientationSaved", saved)
+                        }
                     }
                 } finally { reference.recycle() }
                 report.put("complete", true)

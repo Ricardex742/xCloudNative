@@ -43,8 +43,13 @@ while time.monotonic() < deadline:
         for result in runs:
             assert result["surfacePsnr"] > 0 and result["cpuMsPerSecond"] >= 0
             assert result.get("filterApplied", True), result.get("filter")
-            if result["path"] != "FSR1":
-                assert not result["verticallyInverted"], result["path"]
+            assert not result["verticallyInverted"], result["path"]
+            if result["path"] == "FSR1":
+                assert result["surfaceWidth"] == 2560 and result["surfaceHeight"] == 1440
+                assert result["draws"] == result["filteredDraws"] > 0
+                # A misplaced marker or an upside-down frame (about 13 dB)
+                # must not pass just because the filter submitted its draws.
+                assert result["surfacePsnr"] >= 20, result["surfacePsnr"]
             print(result)
         raise SystemExit(0)
     time.sleep(3)

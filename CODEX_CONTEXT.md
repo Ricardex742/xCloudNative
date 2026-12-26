@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Orientação do FSR e cadência da TV
+
+- Na ampliação OES de 1920 × 1080 para 2560 × 1440 com EASU e RCAS em janela, a compensação de orientação transforma as linhas antes do recorte. Goldfish e Ranchu usam a correção por padrão. A comparação no aparelho pode calibrar os demais sistemas após duas leituras invertidas com referência normal e uma verificação bem-sucedida com a outra orientação. O registro local perde validade quando muda a versão do sistema. A imagem do teste nunca é virada após a leitura.
+- A comparação automatizada exige a orientação correta também para FSR, com a superfície QHD e o filtro aplicado. Separar o resultado em emuladores do comportamento em TVs físicas. O FSR nativo, intermediários RGB e EASU isolado não recebem a compensação.
+- Na janela de vídeo da TV, testar ida e volta entre RCAS nativo, ampliação, Laboratório, mudanças de perfil e compatibilidade após falha. Os desenhos 1:1 reutilizam o estado do renderizador. Em perfis SDR alinhados a vizinhança é calculada nos vértices. Verificar equivalência de pixels e tempos de GPU na TV.
+- Na Saída direta, as rajadas com entrada recente podem substituir até sete quadros se os sucessores estiverem prontos, a cadência de captura for compatível e o trabalho adicional estiver dentro de um quarto de ciclo. Conferir o retorno à cadência regular, a proteção contra inversões, os dois modos de decodificação e o tempo de resposta com o controle. A simulação não comprova FPS nem latência de ponta a ponta.
+
 ## Imagem em movimento e rajadas de vídeo
 
 - Na Saída direta de TV a 60 Hz com entrada recente, dois quadros capturados com intervalo próximo de um ciclo podem ter chegado ao codec em menos de meio ciclo. Nos modos síncrono e assíncrono, conferir o sucessor já decodificado antes de substituir o anterior. O campo `packed_skips` em `DIRECT_CODEC_QUEUE` é o subconjunto de `superseded` referente às rajadas curtas. Validar os dois modos durante ações simultâneas na TV e verificar se a frequência das intervenções acompanha a sensação de atraso.

@@ -924,9 +924,9 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         fsrDraws.set(0);allDraws.set(0);resetPerformanceCadence()
         resetFrameRateHint()
         val id = generation
-        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer(context,platform.television) },
+        val drawer=AspectVideoDrawer(outputAspect.stretch,{ org.webrtc.Fsr1Drawer.forVideoSurface(context,platform.television) },
             onScaleFailure={ mode,reason -> post { if(!released && generation==id && fsrMode==mode) fallbackFsr(reason) } },
-            treatmentFactory={ org.webrtc.ImageTreatmentPipeline(context,platform.television,devicePolicy.constrainedMemory) },onTreatmentFailure={ reason ->
+            treatmentFactory={ org.webrtc.ImageTreatmentPipeline.forVideoSurface(context,platform.television,devicePolicy.constrainedMemory) },onTreatmentFailure={ reason ->
             post { if(!released && generation==id) {
                 treatmentFailure=reason;applyTreatmentBudget()
             } }

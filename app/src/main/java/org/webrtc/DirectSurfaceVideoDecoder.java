@@ -25,8 +25,23 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // After a long preemption a single decoder turn can contain a whole GOP of
   // already decoded pictures. Do not present every fourth stale picture. Keep
   // the recovery bounded, even if the producer continues to feed the codec.
-  private static int burstLimit(DirectFrameQueue.Frame first) {
-    return first.ageNs >= 160_000_000L ? 11 : MAX_SKIPS;
+  private static final int PACKED_SKIPS = 7;
+  private int burstLimit(DirectFrameQueue.Frame first) {
+    if (first.ageNs >= 160_000_000L) return 11;
+    long period = target.refreshPeriodNs;
+    return period > 0 && first.hasLater && first.packed(period, first.nextCaptureNs, first.nextQueuedNs)
+        && DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs) ? PACKED_SKIPS : MAX_SKIPS;
+  }
+
+  // For a compressed burst only extend the normal three skips while the
+  // codec is still returning ready, tightly packed frames. Use the output
+  // timestamp we already sampled and stop inside one quarter of a refresh.
+  private boolean canContinue(int skipped, int limit, long started, DirectFrameQueue.Frame current) {
+    if (skipped >= limit) return false;
+    if (limit != PACKED_SKIPS || skipped < MAX_SKIPS) return true;
+    long period = target.refreshPeriodNs;
+    return current.hasLater && current.queuedNs + current.ageNs - started < period / 4 &&
+        current.packed(period, current.nextCaptureNs, current.nextQueuedNs);
   }
   private final String codecName;
   private final DirectVideoTarget target;
@@ -233,7 +248,9 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
     DirectFrameQueue.Frame current = frame;
     int limit = burstLimit(current);
-    for (int skipped = 0; next != null && running && skipped < limit && lookAhead(current); skipped++) {
+    long started = current.queuedNs + current.ageNs;
+    for (int skipped = 0; next != null && running &&
+        canContinue(skipped, limit, started, current) && lookAhead(current); skipped++) {
       int following = decoder.dequeueOutputBuffer(next, 0);
       if (following < 0) {
         submit(decoder, index, current, false);
@@ -348,6 +365,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Callback mode forbids dequeueOutputBuffer. If the looper already has work,
     // keep at most one late slot until the end of this burst. No timer or extra pixel copy.
     private int heldIndex = -1, skipped, limit;
+    private long burstStarted;
     private DirectFrameQueue.Frame held;
     private boolean flushPosted;
     private final Runnable flush = () -> {
@@ -377,13 +395,14 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         if (heldIndex >= 0) {
           boolean newer = replaces(held, current);
           finishHeld(decoder, newer);
-          if (!newer || ++skipped >= limit) {
+          if (!newer || !canContinue(++skipped, limit, burstStarted, current)) {
             submit(decoder, index, current, false);
             return;
           }
         } else {
           skipped = 0;
           limit = burstLimit(current);
+          burstStarted = current.queuedNs + current.ageNs;
         }
         if (running && lookAhead(current) && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
           if (!flushPosted) flushPosted = handler.post(flush);
