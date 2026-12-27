@@ -452,6 +452,27 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
             error=compare_direct(kind,source,target,data,8,6,cw,ch,matrix)
             direct_checks.append(dict(kind=kind,pattern=pattern,prepared=[cw,ch],max_error=error))
     delete_textures(1,C.byref(oes));assert destroy_image(display,image);delete_textures(1,C.byref(rgb))
+# A moving edge at different subpixel positions already has the right
+# coverage in the intermediate pixel. Keeping just the endpoints is not enough.
+for coverage in (72,112,164,196):
+    levels=[28,28,28,coverage,226,226,226,226]
+    data=[v for _ in range(6) for value in levels for v in (value,value,value,255)]
+    rgb=texture(8,6,data,linear=True)
+    oes,image=external_texture(rgb)
+    for kind,source,target in (("rgb",rgb,0x0DE1),("oes",oes,0x8D65)):
+        actual=draw(compact_programs[kind][0],source,8,6,8,6,strength=1.,adaptive=True,
+                    simple_sharpness=1.,profile_amount=1.,auto_filter=.2,lab_residual=.72,
+                    source_target=target,source_matrix=identity)
+        # Keep the preset's tone curve in both draws. Isolate the effect
+        # of sharpening on coverage rather than comparing graded and raw RGB.
+        graded=draw(compact_programs[kind][0],source,8,6,8,6,strength=0.,profile_amount=1.,
+                    source_target=target,source_matrix=identity)
+        assert max(abs(a-b) for a,b in zip(actual,graded))<=1,(kind,coverage,actual[:32:4],graded[:32:4])
+        checks+=1
+    delete_textures(1,C.byref(oes))
+    assert destroy_image(display,image)
+    delete_textures(1,C.byref(rgb))
+
 # A nontrivial native-size edge must visibly change with RCAS, without inventing detail
 # in flat patches. Brightness/contrast/saturation are verified in the same direct pass.
 data=[v for y in range(6) for x in range(8) for v in ([90,120,150,255] if x<4 else [150,170,210,255])]

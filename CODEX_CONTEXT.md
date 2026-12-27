@@ -11,8 +11,8 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 ## Preservação de detalhe e cor na reconstrução
 
 - No acabamento Nativo e no FSR, a limpeza distingue degraus alinhados e diagonais de traços finos. Ao combinar limpeza e redução de faixas, descontar a correção já aplicada no mesmo sentido. Na ampliação EASU, a suavização de regiões planas depende do filtro automático. Preservar a fase central, os patamares e o modo de referência.
-- A restauração usa a concordância entre os eixos para limitar a nitidez em transições de compressão. Fluxo, restauração e análise de bordas do Laboratório usam luminância Rec.709. A saturação manual e os limites das correções RGB conservam a base de cálculo anterior. Manter os parâmetros de cinema sincronizados entre o vértice de TV e o fragmento genérico.
-- O filtro temporal manual exige concordância entre a vizinhança atual e o histórico antes de reforçar a correção. A reconstrução temporal na saída continua independente. Validar com sequências H.264 nítidas e desfocadas, rampas, cortes, linhas e texto em movimento. Conferir no aparelho os contornos claros, a cadência sustentada e as trocas de perfil com os controles no máximo.
+- A restauração distingue a curvatura ao longo da borda da transição entre os lados. Limitar o ganho no interior de degraus comprimidos e preservar extremos e linhas de um pixel. Os perfis de cinema reduzem resíduos de cor em movimento e o RCAS compacto protege transições fortes. Manter os parâmetros de cinema sincronizados entre o vértice de TV e o fragmento genérico. Fluxo, restauração e bordas do Laboratório usam luminância Rec.709.
+- No filtro temporal manual, reutilizar os vizinhos do histórico apenas quando o centro vencer a busca. A busca local recebe peso menor. As duas texturas de quadro inteiro usam GL_CLAMP_TO_EDGE e vetores fora da imagem são descartados. A reconstrução temporal na saída continua independente. Validar H.264 nítido e desfocado em meia força e no máximo, texto móvel, cortes e bordas sem histórico. Conferir a cadência sustentada e os contornos na TV com os controles no máximo.
 
 ## Laboratório automático e filtros espaciais
 

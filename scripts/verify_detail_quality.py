@@ -151,7 +151,7 @@ def cinema_motion_tests():
     # Independent luma detail with a small, nearly isoluminant 2x2 chroma
     # error. Shift both through four phases so a fixed pixel mask cannot pass.
     shader = program("\n#define SDR_TONE 1\n" + (ASSETS / "spatial.glsl").read_text(), True)
-    for cinema in (1., 2.):
+    for cinema in (0., 1., 2.):
         def render(pixels):
             return apply(shader, pixels, cinema=cinema, sharpness=1., tone_amount=1., auto_filter=.3)
 
@@ -159,16 +159,18 @@ def cinema_motion_tests():
             def surface(x, y):
                 return 122 + 19 * ((x + phase) // 3 % 2) + 13 * (y // 2 % 2)
 
-            def compressed(x, y):
+            def compressed(x, y, amplitude):
                 sign = 1 if ((x + phase) // 2 + y // 2) % 2 else -1
+                sign *= amplitude
                 value = surface(x, y)
                 return value + 7 * sign, value - 2 * sign, value - sign
 
             clean = render(gray(surface))
-            result = render(image(compressed))
-            chroma_error = sum(abs((result[i] - result[i+1]) - (clean[i] - clean[i+1]))
-                               for i in range(0, len(clean), 4)) / (N*N)
-            assert chroma_error < 6, (cinema, phase, chroma_error)
+            for amplitude, limit in ((1, 4.), (2, 17.)):
+                result = render(image(lambda x, y: compressed(x, y, amplitude)))
+                chroma_error = sum(abs((result[i] - result[i+1]) - (clean[i] - clean[i+1]))
+                                   for i in range(0, len(clean), 4)) / (N*N)
+                assert chroma_error < limit, (cinema, phase, amplitude, chroma_error)
             assert max(clean[::4]) - min(clean[::4]) >= 32, "Lost supported surface detail"
 
         line = render(gray(lambda x, y: 140 + 30 * (x == MID)))

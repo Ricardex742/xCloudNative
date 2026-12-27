@@ -151,12 +151,15 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // In the unsupported band the manual term damps codec specks. Bound
   // its negative gain for partial RCAS settings and large manual weights.
   float gain=mix(extra,manual*(4.8*supported-2.15),manual_weight);
+  // Limit shifts inside high-contrast ramps too. Clipping only the
+  // extrema still distorts intermediate coverage on a moving edge.
+  gain*=clamp(2.35-3.45*range,0.,1.);
   // A horizontal step contributes one tap, a diagonal can contribute two.
   // A ridge has a residual larger than those slopes can account for.
   vec2 across=abs(taps.xz-taps.yw);
   float slope=max(across.x,across.y);
-  float ridge=max(0.,3.5*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
-  float margin=min(.08/255.+.59*ridge,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
+  float ridge=max(0.,3.28*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
+  float margin=min(.08/255.+.68*ridge,(1.75+8.25*adaptive_amount)*(1.-hard)/255.);
   float shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,span-slope+ridge),0.,1.);
   shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,gates.x*gates.y);

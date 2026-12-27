@@ -50,32 +50,32 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   float y=luminance(original),w=luminance(west),e=luminance(east),n=luminance(north),s=luminance(south);
   float lower=min(min(w,e),min(n,s)),upper=max(max(w,e),max(n,s));
   float lo=min(y,lower),hi=max(y,upper);
-  float range=hi-lo,gradient=abs(e-w)+abs(n-s);
+  float dx=abs(e-w),dy=abs(n-s),range=hi-lo,gradient=dx+dy;
   float activity=abs(e-y)+abs(w-y)+abs(n-y)+abs(s-y);
   float coherence=clamp(gradient/max(activity,1.e-6),0.,1.);
   float strongest=max(max(abs(e-y),abs(w-y)),max(abs(n-y),abs(s-y)));
-  float nearer=abs(e-w)>abs(n-s)?min(abs(e-y),abs(w-y)):min(abs(n-y),abs(s-y));
+  float nearer=dx>dy?min(abs(e-y),abs(w-y)):min(abs(n-y),abs(s-y));
   // A clean step needs no deblurring. Also reject small encoder ripples beside that step.
-  float sharpBoundary=smoothstep(.08,.195,strongest)*(1.-smoothstep(.012,.075,nearer));
-  sharpBoundary=max(sharpBoundary,smoothstep(.21,.288,strongest));
+  float sharpBoundary=clamp(10.*strongest-.875,0.,1.)*clamp(1.37-20.*nearer,0.,1.);
+  sharpBoundary=max(sharpBoundary,clamp(16.*strongest-3.5,0.,1.));
   float crossMean=(w+e+n+s)*.25;
-  float base=y,fine=y-crossMean,wide=0.;
+  float residual=y-crossMean;
+  float fine=residual,wide=0.;
   // Small uncorrelated differences are likely quantization noise. Large texture is preserved.
-  float clean=(1.-smoothstep(.025,.07,range))*(1.-coherence)*.40;
+  float clean=clamp(1.85-28.*range,0.,1.)*(1.-coherence)*.40;
   // Exclude the center when looking for support. Reduce an isolated
   // compression speck without attenuating a line of identical contrast.
-  float isolated=(1.-smoothstep(.008,.034,upper-lower))*(1.-smoothstep(.055,.12,range));
+  float isolated=clamp(1.56-50.*(upper-lower),0.,1.)*clamp(2.24-20.*range,0.,1.);
   // Only soften shallow, one-sided steps. Exclude opposed taps of
   // strokes and keep the signed residual at zero on a continuous slope.
   float seam=clamp((22./255.-range)*31.875,0.,1.)*clamp(1.-(activity-strongest)*51.,0.,1.);
   clean=max(clean,max(.48*isolated,.56*seam));
-  base=mix(y,crossMean,clean*reconstruction_strength);
   #if RECON_LEVEL >= 2
    float nw=luminance(offsetAt(vec2(-1,1))),ne=luminance(offsetAt(vec2(1,1)));
    float sw=luminance(offsetAt(vec2(-1,-1))),se=luminance(offsetAt(vec2(1,-1)));
    // Gaussian detail and normal-direction detail share the same samples.
    float gaussian=(4.*y+2.*(w+e+n+s)+nw+ne+sw+se)/16.;
-   float normal=mix((n+s)*.5,(w+e)*.5,abs(e-w)/max(gradient,1.e-6));
+   float normal=mix((n+s)*.5,(w+e)*.5,dx/max(gradient,1.e-6));
    fine=mix(y-gaussian,y-normal,.35*coherence);
   #endif
   #if RECON_LEVEL == 3
@@ -94,16 +94,33 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   fine=sign(fine)*max(abs(fine)-floorNoise,0.);
   // Recover contrast only when the two cross axes agree on a transition.
   // Do not amplify shallow compression steps or strong HUD boundaries.
-  float gain=smoothstep(.052,.115,range)*(1.30+1.12*coherence+4.5*support)*coherence*(1.-seam);
-  float across=abs((e+w)-(n+s));
+  float gain=clamp(18.*range-1.10,0.,1.)*(2.65+7.25*support)*max(2.5*coherence-1.5,0.);
+  float curvature=(e+w)-(n+s);
+  float across=abs(curvature);
   gain*=clamp(1.5-9.*across,0.,1.);
-  // When axis curvature disagrees, a compressed transition can vote
-  // for sharpening in the wrong direction. Dampen only inside it:
-  // no movement at an extremum, single-sided step or thin line.
-  float interior=clamp(51.*min(y-lo,hi-y),0.,1.);
+  // At a steep edge, measure curvature along its tangent. A large
+  // disagreement there is unreliable coverage, not missing sharpness.
+  // Blend the axes continuously as the edge rotates through 45 degrees.
+  float along=residual+.25*curvature*clamp(10.*(dx-dy),-1.,1.);
+  float slope=clamp(10.*gradient-3.25,0.,1.);
+  float steep=slope*clamp(63.75*abs(along)-1.16,0.,1.);
+  // A large range with little net slope is often a codec ripple.
+  // Keep the response to low-contrast texture and to a consistent ramp.
+  gain*=clamp(1.65-5.*range+2.5*slope,0.,1.)*clamp(1.35-14.*abs(along),0.,1.);
+  float detail=(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary);
+  float minor=min(dx,dy),inset=min(y-lo,hi-y);
+  float direction=clamp(5.*gradient-14.*minor-1.,0.,1.)*clamp(3.-3.*gradient,0.,1.);
+  float repair=clamp(-1.1*along,-.078,.078)*clamp(17.*inset-.35,0.,1.)*direction;
+  // Attenuate conflicting curvature only inside a directional transition.
+  // On a true diagonal the two axes carry the same edge.
   float bias=clamp(7.*across-.48,0.,1.)*clamp(1.50-3.*strongest,0.,1.);
-  base-=clamp((y-crossMean)*.80,-.03,.03)*interior*bias*reconstruction_strength;
-  float target=base+(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary)*reconstruction_strength;
+  float damp=clamp(residual*.80,-.03,.03)*bias*clamp(2.-8.*minor,0.,1.);
+  damp*=clamp(2.34-3.*coherence+support,0.,1.);
+  // Reject weak oscillations between opposing taps. The inset keeps
+  // extrema, flat steps and one-pixel strokes out of both corrections.
+  damp+=.42*residual*clamp(1.75-8.*range-2.0*coherence,0.,1.);
+  damp*=clamp(51.*inset,0.,1.);
+  float target=y+(mix(detail,repair,steep)-damp-clean*residual)*reconstruction_strength;
   target=clamp(target,lo,hi); // No new local extrema, including at 1-pixel text.
   #if RECON_LEVEL < 3
   // Without cubic resampling, the bounded target already refers to the original pixel.

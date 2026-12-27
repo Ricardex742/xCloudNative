@@ -190,6 +190,7 @@ for level,p in programs.items():
 assert shutil.which('ffmpeg'),'Install ffmpeg to run the compressed-video quality regression'
 clean_frames=[rgba([45 if x+.35*y<52+frame*.65 else 205 for y in range(h) for x in range(w)]) for frame in range(12)]
 video_metrics={}
+full_strength_metrics={}
 with tempfile.TemporaryDirectory(prefix='reconstruction-video-') as directory:
     for name,inputs in [('compressed_only',clean_frames),('blurred_and_compressed',[blur(f) for f in clean_frames])]:
         target=Path(directory)/(name+'.mp4')
@@ -200,14 +201,16 @@ with tempfile.TemporaryDirectory(prefix='reconstruction-video-') as directory:
         frame_bytes=w*h*4;verify(len(decoded)==len(inputs)*frame_bytes,'H.264 fixture lost frames')
         received=[list(decoded[i:i+frame_bytes]) for i in range(0,len(decoded),frame_bytes)]
         baseline=sum(mse(f,ref) for f,ref in zip(received,clean_frames))/len(received)
-        video_metrics[name]={}
-        for level,p in programs.items():
-            reconstructed=[render(p,f,w,h) for f in received]
-            error=sum(mse(f,ref) for f,ref in zip(reconstructed,clean_frames))/len(received)
-            gain=10*math.log10(baseline/max(error,1e-9));video_metrics[name][str(level)]=round(gain,3)
-            # Encoding can differ across libx264 versions. Require a positive restoration gain
-            # for the blurred fixture; explicitly bound, and report, loss on already sharp input.
-            verify(gain>(0. if name=='blurred_and_compressed' else -.5),f'H.264 quality regression: {name}, level {level}, PSNR gain {gain:.3f} dB')
+        # Compare each treatment with the same decoded frames at half and full strength.
+        for strength,results in ((.5,video_metrics),(1.,full_strength_metrics)):
+            results[name]={}
+            for level,p in programs.items():
+                reconstructed=[render(p,f,w,h,strength=strength) for f in received]
+                error=sum(mse(f,ref) for f,ref in zip(reconstructed,clean_frames))/len(received)
+                gain=10*math.log10(baseline/max(error,1e-9))
+                results[name][str(level)]=round(gain,3)
+                floor=.35 if name=='blurred_and_compressed' else 0.
+                verify(gain>=floor,f'H.264 regression: {name}, level {level}, strength {strength}, gain {gain:.3f} dB')
 
 report_dir=root/'app/build/reports/reconstruction';report_dir.mkdir(parents=True,exist_ok=True)
 restored=render(programs[2],blurred,w,h)
@@ -216,6 +219,7 @@ comparison=[]
 for y in range(h):comparison+=blurred[y*w*4:(y+1)*w*4]+restored[y*w*4:(y+1)*w*4]
 png(report_dir/'synthetic-ab.png',comparison,w*2,h)
 report={'checks':checks,'device':'Mesa software GPU; not an Android speed measurement','synthetic_reference_metrics':metrics,
-    'h264_moving_fixture_psnr_gain_db':video_metrics,'guarantees':'Only these controlled fixtures. No general perceptual superiority or 4K/60 claim.'}
+    'h264_moving_fixture_psnr_gain_db':video_metrics,
+    'h264_full_strength_psnr_gain_db':full_strength_metrics,'guarantees':'Only these controlled fixtures. No general perceptual superiority or 4K/60 claim.'}
 (report_dir/'quality.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report,indent=2));terminate(display)

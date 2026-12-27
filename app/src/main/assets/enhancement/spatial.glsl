@@ -156,7 +156,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
  // exceeds this range and must not be blended with the background.
  vec3 fringe=(c-.25*((w+e)+(n+s)))-fine;
- float quiet=clamp(1.24-18.*peak(fringe),0.,1.);
+ float quiet=clamp(1.87-25.*peak(fringe),0.,1.);
  float chroma=.75*sharpness;
  // At full sharpness, .75 already exceeds the largest cleanup weight (.65).
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)

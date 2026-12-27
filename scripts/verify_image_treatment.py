@@ -875,12 +875,31 @@ for shift in (0,4,8,16):
     verify(after<before,"Aligned temporal history must reduce independent noise on the moving reference")
     verify(after<=old*1.02,"Backward alignment must not regress the local-search moving reference")
     if shift==0 or shift>=8:
-        verify(after<before*.65,"Temporal filter left too much noise on a high-confidence match")
+        verify(after<before*.50,"Temporal filter left too much noise on a high-confidence match")
+    if shift==0:verify(old<before*.45,"Local motion fallback left too much static noise")
     if shift>=8:verify(after<old*.85,"Image motion must align pans beyond the legacy local-search radius")
     verify(max(abs(aligned[(y*w+x)*4+k]-received[(y*w+x)*4+k])
                for y in range(7,11) for x in range(10,29) for k in range(3))<=2,
            "The stationary high-contrast HUD must not inherit background motion")
     motion_metrics.append({"pan_px":shift,"received_mse":before,"local_history_mse":old,"aligned_history_mse":after})
+
+# A matched sample must stay bit-exact even if its surroundings have texture.
+# A failed alignment must ignore history, including near the image border.
+pixels=motion_truth(0)
+still=texture(pixels,w,h)
+for motion in (0,1):
+    stationary=draw(temporal,{"source":still,"history_tex":still,
+                              "motion_tex":texture([128,128,255,255]*(64*36),64,36)},
+                    w,h,{"strength":1.,"use_motion":motion})
+    verify(stationary==pixels,"Unchanged texture was filtered on a center match")
+past=texture(noisy_motion(pixels,7),w,h)
+for code,confidence in ((128,0),(255,255),(1,255)):
+    vectors=texture([code,128,confidence,255]*(64*36),64,36)
+    actual=draw(temporal,{"source":still,"history_tex":past,"motion_tex":vectors},
+                w,h,{"strength":1.,"use_motion":1})
+    lo,hi={128:(0,w),255:(w-31,w),1:(0,31)}[code]
+    verify(all(actual[(y*w+lo)*4:(y*w+hi)*4]==pixels[(y*w+lo)*4:(y*w+hi)*4] for y in range(h)),
+           "Invalid motion reused the history border")
 
 # Scene changes and uncovered borders must not drag old pictures into new source evidence.
 current=texture([20,90,160,255]*(w*h),w,h);previous=texture([240,200,20,255]*(w*h),w,h)
