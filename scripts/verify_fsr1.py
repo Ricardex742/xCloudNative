@@ -422,7 +422,7 @@ for pattern in ("quadrants","noise","flat-black","flat-white"):
                           for shader in (compact_programs[kind][0],peak_programs[kind])]
                     assert pair[0]==pair[1],(kind,matrix,auto)
                     if auto==0.:
-                        for residual in (0.,.12,.34):
+                        for residual in (0.,.12,.34,.72,.76):
                             paused,normal=(draw(shader,source,1920,1080,1920,1080,strength=1.,adaptive=True,
                                 adaptive_amount=1.,simple_sharpness=1.,profile_amount=1.,source_target=target,
                                 source_matrix=matrix,sample_points=coords,lab_residual=residual)
@@ -587,7 +587,7 @@ for direction in (-1,1):
         data=[v for y in range(16) for x in range(16)
               for v in (64+32*(x-8+direction*(y-8)>=offset),)*3+(255,)]
         source=texture(16,16,data)
-        for residual in (.12,.34):
+        for residual in (.12,.34,.72,.76):
             out=draw(compact_programs["rgb"][0],source,16,16,16,16,strength=1.,adaptive=True,
                      simple_sharpness=1.,profile_amount=1.,lab_residual=residual,source_matrix=identity)
             row=out[8*64:9*64:4]
@@ -599,7 +599,7 @@ for direction in (-1,1):
 for lo in (44,112,164):
     source=texture(8,8,[v for y in range(8) for x in range(8)
                         for v in (lo+40*(x>=4),)*3+(255,)])
-    for residual in (.12,.34):
+    for residual in (.12,.34,.72,.76):
         out=draw(compact_programs["rgb"][0],source,8,8,8,8,strength=1.,adaptive=True,
                  simple_sharpness=1.,profile_amount=1.,lab_residual=residual,source_matrix=identity)
         assert max(abs(out[3*4]-out[4]),abs(out[4*4]-out[6*4]))<=4, "FSR outlined a broad step"
@@ -610,23 +610,25 @@ for lo in (44,112,164):
 # contrast. Do not sharpen a weak codec step into a visible contour.
 for value in (42,176):
     for delta in (6,28):
-        samples=[]
-        for pos in (3,4,5):
-            source=texture(8,8,[v for y in range(8) for x in range(8)
-                                for v in (value+(delta if (x==pos if delta>6 else x>=pos) else 0),)*3+(255,)])
-            oes,image=external_texture(source)
-            out=draw(compact_programs["oes"][0],oes,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
-                     simple_sharpness=1.,profile_amount=1.,auto_filter=.3,source_matrix=identity,source_target=0x8D65)
-            row=out[4*32:5*32:4]
-            if delta==6:
-                assert row[pos-1]>=row[0]-1 and row[pos]<=row[-1]+1,row
-            else:
-                assert row[pos]-row[0]>=delta,row
-            samples.append(row[pos-1:pos+2])
-            delete_textures(1,C.byref(oes));assert destroy_image(display,image)
-            delete_textures(1,C.byref(source))
-            checks+=1
-        assert samples[0]==samples[1]==samples[2],samples
+        for residual in (0.,.72,.76):
+            samples=[]
+            for pos in (3,4,5):
+                source=texture(8,8,[v for y in range(8) for x in range(8)
+                                    for v in (value+(delta if (x==pos if delta>6 else x>=pos) else 0),)*3+(255,)])
+                oes,image=external_texture(source)
+                out=draw(compact_programs["oes"][0],oes,8,8,8,8,strength=1.,adaptive=True,adaptive_amount=1.,
+                         simple_sharpness=1.,profile_amount=1.,auto_filter=.3,lab_residual=residual,
+                         source_matrix=identity,source_target=0x8D65)
+                row=out[4*32:5*32:4]
+                if delta==6:
+                    assert row[pos-1]>=row[0]-1 and row[pos]<=row[-1]+1,row
+                else:
+                    assert row[pos]-row[0]>=delta,row
+                samples.append(row[pos-1:pos+2])
+                delete_textures(1,C.byref(oes));assert destroy_image(display,image)
+                delete_textures(1,C.byref(source))
+                checks+=1
+            assert samples[0]==samples[1]==samples[2],samples
 # Automatic EASU reuses the original footprint even if RCAS is off.
 # Verify both external and RGB inputs and keep reference mode exact.
 for delta in (16,112):

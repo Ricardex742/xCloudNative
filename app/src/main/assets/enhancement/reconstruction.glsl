@@ -41,7 +41,11 @@ vec3 cubicSample(){
 #endif
 // Shared by standalone reconstruction and the Lab composite on the same grid.
 // In the latter, the HUD guard already has all five RGB samples.
+#ifdef LAB_RESTORE
+float restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
+#else
 vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
+#endif
   vec3 result=original;
   float y=luminance(original),w=luminance(west),e=luminance(east),n=luminance(north),s=luminance(south);
   float lower=min(min(w,e),min(n,s)),upper=max(max(w,e),max(n,s));
@@ -93,13 +97,22 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   float gain=smoothstep(.047,.11,range)*(1.5+.5*coherence+1.65*support)*(1.-seam);
   float target=base+(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary)*reconstruction_strength;
   target=clamp(target,lo,hi); // No new local extrema, including at 1-pixel text.
+  #if RECON_LEVEL < 3
+  // Without cubic resampling, the bounded target already refers to the original pixel.
+  float delta=clamp(target-y,-.08,.08);
+  #else
   // Cubic reconstruction and detail share one bound; do not stack their overshoot.
   float reconstructedY=luminance(result);
   float combined=clamp(reconstructedY+(target-y),lo,hi);
   float delta=clamp(combined-reconstructedY,-.08,.08);
+  #endif
   delta=clamp(delta,-min(min(result.r,result.g),result.b),1.-max(max(result.r,result.g),result.b));
+  #ifdef LAB_RESTORE
+  return delta;
+  #else
   result+=vec3(delta); // Luma change keeps chroma differences unchanged.
   return result;
+  #endif
 }
 #ifndef LAB_RESTORE
 void main(){

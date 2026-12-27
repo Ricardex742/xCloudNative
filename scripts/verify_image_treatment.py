@@ -342,7 +342,7 @@ def verify_native_tv():
                         expected=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,params,matrix=mat)
                         actual=draw(peak,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
                         exact=draw(aligned,{"tex":source,"scene_key":key},16,16,params,matrix=mat)
-                        for residual in ((.15,.42) if mode==1 else (.12,.36)):
+                        for residual in ((.15,.42,.81,.84) if mode==1 else (.12,.36,.76,.80)):
                             lab_params=params|{"lab_residual":residual}
                             lab=draw(peak,{"tex":source,"scene_key":key},16,16,lab_params,matrix=mat)
                             lab_ref=draw(grade_programs[0],{"rgb_tex":rgb,"scene_key":key},16,16,lab_params,matrix=mat)
@@ -565,13 +565,39 @@ for mode in (1,2,3):
         for direction in (1,-1):
             for phase in (-1,0,1):
                 tex=gray_fixture(lambda x,y: end if x-8+direction*(y-8)>=phase else start)
-                for residual in (.12,.42 if mode==1 else .36):
+                for residual in (.12,.42 if mode==1 else .36,.81 if mode==1 else .76,.84 if mode==1 else .80):
                     result=draw(shader,{"tex":tex},16,16,dict(night=float(mode==3),auto_filter=.2,lab_residual=residual))
                     for channel in range(3):
                         plane=result[channel::4]
                         lo,hi=sorted((plane[8*16],plane[8*16+15]))
                         verify(hi-lo>=20 and min(plane)>=lo-2 and max(plane)<=hi+2,
                                f"Ringing on diagonal step {mode}/{start}/{end}/{direction}/{phase}/{channel}")
+
+delete_texture=gl("glDeleteTextures",None,integer,C.POINTER(uint))
+# Exercise production Lab gains. The same small contrast should be reinforced
+# on a supported line without accentuating a dot or painting a second contour.
+for mode,strength in ((1,.81),(2,.76),(3,.76)):
+    shader=program((folder/f"axis-rgb-{mode}.frag").read_text(),vertex=(folder/f"axis-{mode}.vert").read_text())
+    for auto in (0.,.2):
+        for base in (64,164):
+            for sign in (1,-1):
+                delta=18*sign
+                def probe(condition,gain):
+                    raw=gray_fixture(lambda x,y: base+delta*condition(x,y))
+                    row=draw(shader,{"tex":raw},16,16,dict(night=float(mode==3),auto_filter=auto,lab_residual=gain))
+                    delete_texture(1,C.byref(uint(raw)))
+                    return row[8*64:9*64:4]
+                line=lambda x,y:x==8
+                original=probe(line,0.)
+                detail=probe(line,strength)
+                isolated=probe(lambda x,y:x==8 and y==8,strength)
+                step=probe(lambda x,y:x>=8,strength)
+                verify((detail[8]-original[8])*sign>=2, f"Supported stroke lost Lab contrast {mode}/{auto}/{base}/{sign}")
+                verify(0<(isolated[8]-isolated[0])*sign<(detail[8]-detail[0])*sign,
+                       f"Isolated artifact promoted to a line {mode}/{base}/{sign}")
+                verify(min(step)>=min(step[0],step[-1])-1 and max(step)<=max(step[0],step[-1])+1,
+                       f"Weak step acquired an outline {mode}/{base}/{sign}")
+
 
 light=program((folder/"light-paused-rgb.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
 use_program(light)

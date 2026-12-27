@@ -11,15 +11,15 @@ internal object InlineImageLab {
         if (!automatic || blocked || image.hasAdditionalFilters) return 0
         if (scaling) {
             if (image.sharpening != ImageSharpening.RCAS_LUMA || sharpness <= 0) return 0
-            return (if (compact) 34 else 40) * sharpness.coerceAtMost(100) / 100
+            return (if (compact) 72 else 76) * sharpness.coerceAtMost(100) / 100
         }
         if (!image.toneActive || image.sharpening != ImageSharpening.LEGACY ||
             maxOf(image.simpleSharpness, sharpness) <= 0) return 0
         // Relative gain on supported detail, not a share of GPU time. The
         // same taps reject isolated spikes, shallow codec steps and hard edges.
         val weight = when (image.tone) {
-            SdrTone.HDR -> if (compact) 42 else 48
-            else -> if (compact) 36 else 42
+            SdrTone.HDR -> if (compact) 81 else 84
+            else -> if (compact) 76 else 80
         }
         return weight * image.toneIntensity / 100
     }

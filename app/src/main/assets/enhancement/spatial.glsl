@@ -131,27 +131,27 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // on a real stroke. Only outward residuals need a wider sharpening limit.
  float stepHeight=max(across,3.*min(dx,dy)-across);
  // Reserve some slope for H.264 ringing before widening the envelope.
- float rim=max(0.,3.5*abs(fine)-stepHeight);
+ float rim=max(0.,3.42*abs(fine)-stepHeight);
  vec2 edge=vec2(span,span-across);
- vec2 gates=clamp(vec2(2.75,11./9.)-vec2(31.875,255./9.)*(edge+vec2(0.,rim)),0.,1.);
- float seam=gates.y*gates.x;
+ vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,edge.y+rim),0.,1.);
+ float seam=min(gates.x,gates.y);
  // Suppress unsupported dots and one-sided steps without erasing stars.
- float support=clamp(23.*span-115./255.,0.,1.);
+ float support=clamp(31.875*span-.97,0.,1.);
  // Inline lab only changes supported texture. Keep the seam and rim bounds below.
- // Interpolate from -.46 to 1.12 + residual before fading toward -.52.
- float gain=(1.-seam)*(.06+support*(1.58+lab_residual))-.52;
+ // Suppress the boost until both the contrast and the geometry support it.
+ // Keep the weakest one-sided codec steps independent of Lab strength.
+ float gain=(1.64+lab_residual)*support*(1.-seam)-.52;
  // Both endpoints are at least -.52. This floor also protects isolated bright points.
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
- // Reserve a quarter-code on a clean step, with a wider
+ // Reserve less than half a code on a clean step, with a wider
  // envelope for supported texture and a ceiling on hard transitions.
- vec2 limits=vec2(.148,.25/255.)+vec2(-.243,.721)*vec2(span,rim);
+ vec2 limits=vec2(.138,.245/255.)+vec2(-.23,.86)*vec2(span,rim);
  float limit=min(limits.y,max(2./255.,limits.x));
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
- vec2 cleanupWeights=clamp(vec2(1.58,1.44)-vec2(12.,31.)*edge,0.,1.);
- float clean=min(cleanupWeights.x,cleanupWeights.y);
+ float clean=clamp(1.58-12.*span-25.*edge.y,0.,1.);
  vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
- float aa=aaGate.x*aaGate.y*.4;
+ float aa=.4*aaGate.x*aaGate.y;
  shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
  #endif
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke

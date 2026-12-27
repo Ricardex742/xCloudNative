@@ -285,6 +285,7 @@ class ImageProgramCacheTest {
         fun draw(strength:Int=35, sharp:Int=0, compare:Int=0, scale:Float=1f):Int {
             pipeline.configure(TreatmentOptions.OFF,sharp,100,0,100,0)
             pipeline.configureLab(true,strength,1,scale,compare,3,false)
+            Gl.queries.clear()
             Gl.targets.clear()
             assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1920,1080,
                 1920,1080,0,0,1920,1080,null,false))
@@ -293,13 +294,18 @@ class ImageProgramCacheTest {
             return Gl.targets.size
         }
         try {
-            repeat(60) { assertEquals(1,draw(if(it<30) 35 else 70)) }
+            repeat(60) {
+                assertEquals(1,draw(if(it<30) 35 else 70))
+                assertEquals(listOf(android.opengl.GLES20.GL_BLEND),Gl.queries)
+            }
             assertEquals(0L,pipeline.estimatedTargetBytes())
             assertTrue(pipeline.diagnostics().contains("LAB_COMPOSITE/EXTERNAL_RESTORE"))
             matrix[5]=-1f;matrix[13]=1f
             assertEquals(1,draw())
             matrix[12]=.1f
             assertEquals(2,draw())
+            assertTrue(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING in Gl.queries)
+            assertTrue(android.opengl.GLES20.GL_SCISSOR_TEST in Gl.queries)
             assertEquals(frame,pipeline.estimatedTargetBytes())
             matrix[12]=0f
             assertEquals(3,draw(sharp=100))
@@ -309,7 +315,11 @@ class ImageProgramCacheTest {
             assertEquals(0L,pipeline.estimatedTargetBytes())
             Gl.failTarget=719;Gl.failuresLeft=1
             assertEquals(3,draw())
+            assertEquals(1,Gl.queries.count { it==android.opengl.GLES20.GL_FRAMEBUFFER_BINDING })
+            assertTrue(android.opengl.GLES20.GL_SCISSOR_TEST in Gl.queries)
             assertEquals(2,draw())
+            assertTrue(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING in Gl.queries)
+            assertTrue(android.opengl.GLES20.GL_SCISSOR_TEST in Gl.queries)
             assertEquals(frame,pipeline.estimatedTargetBytes())
             assertTrue(pipeline.diagnostics().contains("LAB_COMPOSITE/NATIVE_RESTORE"))
         } finally {

@@ -47,9 +47,15 @@ vec3 labAt(vec2 p){
  return texture2D(source,clamp(p,.5/frame_size,1.-.5/frame_size)).rgb;
 #endif
 }
-float box(vec2 p,vec2 lo,vec2 hi){
- vec2 a=smoothstep(lo-.015,lo+.015,p),b=1.-smoothstep(hi-.015,hi+.015,p);
- return a.x*a.y*b.x*b.y;
+// Left and right zones mirror each other. Their feathered edges
+// never overlap, so the nearer screen side supplies both horizontal masks.
+float cornerHud(vec2 p){
+ float x=min(p.x,1.-p.x);
+ float side=smoothstep(-.015,.015,x);
+ vec2 edges=1.-smoothstep(vec2(.285,.335),vec2(.315,.365),vec2(x));
+ vec2 rows=smoothstep(vec2(.725,-.015),vec2(.755,.015),vec2(p.y))
+          *(1.-smoothstep(vec2(.985,.235),vec2(1.015,.265),vec2(p.y)));
+ return side*max(edges.x*rows.x,edges.y*rows.y);
 }
 vec3 linearLight(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
 vec3 encodedLight(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
@@ -140,8 +146,9 @@ void main(){
  vec3 west=labAt(tc-vec2(px.x,0)),east=labAt(tc+vec2(px.x,0));
  vec3 north=labAt(tc+vec2(0,px.y)),south=labAt(tc-vec2(0,px.y));
  #ifdef LAB_RESTORE
- vec3 restored=restoreCross(raw,west,east,north,south);
- vec3 enhanced=floor(clamp(restored,0.,1.)*255.+.5)/255.;
+ // This pass changes only luma. Keep the signed value through cleanup
+ // and HUD protection, and quantize once at the output surface.
+ float dl=restoreCross(raw,west,east,north,south);
  #endif
  float c=y(raw),w=y(west),e=y(east),n=y(north),s=y(south);
  float upper=max(max(w,e),max(n,s)),lower=min(min(w,e),min(n,s));
@@ -153,18 +160,20 @@ void main(){
   float thin=max(abs(w+e-2.*c),abs(n+s-2.*c));
   mask=smoothstep(.18,.45,range)*smoothstep(.12,.35,thin);
  }else if(protection==2){
-  mask=max(max(box(tc,vec2(0,.74),vec2(.30,1)),box(tc,vec2(.70,.74),vec2(1))),
-           max(box(tc,vec2(0),vec2(.35,.25)),box(tc,vec2(.65,0),vec2(1,.25))));
+  mask=cornerHud(tc);
  }
  // Change-only composition preserves the base. Bound luma and chroma changes
  // independently so codec noise, neural residuals and edges cannot explode.
+ float limit=mix(.025,.10,smoothstep(.02,.20,range));
+ #ifndef LAB_RESTORE
  vec3 delta=enhanced-base;
- float dl=y(delta),limit=mix(.025,.10,smoothstep(.02,.20,range));
+ float dl=y(delta);
  vec3 chroma=delta-vec3(dl);
  // A deliberate SDR grade can exceed the restoration-only cap even on flat colors.
  // Keep its headroom across lab transitions, while retaining the HUD mask and bounds.
  float chromaLimit=.025;
  if(graded_sdr==1){limit=.11;chromaLimit=.095;}
+ #endif
  // Reuse the raw cross for a small luma correction. Suppress isolated errors
  // and tiny codec steps even when restoration is neural. A ramp yields zero,
  // and scene exposure, color and HUD protection remain independent.
@@ -195,9 +204,13 @@ void main(){
  }
  clean-=temporal;
  #endif
+ #ifdef LAB_RESTORE
+ gl_FragColor=vec4(clamp(raw+clamp(dl-clean,-limit,limit)*(1.-mask),0.,1.),1.);
+ #else
  // Clip the length of the color correction in its original direction.
  // Independent channel clipping skews the hue on saturated surfaces.
  float peak=max(abs(chroma.r),max(abs(chroma.g),abs(chroma.b)));
  delta=vec3(clamp(dl-clean,-limit,limit))+chroma*min(1.,chromaLimit/max(.0001,peak));
  gl_FragColor=vec4(clamp(base+delta*(1.-mask),0.,1.),1.);
+ #endif
 }

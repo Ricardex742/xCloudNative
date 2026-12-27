@@ -15,9 +15,9 @@ class InlineImageLabTest {
                      sharpness: Int = 100, options: ImageTreatmentSettings = image) =
                 InlineImageLab.strength(options,auto,compact,scale,sharpness,blocked)
             val peak = when (profile) {
-                ImageProfile.HDR -> 42
-                ImageProfile.FSR -> 34
-                else -> 36
+                ImageProfile.HDR -> 81
+                ImageProfile.FSR -> 72
+                else -> 76
             }
             assertEquals(peak,gain())
             if (scale) assertEquals(peak/2,gain(sharpness=50))

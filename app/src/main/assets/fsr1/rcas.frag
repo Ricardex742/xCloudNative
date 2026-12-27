@@ -135,7 +135,7 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=clamp(41.*span-.84,0.,1.);
+  float supported=clamp(33.*span-.68,0.,1.);
   // Moderate 4:2:0 steps can already ring at maximum sharpness.
   // Bound only new extrema; supported contrast inside the range stays live.
   float hard=clamp(30.*range-2.66,0.,1.);
@@ -149,17 +149,25 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // Interpolate the two gains before limiting the common luma residual.
   // Protect strong isolated strokes from the negative gain on quiet areas.
   float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
-  float gain=mix(extra,manual*(3.1*supported-.45),manual_weight);
-  float margin=min(0.205*range,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
-  float shift=clamp(dy*max(gain,min(10.*abs(dy)-1.21,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
+  // In the unsupported band the manual term damps codec specks. Bound
+  // its negative gain for partial RCAS settings and large manual weights.
+  float gain=mix(extra,manual*(4.9*supported-2.25),manual_weight);
+  // A horizontal step contributes one tap, a diagonal can contribute two.
+  // A ridge has a residual larger than those slopes can account for.
   vec2 across=abs(taps.xz-taps.yw);
-  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,labSeam(span,max(across.x,across.y),dy));
+  float slope=max(across.x,across.y);
+  float ridge=max(0.,3.52*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
+  float margin=min(.08/255.+.59*ridge,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
+  float shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
+  vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,span-slope+ridge),0.,1.);
+  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,gates.x*gates.y);
   // One weight, no divergent control flow or extra texture reads.
-  float clean=clamp(1.68-13.*range-14.*(span-max(across.x,across.y)),0.,1.);
+  float clean=clamp(1.72-13.*range-16.*(span-max(across.x,across.y)),0.,1.);
   float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
   shift-=dy*automatic*max(clean,aa);
   vec3 fringe=(center-.25*(west+east+north+south))-dy;
-  vec3 chroma=(automatic*.65*clean)*clamp(fringe,-.018,.018);
+  // Limit the chroma correction to avoid recoloring thin saturated lines.
+  vec3 chroma=(min(.8,automatic*2.30)*clean)*clamp(fringe,-.018,.018);
   shift=clamp(shift,-min(min(center.r,center.g),center.b),1.-max(max(center.r,center.g),center.b));
   return clamp(center+shift-chroma,0.,1.);
 }

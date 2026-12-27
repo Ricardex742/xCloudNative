@@ -78,6 +78,32 @@ _,kept=draw(composite,{'source':base,'processed':texture(graded,w,h)},w,h,{'grad
 verify(max(abs(a-b) for a,b in zip(kept,graded))<=1,'Lab activation clipped the SDR grade on a flat field')
 _,protected=draw(composite,{'source':base,'processed':damaged},w,h,{'protection':2})
 verify(all(abs(protected[4*(y*w+x)+c]-flat[4*(y*w+x)+c])<=1 for y in range(3,15) for x in range(3,18) for c in range(3)),'Corner HUD was modified')
+# An asymmetric top/bottom mask has four feathered rectangles. The folded
+# shader must preserve both the near-edge falloff and the different widths.
+def ramp01(x):
+    v=max(0.,min(1.,x))
+    return v*v*(3.-2.*v)
+
+
+def corner_box(x,y,left,bottom,right,top):
+    def edge(t):return ramp01((t+.015)/.03)
+    return edge(x-left)*edge(y-bottom)*edge(right-x)*edge(top-y)
+
+
+def guarded(x,y):
+    boxes=((0,.74,.30,1),(.70,.74,1,1),(0,0,.35,.25),(.65,0,1,.25))
+    return max(corner_box((x+.5)/w,(y+.5)/h,*box) for box in boxes)
+
+
+for row in range(h):
+    for col in range(w):
+        weight=guarded(col,row)
+        at=4*(row*w+col)
+        for channel in range(at,at+3):
+            expected=bounded[channel]*(1.-weight)+flat[channel]*weight
+            assert abs(protected[channel]-expected)<=1, (col,row,channel%4,weight,protected[channel],expected)
+checks+=1
+
 _,sample=draw(signature,{'source':base},32,18,{'frame_size':(w,h)})
 verify(max(sample[::4])-min(sample[::4])<=1,'Luma signature not stable')
 

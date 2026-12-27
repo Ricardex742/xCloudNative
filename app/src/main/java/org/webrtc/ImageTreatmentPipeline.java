@@ -183,6 +183,11 @@ public final class ImageTreatmentPipeline {
     pointA=point;
   }
   private static void bind(GlTextureFrameBuffer target) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.getFrameBufferId()); }
+  private void captureTarget() {
+    GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
+    if(comparison==2) GLES20.glGetIntegerv(GLES20.GL_SCISSOR_BOX,scissorBox,0);
+    scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);
+  }
   private void original() {
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,framebuffer[0]);
     if(comparison==2 && !lab.active()) clip(finalX+finalWidth/2,finalY,finalWidth-finalWidth/2,finalHeight);
@@ -236,14 +241,16 @@ public final class ImageTreatmentPipeline {
     boolean restart=changed || transformChanged || started-lastFrameNs>200_000_000L;
     boolean sampleScene=restart || meter==null || meter.due(started,interpolated,television && economyFinish);
     comparison=globalComparison!=0?globalComparison:lab.enabled()?lab.comparison():0;
-    boolean reuseTarget=reuseSinglePassTarget(options,sampleScene,lab.enabled(),fsr!=null,resolveRequested,globalComparison);
-    if (!reuseTarget) {
-      GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING,framebuffer,0);
-      // Only split-screen comparison changes the rectangle. Other draws
-      // toggle the enable bit without changing the caller's clip bounds.
-      if(comparison==2) GLES20.glGetIntegerv(GLES20.GL_SCISSOR_BOX,scissorBox,0);
-      scissor=GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST);blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
-    }
+    boolean identityFinish=fsr==null && options.tone==0 && options.deband==0 && sharpness==0 &&
+        simpleSharpness==0 && automaticFilter==0 && saturation==100 && brightness==0 && contrast==100;
+    // An external Lab draw writes straight into the current viewport and never changes clipping.
+    // Check blending up front, but defer the other driver queries until a fallback needs them.
+    boolean externalLab=videoSurface && kind==Input.OES && identityFinish && !options.spatial() &&
+        !options.history() && comparison==0 && lab.enabled() && iw==fw && ih==fh &&
+        iw==width && ih==height && (long)iw*ih<=NEURAL_PIXELS;
+    boolean reuseTarget=externalLab || reuseSinglePassTarget(options,sampleScene,lab.enabled(),fsr!=null,resolveRequested,globalComparison);
+    if (externalLab || !reuseTarget) blend=GLES20.glIsEnabled(GLES20.GL_BLEND);
+    if (!reuseTarget) captureTarget();
     // Every top-level WebRTC draw establishes its own viewport and starts
     // from texture unit zero. Do not serialize the TV driver to ask for
     // state which will be overwritten before the next draw.
@@ -305,13 +312,9 @@ public final class ImageTreatmentPipeline {
       // Only the lab's optional neural textures may be dropped. An independent
       // neural request still needs its full reservation in either case.
       long spatialBytes=labNeural && options.neural==0 ? reserve-pixels*16 : -1;
-      boolean identityFinish=fsr==null && options.tone==0 && options.deband==0 && sharpness==0 &&
-          simpleSharpness==0 && automaticFilter==0 && saturation==100 && brightness==0 && contrast==100;
       // Standalone native Lab on the dedicated TV video surface. Keep
       // the original path for crop, comparison, history and all extra stages.
-      if (videoSurface && kind==Input.OES && identityFinish && !options.spatial() &&
-          !options.history() && !resolve && comparison==0 && lab.enabled() && !blend &&
-          iw==fw && ih==fh && iw==width && ih==height && pixels<=NEURAL_PIXELS) {
+      if (externalLab && !resolve && !blend) {
         if (timer!=null) timer.stage(ImageGpuTimer.Stage.COMPOSITE);
         if (lab.restoreExternal(texture,matrix,x,y,width,height)) {
           if (a!=null || b!=null || history!=null || featureA!=null || motion!=null) releaseTargets();
@@ -319,6 +322,11 @@ public final class ImageTreatmentPipeline {
           long elapsed=System.nanoTime()-started;totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
           return true;
         }
+      }
+      if (externalLab) {
+        // Driver rejection, transform or optional pass. The framebuffer is still the caller's.
+        captureTarget();
+        reuseTarget=false;
       }
       // The old finish always started at (0,0). Keep its texture if moving
       // the dither to the output would change its gl_FragCoord phase.
