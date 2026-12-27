@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptiv RCAS – Leuchtdichte"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM – Leuchtdichte"</string>
-    <string name="ui_7932320500d19442" formatted="false">"Mit aktivem Leistungsschutz startet der Automatikmodus mit einer niedrigen Ausgabeauflösung und testet höhere Stufen bei flüssiger Wiedergabe. Sinkt die Bildrate, wird die Ausgabeauflösung gesenkt. Die von Xbox empfangene Auflösung bleibt gleich."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"Auf 4K-Fernsehern mit 60 Hz, freiem Speicher und aktivem Leistungsschutz versucht der Automatikmodus 4K und wechselt bei Verzögerungen zu 1440p oder 1080p. Die Xbox-Streamauflösung bleibt gleich."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Mit automatischer Ausgabe aktivieren"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Verarbeitungsqualität: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Verarbeitungsqualität"</string>

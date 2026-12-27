@@ -750,10 +750,11 @@ class PlaybackSettingsPanel(
             UiText.text("1440p solicita vídeo em até 2560×1440 pelo perfil de qualidade máxima do Xbox. A disponibilidade depende da assinatura, do jogo e do serviço. Exige mais rede e decodificação; confira a resolução realmente recebida no diagnóstico.")),
             StreamResolution.entries.map { it.label to (it==current.resolution) }) { save(current,current.copy(resolution=StreamResolution.entries[it])) }
     }
+    private fun autoOutputHint() = UiText.text("Em TVs 4K a 60 Hz com memória livre e proteção de desempenho ativa, o modo Automático tenta 4K e reduz para 1440p ou 1080p se a imagem atrasar. A resolução recebida do Xbox é mantida.")
     fun chooseUpscaling(): ConsoleDialog {
         enter(imagePage)
         val current=store.read()
-        return choices(UiText.text("Upscaling nativo"),UiText.text("A imagem se ajusta à janela nos dois modos, respeitando a proporção escolhida. Ativado solicita a escala da Surface Android; desativado usa a escala do renderer. Quando o FSR está ativo, ele usa o renderer na resolução de saída. O processamento da TV é ajustado na própria TV. Aplica-se à próxima partida."),
+        return choices(UiText.text("Upscaling nativo"),UiText.join(UiText.text("A imagem se ajusta à janela nos dois modos, respeitando a proporção escolhida. Ativado solicita a escala da Surface Android; desativado usa a escala do renderer. Quando o FSR está ativo, ele usa o renderer na resolução de saída. O processamento da TV é ajustado na própria TV. Aplica-se à próxima partida."), "\n\n", autoOutputHint()),
             listOf(UiText.text("Ativado — escala da Surface") to current.nativeUpscaling,UiText.text("Desativado — escala do renderer") to !current.nativeUpscaling)) {
             save(current,current.copy(nativeUpscaling=it==0))
         }
@@ -772,7 +773,7 @@ class PlaybackSettingsPanel(
     fun chooseFsrOutput(): ConsoleDialog {
         enter(imagePage)
         val current=store.read()
-        return choices(UiText.text("Saída do escalador"),UiText.text("Com a proteção de desempenho ativa, o modo Automático começa leve e testa uma saída maior quando a imagem está fluida. Se a cadência cair, volta a uma saída mais leve. A resolução recebida do Xbox é mantida."),
+        return choices(UiText.text("Saída do escalador"),autoOutputHint(),
             FsrOutput.entries.map { it.label to (it==current.fsrOutput) }) { save(current,current.copy(fsrOutput=FsrOutput.entries[it])) }
     }
     fun chooseAspect(onBack: () -> Unit = { showVideo() }): ConsoleDialog {

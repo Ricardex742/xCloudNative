@@ -96,7 +96,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             displayManager.registerDisplayListener(displayListener,android.os.Handler(android.os.Looper.getMainLooper()))
             watchingDisplay=true
         }
-        if(fsrEnabled) updateOutputBuffer()
+        if(fsrEnabled || platform.television) updateOutputBuffer()
     }
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
@@ -337,6 +337,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private val allDraws=AtomicLong()
     private val fsrPerformance=FsrPerformanceGuard()
     private val automaticImageQuality = AutomaticImageQuality()
+    private var tvAuto = TvAutoOutput()
     private var performanceVideoStreamId: String? = null
     data class VideoHealth(val submittedToken: Long, val deliveredRecently: Boolean)
 
@@ -539,6 +540,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         }
         toneCapacity = ToneLabController.Capacity(headroom, declaredGles(manager) >= 0x30000)
         if (info?.lowMemory == true) onVideoMemoryPressure()
+        else if (info != null && tvAuto.memory(info.totalMem, info.availMem, info.threshold, false)) updateOutputBuffer()
         else if (systemMemoryPressure && fixedTv1080 && inlineRecovery.sample(now, headroom))
             applyTreatmentBudget()
     }
@@ -678,7 +680,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     private var totalRamMiB: Long? = null
     private var bufferVerification: Runnable?=null
     private val fsrEnabled get()=fsrRequested && treatmentBudget.scaling && !compatibility && fsrFailure==null && !layoutOnly
-    private val automaticScaling get() = !fixedTv1080 && fsrEnabled && fsrOutput == FsrOutput.AUTO && requestedTreatment.autoProtect
+    private val automaticScaling get() = tvAuto.active == null && !fixedTv1080 && fsrEnabled && fsrOutput == FsrOutput.AUTO && requestedTreatment.autoProtect
     private val fsrDetailLevel get()=if(fsrMode==FsrMode.FSR1 && fsrEnabled && treatmentFailure==null && !constrainOptionalEffects && !devicePolicy.compactVideo &&
         detailStrength>0 && videoWidth.toLong()*videoHeight<=1920L*1080) reconstructionController.level else 0
     var compatibility = false
@@ -900,6 +902,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         eglSubmissions.set(0)
         directCadence = EglSubmissionCadence("DIRECT")
         surfaceLimit = SurfaceOutputLimit()
+        tvAuto = TvAutoOutput()
         fixedTvRejected = false
         fixedTv1080 = false
         constrainedTvSurface = false
@@ -910,6 +913,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         totalRamMiB = memory?.totalMem?.takeIf { it > 0 }?.div(1024 * 1024)
         if (directOutputOnly) return
         toneCapacity = ToneLabController.Capacity(-1, false)
+        if (memory != null) tvAuto.memory(memory.totalMem, memory.availMem, memory.threshold, memory.lowMemory)
         qhdMemoryAvailable = memory != null && !devicePolicy.constrainedMemory &&
             SurfaceMemoryBudget.hasQhdHeadroom(memory.totalMem, memory.availMem, memory.threshold, memory.lowMemory)
         tonePowerLimited = false
@@ -931,6 +935,12 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 treatmentFailure=reason;applyTreatmentBudget()
             } }
         }).also {
+            it.tvScale.onFailure = {
+                post {
+                    if (!released && generation == id && tvAuto.lower("presentation target unavailable", true))
+                        updateOutputBuffer()
+                }
+            }
             it.imagePerformance = imagePerformance
             it.onShaderPreparation = onShaderPreparation
             if (systemMemoryPressure) it.onMemoryPressure()
@@ -1078,6 +1088,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         aspectDrawer?.onMemoryPressure()
         imagePerformance?.pressure(SystemClock.elapsedRealtime())
         qhdMemoryAvailable = false
+        tvAuto.lower("memory pressure", true)
         // Keep the track attached. The GL worker submits a held original before
         // retiring interpolation textures and forwarding subsequent originals.
         frameInterpolation?.setEnabled(false, FrameGenerationPhase.MEMORY, "memory pressure")
@@ -1105,11 +1116,23 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 treatmentBudget.maxOutputHeight, surfaceLimit, qhdMemoryAvailable && !interpolationSession)
         else geometry.target(output, treatmentBudget.maxOutputHeight, surfaceLimit)
 
+        // Automatic TV output alone may cross the compact policy's 1080p filter cap.
+        // The private pass stays at the decoded size. Respect the actual panel mode
+        // even if the Android UI reports a 1080p window on a 4K TV.
+        val eligible = tv && fullScreen && !layoutOnly && !compatibility && !directOutputOnly &&
+            (nativeUpscaling || fsrEnabled) && fsrOutput == FsrOutput.AUTO && requestedTreatment.autoProtect &&
+            !systemMemoryPressure && !powerLimitedFilters && !interpolationSession && !fixedTvRejected &&
+            imageComparison == ImageComparison.PROCESSED && !imageLab.hasImageEffects &&
+            requestedTreatment.temporal == 0 && requestedTreatment.neural == 0 &&
+            nominalPresentationFps == 60 && tvFilterBudget.shortEdge == null
+        val tvTarget = tvAuto.choose(eligible,mode?.physicalWidth ?: 0,mode?.physicalHeight ?: 0,
+            mode?.refreshRate ?: 0f,viewport,videoWidth,videoHeight,surfaceLimit)
+        aspectDrawer?.tvScale?.enabled = tvTarget != null
         // Keep real Full HD source pixels on a fullscreen TV, including a 4K panel with
         // a 1080p UI. The 60-to-display sink is a pass-through at 60 Hz and
         // never needs to change the dimensions of an original frame at higher Hz.
         val keepSource = !interpolationSession || interpolationMode.sourceFps == 60
-        val fixed = geometry.fitsFullHdSource(videoWidth, videoHeight) &&
+        val fixed = tvTarget == null && geometry.fitsFullHdSource(videoWidth, videoHeight) &&
             nativeUpscaling && !directOutputOnly && !compatibility && keepSource && !layoutOnly &&
             !fixedTvRejected && nominalPresentationFps == 60 && fsrOutput == FsrOutput.AUTO
         if (fixed != fixedTv1080) {
@@ -1122,6 +1145,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             fsrPerformance.reset()
         }
         val upscaleTarget = when {
+            tvTarget != null -> tvTarget
             fixed -> VideoViewport(1920,1080)
             !fsrEnabled -> null
             !automaticScaling -> targetFor(treatmentBudget.output)
@@ -1132,7 +1156,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                         SurfaceMemoryBudget.cap(it, maxOf(videoWidth, videoHeight), minOf(videoWidth, videoHeight))
                     else it
                 }
-                val canProbe = fullScreen && imageComparison == ImageComparison.PROCESSED &&
+                val canProbe = (!tv || tvAuto.mayProbe) && fullScreen && imageComparison == ImageComparison.PROCESSED &&
                     tvFilterBudget.shortEdge == null &&
                     !interpolationSession && !imageLab.hasImageEffects && reconstructionSettings.strength == 0 &&
                     !treatmentBudget.image.spatial && !treatmentBudget.image.toneActive && treatmentBudget.image.temporal == 0 &&
@@ -1151,6 +1175,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             else -> baseTarget
         }
         if(target!=requestedBuffer) {
+            tvAuto.resetCadence()
             temporalUpscale.pause()
             aspectDrawer?.temporalUpscale=false
             tvFilterBudget.resetCadence()
@@ -1191,7 +1216,11 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     }
     private fun handleOutputBufferFailure(reason: String) {
         val rejected = requestedBuffer ?: return
-        if (fixedTv1080) {
+        if (tvAuto.active == rejected) {
+            surfaceLimit.reject(rejected)
+            tvAuto.lower("Surface rejected output")
+            updateOutputBuffer()
+        } else if (fixedTv1080) {
             // A rejected fixed size must not cause a resize loop or turn off the filter.
             fixedTvRejected = true
             treatmentCuts.add("TV Surface rejected 1920x1080")
@@ -1287,7 +1316,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !manualLab && !economyFinish && tvFilterBudget.shortEdge==null
         // A manual TV grade may also be in economy mode with no automatic extras.
         val retryPending = economyFinish && fixedTv1080 && !finishRetryUsed && !interpolationSession
-        val checkPower = adaptiveOptions != null || automatic || checkTone || automaticScaling || canResolve ||
+        val checkPower = tvAuto.active != null || adaptiveOptions != null || automatic || checkTone || automaticScaling || canResolve ||
             autoFilters != AutomaticImageFilters.OFF || retryPending
         val limited = when {
             !checkPower -> false
@@ -1306,6 +1335,18 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             requestedBuffer?.let { it.width.toLong() * it.height > 1920L * 1080 } == true)
         if ((automatic || canResolve || adaptiveOptions != null || monitorMemory) &&
             lastVideoMemoryCheck?.let { now - it in 0L until 5_000L } != true) refreshVideoCapacity(now)
+        // Prefer lowering presentation resolution to disabling the requested finish.
+        // Compare EGL submissions against the actual stream, not a constant 60 fps.
+        tvAuto.active?.let { target ->
+            val frame = renderer?.holder?.surfaceFrame
+            val ready = foreground && fresh && frame?.width() == target.width && frame.height() == target.height
+            val changed = if (limited) tvAuto.lower("power or thermal limit", true)
+                else tvAuto.observe(sampledAtMs,eglSubmissions.get(),metrics,ready,targetFps)
+            if (changed) {
+                updateOutputBuffer()
+                return
+            }
+        }
         if (adaptiveOptions != null) {
             val frame = renderer?.holder?.surfaceFrame
             val output = (frame?.width() ?: 0).toLong() * (frame?.height() ?: 0)
@@ -1349,6 +1390,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             treatmentCuts.add("SDR tone compact (power/thermal)")
             applyTreatmentBudget()
             fsrPerformance.reset()
+        }
+        if (tvAuto.active != null) {
+            fsrPerformance.observe(now, draws, metrics, foreground && fresh, targetFps, measureOnly = true)
+            return
         }
         if (automaticScaling) {
             val panelFps = display?.refreshRate?.takeIf { it.isFinite() && it >= 24f }?.let { kotlin.math.round(it).toInt() }
@@ -1460,6 +1505,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun resetPerformanceCadence(videoStreamId: String? = null) {
         performanceVideoStreamId = videoStreamId
+        tvAuto.resetCadence()
         adaptiveImage.pause()
         applyTreatmentBudget()
         filterCadence.reset()
@@ -1710,6 +1756,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 "native=${autoFilters.nativeSharpness}% sharpness=${aspectDrawer?.sharpness ?: 0}% " +
                 "economy=${aspectDrawer?.economyFinish == true} powerLimit=$powerLimitedFilters\n",
             "Cuts: ${treatmentCuts.joinToString()}${treatmentFailure?.let { "; $it" } ?: ""}\n",
+            if (platform.television) "TV_AUTO_OUTPUT/request=${tvAuto.active ?: "base"}; sourcePass=${aspectDrawer?.tvScale?.active}; ${tvAuto.reason}\n" else "",
             if(automaticScaling) "VIDEO_AUTO_QUALITY/tier=${automaticImageQuality.output}; ceiling=${automaticImageQuality.ceiling}; ${automaticImageQuality.decision}\n" else "",
             aspectDrawer?.treatmentDiagnostics() ?: "Treatment: off","\n",
             if(fsrMode==FsrMode.FSR1) "FSR detail requested=${reconstructionSettings.quality}; applied level=$fsrDetailLevel; ${reconstructionController.decision}\n" else "",

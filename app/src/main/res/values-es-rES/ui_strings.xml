@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"RCAS adaptativo: luminancia"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM - luminancia"</string>
-    <string name="ui_7932320500d19442" formatted="false">"Con la protección de rendimiento activada, el modo Automático empieza con una salida ligera y prueba resoluciones más altas si la imagen va fluida. Si baja la cadencia, reduce la salida. La resolución recibida de Xbox se mantiene."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"En televisores 4K a 60 Hz con memoria libre y protección de rendimiento activa, el modo Automático intenta usar 4K y baja a 1440p o 1080p si hay retrasos. Se mantiene la resolución recibida de Xbox."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Habilitar con salida automática"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Calidad de procesamiento: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Calidad de procesamiento"</string>

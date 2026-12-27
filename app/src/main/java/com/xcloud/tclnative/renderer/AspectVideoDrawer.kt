@@ -344,42 +344,67 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         }
     }
 
-    override fun drawOes(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
-        val m=matrix(texMatrix)
-        val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.OES,texture,null,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return@observeShaders }
-        if(f?.drawOes(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
-        checkFailure()
-        drawer(frameWidth,frameHeight).drawOes(texture,m,frameWidth,frameHeight,x,y,width,height)
+    internal val tvScale = TvScalePass()
+
+    private fun render(kind: ImageTreatmentPipeline.Input, texture: Int, textures: IntArray?, texMatrix: FloatArray,
+                       fw: Int, fh: Int, x: Int, y: Int, width: Int, height: Int, interpolated: Boolean = false) = observeShaders {
+        val m = matrix(texMatrix)
+        val scaler = upscaler(fw,fh)
+        val staged = tvScale.begin(fw,fh,x,y,width,height)
+        try {
+            renderSource(kind,texture,textures,m,fw,fh,x,y,if (staged) fw else width,
+                if (staged) fh else height,scaler,interpolated)
+        } finally {
+            if (staged) tvScale.restore()
+        }
+        if (staged && !tvScale.present(width,height)) {
+            // A failed output shader must not lose the current video frame.
+            plainDraw(kind,texture,textures,m,fw,fh,x,y,width,height)
+        }
         onDraw?.invoke()
     }
+
+    private fun renderSource(kind: ImageTreatmentPipeline.Input, texture: Int, textures: IntArray?, m: FloatArray,
+                             fw: Int, fh: Int, x: Int, y: Int, w: Int, h: Int, f: FsrUpscaler?, interpolated: Boolean) {
+        if (enhanced(kind,texture,textures,m,fw,fh,x,y,w,h,f,interpolated)) return
+        if (f != null && when (kind) {
+            ImageTreatmentPipeline.Input.OES -> f.drawOes(texture,m,fw,fh,x,y,w,h)
+            ImageTreatmentPipeline.Input.RGB -> f.drawRgb(texture,m,fw,fh,x,y,w,h)
+            ImageTreatmentPipeline.Input.YUV -> f.drawYuv(checkNotNull(textures),m,fw,fh,x,y,w,h)
+        }) {
+            onFsrDraw?.invoke()
+            return
+        }
+        checkFailure()
+        plainDraw(kind,texture,textures,m,fw,fh,x,y,w,h)
+    }
+
+    private fun plainDraw(kind: ImageTreatmentPipeline.Input, texture: Int, textures: IntArray?, m: FloatArray,
+                          fw: Int, fh: Int, x: Int, y: Int, w: Int, h: Int) {
+        val output = drawer(fw,fh,rgb = kind == ImageTreatmentPipeline.Input.RGB)
+        when (kind) {
+            ImageTreatmentPipeline.Input.OES -> output.drawOes(texture,m,fw,fh,x,y,w,h)
+            ImageTreatmentPipeline.Input.RGB -> output.drawRgb(texture,m,fw,fh,x,y,w,h)
+            ImageTreatmentPipeline.Input.YUV -> output.drawYuv(checkNotNull(textures),m,fw,fh,x,y,w,h)
+        }
+    }
+
+    override fun drawOes(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
+                         x: Int, y: Int, width: Int, height: Int) =
+        render(ImageTreatmentPipeline.Input.OES,texture,null,texMatrix,frameWidth,frameHeight,x,y,width,height)
+
     override fun drawRgb(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
                          x: Int, y: Int, width: Int, height: Int) = motionTextures.draw(texture) { interpolated ->
-        renderRgb(texture, texMatrix, frameWidth, frameHeight, x, y, width, height, interpolated)
+        render(ImageTreatmentPipeline.Input.RGB,texture,null,texMatrix,frameWidth,frameHeight,x,y,width,height,interpolated)
     }
-    private fun renderRgb(texture: Int, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                          x: Int, y: Int, width: Int, height: Int, interpolated: Boolean) = observeShaders {
-        val m=matrix(texMatrix)
-        val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.RGB,texture,null,m,frameWidth,frameHeight,x,y,width,height,f,interpolated)) { onDraw?.invoke();return@observeShaders }
-        if(f?.drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
-        checkFailure()
-        drawer(frameWidth,frameHeight,rgb=true).drawRgb(texture,m,frameWidth,frameHeight,x,y,width,height)
-        onDraw?.invoke()
-    }
+
     override fun drawYuv(textures: IntArray, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int,
-                         x: Int, y: Int, width: Int, height: Int) = observeShaders {
-        val m=matrix(texMatrix)
-        val f=upscaler(frameWidth,frameHeight)
-        if(enhanced(ImageTreatmentPipeline.Input.YUV,0,textures,m,frameWidth,frameHeight,x,y,width,height,f)) { onDraw?.invoke();return@observeShaders }
-        if(f?.drawYuv(textures,m,frameWidth,frameHeight,x,y,width,height)==true) { onFsrDraw?.invoke();onDraw?.invoke();return@observeShaders }
-        checkFailure()
-        drawer(frameWidth,frameHeight).drawYuv(textures,m,frameWidth,frameHeight,x,y,width,height)
-        onDraw?.invoke()
-    }
+                         x: Int, y: Int, width: Int, height: Int) =
+        render(ImageTreatmentPipeline.Input.YUV,0,textures,texMatrix,frameWidth,frameHeight,x,y,width,height)
+
     override fun release() {
         ticket = null
+        tvScale.release()
         gpuTimer.release()
         imagePerformance = null
         scaleConfig = null

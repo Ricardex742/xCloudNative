@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Адаптивный RCAS — яркость"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — яркость"</string>
-    <string name="ui_7932320500d19442" formatted="false">"При включённой защите производительности автоматический режим начинает с низкого разрешения вывода и пробует повысить его при плавном воспроизведении. Если частота кадров падает, разрешение вывода снижается. Разрешение потока Xbox остаётся прежним."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"На телевизорах 4K с частотой 60 Гц при достаточном объёме свободной памяти и включённой защите производительности авторежим пробует 4K и при задержках снижает разрешение до 1440p или 1080p. Разрешение потока Xbox не меняется."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Включить с автоматическим выводом"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Качество обработки: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Качество обработки"</string>

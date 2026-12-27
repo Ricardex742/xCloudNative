@@ -758,6 +758,28 @@ for shader in (compact_programs["rgb"][0],direct_programs["rgb"]["rcas"]):
                             strength=1.,adaptive=True,simple_sharpness=1.))
     assert len(set(results[0][::4]))>1 and results[0]==results[1], "TV RCAS sample centers moved"
     checks+=1
+# Automatic TV presentation uses the Android copy shader after a single
+# source-size finish. A non-symmetric pattern catches a second Y flip,
+# a half-texel offset, point sampling and reduced precision near the edges.
+bind_texture(0x0DE1,graded)
+for key in (0x2800,0x2801):
+    tex_parameter(0x0DE1,key,0x2601)
+for ow,oh in [(2560,1440),(3840,2160)]:
+    points=[(x,y) for x in (0,1,ow//2-1,ow//2,ow-2,ow-1) for y in (0,1,oh//2-1,oh//2,oh-2,oh-1)]
+    doubled=ow==3840
+    shader=program((generated/"fsr1-double-hd.frag").read_text(),copy_vertex) if doubled else copy_program
+    values=draw(shader,graded,1920,1080,ow,oh,matrix=identity,sample_points=points)
+    for index,(x,y) in enumerate(points):
+        # At 2x the two samples sit symmetrically at +/-3/16 of a source pixel.
+        u=x//2+(1 if x%2 else -1)*3/16 if doubled else (x+.5)*1920/ow-.5
+        v=y//2+(1 if y%2 else -1)*3/16 if doubled else (y+.5)*1080/oh-.5
+        u=max(0.,min(1919.,u))
+        v=max(0.,min(1079.,v))
+        expected=sum(wx*wy*pattern[4*((i+j*1920)%7)]
+                     for i,wx in ((int(u),1-(u%1)),(int(u)+1,u%1))
+                     for j,wy in ((int(v),1-(v%1)),(int(v)+1,v%1)))
+        assert abs(values[4*index]-expected)<=1.5,(ow,oh,x,y,expected,values[4*index])
+    checks+=1
 delete_textures(1,C.byref(graded))
 
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.

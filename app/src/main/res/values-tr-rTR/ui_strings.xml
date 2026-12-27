@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Uyarlanabilir RCAS — parlaklık"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — parlaklık"</string>
-    <string name="ui_7932320500d19442" formatted="false">"Performans koruması açıkken Otomatik mod düşük bir çıkış çözünürlüğüyle başlar ve görüntü akıcıysa daha yüksek çözünürlükleri dener. Kare hızı düşerse çıkış çözünürlüğünü azaltır. Xbox’tan alınan çözünürlük aynı kalır."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"Yeterli boş belleğe sahip ve performans koruması açık olan 60 Hz 4K televizyonlarda Otomatik mod 4K seçeneğini dener ve görüntü gecikirse 1440p veya 1080p düzeyine iner. Xbox yayın çözünürlüğü değişmez."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Otomatik çıkışla etkinleştir"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"İşleme kalitesi: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"İşleme kalitesi"</string>

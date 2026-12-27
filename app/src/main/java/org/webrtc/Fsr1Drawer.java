@@ -264,19 +264,40 @@ public final class Fsr1Drawer implements FsrUpscaler {
         "void main(){gl_Position=in_pos;tc=(tex_mat*in_tc).xy;}\n";
   }
   static String copyFragmentShader(GlGenericDrawer.ShaderType type) {
-    return GlGenericDrawer.createFragmentShaderString("void main(){gl_FragColor=sample(tc);}\n",type)
+    return copyFragmentShader(type, "void main(){gl_FragColor=sample(tc);}\n");
+  }
+  private static String copyFragmentShader(GlGenericDrawer.ShaderType type,String source) {
+    return GlGenericDrawer.createFragmentShaderString(source,type)
         .replace("precision mediump float;","precision highp float;")
         .replace("varying vec2 tc;","varying highp vec2 tc;");
   }
+  // Only for an aligned, exact 2x expansion of an already oriented 1080p texture.
+  // Pull each of the four phases 1/16 texel toward its center. One bilinear
+  // fetch, with positive weights, preserves flat fields and cannot add halos.
+  static String tvDoubleShader() {
+    return copyFragmentShader(GlGenericDrawer.ShaderType.RGB,
+        "void main(){const vec2 size=vec2(1920.,1080.);"+
+        "vec2 uv=tc+(.5-fract(tc*size))*(.25/size);gl_FragColor=sample(uv);}\n");
+  }
+  public static RendererCommon.GlDrawer videoCopyDrawer(boolean doubleHd) {
+    return new CopyDrawer(doubleHd);
+  }
+
   /** Retain WebRTC's exact samplers/color transform, with full precision in the input copy too. */
   private static final class CopyDrawer extends GlGenericDrawer {
-    CopyDrawer() {
+    private final boolean doubleHd;
+    CopyDrawer() { this(false); }
+    CopyDrawer(boolean doubleHd) {
       super(copyVertexShader(),"void main(){gl_FragColor=sample(tc);}\n",new ShaderCallbacks() {
         @Override public void onNewShader(GlShader shader) {}
         @Override public void onPrepareShader(GlShader shader,float[] m,int fw,int fh,int vw,int vh) {}
       });
+      this.doubleHd=doubleHd;
     }
-    @Override GlShader createShader(ShaderType type) { return ImageShaderPreparation.compile(copyVertexShader(),copyFragmentShader(type)); }
+    @Override GlShader createShader(ShaderType type) {
+      return ImageShaderPreparation.compile(copyVertexShader(),
+          doubleHd && type==ShaderType.RGB ? tvDoubleShader() : copyFragmentShader(type));
+    }
   }
   // Constant across the frame. Only evaluated for a nonzero adaptive amount.
   static float manualWeight(float adaptive,float simple,float profile) {

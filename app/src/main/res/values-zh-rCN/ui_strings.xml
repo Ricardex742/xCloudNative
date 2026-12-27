@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"自适应 RCAS — 亮度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 亮度"</string>
-    <string name="ui_7932320500d19442" formatted="false">"启用性能保护后，自动模式从较低负载的输出开始，在画面流畅时尝试提高输出分辨率。渲染变慢时会降低输出分辨率。Xbox 传入的分辨率保持不变。"</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"在可用内存充足且开启性能保护的 60 Hz 4K 电视上，自动模式会尝试 4K，若渲染延迟则降至 1440p 或 1080p。接收的 Xbox 视频分辨率保持不变。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"启用自动输出"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"加工质量：{0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"加工质量"</string>

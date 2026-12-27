@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"적응형 RCAS — 휘도"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 휘도"</string>
-    <string name="ui_7932320500d19442" formatted="false">"성능 보호를 켜면 자동 모드는 부하가 낮은 출력으로 시작하고 화면이 부드러울 때 더 높은 해상도를 시험합니다. 렌더링 속도가 떨어지면 출력 해상도를 낮춥니다. Xbox에서 받는 해상도는 유지됩니다."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"여유 메모리가 충분하고 성능 보호가 켜진 60Hz 4K TV에서 자동 모드는 4K를 시도하고 렌더링이 지연되면 1440p 또는 1080p로 낮춥니다. Xbox에서 수신하는 해상도는 유지됩니다."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"자동 출력으로 활성화"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"처리 품질: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"처리 품질"</string>

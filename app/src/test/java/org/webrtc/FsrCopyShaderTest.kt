@@ -11,6 +11,10 @@ class FsrCopyShaderTest {
         assertTrue(vertex.contains("varying highp vec2 tc"))
         assertTrue(vertex.contains("tex_mat*in_tc"))
         File(directory,"fsr1-copy.vert").writeText(vertex)
+        val doubled = Fsr1Drawer.tvDoubleShader()
+        assertTrue(doubled.contains("precision highp float"))
+        assertEquals(1, Regex("texture2D").findAll(doubled).count())
+        File(directory,"fsr1-double-hd.frag").writeText(doubled)
         for(type in GlGenericDrawer.ShaderType.values()) {
             val source=Fsr1Drawer.copyFragmentShader(type)
             assertTrue(source,source.contains("precision highp float"))

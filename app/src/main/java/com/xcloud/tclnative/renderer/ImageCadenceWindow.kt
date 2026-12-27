@@ -10,6 +10,8 @@ internal class ImageCadenceWindow {
         private set
     var fullRateMs = 0L
         private set
+    var severeMs = 0L
+        private set
     var slowMs = 0L
         private set
 
@@ -17,10 +19,11 @@ internal class ImageCadenceWindow {
         previousAt = null
         fullRateMs = 0
         stableMs = 0
+        severeMs = 0
         slowMs = 0
     }
 
-    fun sample(now: Long, submitted: Long, metrics: StreamMetrics, eligible: Boolean, targetFps: Int) {
+    fun sample(now: Long, submitted: Long, metrics: StreamMetrics, eligible: Boolean, targetFps: Int, minimumRatio: Double = .94) {
         val interval = metrics.intervalSeconds
         if (!eligible || interval == null || interval !in 0.5..2.5 ||
             (metrics.receivedVideoBytes ?: 0) <= 0 || metrics.packetLossPercent?.let { it in 0.0..0.5 } != true) {
@@ -39,6 +42,7 @@ internal class ImageCadenceWindow {
         if (elapsed == null || elapsed !in 500L..2500L || frames < 0) {
             fullRateMs = 0
             stableMs = 0
+            severeMs = 0
             slowMs = 0
             return
         }
@@ -63,6 +67,7 @@ internal class ImageCadenceWindow {
             ratio >= .96 && decodeHasHeadroom && metrics.decodeMs != null &&
             metrics.jitterMs?.let { it in 0.0..12.0 } == true && (dropped ?: 0L) == 0L)
             fullRateMs + elapsed else 0L
-        slowMs = if (ratio < 0.94) slowMs + elapsed else 0L
+        severeMs = if (ratio < .78) severeMs + elapsed else 0L
+        slowMs = if (ratio < minimumRatio) slowMs + elapsed else 0L
     }
 }

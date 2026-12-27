@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptive RCAS — luminance"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminance"</string>
-    <string name="ui_7932320500d19442" formatted="false">"With performance protection on, Auto starts with a lighter output and tests higher resolutions when playback is smooth. It steps down if rendering slows. The incoming Xbox resolution stays the same."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"On 60 Hz 4K TVs with enough free memory and performance protection on, Auto tries 4K and steps down to 1440p or 1080p if rendering falls behind. The incoming Xbox resolution stays the same."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Enable with Auto output"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Processing quality: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Processing quality"</string>

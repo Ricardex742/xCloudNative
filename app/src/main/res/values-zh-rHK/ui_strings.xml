@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"自適應 RCAS — 亮度"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — 亮度"</string>
-    <string name="ui_7932320500d19442" formatted="false">"啟用效能保護後，自動模式會先以較低負載輸出，畫面流暢時再嘗試提高輸出解像度。若畫面渲染變慢，便降低輸出解像度。Xbox 串流的解像度維持不變。"</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"在可用記憶體充足且開啟效能保護的 60 Hz 4K 電視上，自動模式會嘗試 4K，若算繪延遲則降至 1440p 或 1080p。接收的 Xbox 影片解析度維持不變。"</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"啓用自動輸出"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"加工質量：{0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"加工質量"</string>

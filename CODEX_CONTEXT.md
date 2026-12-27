@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Apresentação automática em TVs 4K
+
+- No renderizador nativo em tela cheia, a saída automática com proteção de desempenho tenta 2160p no painel 4K a partir de 59 Hz, mesmo com janela Android 1080p. Exige vídeo e área 16:9, fonte até 1080p, alvo de 60 FPS e reserva de memória. Saída direta, compatibilidade, interpolação, comparações, efeitos manuais de laboratório e reconstrução temporal ou neural manuais ficam fora dessa seleção.
+- `TvScalePass` aplica o tratamento na grade de origem, incluindo RCAS quando selecionado. Um passe RGB de alta precisão apresenta a textura com uma leitura por pixel. Na ampliação exata de 1080p para 2160p, as fases ficam a 3/16 de pixel do centro. A saída explícita do FSR continua com a política própria de EASU e RCAS. A resolução da transmissão permanece independente.
+- `TvAutoOutput` compara submissões EGL com os quadros recebidos e pode reduzir a saída para 1440p e depois para a base. O teto reduzido persiste durante a sessão. Pressão de memória, economia de energia ou limite térmico podem antecipar a volta à base. Conferir `TV_AUTO_OUTPUT`, `BUFFER_REQUEST` e o tamanho efetivo da Surface. A cadência EGL e os ensaios GLES por software não comprovam 4K a 60 FPS no painel.
+- As curvas Dolby Vision simuladas reaproveitam a exposição da cena para recuperar crominância em tons médios, com limites para áreas neutras, luzes e cores saturadas. No acabamento dos perfis de cor, reforçar apenas detalhes com suporte na vizinhança. Validar em movimento com compressão forte e conferir letras, reflexos, áreas escuras e bordas de alto contraste.
+
 ## Mira por movimento e controles genéricos
 
 - Em Controles › Giroscópio, a ativação (desligado, LT, LB ou sempre) é independente do método. Em TVs o automático prioriza o controle do jogador 1. Em celulares a fonte inicial é o aparelho. Preservar a fonte já salva.
@@ -914,7 +921,7 @@ A troca de resolução em jogo envia o pedido no canal de controle e observa nov
 ## Saída automática dos perfis de imagem
 
 - O FSR usa o ajuste gradual quando a saída do escalador está em Automático e a proteção de desempenho está ligada. A base fica até 1080p. O vídeo compacto começa limitado também pelo quadro recebido. A escala preserva a geometria da imagem.
-- A política considera memória, dimensão disponível da tela e cadência de submissão EGL em relação ao vídeo recebido. Pode experimentar saídas maiores durante a partida. O ajuste automático pode alcançar QHD em aparelhos com margem de memória e processamento. A opção experimental de 4K permanece disponível por escolha explícita. Filtros adicionais e geração de quadros restringem os testes.
+- A política considera memória, dimensão disponível da tela e cadência de submissão EGL em relação ao vídeo recebido. Pode experimentar saídas maiores durante a partida. Fora da seleção automática para TVs 4K, o ajuste pode alcançar QHD em aparelhos com margem de memória e processamento. A opção experimental de 4K manual continua disponível. Filtros adicionais e geração de quadros restringem os testes.
 - Queda sustentada de cadência, erro de tamanho da Surface e limites de energia, temperatura ou memória podem reduzir a saída. Um degrau reprovado fica bloqueado até reinicializar o perfil ou a sessão. O relatório registra `VIDEO_AUTO_QUALITY`, o tamanho solicitado, a Surface e a escala do filtro. As medidas são do app. A qualidade e a cadência do painel ainda exigem teste físico.
 
 ## Ciclo de captura do microfone

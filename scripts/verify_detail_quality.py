@@ -173,6 +173,26 @@ def cinema_motion_tests():
                 assert chroma_error < limit, (cinema, phase, amplitude, chroma_error)
             assert max(clean[::4]) - min(clean[::4]) >= 32, "Lost supported surface detail"
 
+        if cinema:
+            # Same blue paint in dim light and daylight. Lift muted chroma in
+            # the dark scene without tinting the specular highlights.
+            paint = tex(image(lambda x, y: (87, 101, 127)))
+            lamp = tex(image(lambda x, y: (250, 250, 250)))
+            spreads = []
+            for mean in (35, 115):
+                key = texture([mean, 0, 0, 255], 1, 1)
+                def grade(source):
+                    samples = draw(shader, {"rgb_tex": source, "scene_key": key}, N, N,
+                                   dict(use_scene=1, finish_image=1, cinema=cinema, sharpness=1.,
+                                        tone_amount=1., auto_filter=.3))
+                    return samples[INDEX:INDEX+3]
+                red, green, blue = grade(paint)
+                assert 0 < red < green < blue < 255
+                spreads.append(blue-red)
+                white = grade(lamp)
+                assert max(white)-min(white) <= 2
+            assert 6 <= spreads[0]-spreads[1] <= 15 and spreads[1] >= 43, spreads
+
         line = render(gray(lambda x, y: 140 + 30 * (x == MID)))
         assert line[INDEX] - line[0] >= 30, "Thin stroke lost contrast"
         assert abs(line[INDEX-4] - line[0]) <= 4, "Dark rim next to a thin stroke"

@@ -843,7 +843,7 @@
     <string name="ui_9264085b5336a2ac" formatted="false" tools:ignore="UnusedResources">"H.264 Main"</string>
     <string name="ui_9b01d2edc42e9906" formatted="false">"Adaptatif RCAS — luminance"</string>
     <string name="ui_8107516a4c8bc932" formatted="false">"USM — luminance"</string>
-    <string name="ui_7932320500d19442" formatted="false">"Avec la protection des performances, le mode Auto commence par une sortie légère et teste une résolution supérieure si l’image reste fluide. Si la cadence baisse, il réduit la sortie. La résolution reçue de Xbox reste la même."</string>
+    <string name="ui_980cc4bffba3dafe" formatted="false">"Sur les téléviseurs 4K à 60 Hz avec assez de mémoire libre et la protection des performances activée, le mode Auto essaie la 4K et passe à 1440p ou 1080p en cas de retard. La résolution reçue de la Xbox reste identique."</string>
     <string name="ui_86ea683c75f791e2" formatted="false">"Activer avec sortie automatique"</string>
     <string name="ui_3be0e1d22f89b0de" formatted="false">"Qualité de traitement: {0}"</string>
     <string name="ui_7c3cbeb7b60be0e2" formatted="false">"Qualité de traitement"</string>
