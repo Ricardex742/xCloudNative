@@ -14,7 +14,12 @@ class FsrCopyShaderTest {
         val doubled = Fsr1Drawer.tvDoubleShader()
         assertTrue(doubled.contains("precision highp float"))
         assertEquals(1, Regex("texture2D").findAll(doubled).count())
+        val doubleVertex = Fsr1Drawer.tvDoubleVertex()
+        assertTrue(doubleVertex.contains("varying highp vec2 grid"))
+        assertTrue(doubled.contains("floor(grid)"))
+        File(directory,"fsr1-double-hd.vert").writeText(doubleVertex)
         File(directory,"fsr1-double-hd.frag").writeText(doubled)
+        File(directory,"fsr1-double-fallback.frag").writeText(Fsr1Drawer.tvDoubleFallback())
         for(type in GlGenericDrawer.ShaderType.values()) {
             val source=Fsr1Drawer.copyFragmentShader(type)
             assertTrue(source,source.contains("precision highp float"))

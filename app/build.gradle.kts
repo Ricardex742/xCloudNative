@@ -21,8 +21,8 @@ android {
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 252
-        versionName = "1.0.0-beta.14"
+        versionCode = 253
+        versionName = "1.0.0-beta.15"
     }
 
     signingConfigs {

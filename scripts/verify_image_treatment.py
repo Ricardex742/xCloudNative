@@ -443,6 +443,8 @@ def verify_native_tv():
                             verify(max(abs(a-b) for a,b in zip(automatic,corrected))<=1,
                                    f"Automatic finish mismatch for {kind} tone {mode}")
         light=program((folder/f"light-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        if kind=="oes":
+            light_axis=program((folder/"light-axis.frag").read_text(),vertex=(folder/"light-axis.vert").read_text())
         light_peak=program((folder/f"light-full-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         light_paused=program((folder/f"light-paused-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         for amount,manual,auto in ((1.,1.,.2),(.25,0.,.2),(.5,.75,0.),(1.,1.,0.)):
@@ -455,6 +457,11 @@ def verify_native_tv():
             if amount==manual==1.:
                 full=draw(light_peak,{"tex":source},16,16,params,matrix=flip)
                 verify(max(abs(a-b) for a,b in zip(full,actual))<=1,f"Light peak mismatch {kind} auto {auto}")
+                if kind=="oes":
+                    for transform in (IDENTITY,flip):
+                        baseline=draw(light_peak,{"tex":source},16,16,params,matrix=transform)
+                        aligned=draw(light_axis,{"tex":source},16,16,params,matrix=transform)
+                        verify(aligned==baseline,f"UHD light sampling moved, auto {auto}")
             if auto==0.:
                 use_program(light_paused)
                 assert uniform_location(light_paused,b"auto_filter") < 0
@@ -502,7 +509,8 @@ def verify_uhd_profiles():
     """)
     folder=root/"app/build/reports/treatment-shaders"
     dash=root/"app/build/reports/dashboard"
-    present=program((dash/"fsr1-double-hd.frag").read_text(),vertex=(dash/"fsr1-copy.vert").read_text())
+    present=program((dash/"fsr1-double-hd.frag").read_text(),vertex=(dash/"fsr1-double-hd.vert").read_text())
+    previous=program((dash/"fsr1-double-fallback.frag").read_text(),vertex=(dash/"fsr1-copy.vert").read_text())
     table=texture(None,4096,64,half=True)
     for name in (0x2800,0x2801):
         tex_parameter(0x0DE1,name,0x2601)
@@ -535,9 +543,9 @@ def verify_uhd_profiles():
             if profile:
                 draw(writer,{"scene_key":key},4096,64,dict(use_scene=1,night=float(profile==3)),target=atlas,read=False)
             frames=[]
-            for shader in pair:
+            for shader,scale in zip(pair,(previous,present)):
                 draw(shader,inputs,1920,1080,params,target=stage_fbo,read=False)
-                draw(present,{"tex":stage},3840,2160,target=screen,read=False)
+                draw(scale,{"tex":stage},3840,2160,target=screen,read=False)
                 buf=(C.c_ubyte*(3840*2160*4))()
                 read_pixels(0,0,3840,2160,0x1908,0x1401,buf)
                 verify(get_error()==0,"UHD pixel read failed")
@@ -569,7 +577,7 @@ def verify_uhd_profiles():
             for idx in (i,1-i,1-i,i):
                 start=time.process_time_ns()
                 draw(pair[idx],inputs,1920,1080,params,target=stage_fbo,read=False)
-                draw(present,{"tex":stage},3840,2160,target=screen,read=False)
+                draw((previous,present)[idx],{"tex":stage},3840,2160,target=screen,read=False)
                 finish()
                 timings[idx].append(time.process_time_ns()-start)
         a,b=(statistics.median(times)/1e6 for times in timings)

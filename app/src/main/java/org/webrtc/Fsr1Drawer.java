@@ -274,7 +274,21 @@ public final class Fsr1Drawer implements FsrUpscaler {
   // Only for an aligned, exact 2x expansion of an already oriented 1080p texture.
   // Pull each of the four phases 1/16 texel toward its center. One bilinear
   // fetch, with positive weights, preserves flat fields and cannot add halos.
+  // For source coordinate p in texels, p + (.5 - fract(p)) / 4 equals
+  // .75*p + .125 + .25*floor(p). Interpolate the affine part in normalized
+  // coordinates. The other varying is always 1/4 texel or more from a boundary.
+  static String tvDoubleVertex() {
+    return "varying highp vec2 grid;\nvarying highp vec2 tc;\n"+
+        "attribute vec4 in_pos, in_tc;\nuniform mat4 tex_mat;\n"+
+        "void main(){gl_Position=in_pos;vec2 uv=(tex_mat*in_tc).xy;"+
+        "const vec2 size=vec2(1920.,1080.);grid=uv*size;tc=.75*uv+.125/size;}\n";
+  }
   static String tvDoubleShader() {
+    return copyFragmentShader(GlGenericDrawer.ShaderType.RGB,
+        "varying highp vec2 grid;\nvoid main(){const vec2 size=vec2(1920.,1080.);"+
+        "gl_FragColor=sample(tc+floor(grid)*(.25/size));}\n");
+  }
+  static String tvDoubleFallback() {
     return copyFragmentShader(GlGenericDrawer.ShaderType.RGB,
         "void main(){const vec2 size=vec2(1920.,1080.);"+
         "vec2 uv=tc+(.5-fract(tc*size))*(.25/size);gl_FragColor=sample(uv);}\n");
@@ -295,8 +309,14 @@ public final class Fsr1Drawer implements FsrUpscaler {
       this.doubleHd=doubleHd;
     }
     @Override GlShader createShader(ShaderType type) {
-      return ImageShaderPreparation.compile(copyVertexShader(),
-          doubleHd && type==ShaderType.RGB ? tvDoubleShader() : copyFragmentShader(type));
+      if (doubleHd && type==ShaderType.RGB) {
+        try {
+          return ImageShaderPreparation.compile(tvDoubleVertex(),tvDoubleShader());
+        } catch (RuntimeException unsupported) {
+          return ImageShaderPreparation.compile(copyVertexShader(),tvDoubleFallback());
+        }
+      }
+      return ImageShaderPreparation.compile(copyVertexShader(),copyFragmentShader(type));
     }
   }
   // Constant across the frame. Only evaluated for a nonzero adaptive amount.

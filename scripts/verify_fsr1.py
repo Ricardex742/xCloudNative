@@ -789,9 +789,16 @@ for key in (0x2800,0x2801):
     tex_parameter(0x0DE1,key,0x2601)
 for ow,oh in [(2560,1440),(3840,2160)]:
     points=[(x,y) for x in (0,1,ow//2-1,ow//2,ow-2,ow-1) for y in (0,1,oh//2-1,oh//2,oh-2,oh-1)]
+    points.extend(((173*i)%ow,(83*i)%oh) for i in range(113))
     doubled=ow==3840
-    shader=program((generated/"fsr1-double-hd.frag").read_text(),copy_vertex) if doubled else copy_program
+    shader=program((generated/"fsr1-double-hd.frag").read_text(),(generated/"fsr1-double-hd.vert").read_text()) if doubled else copy_program
     values=draw(shader,graded,1920,1080,ow,oh,matrix=identity,sample_points=points)
+    if doubled:
+        legacy=program((generated/"fsr1-double-fallback.frag").read_text(),copy_vertex)
+        old=draw(legacy,graded,1920,1080,ow,oh,matrix=identity,sample_points=points)
+        assert old==values, "Vertex phase changed the 2x expansion"
+        window_programs=(shader,legacy)
+        checks+=1
     for index,(x,y) in enumerate(points):
         # At 2x the two samples sit symmetrically at +/-3/16 of a source pixel.
         u=x//2+(1 if x%2 else -1)*3/16 if doubled else (x+.5)*1920/ow-.5
@@ -803,6 +810,58 @@ for ow,oh in [(2560,1440),(3840,2160)]:
                      for j,wy in ((int(v),1-(v%1)),(int(v)+1,v%1)))
         assert abs(values[4*index]-expected)<=1.5,(ow,oh,x,y,expected,values[4*index])
     checks+=1
+
+# Exercise the two distinct discard targets in TvScalePass. Reuse one
+# immutable texture across alternating frames and check the actual window
+# (framebuffer zero), including corners, against the previous 2x path.
+def check_tv_window(graded,shader,legacy):
+    window=create_surface(display,config,(integer*5)(0x3057,3840,0x3056,2160,0x3038))
+    assert window and make_current(display,window,window,context)
+    storage=gl("glTexStorage2D",None,uint,integer,uint,integer,integer)
+    invalidate=gl("glInvalidateFramebuffer",None,uint,integer,C.POINTER(uint))
+    destroy=egl_function("eglDestroySurface",boolean,ptr,ptr)
+    color,attachment=uint(0x1800),uint(0x8CE0)
+    target=uint();fbo=uint()
+    gen_textures(1,C.byref(target));bind_texture(0x0DE1,target)
+    for key,value in [(0x2801,0x2601),(0x2800,0x2601),(0x2802,0x812F),(0x2803,0x812F)]:
+        tex_parameter(0x0DE1,key,value)
+    storage(0x0DE1,1,0x8058,1920,1080)
+    gen_framebuffers(1,C.byref(fbo));bind_framebuffer(0x8D40,fbo)
+    framebuffer_texture(0x8D40,0x8CE0,0x0DE1,target,0)
+    assert framebuffer_status(0x8D40)==0x8CD5
+    def blit(p,t,w,h):
+        use_program(p);bind_texture(0x0DE1,t)
+        uniform1i(uniform_location(p,b"tex"),0)
+        uniform_matrix(uniform_location(p,b"tex_mat"),1,0,(C.c_float*16)(*identity))
+        viewport(0,0,w,h);draw_arrays(5,0,4)
+    bind_framebuffer(0x8D40,0)
+    black=texture(1,1,bytes([0,0,0,255]),linear=True)
+    for source in (graded,black,graded):
+        clear_color(1.,0.,1.,1.);clear(0x4000)
+        invalidate(0x8D40,1,C.byref(color))
+        bind_framebuffer(0x8D40,fbo)
+        invalidate(0x8D40,1,C.byref(attachment))
+        blit(copy_program,source,1920,1080)
+        bind_framebuffer(0x8D40,0)
+        invalidate(0x8D40,1,C.byref(color))
+        blit(shader,target,3840,2160)
+        frame=(C.c_ubyte*(4*3840*2160))()
+        read_pixels(0,0,3840,2160,0x1908,0x1401,frame)
+        assert get_error()==0
+        blit(legacy,source,3840,2160)
+        reference=(C.c_ubyte*len(frame))()
+        read_pixels(0,0,3840,2160,0x1908,0x1401,reference)
+        assert get_error()==0 and bytes(frame)==bytes(reference), "TV window reload or stale 4K frame"
+        if source is black:
+            assert frame[0:4]==[0,0,0,255]
+        else:
+            assert len(set(frame[0:1024:4]))>1
+    delete_textures(1,C.byref(black))
+    delete_framebuffers(1,C.byref(fbo));delete_textures(1,C.byref(target))
+    assert make_current(display,surface,surface,context) and destroy(display,window)
+
+check_tv_window(graded,*window_programs)
+checks+=3
 delete_textures(1,C.byref(graded))
 
 # Full-size targets: keep EASU output on the GPU and probe pixels after RCAS.

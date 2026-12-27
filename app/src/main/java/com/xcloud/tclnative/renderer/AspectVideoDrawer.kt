@@ -358,7 +358,8 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         } finally {
             if (staged) tvScale.restore()
         }
-        if (staged) gpuTimer.stage(ImageGpuTimer.Stage.TV_SCALE)
+        if (staged) gpuTimer.stage(if (height == 2160) ImageGpuTimer.Stage.TV_SCALE
+            else ImageGpuTimer.Stage.TV_SCALE_1440)
         if (staged && !tvScale.present(width,height)) {
             // A failed output shader must not lose the current video frame.
             plainDraw(kind,texture,textures,m,fw,fh,x,y,width,height)

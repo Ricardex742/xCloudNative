@@ -30,6 +30,7 @@ data class ImageMinute internal constructor(
         private val fields = listOf("gapP95Us", "gapP99Us", "gapMaxUs", "over25Ms", "over33Ms", "over50Ms",
             "gapTotalUs", "drawMeanUs", "drawMaxUs", "drawToSubmitMeanUs", "drawToSubmitMaxUs", "drawSamples",
             "gpuFrameSamples", "gpuFrameMeanUs", "gpuFrameMaxUs", "gpuOverBudget60",
+            "gpuUhdSamples", "gpuUhdMeanUs", "gpuUhdMaxUs", "gpuUhdOverBudget60",
             "gpuRejected", "maxThermalStatus", "maxThermalHeadroomMilli", "maxPssKiB", "maxHeapKiB",
             "maxNativeHeapKiB", "minAvailableMiB", "memoryPressure", "peakTargetsKiB", "targetGrowths",
             "targetShrinks", "pacingSamples", "pacingMeanUs", "pacingMaxUs", "pacingReplaced",
@@ -115,6 +116,9 @@ private class Window(val ms: Long) {
     var state = ImageGpuTimer.State.PENDING
     val gpu = Array(ImageGpuTimer.Stage.entries.size) { Timing() }
     val gpuFrame = Timing()
+    val uhdFrame = Timing()
+    var uhdOverBudget60 = 0L
+    var uhdAtNs = -1L
     var gpuOverBudget60 = 0L
     var rejected = 0
     var peakBytes = 0L
@@ -190,6 +194,13 @@ private class Window(val ms: Long) {
         }
         if (cpu.n > 0) metrics["cpuMeanMsPerSecond"] = cpu.summary().meanUs / 1000
         if (decode.n > 0) metrics["decodeMeanUs"] = decode.summary().meanUs
+        if (uhdFrame.n > 0) {
+            val uhd = uhdFrame.summary()
+            metrics["gpuUhdSamples"] = uhd.samples.toLong()
+            metrics["gpuUhdMeanUs"] = uhd.meanUs
+            metrics["gpuUhdMaxUs"] = uhd.maxUs
+            metrics["gpuUhdOverBudget60"] = uhdOverBudget60
+        }
         if (gpuFrame.n > 0) {
             val frame = gpuFrame.summary()
             metrics["gpuFrameSamples"] = frame.samples.toLong()
@@ -269,7 +280,11 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
     }
 
     @Synchronized override fun result(atNs: Long, stage: ImageGpuTimer.Stage, durationNs: Long) {
-        window(atNs / 1_000_000)?.gpu?.get(stage.ordinal)?.add(durationNs)
+        val w = window(atNs / 1_000_000) ?: return
+        w.gpu[stage.ordinal].add(durationNs)
+        // Label from the sampled frame. The current Surface may already
+        // have changed by the time the asynchronous results arrive.
+        if (stage == ImageGpuTimer.Stage.TV_SCALE) w.uhdAtNs = atNs
     }
 
     // Use the existing asynchronous GPU queries. A new sample normally arrives
@@ -278,6 +293,11 @@ internal class ImagePerformance : ImageGpuTimer.Sink {
         val ms = atNs / 1_000_000
         val w = window(ms)
         if (w != null && totalNs > 0) {
+            if (w.uhdAtNs == atNs) {
+                w.uhdAtNs = -1L
+                w.uhdFrame.add(totalNs)
+                if (totalNs > 1_000_000_000L / 60) w.uhdOverBudget60++
+            }
             w.gpuFrame.add(totalNs)
             if (totalNs > 1_000_000_000L / 60) w.gpuOverBudget60++
         }

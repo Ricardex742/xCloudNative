@@ -15,6 +15,27 @@ class ImagePerformanceTest {
         submitted(ns, ns - 5_000_000, ns - 3_000_000, bytes, ImageGpuTimer.State.ACTIVE)
     }
 
+    @Test fun downshiftDoesNotDiluteTheUhdTimeOrMissCount() {
+        val p = ImagePerformance().apply { begin(0) }
+        p.frame(1)
+        p.result(2_000_000, ImageGpuTimer.Stage.TV_SCALE, 4_000_000)
+        p.completed(2_000_000, 18_000_000)
+        p.result(3_000_000, ImageGpuTimer.Stage.TV_SCALE, 2_000_000)
+        p.completed(3_000_000, 16_666_666)
+        p.result(4_000_000, ImageGpuTimer.Stage.TV_SCALE_1440, 1_000_000)
+        p.completed(4_000_000, 12_000_000)
+        p.completed(5_000_000, 10_000_000)
+        val minute = p.finish().single()
+        val saved = checkNotNull(ImageMinute.read(JSONObject(minute.json().toString())))
+        assertEquals(4L, saved.metrics["gpuFrameSamples"])
+        assertEquals(2L, saved.metrics["gpuUhdSamples"])
+        assertEquals(17333L, saved.metrics["gpuUhdMeanUs"])
+        assertEquals(18000L, saved.metrics["gpuUhdMaxUs"])
+        assertEquals(1L, saved.metrics["gpuUhdOverBudget60"])
+        assertEquals(ImageStageTime(2, 3000, 4000), saved.stages["TV_SCALE"])
+        assertEquals(ImageStageTime(1, 1000, 1000), saved.stages["TV_SCALE_1440"])
+    }
+
     @Test fun headroomNeedsRecentUninterruptedWholeFrameSamplesAndResetsOnPressure() {
         val p = ImagePerformance().apply { begin(0) }
         fun sample(ms: Long, ns: Long = 12_000_000) = p.completed(ms * 1_000_000, ns)

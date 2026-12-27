@@ -142,11 +142,12 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float seam=gates.x*gates.y;
   float shift;
 #ifdef TV_RCAS_PEAK
-  // Below five luma codes the lobe vanishes. The fixed inward gain
-  // (-2.15 * .26) stays inside the envelope. Fully protected seams
-  // replace the shift below regardless of the initial value.
+  // The four neighbors alone decide support. Below .0197 the lobe
+  // vanishes even if the center is outside the tap range. For |dy|<=.065
+  // the isolated-point floor is <=-.56, range<=.0847 and the inward
+  // gain (-2.15*.26) stays inside the envelope. A full seam overrides it.
   shift=-.559*dy;
-  if (range>.0195 && seam<1.)
+  if (seam<1. && (span>.0197 || abs(dy)>.065))
 #endif
   {
     float supported=clamp(35.*span-.69,0.,1.);

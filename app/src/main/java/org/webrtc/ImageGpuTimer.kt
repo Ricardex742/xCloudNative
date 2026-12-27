@@ -5,7 +5,7 @@ import android.opengl.GLES30
 
 /** One outstanding batch per EGL context. No waits, readbacks of image data or nested queries. */
 internal class ImageGpuTimer(private val driver: Driver = GlDriver()) {
-    enum class Stage { IMAGE, SCENE, RECONSTRUCTION, EASU, RCAS, COMPOSITE, GRADE_TABLE, TV_SCALE }
+    enum class Stage { IMAGE, SCENE, RECONSTRUCTION, EASU, RCAS, COMPOSITE, GRADE_TABLE, TV_SCALE, TV_SCALE_1440 }
     enum class State { PENDING, UNSUPPORTED, ACTIVE, ERROR }
     interface Sink {
         fun result(atNs: Long, stage: Stage, durationNs: Long)

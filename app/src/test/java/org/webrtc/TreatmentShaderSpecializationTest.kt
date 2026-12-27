@@ -289,6 +289,15 @@ class TreatmentShaderSpecializationTest {
             assertEquals(lightMask or TreatmentShaderDrawer.LIGHT_PEAK,full)
             assertEquals(lightMask,TreatmentShaderDrawer.lightMask(lightMask,1f,.9f,1f,0f,0f))
             assertEquals(lightMask,TreatmentShaderDrawer.lightMask(lightMask,1f,1f,.99f,0f,0f))
+            if (kind == GlGenericDrawer.ShaderType.OES) {
+                val axis = full or TreatmentShaderDrawer.AXIS_PEAK
+                val vertex = TreatmentShaderDrawer.nativeVertex(axis)
+                assertTrue(vertex.contains("varying highp vec4 cross_uv"))
+                assertFalse(vertex.contains("scene_key"))
+                File(folder,"light-axis.vert").writeText(vertex)
+                File(folder,"light-axis.frag").writeText(
+                    TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis))
+            }
             File(folder,"light-full-${kind.name.lowercase()}.frag").writeText(
                 TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,full),kind,full))
             val pausedLight=TreatmentShaderDrawer.cleanupMask(lightMask,0f)

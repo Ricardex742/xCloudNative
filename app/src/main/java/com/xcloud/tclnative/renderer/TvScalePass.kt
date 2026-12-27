@@ -4,6 +4,7 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import org.webrtc.Fsr1Drawer
 import org.webrtc.GlTextureFrameBuffer
+import org.webrtc.GlUtil
 import org.webrtc.RendererCommon
 
 /**
@@ -12,13 +13,18 @@ import org.webrtc.RendererCommon
  * regardless of panel resolution. No readback, queue or previous frame.
  */
 internal class TvScalePass {
-    private var source: GlTextureFrameBuffer? = null
+    private var source: Target? = null
+    private var mutableOnly = false
     private var copy: RendererCommon.GlDrawer? = null
     private var doubled = false
     private val identity = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
     private val target = IntArray(1)
     private val color = intArrayOf(GLES20.GL_COLOR_ATTACHMENT0)
+    private val windowColor = intArrayOf(GLES30.GL_COLOR)
     private var invalidate = false
+    private var discardWindow = false
+    @Volatile var storage = "idle"
+        private set
     private var rejected = false
     val bytes: Long get() = source?.let { 4L * it.width * it.height } ?: 0L
     var renderingUhd = false
@@ -37,11 +43,21 @@ internal class TvScalePass {
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, target, 0)
         if (target[0] != 0 || GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST)) return false
         try {
-            val buffer = source ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also {
-                source = it
+            if (source == null)
                 invalidate = GLES20.glGetString(GLES20.GL_VERSION)?.startsWith("OpenGL ES 3.") == true
+            // EglRenderer cleared the window just before calling the drawer.
+            // Discard before switching targets so a tiler need not store that
+            // clear, and again on return to avoid reloading the old window.
+            discardWindow = invalidate && width == 3840 && !GLES20.glIsEnabled(GLES20.GL_BLEND)
+            if (discardWindow) discardWindowColor()
+            val buffer = source?.takeIf { it.width == fw && it.height == fh } ?: run {
+                source?.release()
+                source = null
+                allocate(fw, fh).also {
+                    source = it
+                    storage = if (it.legacy == null) "immutable" else "mutable"
+                }
             }
-            buffer.setSize(fw, fh)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, buffer.frameBufferId)
             // The private attachment is fully overwritten. A tile GPU can
             // skip loading up to 7.91 MiB of obsolete color per 1080p frame.
@@ -54,6 +70,12 @@ internal class TvScalePass {
         }
     }
 
+    private fun discardWindowColor() {
+        // GL_COLOR is for framebuffer zero. The offscreen texture instead
+        // uses GL_COLOR_ATTACHMENT0 and stays live through the final sample.
+        GLES30.glInvalidateFramebuffer(GLES20.GL_FRAMEBUFFER, 1, windowColor, 0)
+    }
+
     fun restore() {
         renderingUhd = false
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -62,6 +84,7 @@ internal class TvScalePass {
     fun present(width: Int, height: Int): Boolean {
         val buffer = source ?: return false
         return try {
+            if (discardWindow) discardWindowColor()
             val exact = width == 3840 && height == 2160 && buffer.width == 1920 && buffer.height == 1080
             if (exact != doubled) {
                 copy?.release()
@@ -87,10 +110,60 @@ internal class TvScalePass {
 
     fun release() {
         active = false
+        storage = "idle"
         source?.release()
         source = null
         copy?.release()
         copy = null
+    }
+
+    // One immutable mip level lets a GLES3 driver choose a renderable,
+    // sampleable layout up front. Keep WebRTC's existing allocator on ES2
+    // and retry the same frame with it if storage is unsupported.
+    private class Target(val width: Int, val height: Int, val textureId: Int,
+                         val frameBufferId: Int, val legacy: GlTextureFrameBuffer? = null) {
+        fun release() {
+            if (legacy != null) legacy.release() else {
+                GLES20.glDeleteFramebuffers(1, intArrayOf(frameBufferId), 0)
+                GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
+            }
+        }
+    }
+
+    private fun allocate(w: Int, h: Int): Target {
+        if (invalidate && !mutableOnly) {
+            val fbo = IntArray(1)
+            var texture = 0
+            try {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                texture = GlUtil.generateTexture(GLES20.GL_TEXTURE_2D)
+                check(texture != 0)
+                GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                GLES20.glGenFramebuffers(1, fbo, 0)
+                check(fbo[0] != 0)
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0])
+                GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                    GLES20.GL_TEXTURE_2D, texture, 0)
+                check(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE)
+                GlUtil.checkNoGLES2Error("TV source storage")
+                return Target(w, h, texture, fbo[0])
+            } catch (_: RuntimeException) {
+                mutableOnly = true
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                if (fbo[0] != 0) GLES20.glDeleteFramebuffers(1, fbo, 0)
+                if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+                for (i in 0..7) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
+            }
+        }
+        val legacy = GlTextureFrameBuffer(GLES20.GL_RGBA)
+        try {
+            legacy.setSize(w, h)
+            return Target(w, h, legacy.textureId, legacy.frameBufferId, legacy)
+        } catch (error: RuntimeException) {
+            legacy.release()
+            throw error
+        }
     }
 
     companion object {

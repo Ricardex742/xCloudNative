@@ -1,6 +1,7 @@
 package org.webrtc;
 
 import android.opengl.GLES20;
+import android.opengl.GLES30;
 import java.nio.FloatBuffer;
 
 /** One 64³ RGBA16F correction cube for the active TV profile. Owned by the EGL thread. */
@@ -9,7 +10,8 @@ final class TvGradeTable {
   private ImageTreatmentPipeline.HalfTarget target;
   private final FloatBuffer quad=GlUtil.createFloatBuffer(new float[]{-1,-1,1,-1,-1,1,1,1});
   private final Writer[] writers=new Writer[2];
-  private boolean rejected;
+  private boolean rejected,discard;
+  private final int[] attachment={GLES20.GL_COLOR_ATTACHMENT0};
   private int profile;
   private long revision;
 
@@ -67,11 +69,15 @@ final class TvGradeTable {
           }
           target=new ImageTreatmentPipeline.HalfTarget(core,true);
           target.resize(4096,64);
+          discard=core;
         }
         int slot=tone==TreatmentOptions.TONE_HDR?0:1;
         Writer w=writers[slot];
         if(w==null) writers[slot]=w=new Writer(source,tone);
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.framebuffer);
+        // Only on a complete refresh. Between meter samples the previous
+        // cube is the live color correction and must never be discarded.
+        if(discard) GLES30.glInvalidateFramebuffer(GLES20.GL_FRAMEBUFFER,1,attachment,0);
         GLES20.glViewport(0,0,4096,64);
         w.program.useProgram();
         if(w.night>=0) GLES20.glUniform1f(w.night,tone==TreatmentOptions.TONE_CINEMA_DARK?1f:0f);

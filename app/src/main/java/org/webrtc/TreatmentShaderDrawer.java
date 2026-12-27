@@ -187,7 +187,24 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     return nativeVertex(mask,false);
   }
   static String nativeVertex(int mask,boolean tableWriter) {
-    if ((mask & 16) == 0) return Fsr1Drawer.copyVertexShader();
+    if ((mask & 16) == 0) {
+      // The light profile has no exposure or scene texture. For an aligned
+      // external frame the same cross can be prepared at the four vertices.
+      if ((mask & (LIGHT_PEAK|AXIS_PEAK)) == (LIGHT_PEAK|AXIS_PEAK))
+        return """
+            uniform highp vec2 step_x,step_y;
+            varying highp vec4 cross_uv;
+            varying highp vec2 tc;
+            attribute vec4 in_pos,in_tc;
+            uniform mat4 tex_mat;
+            void main(){
+              gl_Position=in_pos;
+              tc=(tex_mat*in_tc).xy;
+              cross_uv=tc.xyxy+vec4(-step_x.x,-step_y.y,step_x.x,step_y.y);
+            }
+            """;
+      return Fsr1Drawer.copyVertexShader();
+    }
     boolean hdr = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR;
     boolean peak = (mask & AXIS_PEAK)!=0;
     String exposure = hdr ? "" :
@@ -349,7 +366,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         desired=lightMask(desired,values.sharpness,values.simpleSharpness,values.saturation,values.brightness,values.contrast);
       desired=sliderMask(desired,values.saturation,values.brightness,values.contrast);
       desired=cleanupMask(tvMask(desired),values.automatic);
-      if ((desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
+      boolean lightOes=(desired&LIGHT_PEAK)!=0 && input==GlGenericDrawer.ShaderType.OES;
+      if ((lightOes || (desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0) && TvNativeShader.axisAligned(matrix))
+        desired|=AXIS_PEAK;
     }
     if(readTable && (desired & (PEAK_PROFILE|AXIS_PEAK))==(PEAK_PROFILE|AXIS_PEAK)) desired|=TABLE_READ;
     desired=advancedMask(desired,values.finish,values.sharpeningMode,values.simpleSharpness);
