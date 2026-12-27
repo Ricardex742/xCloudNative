@@ -17,6 +17,12 @@ public final class ImageTreatmentPipeline {
   private SceneLuminance meter;
   private boolean meterRejected;
   private boolean sceneActive;
+  private boolean uhd;
+  private long sceneRevision;
+  public void setUhdSource(boolean enabled) {
+    if (uhd && !enabled && spatial!=null) spatial.releaseTable();
+    uhd=enabled;
+  }
   private volatile String lastScene="OFF";
   private ReconstructionDrawer labRestorer;
   private volatile int usedNeuralAmount;
@@ -73,6 +79,7 @@ public final class ImageTreatmentPipeline {
   }
   private TreatmentShaderDrawer spatial() {
     if(spatial==null) spatial=new TreatmentShaderDrawer(context,television,programLimit);
+    spatial.setUhdSource(uhd);
     return spatial;
   }
   private TreatmentShaderDrawer finishing() {
@@ -90,6 +97,7 @@ public final class ImageTreatmentPipeline {
   }
   /** The next treatment must start with a fresh exposure and no previous images. */
   public void showOriginal() {
+    setUhdSource(false);
     releaseTargets();
     lab.showOriginal();
     if(meter!=null) meter.releaseTargets();
@@ -205,6 +213,7 @@ public final class ImageTreatmentPipeline {
       if (restart) meter.reset();
       if (sampleScene) {
         meter.measure(kind,texture,planes,matrix,fw,fh,now);
+        sceneRevision++;
         passes++;
       }
       GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
@@ -385,8 +394,20 @@ public final class ImageTreatmentPipeline {
         filter.setEconomyFinish(economyFinish);
         filter.configure(options,sharpness,saturation,brightness,contrast,true,simpleSharpness);
         filter.setSceneActive(sceneActive);
-        input(filter,kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
-        singlePassDone=true;
+        boolean table=uhd && sceneActive && comparison==0 && kind!=Input.YUV &&
+            TvNativeShader.eligible(television,fw,fh,x,y,width,height) && TvNativeShader.axisAligned(matrix) &&
+            TvGradeTable.eligible(options,sharpness,simpleSharpness,saturation,brightness,contrast);
+        try {
+          if(table) {
+            if(sampleScene && timer!=null) timer.stage(ImageGpuTimer.Stage.GRADE_TABLE);
+            if(filter.prepareTable(sampleScene,sceneRevision,framebuffer[0])) passes++;
+            if(sampleScene && timer!=null) timer.stage(ImageGpuTimer.Stage.IMAGE);
+          }
+          input(filter,kind,texture,textures,matrix,fw,fh,x,y,width,height);passes++;
+          singlePassDone=true;
+        } finally {
+          if(table) filter.endTable();
+        }
       } else {
         boolean retainRaw=false;
         Input finalKind=kind;int finalTexture=texture;int[] finalTextures=textures;
@@ -568,7 +589,7 @@ public final class ImageTreatmentPipeline {
       lab.completed(neuralLab?usedNeuralAmount:labStrength,neuralLab);
       if (options.tone!=0) lastScene=sceneActive?"GPU":"FALLBACK";
       long elapsed=System.nanoTime()-started;totalNs+=elapsed;maxNs=Math.max(maxNs,elapsed);frames++;
-      workingBytes=pixels*4*((a!=null?1:0)+(b!=null?1:0)+(history!=null?1:0))+(featureA!=null?pixels*16:0)+lab.bytes()+(motion!=null?64L*36*4:0);
+      workingBytes=(spatial==null?0:spatial.tableBytes())+pixels*4*((a!=null?1:0)+(b!=null?1:0)+(history!=null?1:0))+(featureA!=null?pixels*16:0)+lab.bytes()+(motion!=null?64L*36*4:0);
       return true;
     } catch(RuntimeException error) {
       lastScene="ERROR";lab.failed();
@@ -743,18 +764,21 @@ public final class ImageTreatmentPipeline {
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("temporal alignment");
     }
   }
-  private static final class HalfTarget {
+  static final class HalfTarget {
     int texture,framebuffer,width,height;
-    final boolean core;
-    HalfTarget(boolean core) {
+    final boolean core,linear;
+    HalfTarget(boolean core) { this(core,false); }
+    HalfTarget(boolean core,boolean linear) {
       this.core=core;
+      this.linear=linear;
       int[] id=new int[1];GLES20.glGenTextures(1,id,0);texture=id[0];GLES20.glGenFramebuffers(1,id,0);framebuffer=id[0];
     }
     void resize(int w,int h) {
       if(width==w && height==h)return;
       GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_NEAREST);
-      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_NEAREST);
+      int filter=linear?GLES20.GL_LINEAR:GLES20.GL_NEAREST;
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,filter);
+      GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,filter);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
       GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
       GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,core?0x881A:GLES20.GL_RGBA,w,h,0,GLES20.GL_RGBA,core?0x140B:0x8D61,null);
@@ -762,7 +786,7 @@ public final class ImageTreatmentPipeline {
       GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER,GLES20.GL_COLOR_ATTACHMENT0,GLES20.GL_TEXTURE_2D,texture,0);
       if(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)!=GLES20.GL_FRAMEBUFFER_COMPLETE)
         throw new IllegalStateException("Half-float framebuffer unavailable");
-      GlUtil.checkNoGLES2Error("neural feature storage");width=w;height=h;
+      GlUtil.checkNoGLES2Error("half-float storage");width=w;height=h;
     }
     void release() { GLES20.glDeleteTextures(1,new int[]{texture},0);GLES20.glDeleteFramebuffers(1,new int[]{framebuffer},0); }
   }

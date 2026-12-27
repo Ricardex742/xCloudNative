@@ -331,11 +331,22 @@ def verify_native_tv():
                 peak=program((folder/f"combo-{kind}-{mode}.frag").read_text(),vertex=vertex)
                 aligned=program((folder/f"axis-{kind}-{mode}.frag").read_text(),
                                 vertex=(folder/f"axis-{mode}.vert").read_text())
+                writer=program((folder/f"table-{mode}.frag").read_text(),
+                               vertex=(folder/f"table-{mode}.vert").read_text())
+                lookup=program((folder/f"lookup-{kind}-{mode}.frag").read_text(),
+                               vertex=(folder/f"axis-{mode}.vert").read_text())
+                verify(uniform_location(lookup,b"grade_table")>=0,"UHD table was optimized away")
+                table=texture(None,4096,64,half=True)
+                for name in (0x2800,0x2801):
+                    tex_parameter(0x0DE1,name,0x2601)
+                target_table=framebuffer(table)
                 paused=program((folder/f"paused-{kind}-{mode}.frag").read_text(),vertex=vertex)
                 verify(uniform_location(paused,b"auto_filter")<0,"Paused cleanup still uses automatic strength")
                 for name in ("sharpness","tone_amount","saturation","brightness","contrast_adjust"):
                     verify(uniform_location(peak,name.encode())<0, f"Peak preset retained {name}")
                 for mat,key in zip((IDENTITY,flip),keys):
+                    draw(writer,{"scene_key":key},4096,64,dict(use_scene=1,night=float(mode==3)),
+                         target=target_table,read=False)
                     for auto in (0.,.2,.6):
                         params=dict(finish_image=1,use_scene=1,sharpness=1.,auto_filter=auto,
                                     cinema=float(mode-1),night=float(mode==3),tone_amount=1.,sharpen_mode=0)
@@ -352,6 +363,10 @@ def verify_native_tv():
                             verify(max(abs(a-b) for a,b in zip(tv_lab,lab_ref))<=1,
                                    f"TV peak automatic lab mismatch {kind} tone {mode} auto {auto}")
                             verify(tv_lab!=exact,"Aligned TV finish lost inline restoration")
+                            mapped=draw(lookup,{"tex":source,"grade_table":table},16,16,lab_params,matrix=mat)
+                            errors=[abs(a-b) for a,b in zip(mapped,tv_lab)]
+                            verify(max(errors)<=3 and sum(errors)/len(errors)<.35,
+                                   f"UHD grade {kind}/{mode} max {max(errors)} mean {sum(errors)/len(errors)}")
                         draw(aligned,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
                         # Clear both programs before other tests reuse the uniform state.
                         draw(peak,{"tex":source,"scene_key":key},16,16,params|{"lab_residual":0.},matrix=mat)
@@ -428,6 +443,7 @@ def verify_native_tv():
                             verify(max(abs(a-b) for a,b in zip(automatic,corrected))<=1,
                                    f"Automatic finish mismatch for {kind} tone {mode}")
         light=program((folder/f"light-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
+        light_peak=program((folder/f"light-full-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         light_paused=program((folder/f"light-paused-{kind}.frag").read_text(),vertex=(folder/"native-0.vert").read_text())
         for amount,manual,auto in ((1.,1.,.2),(.25,0.,.2),(.5,.75,0.),(1.,1.,0.)):
             params=dict(finish_image=1,sharpness=amount,sharpen_mode=1,simple_sharpness=manual,auto_filter=auto)
@@ -436,6 +452,9 @@ def verify_native_tv():
             expected=draw(plain,{"rgb_tex":rgb},16,16,params,matrix=flip)
             actual=draw(light,{"tex":source},16,16,params,matrix=flip)
             verify(max(abs(a-b) for a,b in zip(actual,expected))<=1,f"Light RCAS mismatch {kind} {amount}/{manual}")
+            if amount==manual==1.:
+                full=draw(light_peak,{"tex":source},16,16,params,matrix=flip)
+                verify(max(abs(a-b) for a,b in zip(full,actual))<=1,f"Light peak mismatch {kind} auto {auto}")
             if auto==0.:
                 use_program(light_paused)
                 assert uniform_location(light_paused,b"auto_filter") < 0

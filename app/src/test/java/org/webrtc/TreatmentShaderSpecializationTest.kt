@@ -124,6 +124,26 @@ class TreatmentShaderSpecializationTest {
         assertFalse(generated.needsUpload())
     }
 
+    @Test fun uhdTableRequiresFullStrengthAndUnmodifiedColors() {
+        for (tone in 1..3) {
+            fun preset(intensity:Int=100, detail:Boolean=false, mode:Int=0) =
+                TreatmentOptions(mode,0,0,0,0,0,0,tone,intensity,detail)
+            fun eligible(options:TreatmentOptions=preset(), simple:Int=100, sat:Int=100,
+                         bright:Int=0, contrast:Int=100) = TvGradeTable.eligible(options,0,simple,sat,bright,contrast)
+            assertTrue(eligible())
+            assertFalse(eligible(preset(99)))
+            assertFalse(eligible(preset(detail=true)))
+            assertFalse(eligible(preset(mode=1)))
+            assertFalse(eligible(simple=99))
+            assertFalse(eligible(sat=101))
+            assertFalse(eligible(bright=1))
+            assertFalse(eligible(contrast=99))
+        }
+        assertFalse(TvGradeTable.eligible(TreatmentOptions.OFF,100,100,100,0,100))
+        assertEquals(TvGradeTable.features(2),TvGradeTable.features(3))
+        assertNotEquals(TvGradeTable.features(1),TvGradeTable.features(2))
+    }
+
     @Test fun interpolatedFramesReuseExposureUntilTheNextSourceSample() {
         assertTrue(SceneLuminance.needsSample(0, 1, true, true))
         assertFalse(SceneLuminance.needsSample(1, 125_000_000, false, true))
@@ -189,6 +209,13 @@ class TreatmentShaderSpecializationTest {
                 assertTrue(noAuto.contains("#define TV_NO_AUTO"))
                 File(folder,"paused-${kind.name.lowercase()}-$mode.frag").writeText(noAuto)
                 val axis = peak or TreatmentShaderDrawer.AXIS_PEAK
+                assertEquals(axis,TvGradeTable.features(mode))
+                val read = axis or TreatmentShaderDrawer.TABLE_READ
+                assertEquals(read,TreatmentShaderDrawer.advancedMask(read,true,0,0f))
+                File(folder,"table-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(axis,true))
+                File(folder,"table-$mode.frag").writeText(TvGradeTable.fragment(source,axis))
+                File(folder,"lookup-${kind.name.lowercase()}-$mode.frag").writeText(
+                    TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,read),kind,read))
                 val aligned = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis)
                 assertTrue(aligned.contains("#define TV_AXIS_PEAK"))
                 assertTrue(TreatmentShaderDrawer.nativeVertex(axis).contains("varying highp vec4 cross_uv"))
@@ -250,6 +277,12 @@ class TreatmentShaderSpecializationTest {
             assertFalse(light.contains("#define TV_QUAD"))
             assertTrue(light.contains("#define TV_FIXED_FINISH"))
             File(folder,"light-${kind.name.lowercase()}.frag").writeText(light)
+            val full = TreatmentShaderDrawer.lightMask(lightMask,1f,1f,1f,0f,0f)
+            assertEquals(lightMask or TreatmentShaderDrawer.LIGHT_PEAK,full)
+            assertEquals(lightMask,TreatmentShaderDrawer.lightMask(lightMask,1f,.9f,1f,0f,0f))
+            assertEquals(lightMask,TreatmentShaderDrawer.lightMask(lightMask,1f,1f,.99f,0f,0f))
+            File(folder,"light-full-${kind.name.lowercase()}.frag").writeText(
+                TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,full),kind,full))
             val pausedLight=TreatmentShaderDrawer.cleanupMask(lightMask,0f)
             assertEquals(lightMask,TreatmentShaderDrawer.cleanupMask(lightMask,.01f))
             val noCleanup=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,pausedLight),kind,pausedLight)

@@ -169,6 +169,9 @@ class FsrUniformTest {
             val programs = mutableSetOf<Int>()
             val textures = mutableSetOf<Int>()
             var currentProgram = 0
+            var halfLinear = false
+            @JvmStatic @Implementation fun glGetString(name: Int): String? =
+                if (halfLinear && name == GLES20.GL_EXTENSIONS) "GL_OES_texture_half_float GL_OES_texture_half_float_linear" else null
             val floats = mutableMapOf<Pair<Int,String>,Float>()
             @JvmStatic @Implementation fun glUseProgram(program: Int) {
                 check(program == 0 || program in programs)

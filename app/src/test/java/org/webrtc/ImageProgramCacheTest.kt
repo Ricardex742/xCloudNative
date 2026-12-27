@@ -26,6 +26,51 @@ class ImageProgramCacheTest {
         lastFrame.setLong(pipeline,System.nanoTime()-16_666_666L)
     }
 
+    @Test fun uhdUsesOneTableAndCanRejectARefreshWithoutLosingTheFrame() {
+        val pipeline = ImageTreatmentPipeline.forVideoSurface(context,true,true)
+        val destination = 803
+        val previous = Gl.framebuffer
+        Gl.framebuffer = destination
+        Gl.halfLinear = true
+        try {
+            pipeline.setUhdSource(true)
+            pipeline.configureLabResidual(76)
+            fun draw(tone: Int) {
+                Gl.targets.clear()
+                pipeline.configure(TreatmentOptions(0,0,0,0,0,0,0,tone,100,false),0,100,0,100,100)
+                assertTrue(pipeline.draw(ImageTreatmentPipeline.Input.OES,991,null,matrix,1920,1080,
+                    1920,1080,0,0,1920,1080,null,false))
+                assertEquals(destination,Gl.targets.last())
+                assertEquals(destination,Gl.framebuffer)
+                assertNull(pipeline.failureReason())
+            }
+            draw(TreatmentOptions.TONE_CINEMA_BRIGHT)
+            assertEquals(3,Gl.targets.size)
+            val table = Gl.targets[1]
+            assertNotEquals(destination,table)
+            assertEquals(TvGradeTable.BYTES,pipeline.estimatedTargetBytes())
+            assertTrue(pipeline.programDiagnostics().contains("/axis/table"))
+            val textures = Gl.textures.toSet()
+            draw(TreatmentOptions.TONE_CINEMA_DARK)
+            assertEquals(table,Gl.targets[1])
+            assertEquals(textures,Gl.textures)
+            Gl.failTarget = table
+            Gl.failuresLeft = 1
+            draw(TreatmentOptions.TONE_CINEMA_BRIGHT)
+            assertEquals(0,Gl.failuresLeft)
+            assertEquals(0L,pipeline.estimatedTargetBytes())
+            assertFalse(pipeline.programDiagnostics().contains("/axis/table"))
+            draw(TreatmentOptions.TONE_CINEMA_DARK)
+            assertFalse(table in Gl.targets)
+        } finally {
+            Gl.halfLinear = false
+            Gl.failTarget = -1
+            Gl.failuresLeft = 0
+            pipeline.release()
+            Gl.framebuffer = previous
+        }
+    }
+
     @Test fun inlineRestorationReusesTheSameProgramAndTargetsAndClearsOnBypass() {
         val drawer = AspectVideoDrawer(false,fsrFactory={ Fsr1Drawer(context,true) },
             treatmentFactory={ ImageTreatmentPipeline(context,true) })

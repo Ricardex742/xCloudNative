@@ -102,7 +102,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
     // Called on the same EGL thread, just after WebRTC returns from swapBuffers.
     internal fun submitted(nowNs: Long) {
         val recorder = imagePerformance ?: return
-        val targetBytes = (pipeline?.estimatedTargetBytes() ?: 0L) + ((fsr as? Fsr1Drawer)?.estimatedTargetBytes() ?: 0L)
+        val targetBytes = tvScale.bytes + (pipeline?.estimatedTargetBytes() ?: 0L) + ((fsr as? Fsr1Drawer)?.estimatedTargetBytes() ?: 0L)
         recorder.submitted(nowNs, drawStartNs, drawEndNs, targetBytes, gpuTimer.state)
         drawStartNs = 0
         drawEndNs = 0
@@ -255,6 +255,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
             if (memoryPressure) it.trimPrograms()
             pipeline = it
         } ?: return false
+        engine.setUhdSource(tvScale.renderingUhd && !memoryPressure)
         applyConfig(engine, value, selection, resolve)
         val drawn=engine.draw(kind,texture,textures,matrix,fw,fh,if(stretch) sourceWidth else fw,
             if(stretch) sourceHeight else fh,x,y,w,h,upscaler,interpolated)
@@ -357,6 +358,7 @@ class AspectVideoDrawer(@Volatile var stretch: Boolean,
         } finally {
             if (staged) tvScale.restore()
         }
+        if (staged) gpuTimer.stage(ImageGpuTimer.Stage.TV_SCALE)
         if (staged && !tvScale.present(width,height)) {
             // A failed output shader must not lose the current video frame.
             plainDraw(kind,texture,textures,m,fw,fh,x,y,width,height)

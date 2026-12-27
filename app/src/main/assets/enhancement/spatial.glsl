@@ -47,8 +47,13 @@ const int sharpen_mode=0;
 const float simple_sharpness=0.;
 #elif defined(LIGHT_RCAS)
 const int sharpen_mode=1;
+#ifdef TV_LIGHT_PEAK
+const float simple_sharpness=1.;
+const vec2 light_params=vec2(1.,.5);
+#else
 uniform float simple_sharpness;
 uniform vec2 light_params;
+#endif
 #else
 uniform int sharpen_mode;
 uniform float simple_sharpness;
@@ -58,7 +63,9 @@ uniform float simple_sharpness;
 #else
 #define SIMPLE_WEIGHT (simple_sharpness/(sharpness+simple_sharpness))
 #endif
-#ifdef TV_PEAK_PROFILE
+#ifdef TV_LIGHT_PEAK
+const float sharpness=1.,saturation=1.,brightness=0.,contrast_adjust=0.;
+#elif defined(TV_PEAK_PROFILE)
 const float sharpness=1.,tone_amount=1.;
 #elif defined(TV_SLIDER_PROFILE) && defined(TV_FULL_SHARPNESS)
 const float sharpness=1.;
@@ -158,6 +165,9 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  return c+shift-fringe*(quiet*chroma);
 }
+#ifdef TV_TABLE_READ
+uniform mediump sampler2D grade_table;
+#endif
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
  float y=lum(rgb);
@@ -176,6 +186,16 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float thin=max(abs(l+r-2.*mid)-abs(l-r),abs(u+d-2.*mid)-abs(u-d));
  float hud=clamp(3.5*thin-1.12,0.,1.);
  #endif
+ #ifdef TV_TABLE_READ
+ // Interpolate adjacent blue slices. Coordinates stay in the red/green
+ // texel centers of one slice, including at a fully saturated endpoint.
+ highp vec3 grid=rgb*63.;
+ highp vec2 uv=(grid.rg+vec2(.5+floor(grid.b)*64.,.5))*vec2(1./4096.,1./64.);
+ vec3 a=texture2D(grade_table,uv).rgb;
+ vec3 b=texture2D(grade_table,uv+vec2(1./64.,0.)).rgb;
+ vec3 offset=mix(a,b,fract(grid.b));
+ return rgb+offset*(1.-hud);
+ #else
  float envelope=y-y*y;
  #ifdef TV_VERTEX_SCENE
  // A rotated grid uses the same full-precision exposure as the axis-aligned
@@ -312,6 +332,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  vec2 roomGain=(vec2(pivot.b,1.-pivot.r)-reserve)/max(vec2(y-low,high-y),vec2(.0001));
  float gain=min(boost,min(roomGain.x,roomGain.y));
  return rgb+(pivot-rgb+(rgb-y)*max(0.,gain))*(tone_amount*(1.-hud));
+ #endif
 }
 #endif
 #ifdef TV_NATIVE
@@ -339,6 +360,16 @@ varying highp vec4 cross_uv;
 void labFinish(vec3 enhanced);
 #endif
 void main(){
+ #ifdef TV_TABLE_WRITE
+ // One RGB cube per metering update. A uniform neighborhood removes only
+ // the HUD mask, which still uses all five real samples in TV_TABLE_READ.
+ highp vec2 index=floor(tc*vec2(4096.,64.));
+ vec3 rgb=vec3(mod(index.x,64.),index.y,floor(index.x/64.))/63.;
+ vec3 graded=gradeSdr(rgb,rgb,rgb,rgb,rgb,rgb);
+ // Interpolate the signed correction in half-float. Storing it in
+ // RGBA8 introduces another rounding step on moving gradients.
+ gl_FragColor=vec4(graded-rgb,1.);
+ #else
  #ifdef TV_GRADE_ONLY
  // Color before RCAS. Keep the HUD mask and the detail term of the original grade.
  vec3 c=at(vec2(0.));
@@ -574,5 +605,6 @@ void main(){
  labFinish(floor(clamp(result,0.,1.)*255.+.5)/255.);
  #else
  gl_FragColor=vec4(clamp(result,0.,1.),1.);
+ #endif
  #endif
 }

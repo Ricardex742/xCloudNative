@@ -43,10 +43,16 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  float residual=y-.25*(yn+ys+yw+yr);
  if(mode==2){float d=residual;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
  else{
-  float noise=1.-.5*clamp(abs(residual)/max(range,1.e-6),0.,1.);
+  #ifdef TV_LIGHT_PEAK
+  // Half-float ALUs may flush subnormal denominators to zero.
+  const float epsilon=.0001;
+  #else
+  const float epsilon=1.e-6;
+  #endif
+  float noise=1.-.5*clamp(abs(residual)/max(range,epsilon),0.,1.);
   vec3 mn=min(min(n,s),min(w,r)),mx=max(max(n,s),max(w,r));
-  vec3 hitMin=min(mn,e)/max(4.*mx,vec3(1.e-6));
-  vec3 hitMax=(1.-max(mx,e))/min(4.*mn-4.,vec3(-1.e-6));
+  vec3 hitMin=min(mn,e)/max(4.*mx,vec3(epsilon));
+  vec3 hitMax=(1.-max(mx,e))/min(4.*mn-4.,vec3(-epsilon));
   vec3 hit=max(-hitMin,hitMax);
   #ifdef LIGHT_RCAS
   float scale=light_params.x;

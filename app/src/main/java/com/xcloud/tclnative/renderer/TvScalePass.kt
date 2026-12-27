@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.renderer
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import org.webrtc.Fsr1Drawer
 import org.webrtc.GlTextureFrameBuffer
 import org.webrtc.RendererCommon
@@ -16,7 +17,12 @@ internal class TvScalePass {
     private var doubled = false
     private val identity = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
     private val target = IntArray(1)
+    private val color = intArrayOf(GLES20.GL_COLOR_ATTACHMENT0)
+    private var invalidate = false
     private var rejected = false
+    val bytes: Long get() = source?.let { 4L * it.width * it.height } ?: 0L
+    var renderingUhd = false
+        private set
     @Volatile var enabled = false
     @Volatile var onFailure: (() -> Unit)? = null
     @Volatile var active = false
@@ -31,9 +37,16 @@ internal class TvScalePass {
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, target, 0)
         if (target[0] != 0 || GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST)) return false
         try {
-            val buffer = source ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { source = it }
+            val buffer = source ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also {
+                source = it
+                invalidate = GLES20.glGetString(GLES20.GL_VERSION)?.startsWith("OpenGL ES 3.") == true
+            }
             buffer.setSize(fw, fh)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, buffer.frameBufferId)
+            // The private attachment is fully overwritten. A tile GPU can
+            // skip loading up to 7.91 MiB of obsolete color per 1080p frame.
+            if (invalidate) GLES30.glInvalidateFramebuffer(GLES20.GL_FRAMEBUFFER, 1, color, 0)
+            renderingUhd = width == 3840
             return true
         } catch (_: RuntimeException) {
             reject()
@@ -42,6 +55,7 @@ internal class TvScalePass {
     }
 
     fun restore() {
+        renderingUhd = false
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 
