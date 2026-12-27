@@ -61,8 +61,10 @@ float cornerHud(vec2 p){
 }
 vec3 linearLight(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
 vec3 encodedLight(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
-// Manual saturation follows the same pivot as the other output paths.
-vec3 colors(vec3 c){float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,saturation);return clamp((c-.5)*(1.+contrast_adjust)+.5+brightness,0.,1.);}
+// Saturation and the limits on a processed RGB change use the same
+// display pivot. Keep them independent of motion and edge detection.
+float displayLuma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 colors(vec3 c){float l=displayLuma(c);c=mix(vec3(l),c,saturation);return clamp((c-.5)*(1.+contrast_adjust)+.5+brightness,0.,1.);}
 #ifdef LAB_TEMPORAL
 uniform sampler2D history_tex,flow_tex;
 // Resolve at the actual output sample location. The previous source grid
@@ -170,7 +172,7 @@ void main(){
  float limit=mix(.025,.10,smoothstep(.02,.20,range));
  #ifndef LAB_RESTORE
  vec3 delta=enhanced-base;
- float dl=y(delta);
+ float dl=displayLuma(delta);
  vec3 chroma=delta-vec3(dl);
  // A deliberate SDR grade can exceed the restoration-only cap even on flat colors.
  // Keep its headroom across lab transitions, while retaining the HUD mask and bounds.

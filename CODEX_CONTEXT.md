@@ -11,7 +11,7 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 ## Preservação de detalhe e cor na reconstrução
 
 - No acabamento Nativo e no FSR, a limpeza distingue degraus alinhados e diagonais de traços finos. Ao combinar limpeza e redução de faixas, descontar a correção já aplicada no mesmo sentido. Na ampliação EASU, a suavização de regiões planas depende do filtro automático. Preservar a fase central, os patamares e o modo de referência.
-- A restauração usa a concordância entre os eixos para limitar a nitidez em transições de compressão. Fluxo, restauração e composição do Laboratório usam luminância Rec.709. O controle manual de saturação conserva a base de cálculo anterior. Manter os parâmetros de cinema sincronizados entre o vértice de TV e o fragmento genérico.
+- A restauração usa a concordância entre os eixos para limitar a nitidez em transições de compressão. Fluxo, restauração e análise de bordas do Laboratório usam luminância Rec.709. A saturação manual e os limites das correções RGB conservam a base de cálculo anterior. Manter os parâmetros de cinema sincronizados entre o vértice de TV e o fragmento genérico.
 - O filtro temporal manual exige concordância entre a vizinhança atual e o histórico antes de reforçar a correção. A reconstrução temporal na saída continua independente. Validar com sequências H.264 nítidas e desfocadas, rampas, cortes, linhas e texto em movimento. Conferir no aparelho os contornos claros, a cadência sustentada e as trocas de perfil com os controles no máximo.
 
 ## Laboratório automático e filtros espaciais
