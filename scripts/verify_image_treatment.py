@@ -874,6 +874,8 @@ for shift in (0,4,8,16):
     before,old,after=motion_mse(received,truth),motion_mse(local,truth),motion_mse(aligned,truth)
     verify(after<before,"Aligned temporal history must reduce independent noise on the moving reference")
     verify(after<=old*1.02,"Backward alignment must not regress the local-search moving reference")
+    if shift==0 or shift>=8:
+        verify(after<before*.65,"Temporal filter left too much noise on a high-confidence match")
     if shift>=8:verify(after<old*.85,"Image motion must align pans beyond the legacy local-search radius")
     verify(max(abs(aligned[(y*w+x)*4+k]-received[(y*w+x)*4+k])
                for y in range(7,11) for x in range(10,29) for k in range(3))<=2,

@@ -102,8 +102,12 @@ void main() {
                   +abs(vec2(luma(i)-luma(j),luma(c)-luma(g)))
                   +abs(vec2(luma(l)-luma(k),luma(o)-luma(k)));
         float run=1.-smoothstep(.015,.065,dot(outer,abs(dir)));
-        vec3 linear=mix(mix(f,g,pp.x),mix(j,k,pp.x),pp.y);
-        result=mix(result,linear,weak*run*min(1.,auto_filter*2.));
+        // Flatten the center of a small jump between flat runs along
+        // its normal. Keep the original grid at both texel centers and
+        // the original edge location at the midpoint, at any scale.
+        vec2 phase=pp+2.4*pp*(1.-pp)*(.5-pp)*abs(dir);
+        vec3 bridge=mix(mix(f,g,phase.x),mix(j,k,phase.x),phase.y);
+        result=mix(result,bridge,weak*run*min(1.,auto_filter*3.));
     }
     gl_FragColor=vec4(result,1.0);
 }

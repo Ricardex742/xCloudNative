@@ -18,13 +18,13 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  #endif
   float y=Y(e),yn=Y(n),ys=Y(s),yw=Y(w),yr=Y(r);
   float lo=min(min(yn,ys),min(yw,yr)),hi=max(max(yn,ys),max(yw,yr));
-  float span=hi-lo,across=max(abs(yn-ys),abs(yw-yr));
+  float span=hi-lo;
   vec3 residual=e-.25*(n+s+w+r);
   float fine=Y(residual);
   vec3 fringe=residual-fine;
   float quiet=clamp((.064-peak(fringe))*20.,0.,1.);
   float gain=mix(-.43,1.35,clamp((span-5./255.)*23.,0.,1.));
-  gain=mix(gain,-.52,labSeam(span,across,fine));
+  gain=mix(gain,-.52,labSeam(span,abs(yn-ys),abs(yw-yr),fine));
   // A bright isolated point can be a highlight. Do not dim it.
   gain=max(gain,clamp(12.*abs(fine)-1.25,-.52,0.));
   // Preserve supported detail within the local range. Limit outward
@@ -68,8 +68,7 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  float margin=min(range*.135,(2.+3.5*amount)*(1.-.75*clamp(15.*range-.72,0.,1.))/255.);
  // Do not sharpen weak compression steps, even when automatic extras
  // have paused. Symmetric detail and linear gradients retain their shape.
- float across=max(abs(yn-ys),abs(yw-yr));
- delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,across,residual));
+ delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,abs(yn-ys),abs(yw-yr),residual));
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.
  delta=clamp(delta,-min(min(e.r,e.g),e.b),1.-max(max(e.r,e.g),e.b));

@@ -36,14 +36,20 @@ void main(){
  float best=abs(Y(mid)-l)+.175*dot(abs(taps-vec4(lr,lw,ln,ls)),vec4(1.));
  vec3 old=mid;
  // Prefer the measured vector over a random one-pixel noise match.
- match+=vec4(.005);
+ match+=vec4(.012);
  if(match.x<best){best=match.x;old=east;}
  if(match.y<best){best=match.y;old=west;}
  if(match.z<best){best=match.z;old=north;}
  if(match.w<best){best=match.w;old=south;}
- vec3 change=abs(old-c);float colorChange=max(max(change.r,change.g),change.b);
- float confidence=(1.-smoothstep(.011,.038,best))*(1.-smoothstep(.021,.058,colorChange))*motionConfidence;
+ // Only reinforce the component of the history correction that the
+ // current spatial neighborhood independently supports. A stationary
+ // pixel and an exposure shift across a flat surface have zero prior.
+ vec3 signal=(n+s+r+w)*.25-c;
+ vec3 prior=clamp(signal,min(old-c,vec3(0.)),max(old-c,vec3(0.)));
  float edge=Y(hi)-Y(lo);
+ float quiet=1.-smoothstep(.048,.109,edge);
+ vec3 change=abs(old-c);float colorChange=max(max(change.r,change.g),change.b);
+ float confidence=(1.-smoothstep(.017,.044,best))*(1.-smoothstep(.021,.058,colorChange))*motionConfidence;
  float weight=min(.35,strength)*confidence*(1.-smoothstep(.10,.30,edge));
- gl_FragColor=vec4(mix(c,clamp(old,lo,hi),weight),1.);
+ gl_FragColor=vec4(mix(c,clamp(old+.86*quiet*prior,lo,hi),weight),1.);
 }

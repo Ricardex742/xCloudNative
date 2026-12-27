@@ -16,10 +16,10 @@ final class LabDetailShader {
       // A weak one-sided step has a gradient across one axis. Both sides of
       // a thin stroke agree. Use a continuous weight, independent of screen
       // position, so scrolling across codec block boundaries does not pulse.
-      float labSeam(float span,float across,float residual) {
-        // For one different tap the cross residual is exactly 1/4 of
-        // the step. Reject texture, where the other taps also vary.
-        float mismatch=abs(across-4.*abs(residual))+(span-across);
+      float labSeam(float span,float dx,float dy,float residual) {
+        // One-sided and diagonal steps change one and two taps respectively.
+        // A thin line has matching opposite taps, so the span vetoes it.
+        float mismatch=abs(dx+dy-4.*abs(residual))+(span-max(dx,dy));
         return clamp((22./255.-span)*31.875,0.,1.)*clamp((11./255.-mismatch)*(255./9.),0.,1.);
       }
       // One gain controls four bounded corrections on the existing cross. Protect
@@ -58,9 +58,9 @@ final class LabDetailShader {
         // Isolated, medium-strength block errors are common in bright gradients.
         // Keep the response to supported strokes independent of their brightness.
         float support=max(span,.48*peak-8./255.);
-        float across=max(abs(labY(w)-labY(e)),abs(labY(n)-labY(s)));
-        float gain=mix(-.43,1.,smoothstep(5./255.,16./255.,support));
-        gain=mix(gain,-.52,labSeam(span,across,labY(d)));
+        float dx=abs(labY(w)-labY(e)),dy=abs(labY(n)-labY(s)),across=max(dx,dy);
+        float gain=mix(-.43,1.,smoothstep(4.5/255.,15./255.,support));
+        gain=mix(gain,-.52,labSeam(span,dx,dy,labY(d)));
         // A point with no neighboring support can be a star or a compression
         // spike. Keep the bright point without increasing its amplitude.
         gain=min(gain,smoothstep(0.,8./255.,span));
@@ -68,7 +68,7 @@ final class LabDetailShader {
         // Limit the boost across medium steps before bright rims form.
         float hard=clamp(23.*max(across,.44*peak)-1.81,0.,1.);
         // Retain microcontrast on supported mid-frequency texture.
-        gain+=.35*max(0.,gain)*(1.-hard);
+        gain+=.41*max(0.,gain)*(1.-hard);
         float limit=mix(.058,2.8/255.,hard);
         return d*(amount*min(gain,limit/max(peak,.0001)));
       }

@@ -143,6 +143,14 @@ for level,p in programs.items():
     verify(max(abs(a-b) for a,b in zip(restored,blurred))>=3,'Detail-on must visibly alter a soft edge')
     verify(min(restored[::4])>=45 and max(restored[::4])<=205,'Edge reconstruction introduced ringing')
 
+    # The two axes disagree on one-pixel lines. Damping ambiguous curves
+    # must not erase these extrema or reshape the adjacent flat regions.
+    for axis in (0,1):
+        for polarity in (-1,1):
+            line=rgba([124+polarity*42*((x,y)[axis]==24) for y in range(h) for x in range(w)])
+            out=render(p,line,w,h,strength=1.)
+            verify(max(abs(a-b) for a,b in zip(line,out))<=1, f'Level {level}: sharp stroke changed')
+
 # Holdout: three independent soft text/texture frequency fixtures, not just a single edge.
 for frequency in (.08,.13,.21):
     clean=rgba([128+55*math.sin(x*frequency*math.tau)+15*math.sin(y*.09*math.tau) for y in range(h) for x in range(w)])

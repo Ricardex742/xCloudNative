@@ -114,9 +114,8 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  }
  // Do not sharpen weak compression steps, even when automatic extras
  // have paused. Symmetric detail and linear gradients retain their shape.
- float across=max(abs(yn-ys),abs(yw-yr));
  float residual=y-.25*(yn+ys+yw+yr);
- delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,across,residual));
+ delta=mix(delta,-.52*amount*residual,labSeam(highTap-lowTap,abs(yn-ys),abs(yw-yr),residual));
  delta=clamp(y+delta,lo-margin,hi+margin)-y;
  // Equal channel changes keep chroma intact, including at saturated colors.
  delta=clamp(delta,-min(min(e.r,e.g),e.b),1.-max(max(e.r,e.g),e.b));
@@ -135,10 +134,10 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
   // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=clamp(33.*span-.68,0.,1.);
+  float supported=clamp(35.*span-.69,0.,1.);
   // Moderate 4:2:0 steps can already ring at maximum sharpness.
   // Bound only new extrema; supported contrast inside the range stays live.
-  float hard=clamp(30.*range-2.66,0.,1.);
+  float hard=clamp(29.*range-2.72,0.,1.);
   // Same luma RCAS negative lobe as the full adaptive path, algebraically
   // expressed as a gain on the center residual already evaluated above.
   // Both y and the tap mean lie inside the same range.
@@ -151,12 +150,12 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
   // In the unsupported band the manual term damps codec specks. Bound
   // its negative gain for partial RCAS settings and large manual weights.
-  float gain=mix(extra,manual*(4.9*supported-2.25),manual_weight);
+  float gain=mix(extra,manual*(4.8*supported-2.15),manual_weight);
   // A horizontal step contributes one tap, a diagonal can contribute two.
   // A ridge has a residual larger than those slopes can account for.
   vec2 across=abs(taps.xz-taps.yw);
   float slope=max(across.x,across.y);
-  float ridge=max(0.,3.52*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
+  float ridge=max(0.,3.5*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
   float margin=min(.08/255.+.59*ridge,(1.75+8.25*adaptive_amount)*(1.-.99*hard)/255.);
   float shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,span-slope+ridge),0.,1.);
@@ -227,9 +226,8 @@ void main() {
         // weights sum to two, so convert back to the normalized range.
         if(auto_filter>0.) {
             float span=.5*(max(max(bl,dl),max(fl,hl))-min(min(bl,dl),min(fl,hl)));
-            float across=.5*max(abs(bl-hl),abs(dl-fl));
             float residual=.5*(el-.25*(bl+dl+fl+hl));
-            float seam=labSeam(span,across,residual);
+            float seam=labSeam(span,.5*abs(bl-hl),.5*abs(dl-fl),residual);
             color=mix(color,e,seam*min(1.,auto_filter*5.));
         }
         }
@@ -250,11 +248,11 @@ void main() {
     {
         float y=Y(color);
         float delta=profile_amount*y*(1.-y)*(1.10*y-.512);
-        // Spend at most half the smaller channel margin on color. The luma
+        // Use only a fraction of the smaller channel margin on color. The luma
         // curve uses less than half of the room in the direction of travel.
         vec2 room=vec2(min(min(color.r,color.g),color.b),1.-max(max(color.r,color.g),color.b));
         delta*=clamp(6.*(delta>0.?room.y:room.x),0.,1.);
-        float gain=profile_amount*min(.17,.50*min(room.x,room.y));
+        float gain=profile_amount*min(.25,.54*min(room.x,room.y));
         color+=delta+(color-y)*gain;
     }
     #ifndef TV_RCAS_PEAK

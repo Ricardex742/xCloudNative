@@ -56,8 +56,8 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
   float strongest=max(max(abs(e-y),abs(w-y)),max(abs(n-y),abs(s-y)));
   float nearer=abs(e-w)>abs(n-s)?min(abs(e-y),abs(w-y)):min(abs(n-y),abs(s-y));
   // A clean step needs no deblurring. Also reject small encoder ripples beside that step.
-  float sharpBoundary=smoothstep(.10,.25,strongest)*(1.-smoothstep(.01,.09,nearer));
-  sharpBoundary=max(sharpBoundary,smoothstep(.2,.290,strongest));
+  float sharpBoundary=smoothstep(.08,.195,strongest)*(1.-smoothstep(.012,.075,nearer));
+  sharpBoundary=max(sharpBoundary,smoothstep(.21,.288,strongest));
   float crossMean=(w+e+n+s)*.25;
   float base=y,fine=y-crossMean,wide=0.;
   // Small uncorrelated differences are likely quantization noise. Large texture is preserved.
@@ -89,12 +89,20 @@ vec3 restoreCross(vec3 original,vec3 west,vec3 east,vec3 north,vec3 south){
    }
   #endif
   // Do not classify coherent codec block steps as genuine fine detail.
-  float floorNoise=2.5/255.;
+  float support=clamp((range-.135)*9.,0.,1.)*coherence;
+  float floorNoise=mix(2.75,1.,support)/255.;
   fine=sign(fine)*max(abs(fine)-floorNoise,0.);
-  // Recover a little more contrast in broad, coherent transitions only.
+  // Recover contrast only when the two cross axes agree on a transition.
   // Do not amplify shallow compression steps or strong HUD boundaries.
-  float support=clamp((range-.18)*8.,0.,1.)*coherence;
-  float gain=smoothstep(.047,.11,range)*(1.5+.5*coherence+1.65*support)*(1.-seam);
+  float gain=smoothstep(.052,.115,range)*(1.30+1.12*coherence+4.5*support)*coherence*(1.-seam);
+  float across=abs((e+w)-(n+s));
+  gain*=clamp(1.5-9.*across,0.,1.);
+  // When axis curvature disagrees, a compressed transition can vote
+  // for sharpening in the wrong direction. Dampen only inside it:
+  // no movement at an extremum, single-sided step or thin line.
+  float interior=clamp(51.*min(y-lo,hi-y),0.,1.);
+  float bias=clamp(7.*across-.48,0.,1.)*clamp(1.50-3.*strongest,0.,1.);
+  base-=clamp((y-crossMean)*.80,-.03,.03)*interior*bias*reconstruction_strength;
   float target=base+(fine*gain+wide)*(1.-isolated)*(1.-sharpBoundary)*reconstruction_strength;
   target=clamp(target,lo,hi); // No new local extrema, including at 1-pixel text.
   #if RECON_LEVEL < 3

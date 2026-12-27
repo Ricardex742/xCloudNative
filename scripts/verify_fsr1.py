@@ -669,6 +669,22 @@ for delta in (16,112):
         checks+=2
     delete_textures(1,C.byref(oes));assert destroy_image(display,image)
     delete_textures(1,C.byref(rgb))
+# At 4:3, 3:2 and 2:1 enlargement, a faint jump between flat runs
+# should be distributed across the edge without moving its midpoint.
+for side,limit in ((32,9),(36,7),(48,5)):
+    for sign in (-1,1):
+        for axis in (0,1):
+            src=texture(24,24,[c for y in range(24) for x in range(24)
+                               for c in (112+sign*12*((x,y)[axis]>=12),)*3+(255,)],linear=True)
+            result=draw(app_easu,src,24,24,side,side,auto_filter=.3)
+            row=result[:4*side:4] if axis==0 else result[::4*side]
+            mid=side//2
+            assert 0<(row[mid]-row[mid-1])*sign<=limit, (side,axis,sign,row)
+            assert abs(row[mid]+row[mid-1]-224-sign*12)<=1, "Shifted low-contrast transition"
+            assert row[mid-2]==112 and row[mid+1]==112+sign*12, "Neighboring plateaus changed"
+            checks+=3
+            delete_textures(1,C.byref(src))
+
 # Prepared post-EASU texture. The specialization keeps the five exact taps,
 # calculates the manual weight once, and must work with odd viewport origins.
 combined_source=(generated/"fsr1-combined.frag").read_text()

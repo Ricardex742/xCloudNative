@@ -131,25 +131,24 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // on a real stroke. Only outward residuals need a wider sharpening limit.
  float stepHeight=max(across,3.*min(dx,dy)-across);
  // Reserve some slope for H.264 ringing before widening the envelope.
- float rim=max(0.,3.375*abs(fine)-stepHeight);
- vec2 edge=vec2(span,span-across);
- vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,edge.y+rim),0.,1.);
+ float rim=max(0.,3.3125*abs(fine)-stepHeight);
+ float opposed=span-across;
+ vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,opposed+rim),0.,1.);
  float seam=min(gates.x,gates.y);
  // Suppress unsupported dots and one-sided steps without erasing stars.
- float support=clamp(31.875*span-.97,0.,1.);
- // Inline lab only changes supported texture. Keep the seam and rim bounds below.
- // Suppress the boost until both the contrast and the geometry support it.
- // Keep the weakest one-sided codec steps independent of Lab strength.
- float gain=(1.64+lab_residual)*support*(1.-seam)-.52;
- // Both endpoints are at least -.52. This floor also protects isolated bright points.
+ float support=clamp(27.5*span-.73,0.,1.);
+ // Increase gain only above the noise floor. The seam limit is
+ // independent of the Lab setting for a one-sided compression step.
+ float gain=(1.875+lab_residual)*support*(1.-seam)-.52;
+ // Protect isolated highlights without promoting small bright codec errors.
  gain=max(gain,min(10.*abs(fine)-1.21,0.));
  // Reserve less than half a code on a clean step, with a wider
  // envelope for supported texture and a ceiling on hard transitions.
- vec2 limits=vec2(.138,.245/255.)+vec2(-.23,.86)*vec2(span,rim);
+ vec2 limits=vec2(.138,.245/255.)+vec2(-.23,.95)*vec2(span,rim);
  float limit=min(limits.y,max(2./255.,limits.x));
  float shift=sharpness*clamp(gain*fine,-limit,limit);
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
- float clean=clamp(1.58-12.*span-25.*edge.y,0.,1.);
+ float clean=clamp(1.58-12.*span-25.*opposed,0.,1.);
  vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
  float aa=.4*aaGate.x*aaGate.y;
  shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
@@ -157,9 +156,9 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
  // exceeds this range and must not be blended with the background.
  vec3 fringe=(c-.25*((w+e)+(n+s)))-fine;
- float quiet=clamp(1.41-24.*peak(fringe),0.,1.);
- float chroma=.83*sharpness;
- // At full sharpness, .83 already exceeds the largest cleanup weight (.65).
+ float quiet=clamp(1.24-18.*peak(fringe),0.,1.);
+ float chroma=.75*sharpness;
+ // At full sharpness, .75 already exceeds the largest cleanup weight (.65).
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)
  chroma=max(chroma,auto_filter*.65*clean);
  #endif
@@ -224,9 +223,11 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // Open lower midtones for a lit room. Keep a toe in Dark so black detail
   // survives, and compress the upper highlights in both modes.
   #if !defined(TV_AXIS_PEAK) || !defined(TV_SHARED_CINEMA)
-  vec2 film_params=vec2(-.057,.535)-night*vec2(.478,.14);
+  vec2 film_params=vec2(-.12,.592)-night*vec2(.478,.14);
   #endif
-  curve=.68*y+film_params.x+film_params.y*toe-.45*shoulder;
+  // A steeper midtone slope separates low-contrast materials. The
+  // matching toe and shoulder keep the pivot and both endpoints stable.
+  curve=.806*y+film_params.x+film_params.y*toe-.5086*shoulder;
   #ifndef TV_PACKED_GRADE
   float shadowWeight=mix(.25,.24,night)*dark,highlightWeight=.28*bright;
   #endif
@@ -236,7 +237,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   // many dark or bright pixels, without shifting the entire exposure.
   // A brighter upper midrange than the FSR preset, with a soft toe and
   // shoulder. Coverage controls how far each end can expand in this scene.
-  curve=1.73*y-.625+.37*(1.-smoothstep(.045,.29,y))-.425*smoothstep(.69,1.,y);
+  curve=1.73*y-.625+.455*(1.-smoothstep(.045,.29,y))-.49*smoothstep(.69,1.,y);
   #ifndef TV_PACKED_GRADE
   float shadowWeight=.60*scene.g,highlightWeight=.76*scene.b;
   #endif
@@ -258,7 +259,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  #endif
  // Do not put back a speck suppressed by manual sharpening. A real
  // stroke has supporting samples even when its center is excluded.
- float seam=labSeam(upper-lower,max(abs(l-r),abs(u-d)),fine);
+ float seam=labSeam(upper-lower,abs(l-r),abs(u-d),fine);
  float textureWeight=clamp(min(32.*(upper-lower)-.66,2.21-5.8*span),0.,1.)*(1.-seam);
  float limit=min(.024,span*.14);
  change+=clamp(detail,-limit,limit)*textureWeight*min(1.,envelope*8.);
@@ -290,17 +291,18 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
   #ifndef TV_PACKED_GRADE
   float chromaWeight=.045*scene.b;
   #endif
-  // Recover muted midtones while keeping the high-saturation endpoint unchanged.
-  chromaGain=.253-.32*clamp(2.5*spread-.615,0.,1.)-chromaWeight;
+  // Restore muted colors, rolling off the boost on vivid lights.
+  // Equal RGB channels remain on the warm pivot.
+  chromaGain=.38-.412*clamp(2.5*spread-.58,0.,1.)-chromaWeight;
  }else{
   // Boost moderately colorful surfaces, easing off near neutrals,
   // warm skin-like hues, luminous colors and scenes full of highlights.
-  float body=clamp(min(13.6*spread-.295,1.99-2.45*spread),0.,1.);
-  float warmHue=smoothstep(0.,.065,min(rgb.r-rgb.g,rgb.g-rgb.b));
+  float body=clamp(min(13.*spread-.38,2.04-2.44*spread),0.,1.);
+  float warmHue=smoothstep(0.,.088,min(rgb.r-rgb.g,rgb.g-rgb.b));
   #ifndef TV_PACKED_GRADE
   float chromaWeight=1.-.48*scene.b;
   #endif
-  chromaGain=(.064+.46*body)*(1.-.805*warmHue)*
+  chromaGain=(.024+.594*body)*(1.-.82*warmHue)*
              (1.-.72*clamp(3.91*y-2.63,0.,1.))*chromaWeight;
  }
  float boost=1.+chromaGain*headroom*min(1.,envelope*6.);
@@ -430,7 +432,13 @@ void main(){
    float weight=1.-smoothstep(.006,.012+deband*.04,distance);
    correction+=(a+b)*weight;
   }
-  result+=correction*(deband*.8*(1.-textureMask)/max(debandTaps,2.));
+  vec3 adjustment=correction*(deband*.8*(1.-textureMask)/max(debandTaps,2.));
+  #if SPATIAL_CLEANUP
+  // Both stages estimate a correction relative to c. Where their
+  // direction agrees, apply only the part not already deblocked.
+  adjustment-=clamp(result-c,min(vec3(0.),adjustment),max(vec3(0.),adjustment));
+  #endif
+  result+=adjustment;
  }
  #endif
  #if SPATIAL_CHROMA

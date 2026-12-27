@@ -150,7 +150,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     // and chroma coefficients. The meter and its history stay unchanged.
     if (peak) exposure += hdr ?
         "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
-        "film_params=vec2(-.057,.535)-night*vec2(.478,.14);" +
+        "film_params=vec2(-.12,.592)-night*vec2(.478,.14);" +
         "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
     String preset = peak && !hdr ?
         "uniform highp float night;\nvarying mediump vec2 film_params;\n" : "";

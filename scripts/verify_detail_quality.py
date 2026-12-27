@@ -97,6 +97,16 @@ def filter_tests():
     assert apply(native, noisy, cleanup=1.)[INDEX] < noisy[INDEX]
     crossing = gray(lambda x, y: 80 + 9 * (x >= MID) + 80 * (y > MID))
     assert apply(native, crossing, cleanup=1.)[INDEX] == crossing[INDEX]
+    # Debanding and deblocking use the same decoded center. Their
+    # corrections must not add up and reverse a weak edge.
+    for step in (5, 6, 8, 10):
+        for sign in (-1, 1):
+            field = gray(lambda x, y: 112 + sign * step * (x >= MID))
+            clean, bands, combined = (apply(native, field, **params) for params in (
+                dict(cleanup=1.), dict(deband=1.), dict(cleanup=1., deband=1.)))
+            for p in (INDEX-4, INDEX):
+                assert min(clean[p], bands[p]) <= combined[p] <= max(clean[p], bands[p])
+            assert (combined[INDEX] - combined[INDEX-4]) * sign >= 0
     # A thin blue mark across a red edge must survive color reconstruction.
     mark = image(lambda x, y: (117, 129, 222) if x == MID else
                  ((110, 85, 70) if x < MID else (160, 180, 170)))
@@ -204,6 +214,18 @@ def compression_tests():
                 check(("restore",i), apply(shader, step, reconstruction_strength=1.))
             base = tex(step)
             check("lab", draw(lab, {"source":base,"processed":base}, N, N))
+    # A shallow diagonal boundary has two changed taps. Both directions
+    # and signs must soften without a bright or dark contour.
+    for direction in (-1, 1):
+        for sign in (-1, 1):
+            edge = gray(lambda x, y: 125 + 14 * sign * (x + direction*y >= MID*(1+direction)))
+            for mode in range(3):
+                result = apply(plain, edge, sharpness=1., sharpen_mode=mode)
+                low, high = (result[j] for j in (INDEX-4, INDEX))
+                assert 0 < (high-low)*sign < 14, (direction, sign, mode, low, high)
+            base = tex(edge)
+            result = draw(lab, {"source":base, "processed":base}, N, N)
+            assert 0 < (result[INDEX]-result[INDEX-4])*sign < 14
     # The temporal refiner must treat both pan directions alike. Use a
     # non-symmetric texture and deterministic, independent codec noise.
     temporal = program((ASSETS / "temporal.frag").read_text())

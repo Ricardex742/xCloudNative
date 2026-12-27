@@ -36,7 +36,9 @@ uniform float saturation,brightness,contrast_adjust;
 uniform int protection,comparison,graded_sdr;
 uniform bool scaler_only;
 #endif
-float y(vec3 c){return dot(c,vec3(.299,.587,.114));}
+// Match the Rec.709 basis in lab-flow and restoreCross. In the fused
+// program both stages now share the five luminance calculations.
+float y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 labAt(vec2 p){
 #ifdef LAB_EXTERNAL
  // Match WebRTC's OES copy and the original sampler2D precision.
@@ -59,7 +61,8 @@ float cornerHud(vec2 p){
 }
 vec3 linearLight(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
 vec3 encodedLight(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
-vec3 colors(vec3 c){float l=y(c);c=mix(vec3(l),c,saturation);return clamp((c-.5)*(1.+contrast_adjust)+.5+brightness,0.,1.);}
+// Manual saturation follows the same pivot as the other output paths.
+vec3 colors(vec3 c){float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,saturation);return clamp((c-.5)*(1.+contrast_adjust)+.5+brightness,0.,1.);}
 #ifdef LAB_TEMPORAL
 uniform sampler2D history_tex,flow_tex;
 // Resolve at the actual output sample location. The previous source grid
@@ -116,10 +119,10 @@ float reconstruct(vec3 raw,float c,float lo,float hi,float residual,float ridge)
    // Newly visible texture must not be inferred from a poor directional match.
    coverage*=1.-smoothstep(.012,.032,abs(correction));
    float extra=scaledTone ? .55*clamp(detail,-.012,.012) : .65*clamp(detail,-.018,.018);
-   return trust*mix(.40*stable,extra,coverage);
+   return trust*mix(.54*stable,extra,coverage);
   }
  }
- return trust*.40*stable;
+ return trust*.54*stable;
 }
 #endif
 #ifdef LAB_FINISH
@@ -185,18 +188,20 @@ void main(){
  // native-size cutoff misses it entirely. Keep the same cross, fade the
  // correction out before strong edges and preserve the native 1:1 curve.
  bool enlarged=graded_sdr==1 && any(greaterThan(output_size,frame_size));
- vec2 cleanup=enlarged ? vec2(.38,38./255.) : vec2(.24,21./255.);
+ vec2 cleanup=enlarged ? vec2(.44,38./255.) : vec2(.32,21./255.);
  float clean=error*(cleanup.x*(1.-smoothstep(6./255.,cleanup.y,evidence)));
  // Reuse source gradients to soften faint one-sided codec boundaries.
  // A thin line has matching opposite taps, so it receives no extra blur.
- float across=max(abs(w-e),abs(n-s));
- float mismatch=abs(across-4.*abs(error))+(upper-lower-across);
+ vec2 slopes=abs(vec2(w-e,n-s));
+ float across=max(slopes.x,slopes.y);
+ float ridge=smoothstep(.012,.040,upper-lower-across);
+ clean*=1.-ridge;
+ float mismatch=abs(slopes.x+slopes.y-4.*abs(error))+(upper-lower-across);
  float seam=clamp((22./255.-range)*31.875,0.,1.)*clamp((6./255.-mismatch)*63.75,0.,1.);
  clean=mix(clean,.42*error,seam);
  // Keep the small, smooth variations that carry subpixel texture when enlarged.
  if(enlarged)clean*=smoothstep(2./255.,5./255.,abs(error));
  #ifdef LAB_TEMPORAL
- float ridge=smoothstep(.012,.040,upper-lower-across);
  float temporal=reconstruct(raw,c,lo,hi,error,ridge);
  if(scaler_only){
   gl_FragColor=vec4(clamp(enhanced+vec3(temporal*(1.-mask)),0.,1.),1.);
