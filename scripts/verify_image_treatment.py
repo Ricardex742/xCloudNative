@@ -473,6 +473,105 @@ def verify_native_tv():
 verify_native_tv()
 
 
+def verify_uhd_profiles():
+    # Run the real 1080p finish and the two-times window sampler back to back.
+    # The pattern moves by a non-tile-aligned distance across compression steps,
+    # colorful gradients, thin HUD strokes, hard edges and near-flat areas.
+    import statistics
+    import time
+    finish=gl("glFinish",None)
+    source=texture(None,1920,1080)
+    source_fbo=framebuffer(source)
+    stage=texture(None,1920,1080)
+    stage_fbo=framebuffer(stage)
+    screen=framebuffer(texture(None,3840,2160))
+    pattern=program("""
+        precision highp float;
+        uniform float position;
+        void main(){
+          vec2 p=floor(gl_FragCoord.xy)+vec2(position,0.);
+          float x=mod(p.x,256.);
+          float slope=mod(floor(p.y/32.),12.)/255.;
+          float block=mod(floor(p.x/8.)+floor(p.y/8.),2.);
+          vec3 c=vec3(.14+x/380.,.46,.61-x/640.)+block*slope;
+          if(p.y>540.) c=vec3(.50,.16,.27)+slope*mod(p.x+2.*p.y,3.);
+          if(x>190.) c=vec3(.028);
+          if(x==205. || mod(p.y,137.)==0.) c=vec3(.99);
+          gl_FragColor=vec4(c,1.);
+        }
+    """)
+    folder=root/"app/build/reports/treatment-shaders"
+    dash=root/"app/build/reports/dashboard"
+    present=program((dash/"fsr1-double-hd.frag").read_text(),vertex=(dash/"fsr1-copy.vert").read_text())
+    table=texture(None,4096,64,half=True)
+    for name in (0x2800,0x2801):
+        tex_parameter(0x0DE1,name,0x2601)
+    atlas=framebuffer(table)
+    keys=[texture(data,1,1) for data in ([48,162,21,255],[194,8,126,255])]
+    for profile in range(4):
+        if profile==0:
+            pair=[program((dash/f"fsr1-{variant}-rgb.frag").read_text()) for variant in ("compact","peak")]
+            for shader in pair:
+                use_program(shader)
+                uniform2f(uniform_location(shader,b"source_step_x"),1./1920,0.)
+                uniform2f(uniform_location(shader,b"source_step_y"),0.,1./1080)
+            inputs={"source_tex":source}
+            params=dict(rcas_strength=1.,adaptive_amount=1.,profile_amount=1.,manual_weight=.26,
+                        simple_sharpness=1.,auto_filter=.2,lab_residual=.72)
+        else:
+            writer=program((folder/f"table-{profile}.frag").read_text(),vertex=(folder/f"table-{profile}.vert").read_text())
+            vertex=(folder/f"axis-{profile}.vert").read_text()
+            code=(folder/f"lookup-rgb-{profile}.frag").read_text()
+            # Force the full expression for the reference, keeping the same
+            # unrounded exposure and trilinear table for both draws.
+            reference=code.replace("if(span<=.0339 && abs(fine)<=.027){","if(false){")
+            verify(reference!=code,"Missing low-contrast band in the UHD shader")
+            pair=[program(fragment,vertex=vertex) for fragment in (reference,code)]
+            inputs={"tex":source,"grade_table":table}
+            params=dict(auto_filter=.2,lab_residual=.81 if profile==1 else .76)
+        timings=[[],[]]
+        for i,key in enumerate(keys):
+            draw(pattern,{},1920,1080,{"position":float(i*11)},target=source_fbo,read=False)
+            if profile:
+                draw(writer,{"scene_key":key},4096,64,dict(use_scene=1,night=float(profile==3)),target=atlas,read=False)
+            frames=[]
+            for shader in pair:
+                draw(shader,inputs,1920,1080,params,target=stage_fbo,read=False)
+                draw(present,{"tex":stage},3840,2160,target=screen,read=False)
+                buf=(C.c_ubyte*(3840*2160*4))()
+                read_pixels(0,0,3840,2160,0x1908,0x1401,buf)
+                verify(get_error()==0,"UHD pixel read failed")
+                frames.append(bytes(buf))
+            left,right=frames
+            verify(len(set(left[:1024]))>10,"UHD result is blank")
+            # Avoid allocating a Python integer list for a full UHD screen.
+            error=changed=0
+            if left!=right:
+                for off in range(0,len(left),4096):
+                    a,b=left[off:off+4096],right[off:off+4096]
+                    if a!=b:
+                        diff=[abs(p-q) for p,q in zip(a,b)]
+                        changed+=sum(d!=0 for d in diff)
+                        error=max(error,max(diff))
+            print(f"UHD 3840x2160 profile={profile} motion={i} changedChannels={changed} maxError={error}")
+            verify(error<=1 and changed<3840*2160*3//1000,"UHD finish diverged from full expression")
+            del frames,left,right,buf
+            # Warm programs, alternate the order, and exclude CPU pixel copies.
+            # This is a software-renderer comparison, never a TV FPS estimate.
+            finish()
+            for idx in (i,1-i,1-i,i):
+                start=time.process_time_ns()
+                draw(pair[idx],inputs,1920,1080,params,target=stage_fbo,read=False)
+                draw(present,{"tex":stage},3840,2160,target=screen,read=False)
+                finish()
+                timings[idx].append(time.process_time_ns()-start)
+        a,b=(statistics.median(times)/1e6 for times in timings)
+        print(f"UHD software CPU profile={profile} reference={a:.3f} ms candidate={b:.3f} ms")
+
+
+verify_uhd_profiles()
+
+
 def verify_display_limit_profiles():
     # Drive the production flow and reconstruction shaders with a translated
     # pattern. Both the original and the HD intermediate use a 1080p output grid.

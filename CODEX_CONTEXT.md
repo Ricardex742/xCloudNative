@@ -11,6 +11,9 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 - Na saída automática 2160p, a grade de origem 1080p pode usar uma tabela de correções RGB de 64³ em RGBA16F. Ela só vale para os perfis de cinema e HDR com controles de cor neutros e ambos os níveis a 100%. A exposição vem do medidor atual. O laboratório, os limites de bordas e a proteção de texto continuam por pixel. O caminho analítico atende os demais casos e falhas de suporte. O Leve tem uma variante de força máxima para GPUs Mali-G. Os outros renderizadores mantêm o programa de precisão completa.
 - Quando o driver fornece temporização de GPU, `TV_SCALE` identifica o passe de saída e `GRADE_TABLE` identifica a atualização da tabela. Para confirmar desempenho em 4K, verificar a resolução efetivamente mantida e a cadência de submissão em aparelho físico, separando as janelas após redução automática.
 
+- Na variante RCAS de força máxima, valores de suporte nulo, transições protegidas e contraste extremo podem dispensar o cálculo do lóbulo. No caminho com tabela de cor, o acabamento reaproveita a luminância dos vizinhos para preservar texto e simplifica regiões de baixo contraste sem alterar a limpeza de crominância.
+- `verify_uhd_profiles` compara a saída 3840×2160 de ambos os caminhos com a expressão completa usando padrões sintéticos. O tempo no renderizador por software não mede a GPU da TV. A validação física continua pendente.
+
 ## Mira por movimento e controles genéricos
 
 - Em Controles › Giroscópio, a ativação (desligado, LT, LB ou sempre) é independente do método. Em TVs o automático prioriza o controle do jogador 1. Em celulares a fonte inicial é o aparelho. Preservar a fonte já salva.

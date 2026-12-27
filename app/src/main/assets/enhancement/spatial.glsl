@@ -122,6 +122,20 @@ varying mediump vec2 film_params;
 uniform sampler2D scene_key;
 uniform bool use_scene;
 #endif
+#ifdef TV_TABLE_READ
+uniform mediump sampler2D grade_table;
+vec3 lookupSdr(vec3 rgb,float hud){
+ rgb=clamp(rgb,0.,1.);
+ // Interpolate adjacent blue slices. Coordinates stay in the red/green
+ // texel centers of one slice, including at a fully saturated endpoint.
+ highp vec3 grid=rgb*63.;
+ highp vec2 uv=(grid.rg+vec2(.5+floor(grid.b)*64.,.5))*vec2(1./4096.,1./64.);
+ vec3 a=texture2D(grade_table,uv).rgb;
+ vec3 b=texture2D(grade_table,uv+vec2(1./64.,0.)).rgb;
+ vec3 offset=mix(a,b,fract(grid.b));
+ return rgb+offset*(1.-hud);
+}
+#endif
 // The image presets share one cross for sharpening, weak block boundaries,
 // colored specks and diagonal cleanup. The center cannot vote for its own
 // detail. Use one signed luma correction so H.264 chroma stays unsharpened.
@@ -136,24 +150,47 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float stepHeight=max(across,3.*min(dx,dy)-across);
  float rim=max(0.,3.1875*abs(fine)-stepHeight);
  float opposed=span-across;
- // Gate one-sided steps and narrow strokes separately. Opposite taps
- // cancel on a stroke, which can carry detail below the codec step floor.
- // Keep both ramps in multiply-add form for the packed TV path.
- float support=clamp(max(18.*span-1.03,27.5*span-27.5*across-.94),0.,1.);
- float gain=(2.03+lab_residual)*support-.52;
- // Protect isolated highlights without promoting small bright codec errors.
- gain=max(gain,min(10.*abs(fine)-1.21,0.));
- // Reserve less than half a code on a clean step, with a wider
- // envelope for supported texture and a ceiling on hard transitions.
- vec2 limits=vec2(.138,.245/255.)+vec2(-.23,1.40)*vec2(span,rim);
- float limit=min(limits.y,max(2./255.,limits.x));
- float shift=sharpness*clamp(gain*fine,-limit,limit);
+ float shift;
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
  float clean=clamp(1.58-12.*span-25.*opposed,0.,1.);
- vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
- float aa=.4*aaGate.x*aaGate.y;
- shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
  #endif
+ #ifdef TV_TABLE_READ
+ // In this band both support ramps are zero, the rim is the tighter
+ // limit, and the cleanup gate is always stronger than the AA gate.
+ // The center is close to the tap mean, so no thin HUD stroke can fire.
+ float hud=0.;
+ if(span<=.0339 && abs(fine)<=.027){
+  float bound=.245/255.+1.40*rim;
+  shift=clamp(-.52*fine,-bound,bound);
+  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
+  shift-=auto_filter*fine*clean;
+  #endif
+ }else
+ #endif
+ {
+  #ifdef TV_TABLE_READ
+  // Reuse the original luma cross, including subpixel edges.
+  float thin=max(abs(l+r-2.*y)-abs(l-r),abs(t+b-2.*y)-abs(t-b));
+  hud=clamp(3.5*thin-1.12,0.,1.);
+  #endif
+  // Gate one-sided steps and narrow strokes separately. Opposite taps
+  // cancel on a stroke, which can carry detail below the codec step floor.
+  // Keep both ramps in multiply-add form for the packed TV path.
+  float support=clamp(max(18.*span-1.03,27.5*span-27.5*across-.94),0.,1.);
+  float gain=(2.03+lab_residual)*support-.52;
+  // Protect isolated highlights without promoting small bright codec errors.
+  gain=max(gain,min(10.*abs(fine)-1.21,0.));
+  // Reserve less than half a code on a clean step, with a wider
+  // envelope for supported texture and a ceiling on hard transitions.
+  vec2 limits=vec2(.138,.245/255.)+vec2(-.23,1.40)*vec2(span,rim);
+  float limit=min(limits.y,max(2./255.,limits.x));
+  shift=sharpness*clamp(gain*fine,-limit,limit);
+  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
+  vec2 aaGate=clamp(vec2(12.5,-6.)*vec2(min(dx,dy),span)+vec2(-.375,1.92),0.,1.);
+  float aa=.4*aaGate.x*aaGate.y;
+  shift-=auto_filter*clamp(fine,-.027,.027)*max(clean,aa);
+  #endif
+ }
  // Dampen small 4:2:0 fringes independently of luma. A saturated stroke
  // exceeds this range and must not be blended with the background.
  vec3 fringe=(c-.25*((w+e)+(n+s)))-fine;
@@ -163,11 +200,14 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)
  chroma=max(chroma,auto_filter*.65*clean);
  #endif
- return c+shift-fringe*(quiet*chroma);
+ vec3 adjusted=c+shift-fringe*(quiet*chroma);
+ #ifdef TV_TABLE_READ
+ // Keep both bilinear lookups outside non-uniform branches.
+ return lookupSdr(adjusted,hud);
+ #else
+ return adjusted;
+ #endif
 }
-#ifdef TV_TABLE_READ
-uniform mediump sampler2D grade_table;
-#endif
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
  float y=lum(rgb);
@@ -186,16 +226,6 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float thin=max(abs(l+r-2.*mid)-abs(l-r),abs(u+d-2.*mid)-abs(u-d));
  float hud=clamp(3.5*thin-1.12,0.,1.);
  #endif
- #ifdef TV_TABLE_READ
- // Interpolate adjacent blue slices. Coordinates stay in the red/green
- // texel centers of one slice, including at a fully saturated endpoint.
- highp vec3 grid=rgb*63.;
- highp vec2 uv=(grid.rg+vec2(.5+floor(grid.b)*64.,.5))*vec2(1./4096.,1./64.);
- vec3 a=texture2D(grade_table,uv).rgb;
- vec3 b=texture2D(grade_table,uv+vec2(1./64.,0.)).rgb;
- vec3 offset=mix(a,b,fract(grid.b));
- return rgb+offset*(1.-hud);
- #else
  float envelope=y-y*y;
  #ifdef TV_VERTEX_SCENE
  // A rotated grid uses the same full-precision exposure as the axis-aligned
@@ -332,7 +362,6 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  vec2 roomGain=(vec2(pivot.b,1.-pivot.r)-reserve)/max(vec2(y-low,high-y),vec2(.0001));
  float gain=min(boost,min(roomGain.x,roomGain.y));
  return rgb+(pivot-rgb+(rgb-y)*max(0.,gain))*(tone_amount*(1.-hud));
- #endif
 }
 #endif
 #ifdef TV_NATIVE
@@ -401,7 +430,7 @@ void main(){
  result=autoFinish(result,c,west,east,north,south);
  #endif
  #endif
- #if SDR_TONE
+ #if SDR_TONE && !defined(TV_TABLE_READ)
  result=gradeSdr(result,c,west,east,north,south);
  #endif
  #elif defined(TV_SINGLE_SAMPLE)

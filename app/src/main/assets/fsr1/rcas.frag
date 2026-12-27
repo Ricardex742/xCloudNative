@@ -133,36 +133,47 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float y=labY(center),span=highTap-lowTap;
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
-  // Suppress isolated errors, keep thin strokes and bound high-contrast halos.
-  float supported=clamp(35.*span-.69,0.,1.);
-  // Moderate 4:2:0 steps can already ring at maximum sharpness.
-  // Bound only new extrema; supported contrast inside the range stays live.
   float hard=clamp(29.*range-2.72,0.,1.);
-  // Same luma RCAS negative lobe as the full adaptive path, algebraically
-  // expressed as a gain on the center residual already evaluated above.
-  // Both y and the tap mean lie inside the same range.
-  float noise=1.-.5*abs(dy)/max(range,.0001);
-  float room=min(min(y,lowTap)/max(highTap,.0001),
-                     (1.-max(y,highTap))/max(1.-lowTap,.0001));
-  float k=min(.75,room)*rcas_strength*noise;
-  // Interpolate the two gains before limiting the common luma residual.
-  // Protect strong isolated strokes from the negative gain on quiet areas.
-  float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
-  // In the unsupported band the manual term damps codec specks. Bound
-  // its negative gain for partial RCAS settings and large manual weights.
-  float gain=mix(extra,manual*(4.8*supported-2.15),manual_weight);
-  // Limit shifts inside high-contrast ramps too. Clipping only the
-  // extrema still distorts intermediate coverage on a moving edge.
-  gain*=clamp(2.35-3.45*range,0.,1.);
   // A horizontal step contributes one tap, a diagonal can contribute two.
   // A ridge has a residual larger than those slopes can account for.
   vec2 across=abs(taps.xz-taps.yw);
   float slope=max(across.x,across.y);
   float ridge=max(0.,3.28*abs(dy)-max(slope,3.*min(across.x,across.y)-slope));
-  float margin=min(.08/255.+.68*ridge,(1.75+8.25*adaptive_amount)*(1.-hard)/255.);
-  float shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
   vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,span-slope+ridge),0.,1.);
-  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,gates.x*gates.y);
+  float seam=gates.x*gates.y;
+  float shift;
+#ifdef TV_RCAS_PEAK
+  // A fully protected seam replaces the lobe. On a hard transition the
+  // contrast ramp is zero and the unshifted center is inside its envelope.
+  // Below five luma codes, support is zero and the manual correction moves
+  // toward the tap mean. The outward limiter cannot change that correction.
+  // Keep the shared seam, chroma and cleanup operations below in all cases.
+  if (seam==1. || range>=.682 || range<=.0195) {
+    shift=range<=.0195 ? dy*((-2.15*manual)*manual_weight) : 0.;
+  } else
+#endif
+  {
+    float supported=clamp(35.*span-.69,0.,1.);
+    // Same luma RCAS negative lobe as the full adaptive path, algebraically
+    // expressed as a gain on the center residual already evaluated above.
+    // Both y and the tap mean lie inside the same range.
+    float noise=1.-.5*abs(dy)/max(range,.0001);
+    float room=min(min(y,lowTap)/max(highTap,.0001),
+                       (1.-max(y,highTap))/max(1.-lowTap,.0001));
+    float k=min(.75,room)*rcas_strength*noise;
+    // Interpolate the two gains before limiting the common luma residual.
+    // Protect strong isolated strokes from the negative gain on quiet areas.
+    float extra=(1.+lab_residual+.24*profile_amount)*k/(1.-k)*supported;
+    // In the unsupported band the manual term damps codec specks. Bound
+    // its negative gain for partial RCAS settings and large manual weights.
+    float gain=mix(extra,manual*(4.8*supported-2.15),manual_weight);
+    // Limit shifts inside high-contrast ramps too. Clipping only the
+    // extrema still distorts intermediate coverage on a moving edge.
+    gain*=clamp(2.35-3.45*range,0.,1.);
+    float margin=min(.08/255.+.68*ridge,(1.75+8.25*adaptive_amount)*(1.-hard)/255.);
+    shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
+  }
+  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,seam);
   // One weight, no divergent control flow or extra texture reads.
   float clean=clamp(1.72-13.*range-16.*(span-max(across.x,across.y)),0.,1.);
   float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
