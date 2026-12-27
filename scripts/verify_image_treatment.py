@@ -543,7 +543,14 @@ def verify_uhd_profiles():
                 verify(get_error()==0,"UHD pixel read failed")
                 frames.append(bytes(buf))
             left,right=frames
-            verify(len(set(left[:1024]))>10,"UHD result is blank")
+            # Row zero is an intentionally solid white HUD line. Sample
+            # the gradient and the dark stripes across both frame halves.
+            stride=3840*4
+            for frame in frames:
+                sample=b"".join(frame[y*stride:(y+1)*stride:4] for y in (48,315,800,1260,2050))
+                verify(len(set(sample))>10 and max(sample)-min(sample)>80,
+                       f"UHD result is blank or lacks contrast: {profile}/{i}")
+            del frame
             # Avoid allocating a Python integer list for a full UHD screen.
             error=changed=0
             if left!=right:
