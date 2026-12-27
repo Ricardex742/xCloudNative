@@ -124,6 +124,14 @@ class TreatmentShaderSpecializationTest {
         assertFalse(generated.needsUpload())
     }
 
+    @Test fun lightPackingRequiresKnownHardwareThroughput() {
+        assertTrue(TreatmentShaderDrawer.supportsPackedLight("Mali-G52 MC1"))
+        assertTrue(TreatmentShaderDrawer.supportsPackedLight("Mali-G57"))
+        assertFalse(TreatmentShaderDrawer.supportsPackedLight("llvmpipe"))
+        assertFalse(TreatmentShaderDrawer.supportsPackedLight("ANGLE (Google, Vulkan SwiftShader Device)"))
+        assertFalse(TreatmentShaderDrawer.supportsPackedLight(null))
+    }
+
     @Test fun uhdTableRequiresFullStrengthAndUnmodifiedColors() {
         for (tone in 1..3) {
             fun preset(intensity:Int=100, detail:Boolean=false, mode:Int=0) =

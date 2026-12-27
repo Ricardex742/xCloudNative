@@ -41,6 +41,16 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   private String labSource;
   private final boolean television;
   private boolean economyFinish,uhd;
+  private Boolean packedLight;
+  // G-series Mali can issue paired half-float arithmetic. A GLES precision
+  // declaration alone says nothing about throughput on other renderers.
+  static boolean supportsPackedLight(String renderer) {
+    return renderer!=null && renderer.startsWith("Mali-G");
+  }
+  private boolean packedLight() {
+    if(packedLight==null) packedLight=supportsPackedLight(GLES20.glGetString(GLES20.GL_RENDERER));
+    return packedLight;
+  }
   void setUhdSource(boolean enabled) { uhd=enabled; }
   private TvGradeTable table;
   private boolean readTable,tableRejected;
@@ -335,7 +345,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
         values.saturation,values.brightness,values.contrast);
     if(mask==0 && values.finish && !values.dither && values.sharpeningMode==1) desired|=LIGHT_RCAS;
     if(nativeGrid) {
-      if(uhd) desired=lightMask(desired,values.sharpness,values.simpleSharpness,values.saturation,values.brightness,values.contrast);
+      if(uhd && (desired&LIGHT_RCAS)!=0 && packedLight())
+        desired=lightMask(desired,values.sharpness,values.simpleSharpness,values.saturation,values.brightness,values.contrast);
       desired=sliderMask(desired,values.saturation,values.brightness,values.contrast);
       desired=cleanupMask(tvMask(desired),values.automatic);
       if ((desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0 && TvNativeShader.axisAligned(matrix)) desired|=AXIS_PEAK;
