@@ -43,6 +43,11 @@ class FsrCopyShaderTest {
             if (stage=="rcas") {
                 File(directory,"fsr1-tv-${kind.name.lowercase()}.frag").writeText(TvNativeShader.fragment(source))
                 File(directory,"fsr1-paused-${kind.name.lowercase()}.frag").writeText(Fsr1Drawer.pausedRcasShader(source))
+                if (kind==Fsr1Drawer.Input.OES) {
+                    File(directory,"fsr1-grid.vert").writeText(Fsr1Drawer.gridVertex())
+                    File(directory,"fsr1-grid-oes.frag").writeText(Fsr1Drawer.gridRcasShader(source,false))
+                    File(directory,"fsr1-grid-paused-oes.frag").writeText(Fsr1Drawer.gridRcasShader(source,true))
+                }
                 val peak=Fsr1Drawer.peakRcasShader(source)
                 File(directory,"fsr1-peak-${kind.name.lowercase()}.frag").writeText(peak)
                 val compact=Fsr1Drawer.tvRcasShader(source)

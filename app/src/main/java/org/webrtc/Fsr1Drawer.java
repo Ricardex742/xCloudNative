@@ -311,6 +311,33 @@ public final class Fsr1Drawer implements FsrUpscaler {
   static String pausedRcasShader(String source) {
     return "#define TV_RCAS_NO_CLEANUP 1\n"+peakRcasShader(source);
   }
+  // The OES sampler clamps to the full texture. For a crop, clamping has
+  // to happen in source pixel space instead, before applying the matrix.
+  static boolean fullDecoderGrid(float[] m) {
+    return TvNativeShader.axisAligned(m) &&
+        ((m[0]==1f && m[12]==0f) || (m[0]==-1f && m[12]==1f)) &&
+        ((m[5]==1f && m[13]==0f) || (m[5]==-1f && m[13]==1f));
+  }
+
+  // At full HD all five coordinates are affine. Evaluate the decoder
+  // transform at the four corners and interpolate at full precision.
+  static String gridVertex() {
+    return """
+        attribute highp vec2 in_pos;
+        uniform highp vec2 source_origin, source_step_x, source_step_y;
+        varying highp vec2 center_uv;
+        varying highp vec4 cross_uv;
+        void main() {
+          gl_Position=vec4(in_pos,0.,1.);
+          vec2 step_uv=vec2(source_step_x.x,source_step_y.y);
+          center_uv=source_origin+((in_pos+1.)*vec2(960.,540.)-.5)*step_uv;
+          cross_uv=center_uv.xyxy+vec4(-step_uv,step_uv);
+        }
+        """;
+  }
+  static String gridRcasShader(String source, boolean paused) {
+    return "#define TV_RCAS_GRID 1\n"+(paused?pausedRcasShader(source):peakRcasShader(source));
+  }
   static String peakRcasShader(String source) {
     return "#define TV_RCAS_PEAK 1\n"+tvRcasShader(source);
   }
@@ -372,7 +399,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
   }
 
-  private enum Finish { STANDARD, LUMA, TV, TV_PEAK, TV_PAUSED }
+  private enum Finish { STANDARD, LUMA, TV, TV_PEAK, TV_GRID, TV_GRID_PAUSED, TV_PAUSED }
   private static final class Pass {
     final GlShader shader;
     final int position;
@@ -380,26 +407,28 @@ public final class Fsr1Drawer implements FsrUpscaler {
     final Uniform labResidual,automaticFilter,sourceOrigin,sourceX,sourceY,finishingMode,adaptiveAmount,simpleAmount,profileAmount,manualWeight,dither;
     Pass(Sources source,boolean rcas) { this(source,rcas,null); }
     Pass(Sources source,boolean rcas,Input direct) { this(source,rcas,direct,Finish.STANDARD); }
-    final boolean peak;
+    final boolean peak,grid;
     Pass(Sources source,boolean rcas,Input direct,Finish finish) { this(source,rcas,direct,finish,false); }
     Pass(Sources source,boolean rcas,Input direct,Finish finish,boolean flipRows) {
-      boolean paused=finish==Finish.TV_PAUSED;
-      peak=paused || finish==Finish.TV_PEAK;
+      boolean paused=finish==Finish.TV_PAUSED || finish==Finish.TV_GRID_PAUSED;
+      grid=finish==Finish.TV_GRID || finish==Finish.TV_GRID_PAUSED;
+      peak=paused || grid || finish==Finish.TV_PEAK;
       boolean nativeLuma=finish!=Finish.STANDARD;
       String fragment=directShader(rcas?source.rcas:source.easu,direct);
-      if (paused) fragment=pausedRcasShader(fragment);
+      if (grid) fragment=gridRcasShader(fragment,paused);
+      else if (paused) fragment=pausedRcasShader(fragment);
       else if (peak) fragment=peakRcasShader(fragment);
       else if (nativeLuma) fragment = finish==Finish.TV ? tvRcasShader(fragment) : TvNativeShader.fragment(fragment,false);
       if (rcas && direct==null) fragment=windowRcasShader(fragment,flipRows);
-      GlShader s=ImageShaderPreparation.compile(source.vertex,fragment);
+      GlShader s=ImageShaderPreparation.compile(grid?gridVertex():source.vertex,fragment);
       try {
         position=s.getAttribLocation("in_pos");
         texture=new Uniform(s,"source_tex");
         input=peak?null:new Uniform(s,"input_size");
         output=rcas?null:new Uniform(s,"output_size");
         origin=peak?null:new Uniform(s,"viewport_origin");
-        manualWeight=nativeLuma && !paused?new Uniform(s,"manual_weight"):null;
-        simpleAmount=rcas && !paused?new Uniform(s,"simple_sharpness"):null;
+        manualWeight=nativeLuma && !peak?new Uniform(s,"manual_weight"):null;
+        simpleAmount=rcas && !peak?new Uniform(s,"simple_sharpness"):null;
         if (peak) {
           strength=saturation=brightness=contrast=finishingMode=profileAmount=adaptiveAmount=dither=null;
         } else {
@@ -441,7 +470,9 @@ public final class Fsr1Drawer implements FsrUpscaler {
     private final float[] transform=new float[6];
     private final Pass[] directEasu=new Pass[2],directRcas=new Pass[2],nativeLumaRcas=new Pass[2];
     private final boolean television;
-    // One extra program per direct input. Failure must leave adjustable RCAS available.
+    // An unsupported vertex path falls back to the pixel-space cross.
+    private final Pass[] gridRcas=new Pass[2];
+    private boolean gridRejected;
     private final Pass[] peakRcas=new Pass[2],pausedRcas=new Pass[2];
     private boolean pausedRejected;
     private boolean nativeRejected,peakRejected;
@@ -586,7 +617,8 @@ public final class Fsr1Drawer implements FsrUpscaler {
       Pass pass=rcasPass(kind,p,x,y,m,strength,saturation);
       startDirect(pass,kind,texture,m,p,x,y);setRcas(pass,x,y,strength,saturation);
       GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GlUtil.checkNoGLES2Error("FSR direct RCAS");
-      if (television) directFinish=pass.peak ? " | RCAS_TV_CROSS_PEAK" :
+      if (television) directFinish=pass.grid ? " | RCAS_TV_CROSS_PEAK_GRID" :
+          pass.peak ? " | RCAS_TV_CROSS_PEAK" :
           pass.manualWeight!=null ? " | RCAS_TV_CROSS" :
           nativeRejected ? " | RCAS_TV_FALLBACK" : " | RCAS_DIRECT";
     }
@@ -600,6 +632,15 @@ public final class Fsr1Drawer implements FsrUpscaler {
             strength==1f && saturation==1f && brightness==0f && contrast==0f && !dither && TvNativeShader.axisAligned(m)) {
           // No extra taps, no second pass. Keep separate program state so
           // leaving economy immediately restores the requested cleanup.
+          if (kind==Input.OES && !gridRejected && fullDecoderGrid(m)) {
+            int slot=automatic==0f?0:1;
+            if (gridRcas[slot]!=null) return gridRcas[slot];
+            try {
+              return gridRcas[slot]=new Pass(sources(context),true,kind,slot==0?Finish.TV_GRID_PAUSED:Finish.TV_GRID);
+            } catch (RuntimeException unsupported) {
+              gridRejected=true;
+            }
+          }
           if (automatic == 0f && !pausedRejected) {
             if (pausedRcas[index]!=null) return pausedRcas[index];
             try {
@@ -628,10 +669,10 @@ public final class Fsr1Drawer implements FsrUpscaler {
       pass.labResidual.set(labResidual);
       if (pass.automaticFilter==null) return;
       pass.automaticFilter.set(automatic);
+      if (pass.peak) return;
       if(pass.manualWeight!=null) pass.manualWeight.set(manualWeight(adaptiveAmount,simpleAmount,profileAmount));
       else pass.finishingMode.set(finishingMode);
       pass.simpleAmount.set(simpleAmount);
-      if (pass.peak) return;
       pass.origin.set(x,y);
       pass.strength.set(strength);
       pass.saturation.set(saturation);
@@ -643,7 +684,7 @@ public final class Fsr1Drawer implements FsrUpscaler {
     }
     @Override public void discardDirect() {
       RuntimeException failure=null;
-      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas,peakRcas,pausedRcas}) for(int i=0;i<cache.length;i++) {
+      for(Pass[] cache:new Pass[][]{directEasu,directRcas,nativeLumaRcas,peakRcas,pausedRcas,gridRcas}) for(int i=0;i<cache.length;i++) {
         Pass pass=cache[i];cache[i]=null;
         try { if(pass!=null) pass.shader.release(); } catch(RuntimeException error) { if(failure==null) failure=error; }
       }

@@ -524,7 +524,7 @@ def verify_uhd_profiles():
             code=(folder/f"lookup-rgb-{profile}.frag").read_text()
             # Force the full expression for the reference, keeping the same
             # unrounded exposure and trilinear table for both draws.
-            reference=code.replace("if(span<=.0339 && abs(fine)<=.027){","if(false){")
+            reference=code.replace("if(span<=.0565 && opposed<=.0339 && abs(fine)<=.027){","if(false){")
             verify(reference!=code,"Missing low-contrast band in the UHD shader")
             pair=[program(fragment,vertex=vertex) for fragment in (reference,code)]
             inputs={"tex":source,"grade_table":table}

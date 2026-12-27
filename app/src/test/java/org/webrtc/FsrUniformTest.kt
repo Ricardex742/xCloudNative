@@ -71,11 +71,12 @@ class FsrUniformTest {
         fsr.setAutomaticFilter(20)
         val first = draw(fsr, oes = true)
         val peak = RecordingGl.currentProgram
-        assertEquals(setOf("source_tex","source_origin","source_step_x","source_step_y","auto_filter","lab_residual","manual_weight","simple_sharpness"),first)
-        assertTrue(fsr.diagnostics().contains("RCAS_TV_CROSS_PEAK"))
+        assertEquals(setOf("source_tex","source_origin","source_step_x","source_step_y","auto_filter","lab_residual"),first)
+        assertTrue(fsr.diagnostics().contains("RCAS_TV_CROSS_PEAK_GRID"))
         fsr.setAutomaticFilter(0)
         assertEquals(setOf("source_tex","source_origin","source_step_x","source_step_y","lab_residual"),draw(fsr,oes=true))
         val paused = RecordingGl.currentProgram
+        assertTrue(fsr.diagnostics().contains("RCAS_TV_CROSS_PEAK_GRID"))
         assertNotEquals(peak,paused)
         fsr.setLabResidual(12)
         assertEquals(setOf("lab_residual"),draw(fsr,oes=true))
@@ -93,8 +94,26 @@ class FsrUniformTest {
             draw(fsr,oes=true)
             assertEquals(expected,peak == RecordingGl.currentProgram)
         }
+        for (x in listOf(1f,-1f)) for (y in listOf(1f,-1f)) {
+            matrix[0]=x
+            matrix[12]=(1f-x)/2
+            matrix[5]=y
+            matrix[13]=(1f-y)/2
+            checkPeak(true)
+        }
+        matrix[0]=1f
+        matrix[12]=0f
         matrix[5] = -.9f
         matrix[13] = .95f
+        checkPeak(false)
+        assertTrue(fsr.diagnostics().contains("RCAS_TV_CROSS_PEAK |"))
+        val cropped = RecordingGl.currentProgram
+        matrix[5]=1f
+        matrix[13]=0f
+        matrix[12]=.001f
+        checkPeak(false)
+        assertEquals(cropped, RecordingGl.currentProgram)
+        matrix[12]=0f
         checkPeak(true)
         matrix[1] = .1f
         checkPeak(false)

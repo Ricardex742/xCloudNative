@@ -155,11 +155,14 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float clean=clamp(1.58-12.*span-25.*opposed,0.,1.);
  #endif
  #ifdef TV_TABLE_READ
- // In this band both support ramps are zero, the rim is the tighter
- // limit, and the cleanup gate is always stronger than the AA gate.
- // The center is close to the tap mean, so no thin HUD stroke can fire.
+ // Bound the opposed component separately. A smooth slope may have
+ // a wider span and still have zero support on both ramps. The rim
+ // bound is at most .1215 here, below the other limit (.1248).
+ // AA <= max(0,5*across-.15), since the weaker gradient is
+ // at most across. Here 17*span+20*opposed < 1.73. Therefore
+ // cleanup dominates AA, even on a slope shared by both axes.
  float hud=0.;
- if(span<=.0339 && abs(fine)<=.027){
+ if(span<=.0565 && opposed<=.0339 && abs(fine)<=.027){
   float bound=.245/255.+1.40*rim;
   shift=clamp(-.52*fine,-bound,bound);
   #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)

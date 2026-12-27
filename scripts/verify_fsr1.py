@@ -392,7 +392,9 @@ for kind in ("rgb","oes"):
         assert uniform_location(paused_programs[kind],name.encode())<0
     assert uniform_location(paused_programs[kind],b"lab_residual")>=0
     peak_programs[kind]=program((generated/f"fsr1-peak-{kind}.frag").read_text())
-    for name in ("lab_residual","auto_filter","manual_weight","simple_sharpness","source_tex","source_origin","source_step_x","source_step_y"):
+    for name in ("manual_weight","simple_sharpness"):
+        assert uniform_location(peak_programs[kind],name.encode())<0
+    for name in ("lab_residual","auto_filter","source_tex","source_origin","source_step_x","source_step_y"):
         assert uniform_location(peak_programs[kind],name.encode())>=0,(kind,name)
     for uniform in ("source_tex input_size viewport_origin rcas_strength saturation brightness contrast_adjust "
                     "lab_residual auto_filter profile_amount manual_weight adaptive_amount simple_sharpness finish_dither "
@@ -758,6 +760,27 @@ for shader in (compact_programs["rgb"][0],direct_programs["rgb"]["rcas"]):
                             strength=1.,adaptive=True,simple_sharpness=1.))
     assert len(set(results[0][::4]))>1 and results[0]==results[1], "TV RCAS sample centers moved"
     checks+=1
+# Full-frame decoder transforms may use the vertex cross. Probe all borders
+# after both flips with the same OES image as the full pixel-space formula.
+grid=program((generated/"fsr1-grid-oes.frag").read_text(),(generated/"fsr1-grid.vert").read_text())
+paused_grid=program((generated/"fsr1-grid-paused-oes.frag").read_text(),(generated/"fsr1-grid.vert").read_text())
+assert uniform_location(paused_grid,b"auto_filter")<0
+assert uniform_location(paused_grid,b"lab_residual")>=0
+external,grid_image=external_texture(graded)
+for flip_x in (False,True):
+    for flip_y in (False,True):
+        matrix=list(identity)
+        matrix[0],matrix[12]=(-1.,1.) if flip_x else (1.,0.)
+        matrix[5],matrix[13]=(-1.,1.) if flip_y else (1.,0.)
+        for auto,residual in ((.2,.72),(.5,.12),(0.,0.),(0.,.72)):
+            values=[draw(shader,external,1920,1080,1920,1080,strength=1.,adaptive=True,
+                         adaptive_amount=1.,simple_sharpness=1.,profile_amount=1.,auto_filter=auto,
+                         lab_residual=residual,source_matrix=matrix,source_target=0x8D65,sample_points=probes)
+                    for shader in (compact_programs["oes"][0],grid if auto else paused_grid)]
+            assert len(set(values[0][::4]))>1 and values[0]==values[1], (flip_x,flip_y,auto,residual)
+            checks+=1
+delete_textures(1,C.byref(external))
+assert destroy_image(display,grid_image)
 # Automatic TV presentation uses the Android copy shader after a single
 # source-size finish. A non-symmetric pattern catches a second Y flip,
 # a half-texel offset, point sampling and reduced precision near the edges.

@@ -17,13 +17,12 @@ uniform vec2 source_step_y;
 uniform float lab_residual;
 #ifdef TV_RCAS_PEAK
 const vec2 input_size=vec2(1920.,1080.);
-// Full strength, neutral controls, no dither. With no cleanup, the
-// full-strength mix is 1/(1+1) * (1-.48). Inline restoration stays live.
-#ifdef TV_RCAS_NO_CLEANUP
+// Both sharpeners and profile contrast are at 100%. Cleanup and the
+// inline laboratory remain independent of the fixed 1/(1+1) * (1-.48) mix.
 const float manual_weight=.26,simple_sharpness=1.;
-#else
-uniform float manual_weight;
-uniform float simple_sharpness;
+#ifdef TV_RCAS_GRID
+varying highp vec2 center_uv;
+varying highp vec4 cross_uv;
 #endif
 const float adaptive_amount=1.,profile_amount=1.,rcas_strength=1.;
 const vec2 viewport_origin=vec2(0.);
@@ -143,14 +142,11 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float seam=gates.x*gates.y;
   float shift;
 #ifdef TV_RCAS_PEAK
-  // A fully protected seam replaces the lobe. On a hard transition the
-  // contrast ramp is zero and the unshifted center is inside its envelope.
-  // Below five luma codes, support is zero and the manual correction moves
-  // toward the tap mean. The outward limiter cannot change that correction.
-  // Keep the shared seam, chroma and cleanup operations below in all cases.
-  if (seam==1. || range>=.682 || range<=.0195) {
-    shift=range<=.0195 ? dy*((-2.15*manual)*manual_weight) : 0.;
-  } else
+  // Below five luma codes the lobe vanishes. The fixed inward gain
+  // (-2.15 * .26) stays inside the envelope. Fully protected seams
+  // replace the shift below regardless of the initial value.
+  shift=-.559*dy;
+  if (range>.0195 && seam<1.)
 #endif
   {
     float supported=clamp(35.*span-.69,0.,1.);
@@ -196,11 +192,20 @@ void main() {
     // Active luma RCAS, 1:1 full viewport. Only neighbors can cross the image boundary.
     // Direct decoder and RGBA8 TV sources are already normalized.
     #ifdef TV_RCAS
+    #ifdef TV_RCAS_GRID
+    vec3 e=texture2D(source_tex,center_uv).rgb;
+    vec3 d=texture2D(source_tex,vec2(cross_uv.x,center_uv.y)).rgb;
+    vec3 f=texture2D(source_tex,vec2(cross_uv.z,center_uv.y)).rgb;
+    vec3 b=texture2D(source_tex,vec2(center_uv.x,cross_uv.y)).rgb;
+    vec3 h=texture2D(source_tex,vec2(center_uv.x,cross_uv.w)).rgb;
+    #else
     vec3 e=sampleInput(p),b,d,f,h;
+    tvCross(p,e,d,f,b,h);
+    #endif
     #else
     vec3 e=clamp(sampleInput(p),0.,1.),b,d,f,h;
-    #endif
     tvCross(p,e,d,f,b,h);
+    #endif
     #ifdef TV_RCAS
     #ifdef TV_RCAS_NO_CLEANUP
     vec3 color=tvFinish(e,d,f,h,b,simple_sharpness,0.);
