@@ -131,7 +131,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // on a real stroke. Only outward residuals need a wider sharpening limit.
  float stepHeight=max(across,3.*min(dx,dy)-across);
  // Reserve some slope for H.264 ringing before widening the envelope.
- float rim=max(0.,3.42*abs(fine)-stepHeight);
+ float rim=max(0.,3.375*abs(fine)-stepHeight);
  vec2 edge=vec2(span,span-across);
  vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,edge.y+rim),0.,1.);
  float seam=min(gates.x,gates.y);
