@@ -532,7 +532,7 @@ def verify_uhd_profiles():
             code=(folder/f"lookup-rgb-{profile}.frag").read_text()
             # Force the full expression for the reference, keeping the same
             # unrounded exposure and trilinear table for both draws.
-            reference=code.replace("if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.0565,.0339,.027)))){","if(false){")
+            reference=code.replace("if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.057,.034,.027)))){","if(false){")
             verify(reference!=code,"Missing low-contrast band in the UHD shader")
             pair=[program(fragment,vertex=vertex) for fragment in (reference,code)]
             inputs={"tex":source,"grade_table":table}
@@ -617,6 +617,16 @@ def verify_grade_volume():
         for x in range(256):
             pixels.extend([x,x,x,255] if y==0 else [(x+11*y)%256,4*y,x,255])
     image=texture(pixels,256,64)
+    # Isolated residuals and two-sided gradients straddle the bounds
+    # of the shortcut, including the cleanup clamp, in both directions.
+    spikes=[]
+    for y in range(64):
+        for x in range(256):
+            delta=(x//4-32) if x%4==2 and y%4==2 else 0
+            if y>=32:
+                delta=(x//4-32) * (x%4-2) if x%4 in (1,3) else 0
+            spikes.extend([106+delta,140+delta,126+delta,255])
+    steps=texture(spikes,256,64)
     result=framebuffer(texture(None,256,64))
     for profile in (1,2,3):
         writer=create_program()
@@ -631,7 +641,11 @@ def verify_grade_volume():
         vertex=(folder/f"volume-{profile}.vert").read_text()
         if b"GL_OES_EGL_image_external_essl3" in get_string(0x1F03).split():
             program((folder/f"volume-oes-{profile}.frag").read_text(),vertex=vertex)
-        volume_read=program((folder/f"volume-rgb-{profile}.frag").read_text(),vertex=vertex)
+        code=(folder/f"volume-rgb-{profile}.frag").read_text()
+        volume_read=program(code,vertex=vertex)
+        full=code.replace("if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.057,.034,.027)))){","if(false){")
+        verify(full!=code,"Missing volume low-contrast band")
+        full_read=program(full,vertex=vertex)
         atlas_write=program((folder/f"table-{profile}.frag").read_text(),vertex=(folder/f"table-{profile}.vert").read_text())
         atlas_read=program((folder/f"lookup-rgb-{profile}.frag").read_text(),vertex=(folder/f"axis-{profile}.vert").read_text())
         for key in keys:
@@ -655,6 +669,11 @@ def verify_grade_volume():
                 errors=[abs(a-b) for a,b in zip(reference,candidate)]
                 verify(max(candidate[::4])-min(candidate[::4])>220 and max(errors)<=1,
                        f"3D grade differs from the atlas: {profile} / {max(errors)}")
+                inputs={"tex":steps,"grade_table":(target,volume.value)}
+                expected=draw(full_read,inputs,256,64,params,target=result)
+                actual=draw(volume_read,inputs,256,64,params,target=result)
+                verify(max(expected[::4])-min(expected[::4])>30 and bytes(actual)==bytes(expected),
+                       f"UHD cleanup changed isolated steps for {profile} / {automatic}")
 
 
 verify_grade_volume()

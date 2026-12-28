@@ -815,6 +815,9 @@ for ow,oh in [(2560,1440),(3840,2160)]:
 # immutable texture across alternating frames and check the actual window
 # (framebuffer zero), including corners, against the previous 2x path.
 def check_tv_window(graded,shader,legacy):
+    triangle=program((generated/"fsr1-triangle.frag").read_text(),(generated/"fsr1-triangle.vert").read_text())
+    use_program(triangle)
+    uniform1i(uniform_location(triangle,b"tex"),0)
     window=create_surface(display,config,(integer*5)(0x3057,3840,0x3056,2160,0x3038))
     assert window and make_current(display,window,window,context)
     storage=gl("glTexStorage2D",None,uint,integer,uint,integer,integer)
@@ -852,6 +855,13 @@ def check_tv_window(graded,shader,legacy):
         reference=(C.c_ubyte*len(frame))()
         read_pixels(0,0,3840,2160,0x1908,0x1401,reference)
         assert get_error()==0 and bytes(frame)==bytes(reference), "TV window reload or stale 4K frame"
+        # No attribute pointers, matrix or interpolated coordinates in
+        # the GLES3 presenter. Poison the window to catch uncovered pixels.
+        clear_color(1.,0.,1.,1.);clear(0x4000)
+        use_program(triangle);bind_texture(0x0DE1,target)
+        draw_arrays(4,0,3)
+        read_pixels(0,0,3840,2160,0x1908,0x1401,frame)
+        assert get_error()==0 and bytes(frame)==bytes(reference), "UHD triangle changed 2x samples"
         if source is black:
             assert frame[0:4]==[0,0,0,255]
         else:

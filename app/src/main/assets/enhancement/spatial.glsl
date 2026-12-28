@@ -132,8 +132,8 @@ vec3 lookupSdr(vec3 rgb,float hud){
  rgb=clamp(rgb,0.,1.);
  highp vec3 grid=rgb*63.;
  #ifdef TV_VOLUME_READ
- // All three axes run through texel centers, including the end slices.
- vec3 offset=texture(grade_table,(grid+.5)/64.).rgb;
+ // Preserve grid rounding. Fold the texel-center bias into the scale.
+ vec3 offset=texture(grade_table,grid*(1./64.)+.5/64.).rgb;
  #else
  // Interpolate adjacent blue slices. Coordinates stay in the red/green
  // texel centers of one slice, including at a fully saturated endpoint.
@@ -165,14 +165,14 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  float clean=clamp(1.58-12.*span-25.*opposed,0.,1.);
  #endif
  #ifdef TV_TABLE_READ
- // Bound the opposed component separately. A smooth slope may have
- // a wider span and still have zero support on both ramps. The rim
- // bound is at most .1215 here, below the other limit (.1248).
+ // At these bounds the support ramps are both zero (18*.057 < 1.03
+ // and 27.5*.034 < .94). Keep this guard ahead of both ramps.
+ // The rim bound is at most .1215, below the other limit (.1248).
  // AA <= max(0,5*across-.15), since the weaker gradient is
  // at most across. Here 17*span+20*opposed < 1.73. Therefore
  // cleanup dominates AA, even on a slope shared by both axes.
  float hud=0.;
- if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.0565,.0339,.027)))){
+ if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.057,.034,.027)))){
   shift=clamp(-.52*fine,-bound,bound);
   #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
   shift-=auto_filter*fine*clean;

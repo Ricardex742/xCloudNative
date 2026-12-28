@@ -6,6 +6,7 @@ import org.webrtc.Fsr1Drawer
 import org.webrtc.GlTextureFrameBuffer
 import org.webrtc.GlUtil
 import org.webrtc.RendererCommon
+import org.webrtc.TvUhdPresenter
 
 /**
  * Dedicated full-screen video Surface. Apply the profile once on the decoded grid,
@@ -16,6 +17,8 @@ internal class TvScalePass {
     private var source: Target? = null
     private var mutableOnly = false
     private var copy: RendererCommon.GlDrawer? = null
+    private var uhd: TvUhdPresenter? = null
+    private var triangleRejected = false
     private var doubled = false
     private val identity = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
     private val target = IntArray(1)
@@ -23,6 +26,8 @@ internal class TvScalePass {
     private val windowColor = intArrayOf(GLES30.GL_COLOR)
     private var invalidate = false
     private var discardWindow = false
+    @Volatile var presentation = "idle"
+        private set
     @Volatile var storage = "idle"
         private set
     private var rejected = false
@@ -87,16 +92,37 @@ internal class TvScalePass {
             if (discardWindow) discardWindowColor()
             val exact = width == 3840 && height == 2160 && buffer.width == 1920 && buffer.height == 1080
             if (exact != doubled) {
-                copy?.release()
-                copy = null
+                releasePresenters()
                 doubled = exact
             }
-            val drawer = copy ?: Fsr1Drawer.videoCopyDrawer(exact).also { copy = it }
-            drawer.drawRgb(buffer.textureId, identity, buffer.width, buffer.height, 0, 0, width, height)
+            if (!exact || !discardWindow || !presentTriangle(buffer.textureId)) {
+                val drawer = copy ?: Fsr1Drawer.videoCopyDrawer(exact).also { copy = it }
+                drawer.drawRgb(buffer.textureId, identity, buffer.width, buffer.height, 0, 0, width, height)
+                presentation = "quad"
+            } else {
+                presentation = "triangle"
+            }
             active = true
             true
         } catch (_: RuntimeException) {
             reject()
+            false
+        }
+    }
+
+    private fun presentTriangle(texture: Int): Boolean {
+        if (triangleRejected) return false
+        return try {
+            val presenter = uhd ?: TvUhdPresenter().also { uhd = it }
+            presenter.draw(texture)
+            true
+        } catch (_: RuntimeException) {
+            // The source is still live. Retry this frame with the original
+            // quad instead of lowering the resolution or redrawing the filter.
+            triangleRejected = true
+            uhd?.release()
+            uhd = null
+            for (i in 0..7) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
             false
         }
     }
@@ -110,9 +136,16 @@ internal class TvScalePass {
 
     fun release() {
         active = false
+        presentation = "idle"
         storage = "idle"
         source?.release()
         source = null
+        releasePresenters()
+    }
+
+    private fun releasePresenters() {
+        uhd?.release()
+        uhd = null
         copy?.release()
         copy = null
     }

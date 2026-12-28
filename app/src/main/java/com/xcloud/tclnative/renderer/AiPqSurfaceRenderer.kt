@@ -1756,7 +1756,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 "native=${autoFilters.nativeSharpness}% sharpness=${aspectDrawer?.sharpness ?: 0}% " +
                 "economy=${aspectDrawer?.economyFinish == true} powerLimit=$powerLimitedFilters\n",
             "Cuts: ${treatmentCuts.joinToString()}${treatmentFailure?.let { "; $it" } ?: ""}\n",
-            if (platform.television) "TV_AUTO_OUTPUT/request=${tvAuto.active ?: "base"}; sourcePass=${aspectDrawer?.tvScale?.active}; storage=${aspectDrawer?.tvScale?.storage}; ${tvAuto.reason}\n" else "",
+            if (platform.television) "TV_AUTO_OUTPUT/request=${tvAuto.active ?: "base"}; sourcePass=${aspectDrawer?.tvScale?.active}; storage=${aspectDrawer?.tvScale?.storage}; present=${aspectDrawer?.tvScale?.presentation}; ${tvAuto.reason}\n" else "",
             if(automaticScaling) "VIDEO_AUTO_QUALITY/tier=${automaticImageQuality.output}; ceiling=${automaticImageQuality.ceiling}; ${automaticImageQuality.decision}\n" else "",
             aspectDrawer?.treatmentDiagnostics() ?: "Treatment: off","\n",
             if(fsrMode==FsrMode.FSR1) "FSR detail requested=${reconstructionSettings.quality}; applied level=$fsrDetailLevel; ${reconstructionController.decision}\n" else "",

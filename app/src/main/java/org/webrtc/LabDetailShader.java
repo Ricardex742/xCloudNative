@@ -34,17 +34,26 @@ final class LabDetailShader {
         float dy=labY(residual);
         float span=labSpan(w,e,n,s);
         float energy=max(span,abs(dy)*2.);
-        float softEdge=1.-smoothstep(.035,.11,energy);
-        // Limit AA to slanted edges. Opposite neighbors agree on straight strokes.
         float horizontal=abs(labY(w)-labY(e)),vertical=abs(labY(n)-labY(s));
-        float slope=min(horizontal,vertical);
-        // Both ends of a real thin line agree along its axis. Unlike an isolated
-        // error, the four neighbors still span the line and its background.
-        float ridge=smoothstep(3./255.,10./255.,span-max(horizontal,vertical));
-        // Smooth quantization chatter without adding a second edge detector.
-        float clean=max(softEdge,.55*(1.-smoothstep(.068,.146,energy)))*(1.-ridge);
-        float aa=.4*smoothstep(.03,.11,slope)*(1.-smoothstep(.16,.32,energy));
-        float y=clamp(dy,-.027,.027)*max(clean,aa);
+        float softEdge=1.,ridge=0.,y=dy;
+        #ifdef TV_LIGHT_PEAK
+        // In this band energy < .035 and span < 3/255, hence
+        // softEdge=clean=1, ridge=0, AA=0 and |dy| < .027.
+        // Chroma still needs its own test on isoluminant strokes.
+        if(max(span*86.,abs(dy)*58.)>1.)
+        #endif
+        {
+          softEdge=1.-smoothstep(.035,.11,energy);
+          // Limit AA to slanted edges. Opposite neighbors agree on straight strokes.
+          float slope=min(horizontal,vertical);
+          // Both ends of a real thin line agree along its axis. Unlike an isolated
+          // error, the four neighbors still span the line and its background.
+          ridge=smoothstep(3./255.,10./255.,span-max(horizontal,vertical));
+          // Smooth quantization chatter without adding a second edge detector.
+          float clean=max(softEdge,.55*(1.-smoothstep(.068,.146,energy)))*(1.-ridge);
+          float aa=.4*smoothstep(.03,.11,slope)*(1.-smoothstep(.16,.32,energy));
+          y=clamp(dy,-.027,.027)*max(clean,aa);
+        }
         vec3 fringe=residual-dy;
         float chroma=.65*softEdge*(1.-smoothstep(.018,.065,max(max(abs(fringe.r),abs(fringe.g)),abs(fringe.b))));
         return clamp(color-auto_filter*(vec3(y)+fringe*chroma*(1.-ridge)),0.,1.);

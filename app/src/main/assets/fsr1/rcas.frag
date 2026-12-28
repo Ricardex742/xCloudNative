@@ -23,6 +23,7 @@ const float manual_weight=.26,simple_sharpness=1.;
 #ifdef TV_RCAS_GRID
 varying highp vec2 center_uv;
 varying highp vec4 cross_uv;
+varying highp float auto_chroma;
 #endif
 const float adaptive_amount=1.,profile_amount=1.,rcas_strength=1.;
 const vec2 viewport_origin=vec2(0.);
@@ -153,7 +154,9 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   // and ridge <= .01177, so |dy| <= (2*.055+.01177)/3.28 and range
   // is below .093. Thus clean > .32 while AA < .112 on both axes.
   shift=-.52*dy-dy*automatic*clean;
-  if (seam<1.)
+  // Both gates are clamped to [0,1]. Only the full path needs
+  // their product, so the branch need not wait for the multiply.
+  if (min(gates.x,gates.y)<1.)
   #endif
 #endif
   {
@@ -189,7 +192,14 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   }
   vec3 fringe=(center-.25*(west+east+north+south))-dy;
   // Limit the chroma correction to avoid recoloring thin saturated lines.
-  vec3 chroma=(min(.8,automatic*2.30)*clean)*clamp(fringe,-.018,.018);
+  #if defined(TV_RCAS_GRID) && !defined(TV_RCAS_NO_CLEANUP)
+  // The cleanup setting is constant across the grid. Only the local
+  // mask and the signed fringe need to be evaluated at every pixel.
+  float chromaWeight=auto_chroma;
+  #else
+  float chromaWeight=min(.8,automatic*2.30);
+  #endif
+  vec3 chroma=(chromaWeight*clean)*clamp(fringe,-.018,.018);
   shift=clamp(shift,-min(min(center.r,center.g),center.b),1.-max(max(center.r,center.g),center.b));
   return clamp(center+shift-chroma,0.,1.);
 }

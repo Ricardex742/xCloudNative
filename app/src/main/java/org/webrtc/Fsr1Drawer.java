@@ -345,10 +345,13 @@ public final class Fsr1Drawer implements FsrUpscaler {
     return """
         attribute highp vec2 in_pos;
         uniform highp vec2 source_origin, source_step_x, source_step_y;
+        uniform highp float auto_filter;
         varying highp vec2 center_uv;
         varying highp vec4 cross_uv;
+        varying highp float auto_chroma;
         void main() {
           gl_Position=vec4(in_pos,0.,1.);
+          auto_chroma=min(.8,auto_filter*2.30);
           vec2 step_uv=vec2(source_step_x.x,source_step_y.y);
           center_uv=source_origin+((in_pos+1.)*vec2(960.,540.)-.5)*step_uv;
           cross_uv=center_uv.xyxy+vec4(-step_uv,step_uv);

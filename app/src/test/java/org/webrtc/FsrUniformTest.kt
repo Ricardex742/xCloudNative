@@ -1,6 +1,7 @@
 package org.webrtc
 
 import android.opengl.GLES20
+import com.xcloud.tclnative.renderer.TvScalePass
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,6 +178,61 @@ class FsrUniformTest {
         fsr.release()
     }
 
+    @Test fun opaqueUhdReusesTriangleAndRetriesFailedDrawOnTheSameTexture() {
+        val pass = TvScalePass().apply { enabled = true }
+        fun present(w: Int = 3840, h: Int = 2160): List<Int> {
+            assertTrue(pass.begin(1920, 1080, 0, 0, w, h))
+            pass.restore()
+            RecordingGl.drawSizes.clear()
+            RecordingGl.bound.clear()
+            RecordingGl.writes.clear()
+            assertTrue(pass.present(w, h))
+            assertTrue(pass.active)
+            assertEquals(0, RecordingGl.framebuffer)
+            return RecordingGl.drawSizes.toList()
+        }
+        val before = RecordingGl.programs.toSet()
+        RecordingGl.version = "OpenGL ES 3.1"
+        try {
+            assertEquals(listOf(3), present())
+            assertEquals("triangle", pass.presentation)
+            assertEquals(listOf("tex"), RecordingGl.writes)
+            assertEquals(listOf(3), present())
+            assertTrue(RecordingGl.writes.isEmpty())
+            assertEquals(listOf(4), present(2560, 1440))
+            assertEquals("quad", pass.presentation)
+            RecordingGl.failTarget = 0
+            RecordingGl.failuresLeft = 1
+            assertEquals(listOf(3, 4), present())
+            assertEquals(1, RecordingGl.bound.toSet().size)
+            assertEquals("quad", pass.presentation)
+            assertEquals(listOf(4), present())
+        } finally {
+            pass.release()
+            RecordingGl.version = null
+            RecordingGl.failTarget = -1
+            RecordingGl.failuresLeft = 0
+        }
+        assertEquals(before, RecordingGl.programs)
+        assertEquals("idle", pass.presentation)
+        assertFalse(pass.active)
+    }
+
+    @Test fun es2NeverReadsWindowCoordinatesForTheTwoPhaseCopy() {
+        val pass = TvScalePass().apply { enabled = true }
+        RecordingGl.version = "OpenGL ES 2.0"
+        try {
+            assertTrue(pass.begin(1920, 1080, 0, 0, 3840, 2160))
+            pass.restore()
+            RecordingGl.drawSizes.clear()
+            assertTrue(pass.present(3840, 2160))
+            assertEquals(listOf(4), RecordingGl.drawSizes)
+        } finally {
+            pass.release()
+            RecordingGl.version = null
+        }
+    }
+
     /** Records transfers only. Pixel output is covered by verify_fsr1.py. */
     @Suppress("UNUSED_PARAMETER") // Signatures must match the Android GLES methods.
     @Implements(GLES20::class)
@@ -189,8 +245,11 @@ class FsrUniformTest {
             val textures = mutableSetOf<Int>()
             var currentProgram = 0
             var halfLinear = false
+            var version: String? = null
+            val drawSizes = mutableListOf<Int>()
             @JvmStatic @Implementation fun glGetString(name: Int): String? =
-                if (halfLinear && name == GLES20.GL_EXTENSIONS) "GL_OES_texture_half_float GL_OES_texture_half_float_linear" else null
+                if (name == GLES20.GL_VERSION) version
+                else if (halfLinear && name == GLES20.GL_EXTENSIONS) "GL_OES_texture_half_float GL_OES_texture_half_float_linear" else null
             val floats = mutableMapOf<Pair<Int,String>,Float>()
             @JvmStatic @Implementation fun glUseProgram(program: Int) {
                 check(program == 0 || program in programs)
@@ -218,6 +277,7 @@ class FsrUniformTest {
             var failTarget = -1
             var failuresLeft = 0
             @JvmStatic @Implementation fun glDrawArrays(mode: Int, first: Int, count: Int) {
+                drawSizes += count
                 targets += framebuffer
                 if (framebuffer == failTarget && failuresLeft > 0) {
                     failuresLeft--
