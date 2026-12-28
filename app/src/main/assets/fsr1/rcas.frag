@@ -132,7 +132,6 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   float y=labY(center),span=highTap-lowTap;
   float range=max(highTap,y)-min(lowTap,y);
   float dy=y-dot(taps,vec4(.25));
-  float hard=clamp(29.*range-2.72,0.,1.);
   // A horizontal step contributes one tap, a diagonal can contribute two.
   // A ridge has a residual larger than those slopes can account for.
   vec2 across=abs(taps.xz-taps.yw);
@@ -141,15 +140,24 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
   vec2 gates=clamp(vec2(2.75,1.375)-31.875*vec2(span,span-slope+ridge),0.,1.);
   float seam=gates.x*gates.y;
   float shift;
+  float clean=clamp(1.72-13.*range-16.*(span-slope),0.,1.);
 #ifdef TV_RCAS_PEAK
-  // The four neighbors alone decide support. Below .0197 the lobe
-  // vanishes even if the center is outside the tap range. For |dy|<=.065
-  // the isolated-point floor is <=-.56, range<=.0847 and the inward
-  // gain (-2.15*.26) stays inside the envelope. A full seam overrides it.
-  shift=-.559*dy;
+  #ifdef TV_RCAS_NO_CLEANUP
+  // Without the extra cleanup, also skip empty RCAS support. At
+  // span <= .0197 the only remaining gain is -.559. For |dy| <= .065
+  // the gain floor is <= -.56 and the inward shift stays in range.
+  shift=mix(-.559*dy,-.52*dy,seam);
   if (seam<1. && (span>.0197 || abs(dy)>.065))
+  #else
+  // At a full seam the lobe is overwritten. span <= .055, span-slope
+  // and ridge <= .01177, so |dy| <= (2*.055+.01177)/3.28 and range
+  // is below .093. Thus clean > .32 while AA < .112 on both axes.
+  shift=-.52*dy-dy*automatic*clean;
+  if (seam<1.)
+  #endif
 #endif
   {
+    float hard=clamp(29.*range-2.72,0.,1.);
     float supported=clamp(35.*span-.69,0.,1.);
     // Same luma RCAS negative lobe as the full adaptive path, algebraically
     // expressed as a gain on the center residual already evaluated above.
@@ -168,13 +176,17 @@ vec3 tvFinish(vec3 center,vec3 west,vec3 east,vec3 north,vec3 south,
     // extrema still distorts intermediate coverage on a moving edge.
     gain*=clamp(2.35-3.45*range,0.,1.);
     float margin=min(.08/255.+.68*ridge,(1.75+8.25*adaptive_amount)*(1.-hard)/255.);
-    shift=clamp(dy*max(gain,clamp(10.*abs(dy)-1.21,-.62,0.)),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
+    // With the fixed .26 mix, gain cannot fall below -.559.
+    #ifdef TV_RCAS_PEAK
+    float floorGain=min(10.*abs(dy)-1.21,0.);
+    #else
+    float floorGain=clamp(10.*abs(dy)-1.21,-.62,0.);
+    #endif
+    shift=clamp(dy*max(gain,floorGain),min(y,lowTap)-y-margin,max(y,highTap)-y+margin);
+    shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,seam);
+    float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
+    shift-=dy*automatic*max(clean,aa);
   }
-  shift=mix(shift,-.52*max(manual,adaptive_amount)*dy,seam);
-  // One weight, no divergent control flow or extra texture reads.
-  float clean=clamp(1.72-13.*range-16.*(span-max(across.x,across.y)),0.,1.);
-  float aa=clamp(4.45*min(across.x,across.y)-.1335,0.,.4)*(1.-hard);
-  shift-=dy*automatic*max(clean,aa);
   vec3 fringe=(center-.25*(west+east+north+south))-dy;
   // Limit the chroma correction to avoid recoloring thin saturated lines.
   vec3 chroma=(min(.8,automatic*2.30)*clean)*clamp(fringe,-.018,.018);

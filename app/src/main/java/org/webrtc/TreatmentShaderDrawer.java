@@ -29,7 +29,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   static final int LIGHT_RCAS = 1 << 15;
   static final int AXIS_PEAK = 1 << 20;
   static final int SLIDER_PROFILE = 1 << 21;
-  static final int TABLE_READ=1 << 26, LIGHT_PEAK=1 << 27;
+  static final int TABLE_READ=1 << 26, LIGHT_PEAK=1 << 27, VOLUME_READ=1 << 28;
   static int lightMask(int mask,float sharp,float manual,float saturation,float brightness,float contrast) {
     int required=NATIVE|LIGHT_RCAS;
     return (mask&required)==required && sharp==1f && manual==1f && saturation==1f &&
@@ -65,11 +65,14 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
   void endTable() {
     if(readTable) {
       readTable=false;
-      TvGradeTable.unbind();
+      table.unbind();
       // Stop rebuilding a table the driver could not sample.
       if(variants[0]!=null && variants[0].rejectedTable) {
-        tableRejected=true;
-        releaseTable();
+        if(table.isVolume()) table.rejectVolume();
+        else {
+          tableRejected=true;
+          releaseTable();
+        }
       }
     }
   }
@@ -181,9 +184,21 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     if ((mask & ECONOMY) != 0) mask = (mask & ~ECONOMY) | NO_AUTO;
     return mask | SLIDER_PROFILE;
   }
-  // The 1x1 meter and its exposure terms are uniform across the entire frame.
-  // Fetch them at the four vertices instead of at every Full HD fragment.
+  // The vertex and volume writers must weight the same meter sample identically.
+  static String sceneWeights(boolean hdr,boolean peak) {
+    String exposure = hdr ? "" :
+        "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
+    // Only the aligned peak pair consumes preweighted shadow, highlight
+    // and chroma coefficients. The meter and its history stay unchanged.
+    if (peak) exposure += hdr ?
+        "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
+        "film_params=vec2(-.12,.592)-night*vec2(.478,.14);" +
+        "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
+    return exposure;
+  }
+
   static String nativeVertex(int mask) {
+    if((mask&VOLUME_READ)!=0) return TvGradeVolume.vertex(nativeVertex(mask,false));
     return nativeVertex(mask,false);
   }
   static String nativeVertex(int mask,boolean tableWriter) {
@@ -207,14 +222,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     }
     boolean hdr = ((mask >> TONE_SHIFT)&3) == TreatmentOptions.TONE_HDR;
     boolean peak = (mask & AXIS_PEAK)!=0;
-    String exposure = hdr ? "" :
-        "scene_params.rg=vec2(1.-smoothstep(.10,.43,scene.r),smoothstep(.47,.83,scene.r));";
-    // Only the aligned peak pair consumes preweighted shadow, highlight
-    // and chroma coefficients. The meter and its history stay unchanged.
-    if (peak) exposure += hdr ?
-        "scene_params=vec3(.60*scene.g,.76*scene.b,1.-.48*scene.b);" :
-        "film_params=vec2(-.12,.592)-night*vec2(.478,.14);" +
-        "scene_params*=vec3(mix(.25,.24,night),.28,.045);";
+    String exposure=sceneWeights(hdr,peak);
     String preset = peak && !hdr ?
         "uniform highp float night;\nvarying mediump vec2 film_params;\n" : "";
     // Axis-aligned TV OES: the four neighbor coordinates are affine over
@@ -289,7 +297,9 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       shader=shader.replace("uniform samplerExternalOES tex;", "uniform highp samplerExternalOES tex;");
     // Keep explicit symmetric taps for the simple finish. This avoids dynamic
     // derivative branches, including the fallback reads on coarse-derivative GPUs.
-    return (mask & NATIVE) != 0 ? TvNativeShader.fragment(shader,reuseQuad && (mask&(SIMPLE|LIGHT_RCAS))==0) : shader;
+    if((mask & NATIVE)!=0)
+      shader=TvNativeShader.fragment(shader,reuseQuad && (mask&(SIMPLE|LIGHT_RCAS))==0);
+    return (mask&VOLUME_READ)!=0 ? TvGradeVolume.reader(shader) : shader;
   }
   private static final class Variant extends GlGenericDrawer {
     final Parameters parameters;
@@ -328,13 +338,13 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
             if ((features&TABLE_READ)==0) throw unavailable;
             rejectedTable=true;
             // The ordinary grade is still available with the original exposure.
-            program=ImageShaderPreparation.compile(nativeVertex(features),nativeFragment(code,type,features & ~TABLE_READ));
+            program=ImageShaderPreparation.compile(nativeVertex(features & ~VOLUME_READ),nativeFragment(code,type,features & ~(TABLE_READ|VOLUME_READ)));
             route=type+"/peak/axis/analytic";
             return program;
           }
           route=type+"/"+(nativeGrid?"native":"scaled")+
               ((features&SHARED_CINEMA)!=0?"/cinema":(features&16)!=0?"/grade":"")+
-              ((features&ECONOMY)!=0?"/economy":(features&SLIDER_PROFILE)!=0?"/slider":(features&TABLE_READ)!=0?"/peak/axis/table":(features&AXIS_PEAK)!=0?"/peak/axis":
+              ((features&ECONOMY)!=0?"/economy":(features&SLIDER_PROFILE)!=0?"/slider":(features&VOLUME_READ)!=0?"/peak/axis/volume":(features&TABLE_READ)!=0?"/peak/axis/table":(features&AXIS_PEAK)!=0?"/peak/axis":
                (features&PEAK_PROFILE)!=0?"/peak":"");
           return program;
         } catch (RuntimeException unsupported) {
@@ -370,7 +380,8 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       if ((lightOes || (desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0) && TvNativeShader.axisAligned(matrix))
         desired|=AXIS_PEAK;
     }
-    if(readTable && (desired & (PEAK_PROFILE|AXIS_PEAK))==(PEAK_PROFILE|AXIS_PEAK)) desired|=TABLE_READ;
+    if(readTable && (desired & (PEAK_PROFILE|AXIS_PEAK))==(PEAK_PROFILE|AXIS_PEAK))
+      desired|=TABLE_READ|(table.isVolume()?VOLUME_READ:0);
     desired=advancedMask(desired,values.finish,values.sharpeningMode,values.simpleSharpness);
     boolean optimized=desired!=mask;
     desired|=labMask;

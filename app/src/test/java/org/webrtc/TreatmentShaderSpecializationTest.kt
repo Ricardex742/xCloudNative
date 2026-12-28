@@ -132,6 +132,17 @@ class TreatmentShaderSpecializationTest {
         assertFalse(TreatmentShaderDrawer.supportsPackedLight(null))
     }
 
+    @Test fun gradeVolumeNeedsComputeAndExternalSamplingInTheCurrentContext() {
+        val external = "GL_OES_EGL_image_external_essl3"
+        assertTrue(TvGradeVolume.supported("OpenGL ES 3.1","Mali-G52",external))
+        assertTrue(TvGradeVolume.supported("OpenGL ES 3.2 v1","Mali-G57","GL_EXT_a $external GL_EXT_b"))
+        assertFalse(TvGradeVolume.supported("OpenGL ES 3.0","Mali-G52",external))
+        assertFalse(TvGradeVolume.supported("OpenGL ES 3.1","Mali-G52","GL_OES_EGL_image_external"))
+        assertFalse(TvGradeVolume.supported("OpenGL ES 3.1","Mali-G52",external+"_other"))
+        assertFalse(TvGradeVolume.supported("OpenGL ES 3.2","Adreno",external))
+        assertFalse(TvGradeVolume.supported("OpenGL ES 3.2",null,null))
+    }
+
     @Test fun uhdTableRequiresFullStrengthAndUnmodifiedColors() {
         for (tone in 1..3) {
             fun preset(intensity:Int=100, detail:Boolean=false, mode:Int=0) =
@@ -224,6 +235,11 @@ class TreatmentShaderSpecializationTest {
                 File(folder,"table-$mode.frag").writeText(TvGradeTable.fragment(source,axis))
                 File(folder,"lookup-${kind.name.lowercase()}-$mode.frag").writeText(
                     TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,read),kind,read))
+                val volume = read or TreatmentShaderDrawer.VOLUME_READ
+                File(folder,"volume-$mode.comp").writeText(TvGradeVolume.writer(source,mode))
+                File(folder,"volume-$mode.vert").writeText(TreatmentShaderDrawer.nativeVertex(volume))
+                File(folder,"volume-${kind.name.lowercase()}-$mode.frag").writeText(
+                    TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,volume),kind,volume))
                 val aligned = TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,axis),kind,axis)
                 assertTrue(aligned.contains("#define TV_AXIS_PEAK"))
                 assertTrue(TreatmentShaderDrawer.nativeVertex(axis).contains("varying highp vec4 cross_uv"))

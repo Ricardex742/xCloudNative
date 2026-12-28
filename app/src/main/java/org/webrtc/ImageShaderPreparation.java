@@ -27,16 +27,16 @@ public final class ImageShaderPreparation {
         return measure(observer, () -> new GlShader(vertex, fragment));
     }
 
-    static GlShader measure(Supplier<GlShader> compile) {
+    static <T> T measure(Supplier<T> compile) {
         Observer observer = CURRENT.get();
         return observer == null ? compile.get() : measure(observer, compile);
     }
 
-    private static GlShader measure(Observer observer, Supplier<GlShader> compile) {
+    private static <T> T measure(Observer observer, Supplier<T> compile) {
         long started = SystemClock.elapsedRealtimeNanos();
         boolean succeeded = false;
         try {
-            GlShader shader = compile.get();
+            T shader = compile.get();
             succeeded = true;
             return shader;
         } finally {

@@ -10,7 +10,15 @@ final class TvGradeTable {
   private ImageTreatmentPipeline.HalfTarget target;
   private final FloatBuffer quad=GlUtil.createFloatBuffer(new float[]{-1,-1,1,-1,-1,1,1,1});
   private final Writer[] writers=new Writer[2];
-  private boolean rejected,discard;
+  private boolean rejected,discard,volumeChecked;
+  private TvGradeVolume volume;
+  boolean isVolume() { return volume!=null; }
+
+  void rejectVolume() {
+    if(volume!=null) volume.release();
+    volume=null;
+    profile=0;
+  }
   private final int[] attachment={GLES20.GL_COLOR_ATTACHMENT0};
   private int profile;
   private long revision;
@@ -53,6 +61,25 @@ final class TvGradeTable {
 
   boolean bind(String source,int tone,boolean sampled,long sceneRevision,int framebuffer) {
     if(rejected) return false;
+    if(sampled && !volumeChecked) {
+      volumeChecked=true;
+      if(TvGradeVolume.supported()) volume=new TvGradeVolume();
+    }
+    if(volume!=null) {
+      if(!sampled && (profile!=tone || revision!=sceneRevision)) return false;
+      try {
+        volume.bind(source,tone,sampled);
+        profile=tone;
+        revision=sceneRevision;
+        return true;
+      } catch(RuntimeException unavailable) {
+        unbind();
+        rejectVolume();
+        for(int i=0;i<8 && GLES20.glGetError()!=GLES20.GL_NO_ERROR;i++) {}
+        // The scene texture is still on unit 3. Retry the atlas this frame.
+        if(!sampled) return false;
+      }
+    }
     if(sampled) {
       // A meter sample already saved the caller's target, disabled blending and
       // clipping, and left the new exposure on unit 3. Never read it back.
@@ -110,15 +137,16 @@ final class TvGradeTable {
     return true;
   }
 
-  static void unbind() {
+  void unbind() {
     GLES20.glActiveTexture(GLES20.GL_TEXTURE4);
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,0);
+    GLES20.glBindTexture(isVolume()?GLES30.GL_TEXTURE_3D:GLES20.GL_TEXTURE_2D,0);
     GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
   }
 
-  long bytes() { return target==null?0:BYTES; }
+  long bytes() { return target==null && volume==null ? 0 : BYTES; }
 
   void release() {
+    rejectVolume();
     if(target!=null) target.release();
     target=null;
     for(int i=0;i<writers.length;i++) {

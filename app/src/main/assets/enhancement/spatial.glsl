@@ -123,16 +123,25 @@ uniform sampler2D scene_key;
 uniform bool use_scene;
 #endif
 #ifdef TV_TABLE_READ
+#ifdef TV_VOLUME_READ
+uniform mediump sampler3D grade_table;
+#else
 uniform mediump sampler2D grade_table;
+#endif
 vec3 lookupSdr(vec3 rgb,float hud){
  rgb=clamp(rgb,0.,1.);
+ highp vec3 grid=rgb*63.;
+ #ifdef TV_VOLUME_READ
+ // All three axes run through texel centers, including the end slices.
+ vec3 offset=texture(grade_table,(grid+.5)/64.).rgb;
+ #else
  // Interpolate adjacent blue slices. Coordinates stay in the red/green
  // texel centers of one slice, including at a fully saturated endpoint.
- highp vec3 grid=rgb*63.;
- highp vec2 uv=(grid.rg+vec2(.5+floor(grid.b)*64.,.5))*vec2(1./4096.,1./64.);
+ highp vec2 uv=grid.rg*vec2(1./4096.,1./64.)+vec2(floor(grid.b)/64.+.5/4096.,.5/64.);
  vec3 a=texture2D(grade_table,uv).rgb;
  vec3 b=texture2D(grade_table,uv+vec2(1./64.,0.)).rgb;
  vec3 offset=mix(a,b,fract(grid.b));
+ #endif
  return rgb+offset*(1.-hud);
 }
 #endif
@@ -149,6 +158,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // second only as the slopes converge. Keep a tighter rim on codec steps.
  float stepHeight=max(across,3.*min(dx,dy)-across);
  float rim=max(0.,3.1875*abs(fine)-stepHeight);
+ float bound=.245/255.+1.40*rim;
  float opposed=span-across;
  float shift;
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
@@ -162,8 +172,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  // at most across. Here 17*span+20*opposed < 1.73. Therefore
  // cleanup dominates AA, even on a slope shared by both axes.
  float hud=0.;
- if(span<=.0565 && opposed<=.0339 && abs(fine)<=.027){
-  float bound=.245/255.+1.40*rim;
+ if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.0565,.0339,.027)))){
   shift=clamp(-.52*fine,-bound,bound);
   #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
   shift-=auto_filter*fine*clean;
@@ -185,7 +194,7 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
   gain=max(gain,min(10.*abs(fine)-1.21,0.));
   // Reserve less than half a code on a clean step, with a wider
   // envelope for supported texture and a ceiling on hard transitions.
-  vec2 limits=vec2(.138,.245/255.)+vec2(-.23,1.40)*vec2(span,rim);
+  vec2 limits=vec2(.138-.23*span,bound);
   float limit=min(limits.y,max(2./255.,limits.x));
   shift=sharpness*clamp(gain*fine,-limit,limit);
   #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO)
@@ -367,6 +376,20 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  return rgb+(pivot-rgb+(rgb-y)*max(0.,gain))*(tone_amount*(1.-hud));
 }
 #endif
+#ifdef TV_VOLUME_WRITE
+layout(local_size_x=8,local_size_y=4,local_size_z=2) in;
+layout(rgba16f,binding=0) uniform writeonly highp image3D grade_volume;
+uniform highp sampler2D scene_key;
+void main(){
+ highp vec3 scene=texelFetch(scene_key,ivec2(0),0).rgb;
+ scene_params=scene;
+ /* TV_VOLUME_EXPOSURE */
+ highp ivec3 index=ivec3(gl_GlobalInvocationID);
+ vec3 rgb=vec3(index)/63.;
+ vec3 graded=gradeSdr(rgb,rgb,rgb,rgb,rgb,rgb);
+ imageStore(grade_volume,index,vec4(graded-rgb,1.));
+}
+#else
 #ifdef TV_NATIVE
 highp vec3 tvSample(vec2 p,vec2 offset){
  #ifdef TV_AXIS_PEAK
@@ -640,3 +663,4 @@ void main(){
  #endif
  #endif
 }
+#endif

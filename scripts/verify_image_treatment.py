@@ -532,7 +532,7 @@ def verify_uhd_profiles():
             code=(folder/f"lookup-rgb-{profile}.frag").read_text()
             # Force the full expression for the reference, keeping the same
             # unrounded exposure and trilinear table for both draws.
-            reference=code.replace("if(span<=.0565 && opposed<=.0339 && abs(fine)<=.027){","if(false){")
+            reference=code.replace("if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.0565,.0339,.027)))){","if(false){")
             verify(reference!=code,"Missing low-contrast band in the UHD shader")
             pair=[program(fragment,vertex=vertex) for fragment in (reference,code)]
             inputs={"tex":source,"grade_table":table}
@@ -585,6 +585,79 @@ def verify_uhd_profiles():
 
 
 verify_uhd_profiles()
+
+def verify_grade_volume():
+    # The optional ES 3.1 path must agree with the existing interpolated
+    # atlas at both cube endpoints and across fractional slice boundaries.
+    get_string=gl("glGetString",C.c_char_p,uint)
+    if not get_string(0x1F02).startswith((b"OpenGL ES 3.1", b"OpenGL ES 3.2")):
+        print("GLES 3.1 grade volume unavailable on this test renderer")
+        return
+    folder=root/"app/build/reports/treatment-shaders"
+    storage=gl("glTexStorage3D",None,uint,integer,uint,integer,integer,integer)
+    bind_image=gl("glBindImageTexture",None,uint,uint,integer,C.c_ubyte,integer,uint,uint)
+    dispatch=gl("glDispatchCompute",None,uint,uint,uint)
+    barrier=gl("glMemoryBarrier",None,uint)
+    target,rgba16f,write_only=0x806F,0x881A,0x88B9
+    volume=uint()
+    gen_textures(1,C.byref(volume))
+    bind_texture(target,volume)
+    storage(target,1,rgba16f,64,64,64)
+    for param in (0x2800,0x2801):
+        tex_parameter(target,param,0x2601)
+    for param in (0x2802,0x2803,0x8072):
+        tex_parameter(target,param,0x812F)
+    atlas=texture(None,4096,64,half=True)
+    for param in (0x2800,0x2801):
+        tex_parameter(0x0DE1,param,0x2601)
+    dest=framebuffer(atlas)
+    keys=[texture(rgba,1,1) for rgba in ([36,181,2,255],[218,11,167,255])]
+    pixels=[]
+    for y in range(64):
+        for x in range(256):
+            pixels.extend([x,x,x,255] if y==0 else [(x+11*y)%256,4*y,x,255])
+    image=texture(pixels,256,64)
+    result=framebuffer(texture(None,256,64))
+    for profile in (1,2,3):
+        writer=create_program()
+        attach_shader(writer,compile_source(0x91B9,(folder/f"volume-{profile}.comp").read_text()))
+        link_program(writer)
+        status=integer()
+        program_status(writer,0x8B82,C.byref(status))
+        if not status.value:
+            log=C.create_string_buffer(8192)
+            program_log(writer,len(log),None,log)
+            raise AssertionError(log.value.decode())
+        vertex=(folder/f"volume-{profile}.vert").read_text()
+        if b"GL_OES_EGL_image_external_essl3" in get_string(0x1F03).split():
+            program((folder/f"volume-oes-{profile}.frag").read_text(),vertex=vertex)
+        volume_read=program((folder/f"volume-rgb-{profile}.frag").read_text(),vertex=vertex)
+        atlas_write=program((folder/f"table-{profile}.frag").read_text(),vertex=(folder/f"table-{profile}.vert").read_text())
+        atlas_read=program((folder/f"lookup-rgb-{profile}.frag").read_text(),vertex=(folder/f"axis-{profile}.vert").read_text())
+        for key in keys:
+            night=float(profile==3)
+            draw(atlas_write,{"scene_key":key},4096,64,dict(use_scene=1,night=night),target=dest,read=False)
+            use_program(writer)
+            active_texture(0x84C3)
+            bind_texture(0x0DE1,key)
+            uniform1i(uniform_location(writer,b"scene_key"),3)
+            uniform1f(uniform_location(writer,b"night"),night)
+            bind_image(0,volume,0,1,0,write_only,rgba16f)
+            barrier(0x20)
+            dispatch(8,16,32)
+            barrier(8)
+            bind_image(0,0,0,0,0,write_only,rgba16f)
+            verify(get_error()==0,"Failed to update the 64³ grade volume")
+            for automatic in (0.,.2):
+                params=dict(auto_filter=automatic,lab_residual=.81 if profile==1 else .76)
+                reference=draw(atlas_read,{"tex":image,"grade_table":atlas},256,64,params,target=result)
+                candidate=draw(volume_read,{"tex":image,"grade_table":(target,volume.value)},256,64,params,target=result)
+                errors=[abs(a-b) for a,b in zip(reference,candidate)]
+                verify(max(candidate[::4])-min(candidate[::4])>220 and max(errors)<=1,
+                       f"3D grade differs from the atlas: {profile} / {max(errors)}")
+
+
+verify_grade_volume()
 
 
 def verify_display_limit_profiles():

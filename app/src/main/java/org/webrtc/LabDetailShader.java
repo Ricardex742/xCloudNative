@@ -59,6 +59,12 @@ final class LabDetailShader {
         // Keep the response to supported strokes independent of their brightness.
         float support=max(span,.48*peak-8./255.);
         float dx=abs(labY(w)-labY(e)),dy=abs(labY(n)-labY(s)),across=max(dx,dy);
+        #ifdef TV_LIGHT_PEAK
+        // Below the support ramp both gains are negative. The positive
+        // highlight/halo ceilings and the boost on positive gains are inert.
+        // Check chroma support as well, including on isoluminant strokes.
+        if(support<=.0175)return d*mix(-.43,-.52,labSeam(span,dx,dy,labY(d)));
+        #endif
         float gain=mix(-.43,1.,smoothstep(4.5/255.,15./255.,support));
         gain=mix(gain,-.52,labSeam(span,dx,dy,labY(d)));
         // A point with no neighboring support can be a star or a compression

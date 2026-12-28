@@ -42,6 +42,11 @@ vec3 adaptiveSharpen(vec3 e,vec3 w,vec3 r,vec3 n,vec3 s,int mode,float amount){
  float range=hi-lo,delta;
  float residual=y-.25*(yn+ys+yw+yr);
  if(mode==2){float d=residual;delta=sign(d)*max(abs(d)-4./255.,0.)*amount*2.;}
+ #ifdef TV_LIGHT_PEAK
+ // At full strength the next ramp is identically zero below 4/255.
+ // Keep its seam correction and the channel limits even on this path.
+ else if(highTap-lowTap<=.0155)delta=0.;
+ #endif
  else{
   #ifdef TV_LIGHT_PEAK
   // Half-float ALUs may flush subnormal denominators to zero.
