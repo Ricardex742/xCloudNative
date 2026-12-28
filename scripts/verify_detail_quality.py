@@ -141,7 +141,7 @@ def motion_tests():
     flow = tex(image(lambda x, y: (128, 128, 255)))
     shader = program((ASSETS / "fg-interpolate.frag").read_text())
     result = draw(shader, {"source": tex(now), "history_tex": tex(old),
-                           "flow_forward": flow, "flow_backward": flow}, N, N)
+                           "flow_forward": flow}, N, N)
     print(f"Isoluminant cut | largest residual {error(result, now)} codes")
     assert result == now
 

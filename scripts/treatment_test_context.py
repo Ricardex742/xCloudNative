@@ -63,7 +63,8 @@ def draw(p, textures, w, h, params=None, target=0, matrix=IDENTITY, origin=(0,0)
     uniform_matrix(uniform_location(p,b"tex_mat"),1,0,(C.c_float*16)(*matrix))
     defaults={"auto_filter":0.,"use_scene":0,"sharpness":0.,"simple_sharpness":0.,"saturation":1.,"brightness":0.,"contrast_adjust":0.,"deband":0.,"cleanup":0.,"chroma":0.,"antialias":0.,"detail":0.,"debandTaps":4.,"strength":0.}
     for name,value in (defaults|params).items():
-        if isinstance(value,(bool,int)):uniform1i(uniform_location(p,name.encode()),value)
+        if isinstance(value,tuple):uniform2f(uniform_location(p,name.encode()),*value)
+        elif isinstance(value,(bool,int)):uniform1i(uniform_location(p,name.encode()),value)
         else:uniform1f(uniform_location(p,name.encode()),value)
     source_w,source_h=params.get("input_w",w),params.get("input_h",h)
     for name,a,b in [("scene_x",matrix[0],matrix[1]),("scene_y",matrix[4],matrix[5]),

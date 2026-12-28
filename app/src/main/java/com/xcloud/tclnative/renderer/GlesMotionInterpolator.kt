@@ -23,6 +23,40 @@ internal enum class MotionQuality(private val maxSide: Int, private val maxShort
     }
 }
 
+/** One descriptor belongs to exactly one private RGB copy. Commit swaps both together. */
+internal class MotionGuide {
+    private var valid = false
+    private var target: GlTextureFrameBuffer? = null
+
+    fun invalidate() { valid = false }
+
+    inline fun ensure(draw: () -> Unit) {
+        if (valid) return
+        draw()
+        valid = true
+    }
+
+    fun texture(pass: LabGlPass, input: GlTextureFrameBuffer, width: Int, height: Int, grid: VideoViewport): Int {
+        val buffer = target ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { target = it }
+        ensure {
+            buffer.setSize(side(input.width, 64), side(input.height, 48))
+            pass.draw(buffer, width, height, input.textureId, grid = grid)
+        }
+        return buffer.textureId
+    }
+
+    fun release() {
+        invalidate()
+        target?.release()
+        target = null
+    }
+
+    companion object {
+        // Keep enough samples for the search stencil on very small inputs.
+        fun side(pixels: Int, minimum: Int) = (pixels / 4).coerceAtLeast(minimum).coerceAtMost(pixels)
+    }
+}
+
 /**
  * The 30 fps GPU mask is authoritative for every pair. Normally queue synthesis before the
  * one-pixel read. After sustained rejections, read first to avoid rendering a discarded image.
@@ -70,15 +104,20 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
     private var texturesTrimmed = false
     private var gpuCadence = false
     private var pendingSourceRead = false
-    private var forward: GlTextureFrameBuffer?=null
-    private var backward: GlTextureFrameBuffer?=null
-    private var flow: LabGlPass?=null
+    private var previousGuide = MotionGuide()
+    private var currentGuide = MotionGuide()
+    private var seed: GlTextureFrameBuffer? = null
+    private var refined: GlTextureFrameBuffer? = null
+    private var field: GlTextureFrameBuffer? = null
+    private var guidePass: LabGlPass? = null
+    private var seedPass: LabGlPass? = null
+    private var refinePass: LabGlPass? = null
+    private var consensusPass: LabGlPass? = null
     private var midpoint: LabGlPass?=null
     private var thumbnail: LabGlPass?=null
     // The GPU-only 30 fps gate samples two full luma grids. CPU cadence
     // detection uses a single packed target, including 30 fps in a 60 fps stream.
     private var nativeThumbnail: LabGlPass?=null
-    private var nativeFlow: LabGlPass?=null
     private var nativeMidpoint: LabGlPass?=null
     private val assets=context.applicationContext
     private var copyTimer: LabGpuTimer?=null
@@ -150,8 +189,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         val w=frame.rotatedWidth;val h=frame.rotatedHeight
         require(w>0&&h>0&&w<=4096&&h<=4096&&w.toLong()*h<=2_500_000L){"frame generation requires at most 2.5 MP"}
         if (sizedQuality != quality || width != w || height != h || rotation != frame.rotation) {
-            valid=false
-            sceneGate.reset()
+            reset()
             width=w; height=h; rotation=frame.rotation
             val size = quality.workingSize(w,h)
             if(previous==null)previous=GlTextureFrameBuffer(GLES20.GL_RGBA)
@@ -178,6 +216,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         copyTimer?.begin()
         try {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,current!!.frameBufferId)
+            currentGuide.invalidate()
             pendingSourceRead = true
             frameDrawer.drawFrame(frame, copy, null, 0, 0, size.width, size.height)
             signaturePass.draw(grid, size.width, size.height, source = current!!.textureId, viewportWidth = columns)
@@ -255,26 +294,32 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         if(slot.target==null)slot.target=GlTextureFrameBuffer(GLES20.GL_RGBA)
         val (workWidth, workHeight) = workingSize
         slot.target!!.setSize(workWidth, workHeight)
-        if(forward==null)forward=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        if(backward==null)backward=GlTextureFrameBuffer(GLES20.GL_RGBA)
-        forward!!.setSize(quality.flow.width, quality.flow.height)
-        backward!!.setSize(quality.flow.width, quality.flow.height)
-        val flowPass = if (gpuCadence) {
-            nativeFlow ?: LabGlPass(assets,"fg-flow.frag").also { nativeFlow=it }
-        } else flow ?: LabGlPass(assets,"fg-flow.frag", displayPrefix).also { flow=it }
+        val grid = quality.flow
+        val coarse = seed ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { seed = it }
+        val fine = refined ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { refined = it }
+        val vectors = field ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { field = it }
+        coarse.setSize(grid.width, grid.height)
+        fine.setSize(grid.width * 2, grid.height * 2)
+        vectors.setSize(fine.width, fine.height)
+        val pack = guidePass ?: LabGlPass(assets, "fg-guide.frag").also { guidePass = it }
+        val search = seedPass ?: LabGlPass(assets, "fg-seed.frag").also { seedPass = it }
+        val refine = refinePass ?: LabGlPass(assets, "fg-refine.frag").also { refinePass = it }
+        val stabilize = consensusPass ?: LabGlPass(assets, "fg-consensus.frag").also { consensusPass = it }
         val midpointPass = if (gpuCadence) {
             nativeMidpoint ?: LabGlPass(assets,"fg-interpolate.frag").also { nativeMidpoint=it }
         } else midpoint ?: LabGlPass(assets,"fg-interpolate.frag",displayPrefix).also { midpoint=it }
         flowTimer?.begin()
         try {
-            val before = previous!!.textureId
-            val now = current!!.textureId
-            // Keep vector search and reconstruction in source pixels at every quality.
-            val reduced = fastSearch || thermalSearch
-            flowPass.draw(forward!!, width, height, now, before, mask = sceneMask,
-                reducedSearch = reduced, reverseFlow = backward!!)
-            midpointPass.draw(slot.target!!, width, height, now, before, forward!!.textureId,
-                backward!!.textureId, sceneMask, protection)
+            // Lazy descriptors avoid extra work on originals that never enter a pair.
+            // All intermediate reads are GPU-local, even for the first pair after a skip.
+            val before = previousGuide.texture(pack, previous!!, width, height, grid)
+            val now = currentGuide.texture(pack, current!!, width, height, grid)
+            search.draw(coarse, width, height, now, before, mask = sceneMask,
+                reducedSearch = fastSearch || thermalSearch)
+            refine.draw(fine, width, height, now, before, coarse.textureId, mask = sceneMask, grid = grid)
+            stabilize.draw(vectors, width, height, fine.textureId, grid = grid)
+            midpointPass.draw(slot.target!!, width, height, current!!.textureId, previous!!.textureId,
+                vectors.textureId, mask = sceneMask, protection = protection)
         }finally{flowTimer?.end()}
     }
 
@@ -327,6 +372,9 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         val old = previous
         previous = current
         current = old
+        val oldGuide = previousGuide
+        previousGuide = currentGuide
+        currentGuide = oldGuide
         if (gpuCadence) {
             val oldSignature = previousSignature
             previousSignature = signature
@@ -335,7 +383,21 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         valid = true
     }
     override fun updateProtection(value: Int){protection=value}
-    override fun reset(){valid=false;staged=null;sceneGate.reset()}
+    override fun reset() {
+        valid = false
+        staged = null
+        previousGuide.invalidate()
+        currentGuide.invalidate()
+        sceneGate.reset()
+    }
+
+    private fun releaseMotionTextures() {
+        previousGuide.release()
+        currentGuide.release()
+        seed?.release(); seed = null
+        refined?.release(); refined = null
+        field?.release(); field = null
+    }
 
     private fun Slot.releaseIdle() {
         if (busy) return
@@ -354,8 +416,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         sizedQuality = null
         previous?.release(); previous = null
         current?.release(); current = null
-        forward?.release(); forward = null
-        backward?.release(); backward = null
+        releaseMotionTextures()
         slots.forEach { it.releaseIdle() }
     }
 
@@ -384,7 +445,7 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
 
     override fun diagnostics()=String.format(Locale.US,
         "GLES motion: %dx%d | internal=%dx%d (%s) | flow=%dx%d bidirectional fastSearch=%s thermalSearch=%s | pool=%d/2 | GPU copy/flow+warp=%s/%s ms | rejected before flow=%d | buffers <=48 MiB | signature=%s | GPU_HANDOFF/%s; timeout=%d",
-        width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width,quality.flow.height,fastSearch || thermalSearch,thermalSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
+        width,height,workingSize.width,workingSize.height,quality.name,quality.flow.width * 2,quality.flow.height * 2,fastSearch || thermalSearch,thermalSearch,slots.count {it.busy},copyTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",
         flowTimer?.milliseconds()?.let {"%.2f".format(Locale.US,it)} ?: "n/a",sceneGate.avoided,
         if (gpuCadence) "32x18 on GPU, 1-pixel scene decision" else "packed 8x18 RGBA, 576 samples",
         when {
@@ -404,10 +465,12 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
         released=true
         runCatching {
             egl?.makeCurrent()
-            listOf(previous,current,signature,previousSignature,motionGate,forward,backward).forEach {it?.release()}
+            listOf(previous,current,signature,previousSignature,motionGate).forEach {it?.release()}
             slots.forEach {it.target?.release();it.target=null}
-            nativeFlow?.release();nativeMidpoint?.release();nativeThumbnail?.release()
-            flow?.release();midpoint?.release();thumbnail?.release();sceneCheck?.release();copy.release();frameDrawer.release();yuv.release()
+            releaseMotionTextures()
+            guidePass?.release();seedPass?.release();refinePass?.release();consensusPass?.release()
+            nativeMidpoint?.release();nativeThumbnail?.release()
+            midpoint?.release();thumbnail?.release();sceneCheck?.release();copy.release();frameDrawer.release();yuv.release()
             copyTimer?.release();flowTimer?.release()
         }
         runCatching {egl?.release()};egl=null
@@ -420,15 +483,16 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
     private val shader=GlShader("attribute vec2 pos;varying vec2 tc;void main(){gl_Position=vec4(pos,0.,1.);tc=pos*.5+.5;}",prefix + TreatmentShaderDrawer.asset(context,asset))
     private val quad=GlUtil.createFloatBuffer(floatArrayOf(-1f,-1f,1f,-1f,-1f,1f,1f,1f))
     private val position = shader.getAttribLocation("pos")
-    private val samplerNames = arrayOf("source", "history_tex", "flow_forward", "flow_backward", "scene_mask")
+    private val samplerNames = arrayOf("source", "history_tex", "flow_forward", "scene_mask")
     private fun u(name: String) = runCatching { shader.getUniformLocation(name) }.getOrDefault(-1)
+    private val gridLocation = u("grid")
+    private var lastGrid: VideoViewport? = null
     private val sizeLocation = u("frame_size")
     private val protectionLocation = u("protection")
     private val gateLocation = u("gate_scene")
     private val searchLocation = u("reduced_search")
     private var lastReducedSearch = false // GLES initializes uniforms to zero at link time.
-    // This pass owns one program. Keep its uniform values across both flow
-    // directions and subsequent pairs, even when the bound textures change.
+    // Each pass owns its program and retains uniform values across pairs.
     private var lastWidth = -1
     private var lastHeight = -1
     private var lastProtection = -1
@@ -444,8 +508,8 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
     }
     fun draw(target: GlTextureFrameBuffer, w: Int, h: Int, source: Int, history: Int = 0,
-             forward: Int = 0, backward: Int = 0, mask: Int = 0, protection: Int = 0,
-             reducedSearch: Boolean = false, reverseFlow: GlTextureFrameBuffer? = null,
+             forward: Int = 0, mask: Int = 0, protection: Int = 0,
+             reducedSearch: Boolean = false, grid: VideoViewport? = null,
              viewportWidth: Int = target.width) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.frameBufferId)
         GLES20.glViewport(0,0,viewportWidth,target.height)
@@ -456,6 +520,10 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
             GLES20.glUniform2f(sizeLocation,w.toFloat(),h.toFloat())
             lastWidth = w
             lastHeight = h
+        }
+        if (grid != null && lastGrid != grid) {
+            GLES20.glUniform2f(gridLocation, grid.width.toFloat(), grid.height.toFloat())
+            lastGrid = grid
         }
         if (protectionLocation >= 0 && lastProtection != protection) {
             GLES20.glUniform1i(protectionLocation,protection)
@@ -473,21 +541,11 @@ internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
         bind(0, source)
         if (history != 0) bind(1, history)
         if (forward != 0) bind(2, forward)
-        if (backward != 0) bind(3, backward)
-        if (mask != 0) bind(4, mask)
+        if (mask != 0) bind(3, mask)
         quad.position(0)
         GLES20.glEnableVertexAttribArray(position)
         GLES20.glVertexAttribPointer(position,2,GLES20.GL_FLOAT,false,0,quad)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
-        if (reverseFlow != null) {
-            // Both fields use the same grid, quad, uniforms and mask. Only
-            // the output and the order of the two input textures change.
-            check(history != 0 && reverseFlow.width == target.width && reverseFlow.height == target.height)
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,reverseFlow.frameBufferId)
-            bind(0,history)
-            bind(1,source)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
-        }
         GlUtil.checkNoGLES2Error("image lab pass")
     }
     fun release(){shader.release()}

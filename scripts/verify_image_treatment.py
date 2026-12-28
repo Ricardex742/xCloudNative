@@ -704,13 +704,27 @@ def verify_display_limit_profiles():
                  "void main(){gl_FragColor=texture2D(src,tc);}")
     old=render(pattern,{},work_w,work_h,dict(pan=0.))
     now=render(copy,{"src":source},work_w,work_h,{})
-    forward={"source":now,"history_tex":old}
-    backward={"source":old,"history_tex":now}
-    grid=dict(input_w=width,input_h=height)
-    flow=motion("flow")
-    fields=dict(flow_forward=render(flow,forward,48,27,grid),
-                flow_backward=render(flow,backward,48,27,grid))
-    mid=render(motion("interpolate"),forward|fields,work_w,work_h,grid|dict(protection=1))
+    grid=dict(input_w=width,input_h=height,grid=(48,27))
+    guide=motion("guide")
+    pair={name:render(guide,{"source":tex},work_w//4,work_h//4,grid)
+          for name,tex in (("source",now),("history_tex",old))}
+    seeds=render(motion("seed"),pair,48,27,grid)
+    refined=render(motion("refine"),pair|{"flow_forward":seeds},96,54,grid)
+    field=render(motion("consensus"),{"source":refined},96,54,grid)
+    inputs={"source":now,"history_tex":old,"flow_forward":field}
+    mid=render(motion("interpolate"),inputs,work_w,work_h,grid|dict(protection=1))
+    # Distinguish actual reconstruction from a resized copy of either endpoint.
+    expected_mid=render(pattern,{},work_w,work_h,dict(pan=4.))
+    def center(tex):
+        bind_fbo(0x8D40,framebuffer(tex))
+        pixels=(C.c_ubyte*(128*64*4))()
+        read_pixels(work_w//2-64,work_h//2-32,128,64,0x1908,0x1401,pixels)
+        return pixels
+    reference=center(expected_mid)
+    def difference(tex):
+        return sum(abs(x-y) for x,y in zip(reference,center(tex)))
+    verify(difference(mid)<.45*min(difference(old),difference(now)),
+           "HD generation must reconstruct the intermediate pan before grading")
     output=framebuffer(texture(None,width,height))
     key=texture([72,45,67,255],1,1)
     def sample(shader,name,tex,params):

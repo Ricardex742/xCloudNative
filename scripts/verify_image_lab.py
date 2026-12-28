@@ -232,20 +232,44 @@ def image(shift, dy=0):
             v=y-dy
             values.append(round(125+35*math.sin(u*.21)+24*math.cos(v*.19)+18*math.sin((u+v)*.33)))
     return rgba(values)
+guide = program('fg-guide.frag')
+seed = program('fg-seed.frag')
+refine = program('fg-refine.frag')
+consensus = program('fg-consensus.frag')
+checks += 4
+
+def motion_field(previous, current, size, coarse, reduced=0, mask=None, source_size=(w,h)):
+    # Mirror MotionGuide and drawMidpoint. Offsets stay in source units.
+    dims = tuple(min(n, max(floor, n//4)) for n, floor in zip(size, (64, 48)))
+    fine = tuple(n*2 for n in coarse)
+    params = dict(frame_size=source_size, grid=coarse, reduced_search=reduced, gate_scene=int(mask is not None))
+    old, _ = draw(guide, {'source': previous}, *dims, params)
+    new, _ = draw(guide, {'source': current}, *dims, params)
+    pair = {'source': new, 'history_tex': old}
+    if mask is not None:
+        pair['scene_mask'] = mask
+    seeds, seed_data = draw(seed, pair, *coarse, params)
+    matched, matches = draw(refine, pair | {'flow_forward': seeds}, *fine, params)
+    vectors, field = draw(consensus, {'source': matched}, *fine, params)
+    delete_tex(4, (uint*4)(old,new,seeds,matched))
+    return vectors, (seed_data,matches,field)
+
+def midpoint_inputs(left, right, vectors):
+    return {'history_tex': left, 'source': right, 'flow_forward': vectors}
+
 a=image(0);b=image(8);reference=image(4)
 ta=texture(a,w,h);tb=texture(b,w,h)
-ff,ffdata=draw(flow,{'history_tex':ta,'source':tb},64,36,{'frame_size':(w,h)})
-bf,bfdata=draw(flow,{'history_tex':tb,'source':ta},64,36,{'frame_size':(w,h)})
-_,middle=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf},w,h)
+ff,_ = motion_field(ta, tb, (w,h), (64,36))
+_,middle=draw(interpolate,midpoint_inputs(ta,tb,ff),w,h)
 blend=[round((x+y)/2) for x,y in zip(a,b)]
 motion_error=mse(middle,reference,20,w,h);blend_error=mse(blend,reference,20,w,h)
 verify(motion_error<blend_error*.35,f'Midpoint worse than a blend: motion={motion_error}, blend={blend_error}')
 verify(motion_error<25,f'Motion mismatch: {motion_error}')
-_,hud=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf},w,h,{'protection':2})
+_,hud=draw(interpolate,midpoint_inputs(ta,tb,ff),w,h,{'protection':2})
 verify(all(abs(hud[4*(y*w+x)+c]-b[4*(y*w+x)+c])<=1 for y in range(3,15) for x in range(3,18) for c in range(3)),'Generated frame damaged protected HUD')
 # Invalid/inconsistent vectors retain the newest image instead of ghosting.
 bad=texture([255,255,0,255]*(64*36),64,36)
-_,fallback=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':bad,'flow_backward':bad},w,h)
+_,fallback=draw(interpolate,midpoint_inputs(ta,tb,bad),w,h)
 verify(max(abs(x-y) for x,y in zip(fallback,b))<=1,'Uncertain flow did not preserve latest source')
 # Lower interpolation tiers compute motion and synthesize on a smaller texture.
 # Presentation samples that texture at the original output dimensions.
@@ -257,34 +281,31 @@ for work_w,work_h,flow_w,flow_h in [(86,64,48,27),(64,48,32,18)]:
     small_a=resample(ta,work_w,work_h)
     small_b=resample(tb,work_w,work_h)
     params={'frame_size':(w,h)}
-    forward,_=draw(flow,{'history_tex':small_a,'source':small_b},flow_w,flow_h,params)
-    backward,_=draw(flow,{'history_tex':small_b,'source':small_a},flow_w,flow_h,params)
-    generated,_=draw(interpolate,{'history_tex':small_a,'source':small_b,'flow_forward':forward,'flow_backward':backward},
-                     work_w,work_h,params)
+    vectors,_ = motion_field(small_a, small_b, (work_w,work_h), (flow_w,flow_h))
+    generated,_ = draw(interpolate,midpoint_inputs(small_a,small_b,vectors),work_w,work_h,params)
     _,shown=draw(composite,{'source':generated,'processed':generated},w,h,{'comparison':1})
     reduced_error=mse(shown,reference,20,w,h)
     verify(reduced_error<min(25,blend_error*.35),f'Reduced {work_w}x{work_h} motion tier lost the pan: {reduced_error}')
 # Exercise the display-limit fallback at the compact working size. Long pans
 # still need the extended candidates, and flat pixels must choose zero motion.
 fast_flow = program('fg-flow.frag', '#define FG_FAST_SEARCH 1\n')
-def compact_pan(search, source_tex):
-    params = {'frame_size': (w, h)}
-    fwd, _ = draw(search, {'history_tex': small_a, 'source': source_tex}, 32, 18, params)
-    rev, _ = draw(search, {'history_tex': source_tex, 'source': small_a}, 32, 18, params)
-    generated, _ = draw(interpolate, {'history_tex': small_a, 'source': source_tex,
-                                     'flow_forward': fwd, 'flow_backward': rev}, 64, 48, params)
+def compact_pan(reduced, source_tex):
+    params = {'frame_size': (w,h)}
+    vectors,_ = motion_field(small_a, source_tex, (64,48), (32,18), reduced)
+    generated,_ = draw(interpolate,midpoint_inputs(small_a,source_tex,vectors),64,48,params)
     _, shown = draw(composite, {'source': generated, 'processed': generated}, w, h, {'comparison': 1})
     return shown
 
-for shift in (-24, -8, 8, 16, 24, 32):
+for shift in (-32, -24, -8, 4, 8, 12, 16, 24, 32):
     expected = image(shift // 2)
     source_tex = resample(texture(image(shift), w, h), 64, 48)
-    fast = compact_pan(fast_flow, source_tex)
-    full = compact_pan(flow, source_tex)
-    # Both reference crosses and the 4 px vector grid must stay inside the overlapping region.
+    fast = compact_pan(1, source_tex)
+    full = compact_pan(0, source_tex)
+    # Score only the overlapping region here. Check the uncovered border below.
     margin = max(20, abs(shift) + 4)
     error = mse(fast, expected, margin, w, h)
     verify(error < 25, f'Fast search lost the {shift} px pan: {error}')
+    verify(mse(full, expected, margin, w, h) < 25, f'Full search lost the {shift} px pan')
     # The uncovered edge has no valid match. Compare to the full search there as well.
     border = [4*(y*w+x) for y in range(h) for x in range(w) if x < margin or x >= w-margin]
     def edge_error(pixels):
@@ -317,8 +338,7 @@ textures = [texture(layer, w, h) for layer in layers]
 for midpoint in (interpolate, limit_midpoint):
     for i in (0, 1):
         for hud_mode in (0, 1, 2):
-            _, out = draw(midpoint, {'history_tex': textures[1-i], 'source': textures[i],
-                                     'flow_forward': stationary_vectors, 'flow_backward': stationary_vectors},
+            _, out = draw(midpoint, midpoint_inputs(textures[1-i], textures[i], stationary_vectors),
                           w, h, {'frame_size': (w,h), 'protection': hud_mode})
             verify(max(abs(x-y) for x,y in zip(out, layers[i])) <= 1,
                    'Color from a previous marker crossed a same-luma occlusion')
@@ -345,8 +365,9 @@ for reduced, search, previous, current, size in (
         _, original = draw(search, textures, 32, 18, params)
         vectors[name], actual = draw(limit_flow, textures, 32, 18, params)
         verify(actual == original, f'Display-limit {name} changed edge sampling at {size}')
+    stable,_ = motion_field(previous, current, size, (32,18), int(reduced))
     for protection in (0, 1, 2):
-        textures = {'history_tex': previous, 'source': current, **vectors}
+        textures = midpoint_inputs(previous, current, stable)
         settings = params | {'protection': protection}
         _, original = draw(interpolate, textures, *size, settings)
         _, actual = draw(limit_midpoint, textures, *size, settings)
@@ -412,12 +433,72 @@ params={'frame_size':(w,h),'gate_scene':1}
 _,masked_flow=draw(flow,{'history_tex':ta,'source':tb,'scene_mask':mask_cut},64,36,params)
 verify(all(masked_flow[i:i+3]==[128,128,0] for i in range(0,len(masked_flow),4)),
        'The flow shader did not skip a rejected scene')
-_,masked_cut=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf,'scene_mask':mask_cut},
+_, blocked = motion_field(ta,tb,(w,h),(64,36),mask=mask_cut)
+for level in blocked:
+    verify(all(level[i:i+3]==[128,128,0] for i in range(0,len(level),4)),
+           'A rejected scene supplied a motion estimate')
+_,masked_cut=draw(interpolate,midpoint_inputs(ta,tb,ff) | {'scene_mask':mask_cut},
                   w,h,params)
 verify(max(abs(x-y) for x,y in zip(masked_cut,a))<=1,'Scene cut crossed the previous frame')
-_,masked_pan=draw(interpolate,{'history_tex':ta,'source':tb,'flow_forward':ff,'flow_backward':bf,'scene_mask':mask_pan},
+_,masked_pan=draw(interpolate,midpoint_inputs(ta,tb,ff) | {'scene_mask':mask_pan},
                   w,h,params)
 verify(mse(masked_pan,reference,20,w,h)<min(25,blend_error*.35),'GPU scene gate masked stable motion')
+# Exercise both sides of the 48 px search border. The two planes move in
+# opposite directions, with a fixed reticle and a changing corner counter.
+def layered_motion():
+    width, height = 384, 216
+    size = (width, height)
+    def layer(phase):
+        values = []
+        for y in range(height):
+            for x in range(width):
+                left = x < width//2
+                u = x-phase*(12 if left else -5.25)
+                v = y-phase*(0 if left else 3.5)
+                value = round(122 + 36*math.sin(u*.13) + 30*math.cos(v*.21)
+                              + 22*math.sin((u+v)*.27) + 13*math.cos((u-2*v)*.091))
+                if (x==112 and 83<=y<125) or (y==104 and 89<=x<134):
+                    value = 250
+                if y<24 and 34<=x<38:
+                    value = 252 if phase==2 else 12
+                values.append(value)
+        return rgba(values)
+    first, truth, last = (layer(i) for i in (0,1,2))
+    left, right = texture(first,*size), texture(last,*size)
+    blend = [(a+b)//2 for a,b in zip(first,last)]
+    results = []
+    for limited in (0,1,1,0):
+        field, stages = motion_field(left, right, size, (32,18), limited, source_size=size)
+        output, generated = draw(interpolate, midpoint_inputs(left,right,field), *size, {'protection':1})
+        results.append((stages, generated))
+        delete_tex(2,(uint*2)(field,output))
+        for x0, x1 in ((40,155), (225,343)):
+            indices = [4*(y*width+x) for y in range(36,180) for x in range(x0,x1)]
+            def error(pixels):
+                return sum(abs(pixels[i]-truth[i]) for i in indices)/len(indices)
+            verify(error(generated)<.55*min(error(last),error(blend)),
+                   f'Lost the independent layer at {x0}, reduced={limited}, errors={error(generated),error(last),error(blend)}')
+        for points in ([(112,y) for y in range(83,125)]+[(x,104) for x in range(89,134)],
+                       [(x,y) for x in range(34,38) for y in range(24)]):
+            verify(all(abs(generated[4*(y*width+x)]-last[4*(y*width+x)])<=1 for x,y in points),
+                   'Auto protection damaged a fixed reticle or a changing counter')
+    verify(results[0][0][0]!=results[1][0][0], 'Thermal fixture did not change search candidates')
+    verify(results[0]==results[3] and results[1]==results[2], 'Thermal recovery retained a stale field')
+    still, repeated = motion_field(left, left, size, (32,18), source_size=size)
+    verify(all(repeated[-1][i:i+3]==[128,128,0] for i in range(0,len(repeated[-1]),4)),
+           'A stationary field requested a warp')
+    delete_tex(3,(uint*3)(left,right,still))
+
+layered_motion()
+
+# One isolated, high-confidence motion surrounded by a stationary field
+# cannot drag valid samples toward the outlier after bilinear filtering.
+noisy = [128,128,255,255]*(64*36)
+off = 4*(18*64+32)
+noisy[off:off+2] = [192,136]
+_, rejected = draw(consensus, {'source':texture(noisy,64,36)},64,36,{'grid':(32,18)})
+verify(rejected[off:off+3]==[128,128,0], 'Isolated false motion survived consensus')
+
 report={'checks':checks,'failures':0,'renderer':get_string(0x1F01).decode(),'motion_midpoint_mse':motion_error,'naive_blend_mse':blend_error,
         'scope':'synthetic GLES correctness and quality; not Android device FPS or latency'}
 out=root/'app/build/reports/image-lab';out.mkdir(parents=True,exist_ok=True)
