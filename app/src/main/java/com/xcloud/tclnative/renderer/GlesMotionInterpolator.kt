@@ -480,7 +480,24 @@ internal class GlesMotionInterpolator(context: Context,shared: EglBase.Context,p
 
 /** Shader pass with stable sampler bindings. All assets are original xCloudNative GLES code. */
 internal class LabGlPass(context: Context,asset: String, prefix: String = ""){
-    private val shader=GlShader("attribute vec2 pos;varying vec2 tc;void main(){gl_Position=vec4(pos,0.,1.);tc=pos*.5+.5;}",prefix + TreatmentShaderDrawer.asset(context,asset))
+    private val shader = createShader(context, asset, prefix)
+
+    private fun createShader(context: Context, asset: String, prefix: String): GlShader {
+        val fragment = prefix + TreatmentShaderDrawer.asset(context, asset)
+        val main = "void main(){gl_Position=vec4(pos,0.,1.);tc=pos*.5+.5;}"
+        if (asset == "fg-interpolate.frag") {
+            // This pass always writes a full-size, zero-origin private viewport.
+            // Fall back to the normalized-coordinate shader on driver rejection.
+            val version = "#version 300 es\n"
+            try {
+                return GlShader(version + "in vec2 pos;out vec2 tc;" + main, version + fragment)
+            } catch (_: RuntimeException) {
+                GLES20.glGetError()
+            }
+        }
+        return GlShader("attribute vec2 pos;varying vec2 tc;" + main, fragment)
+    }
+
     private val quad=GlUtil.createFloatBuffer(floatArrayOf(-1f,-1f,1f,-1f,-1f,1f,1f,1f))
     private val position = shader.getAttribLocation("pos")
     private val samplerNames = arrayOf("source", "history_tex", "flow_forward", "scene_mask")

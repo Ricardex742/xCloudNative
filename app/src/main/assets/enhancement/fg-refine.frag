@@ -45,5 +45,5 @@ void main(){
    consider(origin-vec2(0.,r),best,score);
   }
  }
- gl_FragColor=vec4((vec2(128.)+best*2.)/255.,1.-smoothstep(.05,.18,score),1.);
+ gl_FragColor=vec4((vec2(128.)+best*2.)/255.,1.-smoothstep(.085,.23,score),1.);
 }

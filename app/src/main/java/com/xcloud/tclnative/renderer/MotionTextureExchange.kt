@@ -22,7 +22,9 @@ private class EglMotionFence(private val display: EGLDisplay, private val sync: 
         if (EGL15.eglWaitSync(display, sync, 0)) return true
         // Some EGL implementations advertise fences but reject the server-side wait.
         EGL14.eglGetError()
-        return EGL15.eglClientWaitSync(display, sync, 0, 20_000_000L) == EGL15.EGL_CONDITION_SATISFIED
+        // A client wait must not consume a whole refresh on a busy driver.
+        // Timeout follows the existing discard / retire path in both directions.
+        return EGL15.eglClientWaitSync(display, sync, 0, 1_000_000L) == EGL15.EGL_CONDITION_SATISFIED
     }
 
     override fun close() { EGL15.eglDestroySync(display, sync) }

@@ -35,9 +35,11 @@ void main(){
   // there so the reduced search can still recover an incoming surface.
   vec2 border=min(tc,1.-tc)*frame_size;
   bool sparse=reduced_search && min(border.x,border.y)>48.;
+  // Share diagonal coverage with the neighboring reverse proposals.
+  // Keep the long axial search, then refine on a cross after the first ring.
   for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
    if(i==0 || j==0)continue;
-   if(sparse && abs(float(i))+abs(float(j))>2.)continue;
+   if(abs(float(i))+abs(float(j))>(sparse?2.:3.))continue;
    consider(vec2(float(j),float(i))*10.,best,score);
   }
   // Preserve long pans even when thermally limited. The last two
@@ -58,7 +60,7 @@ void main(){
    vec2 origin=best;
    float r=step==0?5.:step==1?2.5:1.;
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
-    if(i!=0||j!=0)consider(origin+vec2(float(j),float(i))*r,best,score);
+    if((i!=0||j!=0)&&(step==0||i==0||j==0))consider(origin+vec2(float(j),float(i))*r,best,score);
   }
  }
  if(reverse)best=-best;

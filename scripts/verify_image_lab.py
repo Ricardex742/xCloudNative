@@ -24,7 +24,7 @@ def verify(ok,message):
     checks+=1
 def program(name,prefix=""):
     return fragment_program(prefix+(assets/name).read_text())
-def fragment_program(source):
+def fragment_program(source, vertex=vertex):
     p=create_program();attach_shader(p,compile_source(0x8B31,vertex));attach_shader(p,compile_source(0x8B30,source))
     bind_attribute(p,0,b'pos');link_program(p);ok=integer();program_status(p,0x8B82,C.byref(ok))
     if not ok.value:
@@ -320,6 +320,10 @@ verify(all(flat[i:i+3] == [128,128,255] for i in range(0,len(flat),4)),
 display_prefix = '#define FG_DISPLAY_LIMIT 1\n'
 packed = program('fg-signature.frag', display_prefix)
 limit_midpoint = program('fg-interpolate.frag', display_prefix)
+es3 = '#version 300 es\n'
+midpoint_vertex = es3 + vertex.replace('attribute ', 'in ').replace('varying ', 'out ')
+exact_midpoints = [fragment_program(es3 + prefix + (assets/'fg-interpolate.frag').read_text(), midpoint_vertex)
+                   for prefix in ('', display_prefix)]
 # A moving red marker can uncover green with the same luma. Supply a deliberately
 # overconfident stationary field. Even single-pixel particles must not leave a
 # trail or inherit the previous color when luminance alone would accept a blend.
@@ -372,6 +376,11 @@ for reduced, search, previous, current, size in (
         _, original = draw(interpolate, textures, *size, settings)
         _, actual = draw(limit_midpoint, textures, *size, settings)
         verify(actual == original, f'Display-limit changed protection {protection} at {size}')
+        for exact in exact_midpoints:
+            output, fetched = draw(exact, textures, *size, settings)
+            verify(max(abs(a-b) for a,b in zip(fetched, original)) <= 1,
+                   f'Integer pixel fetch changed HUD or orientation at {size}, protection {protection}')
+            delete_tex(1,C.byref(uint(output)))
 # Switching the thermal budget must not require a new program or leave the
 # next full search stuck on the limited grid. Use off-axis motion so the
 # reference fields actually differ. Check both source orders and both paths.

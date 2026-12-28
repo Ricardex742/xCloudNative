@@ -900,6 +900,166 @@ class MotionFrameSinkTest {
         sink.close();clock.flush()
     }
 
+    @Test fun fractionalNinetyKeepsBothHalvesOfQuantizedIntervalsWithoutBursting() {
+        for (mediaClock in listOf(true, false)) {
+            val clock = Clock()
+            val backend = Backend(clock)
+            val arrivals = mutableMapOf<Long, Long>()
+            val seen = mutableListOf<Long>()
+            val delays = mutableListOf<Long>()
+            val extraAt = mutableListOf<Int>()
+            val sink = MotionFrameSink(VideoSink { frame ->
+                seen += frame.timestampNs
+                arrivals[frame.timestampNs]?.let { delays += clock.now - it }
+                    ?: extraAt.add(arrivals.size)
+            }, { backend }, clock, sourceFps = 60, initialTargetFps = 120, adaptiveCadence = true,
+                multiplier = com.xcloud.tclnative.settings.GenerationMultiplier.X150)
+            val origin = clock.now
+            repeat(605) { i ->
+                val stamp = origin + i * 1_000_000_000L / 60
+                val quantized = stamp / 1_000_000L * 1_000_000L
+                clock.advance((if (mediaClock) stamp else quantized) - clock.now)
+                arrivals[quantized] = clock.now
+                backend.signature = 20 + i % 2 * 16
+                backend.costNs = 2_000_000L
+                push(sink, if (mediaClock) quantized else 0L)
+                clock.flush()
+            }
+            clock.advance(20_000_000L)
+            assertEquals(90, sink.targetFps)
+            assertEquals(300, extraAt.size)
+            assertTrue(extraAt.zipWithNext().all { (a, b) -> b - a == 2 })
+            assertTrue(seen.zipWithNext().all { (a, b) -> b > a })
+            assertEquals(arrivals.keys.toList(), seen.filter { it in arrivals })
+            assertTrue(delays.all { it in 0L..14_000_000L })
+            assertTrue(delays.average() < 9_000_000.0)
+            sink.close()
+            clock.flush()
+            assertTrue(backend.buffers.all { it.refs == 0 })
+        }
+    }
+
+    @Test fun fractionalNinetyHandlesUnevenDecoderArrivalsWithoutTradingAwayOriginals() {
+        val clock = Clock()
+        val backend = Backend(clock)
+        val origin = clock.now
+        val arrivals = mutableMapOf<Long, Long>()
+        val gaps = mutableListOf<Long>()
+        val delays = mutableListOf<Long>()
+        var previous = origin
+        val sink = MotionFrameSink(VideoSink { frame ->
+            gaps += clock.now - previous
+            previous = clock.now
+            arrivals.remove(frame.timestampNs)?.let { delays += clock.now - it }
+        }, { backend }, clock, sourceFps = 60, initialTargetFps = 90, adaptiveCadence = true,
+            multiplier = com.xcloud.tclnative.settings.GenerationMultiplier.X150)
+        val random = java.util.Random(191L)
+        repeat(1800) { i ->
+            val pts = i * 1_000_000_000L / 60
+            val offset = if (i % 5 == 0) 0L else (random.nextInt(11_000) - 5500) * 1000L
+            clock.advance(origin + pts + offset - clock.now)
+            val stamp = origin + pts / 1_000_000L * 1_000_000L
+            arrivals[stamp] = clock.now
+            backend.signature = 20 + i % 2 * 16
+            backend.costNs = (800 + random.nextInt(2700)) * 1000L
+            push(sink, stamp)
+            clock.flush()
+        }
+        clock.advance(50_000_000L)
+        assertTrue(arrivals.isEmpty())
+        assertEquals(1800, delays.size)
+        assertTrue(delays.all { it in 0L..14_000_000L })
+        assertTrue(delays.sorted()[1710] <= 13_000_000L)
+        assertTrue(sink.snapshot().generated in 890L..900L)
+        // After warm-up at least 93% of gaps should be within half a 90 Hz tick.
+        val steady = gaps.drop(41)
+        val period = 1_000_000_000L / 90
+        assertTrue(steady.count { it !in period / 2..period * 3 / 2 } * 100 <= steady.size * 7)
+        sink.close()
+        clock.flush()
+        assertTrue(backend.buffers.all { it.refs == 0 })
+    }
+
+    @Test fun nativeThirtyAbsorbsALateMidpointWithoutPushingTheNextOriginalBack() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        val times = mutableMapOf<Long, Long>()
+        val sink = MotionFrameSink(VideoSink { times[it.timestampNs] = clock.now }, { backend }, clock)
+        val start = clock.now
+        repeat(80) { i ->
+            val stamp = start + i * 33_333_333L
+            val late = i == 70
+            val arrival = stamp + if (late) 2_800_000L else 0L
+            clock.advance(arrival - clock.now)
+            backend.costNs = if (late) 3_000_000L else 1_500_000L
+            push(sink, stamp)
+            clock.flush()
+            clock.advance(22_000_000L)
+            val elapsed = times.getValue(stamp) - arrival
+            assertTrue(elapsed in 0L..19_000_000L)
+            if (late) assertTrue(elapsed <= 18_000_000L)
+        }
+        assertEquals(74L, sink.snapshot().generated)
+        sink.close()
+        clock.flush()
+    }
+
+    @Test fun budgetRequiresAFullWindowAndProbesAgainAfterEachSkip() {
+        val budget = SynthesisBudget(1_000_000L)
+        repeat(47) { budget.record(3_000_000L) }
+        assertFalse(budget.shouldSkip(1_000_000L))
+        budget.record(3_000_000L)
+        assertFalse(budget.shouldSkip(2_100_000L))
+        assertTrue(budget.shouldSkip(1_500_000L))
+        assertFalse(budget.shouldSkip(1_500_000L))
+        budget.record(600_000L)
+        repeat(47) { budget.record(6_000_000L) }
+        assertFalse(budget.shouldSkip(1_500_000L))
+        budget.record(6_000_000L)
+        assertTrue(budget.shouldSkip(1_500_000L))
+        budget.clear()
+        assertFalse(budget.shouldSkip(1_500_000L))
+    }
+
+    @Test fun lateQueuedOriginalUsesTheExtraSlotWithoutDrawingAnExpiredFrame() {
+        val clock = Clock()
+        val backend = object : Backend(clock) {
+            var drawNs = 3_600_000L
+            override fun interpolate(timestampNs: Long): MotionFrameResult {
+                clock.now += drawNs
+                return super.interpolate(timestampNs)
+            }
+        }
+        val times = mutableMapOf<Long, Long>()
+        val sink = MotionFrameSink(VideoSink { times[it.timestampNs] = clock.now }, { backend }, clock,
+            sourceFps = 60, initialTargetFps = 120, adaptiveCadence = true)
+        val origin = clock.now
+        val inputs = mutableListOf<Buffer>()
+        repeat(74) { i ->
+            val stamp = origin + i * 16_666_667L
+            clock.advance(stamp - clock.now)
+            backend.signature = 20 + i % 2 * 12
+            val before = backend.buffers.size
+            inputs += push(sink, stamp)
+            if (i in 70..71) clock.now += 6_000_000L
+            if (i == 71) backend.drawNs = 500_000L
+            clock.advance(if (i in 70..71) 9_000_000L else 15_000_000L)
+            if (i == 70) {
+                assertEquals(before, backend.buffers.size)
+                assertTrue(times.getValue(stamp) - stamp in 6_000_000L..8_333_333L)
+            }
+            if (i == 71) assertEquals(before + 1, backend.buffers.size)
+        }
+        assertEquals(1L, sink.sample(120f).timingSkips)
+        assertEquals(0L, sink.sample(120f).missed)
+        assertEquals(74L, sink.sample(120f).originals)
+        assertTrue(sink.diagnostics().contains("budgetSkips=1"))
+        assertTrue(times.keys.zipWithNext().all { (a, b) -> b > a })
+        sink.close()
+        clock.flush()
+        assertTrue((inputs + backend.buffers).all { it.refs == 0 })
+    }
+
     @Test fun displayLimitKeepsEvenSpacingWithJitterAndShortGpuSpikes() {
         val jitterUs = intArrayOf(0, 800, -600, 350, -300, 450, -850, 580, -550, 0, 600, -450, 0)
         for (target in listOf(90, 120)) for (mediaClock in listOf(false, true)) {

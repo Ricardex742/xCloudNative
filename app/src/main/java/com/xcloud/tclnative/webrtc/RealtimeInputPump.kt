@@ -432,9 +432,11 @@ internal class RealtimeInputPump(
                                 desktopFrames.first.isEmpty() && desktopFrames.second.isEmpty() &&
                                 retiringMask == 0 && synchronized(lock) { active.none { buffers[it].hasUrgent() } }
                             if (idleCadence) neutralGamepadReports++
+                            // A changed state already refreshed the pad even if a previous report
+                            // was draining. Only duplicates wait. New input bypasses the deadline.
                             heldCadence = padOnly && touchSlots == 0 && retiringMask == 0 &&
                                 desktopFrames.first.isEmpty() && desktopFrames.second.isEmpty() &&
-                                states.size == 1 && states.containsKey(0) && queued == 0L
+                                states.size == 1 && states.containsKey(0) && (queued == 0L || states[0] != sentState)
                             if(initial || hasInput) initialStatePending=false
                             var nextXboxHeld = 0
                             for ((index, state) in states) {

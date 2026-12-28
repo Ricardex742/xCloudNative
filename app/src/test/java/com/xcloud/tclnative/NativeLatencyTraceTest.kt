@@ -169,6 +169,30 @@ class NativeLatencyTraceTest {
         assertEquals(1, row.getJSONArray("buttonQueue").getInt(0))
     }
 
+    @Test fun changeAcceptedInSecondSlotDoesNotTriggerAnEarlyDuplicateWhenChannelDrains() {
+        val sent = mutableListOf<Pair<Long, Int>>()
+        val done = CountDownLatch(1)
+        var now = start
+        lateinit var pump: RealtimeInputPump
+        pump = RealtimeInputPump({ if (sent.isEmpty()) 38L else 0L }, { packet ->
+            sent.add((now - start) to packet.getShort(16).toInt())
+            when (sent.size) {
+                2 -> pump.update(GamepadState())
+                3 -> { pump.requestStop(); done.countDown() }
+            }
+            true
+        }, { fail("input") }, clockNs = {
+            // After the first press, step past the fast polling period, then
+            // freeze at 17 ms. The release must go out at the same clock tick.
+            if (sent.size == 1) now = minOf(now + 5_000_000, start + 17_000_000)
+            now
+        }, responsivePad = true)
+        pump.update(GamepadState(buttons = 16))
+        pump.start()
+        try { assertTrue(done.await(3, TimeUnit.SECONDS)) } finally { pump.close() }
+        assertEquals(listOf(0L to 16, 17_000_000L to 16, 17_000_000L to 0), sent)
+    }
+
     @Test fun heldPadNeverDelaysStickTriggerOrButtonChanges() {
         val done = CountDownLatch(1)
         val time = AtomicLong(start)
