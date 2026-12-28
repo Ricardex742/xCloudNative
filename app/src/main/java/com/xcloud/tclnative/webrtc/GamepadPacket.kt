@@ -16,8 +16,8 @@ object GamepadPacket {
     private const val MAX_REPORT_BYTES = 14 + (1 + 23 * 4) + (2 + 20 * 10) + (1 + 18 * 16) + (1 + 3 * 32)
     private val neutralSlot = ByteArray(23)
 
-    fun metadata(timestampMs: Double, maxTouchPoints: Int = 0): ByteArray =
-        header(15, 8, 0, timestampMs).put(maxTouchPoints.coerceIn(0,10).toByte()).array()
+    fun metadata(timestampMs: Double, maxTouchPoints: Int = 0, sequence: Int = 0): ByteArray =
+        header(15, 8, sequence, timestampMs).put(maxTouchPoints.coerceIn(0,10).toByte()).array()
     /** One all-released state for the logical touch slot, with both physicality masks zero. */
     fun neutralTouchSlot(sequence: Int,timestampMs: Double): ByteArray =
         writeNeutralTouchSlot(sequence, timestampMs, null).array()
@@ -114,8 +114,8 @@ object GamepadPacket {
             order(ByteOrder.LITTLE_ENDIAN)
             putShort(type.toShort()).putInt(sequence).putDouble(time)
         }
-    private fun axis(value: Float) = (if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f)
+    internal fun axis(value: Float) = (if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f)
         .times(32767).roundToInt().toShort()
-    private fun trigger(value: Float) = (if (value.isFinite()) value.coerceIn(0f, 1f) else 0f)
+    internal fun trigger(value: Float) = (if (value.isFinite()) value.coerceIn(0f, 1f) else 0f)
         .times(65535).toInt().toShort()
 }

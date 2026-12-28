@@ -22,25 +22,24 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // when a later decoded output (not just another input) has been reserved.
   private static final int MAX_SKIPS = 3;
 
-  // After a long preemption a single decoder turn can contain a whole GOP of
-  // already decoded pictures. Do not present every fourth stale picture. Keep
-  // the recovery bounded, even if the producer continues to feed the codec.
-  private static final int PACKED_SKIPS = 7;
+  // Bound catch-up even when the producer is still feeding the decoder.
+  private static final int STALL_SKIPS = 11;
+  private static final int PACKED_SKIPS = 10;
   private int burstLimit(DirectFrameQueue.Frame first) {
-    if (first.ageNs >= 160_000_000L) return 11;
+    if (first.ageNs >= 160_000_000L) return STALL_SKIPS;
     long period = target.refreshPeriodNs;
     return period > 0 && first.hasLater && first.packed(period, first.nextCaptureNs, first.nextQueuedNs)
         && DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs) ? PACKED_SKIPS : MAX_SKIPS;
   }
 
   // For a compressed burst only extend the normal three skips while the
-  // codec is still returning ready, tightly packed frames. Use the output
-  // timestamp we already sampled and stop inside one quarter of a refresh.
+  // codec is still returning ready, tightly packed frames. Include time
+  // spent releasing the previous slot in the quarter-refresh budget.
   private boolean canContinue(int skipped, int limit, long started, DirectFrameQueue.Frame current) {
     if (skipped >= limit) return false;
     if (limit != PACKED_SKIPS || skipped < MAX_SKIPS) return true;
     long period = target.refreshPeriodNs;
-    return current.hasLater && current.queuedNs + current.ageNs - started < period / 4 &&
+    return current.hasLater && SystemClock.elapsedRealtimeNanos() - started < period / 4 &&
         current.packed(period, current.nextCaptureNs, current.nextQueuedNs);
   }
   private final String codecName;
@@ -235,6 +234,9 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate) {
     if (candidate.ptsUs <= current.ptsUs) return false;
     long period = target.refreshPeriodNs;
+    // PTS is a local sequence. Never throw away the first usable picture
+    // for a newer sequence that belongs to an older capture.
+    if (regresses(period, current.captureNs, candidate.captureNs)) return false;
     // Keep the existing late-frame policy. For a fresh pair, the codec
     // may have returned a different successor from the one in the queue.
     return current.checkForNewer || (period > 0 && (current.ageNs >= period + 4_000_000L ||
@@ -273,6 +275,12 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     submit(decoder, index, current, false);
   }
 
+  private static boolean regresses(long period, long previous, long current) {
+    if (period <= 0 || current <= 0 || previous <= current) return false;
+    long backwards = previous - current;
+    return backwards >= period / 2 && backwards <= 8 * period;
+  }
+
   private void submit(MediaCodec decoder, int index, DirectFrameQueue.Frame picture, boolean skip) {
     Integer decodeMs = measurements == null ? null : measurements.recordDuration(picture.ageNs);
     // A burst can include an older output after a fresh one. Sending both
@@ -281,10 +289,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // is unavailable, or appears to have restarted on a new timeline.
     long period = target.refreshPeriodNs;
     boolean packed = skip && !picture.checkForNewer && picture.ageNs < period + 4_000_000L;
-    if (!skip && period > 0 && picture.ptsUs < submittedPtsUs && picture.captureNs > 0) {
-      long backwards = submittedCaptureNs - picture.captureNs;
-      if (backwards >= period / 2 && backwards <= 8 * period) skip = true;
-    }
+    if (!skip && picture.ptsUs < submittedPtsUs &&
+        regresses(period, submittedCaptureNs, picture.captureNs)) skip = true;
     boolean render = !skip && running && target.available();
     long before = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
     DirectDisplayClock clock = displayClock;

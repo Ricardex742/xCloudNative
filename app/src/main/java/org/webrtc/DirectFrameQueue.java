@@ -24,10 +24,12 @@ final class DirectFrameQueue {
       long gap = queued - queuedNs;
       if (gap < period / 2) return true;
       // A partially drained burst can still compress 16.7 ms into 9–12 ms.
-      // Only count missing time if the first picture has aged enough that
-      // this compressed pair accounts for more than one refresh plus slack.
-      return gap < period * 3 / 4 && cadence - gap >= period / 4 &&
-          ageNs + cadence - gap >= period + 4_000_000L;
+      if (gap >= period * 3 / 4 || cadence - gap < period / 4) return false;
+      if (ageNs + cadence - gap >= period + 4_000_000L) return true;
+      // A mature first picture can overlap an already decoded successor
+      // even with less than 4 ms of slack. Both output paths still have
+      // to reserve the actual successor without waiting.
+      return ageNs >= period * 3 / 4 && ageNs - gap >= 1_000_000L;
     }
     boolean checkForNewer, hasLater;
   }

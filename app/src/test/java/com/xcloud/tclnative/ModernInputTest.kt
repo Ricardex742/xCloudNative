@@ -1,0 +1,215 @@
+package com.xcloud.tclnative
+
+import com.xcloud.tclnative.webrtc.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+
+class ModernInputTest {
+    private val neutral = GamepadState()
+    private fun ack(id: Int) = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).apply {
+        putShort(33).putShort(1024).putInt(id)
+        position(2)
+    }
+    private fun ModernInput.packet(state: GamepadState, ms: Long): ByteBuffer? =
+        encode(state, ms * 1_000_000L, ms.toDouble())?.let {
+            ByteBuffer.wrap(it.array().clone()).order(ByteOrder.LITTLE_ENDIAN)
+        }
+
+    @Test fun onlySupportedPadSessionsOptInToAdvertisedChannels() {
+        for (v in 0..7) assertEquals(v == 0, InputNegotiation.eligible(v and 1 != 0,v and 2 != 0,v and 4 != 0))
+        fun version(value: Any, maximum: Any?, nestedString: Boolean = false): Int {
+            val input = JSONObject().put("useUnreliableInput",value).put("inputChannelMaxVersion",maximum)
+            val overrides = JSONObject().put("inputConfiguration",input)
+            return InputNegotiation.advertisedVersion(JSONObject().put("clientStreamingConfigOverrides",
+                if (nestedString) overrides.toString() else overrides).toString())
+        }
+        assertEquals(9,version(true,9,true))
+        assertEquals(10,version(true,null))
+        assertEquals(0,version(false,10))
+        assertEquals(0,version("true",10))
+        for (invalid in listOf(8,11,"10",9.5)) assertEquals(0,version(true,invalid))
+        for (invalid in listOf("","{}","[","null")) assertEquals(0,InputNegotiation.advertisedVersion(invalid))
+        assertEquals("unreliableinput" to "2.0",InputNegotiation.channels(true).first())
+        assertFalse(InputNegotiation.active("input", true))
+        assertFalse(InputNegotiation.active("reliableinput", false))
+    }
+
+    @Test fun onlyReliableMetadataMayPrecedeTheHandshakeAndRegistrationRunsOnce() {
+        val channels = listOf("message","control","reliableinput","unreliableinput","ack")
+        fun checkOrder(order: List<String>) {
+            val h = ChannelHandshake()
+            h.selectInput(true)
+            assertTrue(h.onOpen("input").isEmpty())
+            val sent = mutableListOf<ChannelMessage>()
+            for ((index,name) in order.withIndex()) {
+                val batch = if (name == "ack") h.onHandshakeAck() else h.onOpen(name)
+                assertEquals(index == order.lastIndex,h.ready)
+                assertEquals(index == order.lastIndex, batch.any(h.gamepadSync::startsDelivery))
+                if (name == "ack") assertTrue(h.onHandshakeAck().isEmpty())
+                else assertTrue(h.onOpen(name).isEmpty())
+                sent += batch
+            }
+            val metadata = sent.single { it.binary }
+            assertEquals("reliableinput",metadata.channel)
+            assertArrayEquals(byteArrayOf(8,0,1,0,0,0,0,0,0,0,0,0,0,0,0),metadata.bytes)
+            assertTrue(h.onHandshakeAck().isEmpty())
+        }
+        fun permutations(left: List<String>, result: List<String>) {
+            if (left.isEmpty()) checkOrder(result)
+            else for (name in left) permutations(left-name,result+name)
+        }
+        permutations(channels, emptyList())
+    }
+
+    @Test fun versionsHaveExactHeadersTransitionOrderAnalogSignsAndTrailingSections() {
+        for (version in 9..10) {
+            val writer = ModernInput(version,version)
+            val state = GamepadState(0xffff,1f,-1f,-1f,1f,0.5f,1f)
+            val b = writer.packet(state,2)!!
+            assertEquals(if (version == 9) 60 else 61,b.remaining())
+            assertEquals(512,b.short.toInt())
+            assertEquals(2,b.int)
+            assertEquals(2.0,b.double,0.0)
+            assertEquals(1,b.int)
+            assertEquals(1,b.get().toInt())
+            assertEquals(0,b.get().toInt())
+            repeat(16) { assertEquals(if(it==11) 0 else 1,b.get().toInt()) }
+            for (n in listOf(32767,-1,32767,32767,-32767,-32767)) assertEquals(n,b.short.toInt())
+            assertEquals(0x3ff7ff,b.int)
+            while (b.hasRemaining()) assertEquals(0,b.get().toInt())
+        }
+    }
+
+    @Test fun lostPressIsCountedInReleaseAndLateAcksCannotMaskLaterInput() {
+        val writer = ModernInput(10,9)
+        val down = GamepadState(16 or 32768)
+        writer.packet(down,0)
+        val released = writer.packet(neutral,1)!!
+        assertEquals(2,released.get(32).toInt())
+        assertEquals(2,released.get(27).toInt())
+        assertEquals(0,released.getInt(48))
+        for (id in listOf(1,1,3)) assertTrue(writer.consumeAck(ack(id), 5_000_000))
+        assertNull(writer.packet(neutral,16))
+        val retry = writer.packet(neutral,17)!!
+        assertEquals(4,retry.getInt(2))
+        assertEquals(2,retry.getInt(14))
+        assertArrayEquals(released.array().drop(14).toByteArray(),retry.array().drop(14).toByteArray())
+        val accepted = ack(2)
+        assertTrue(writer.consumeAck(accepted,20_000_000))
+        assertEquals(2,accepted.position())
+        assertTrue(writer.diagnostics().contains("acks=2; retries=1; ack_us=19000"))
+        assertNull(writer.packet(neutral,33))
+        assertEquals(3,writer.packet(down,34)!!.getInt(14))
+        assertFalse(writer.consumeAck(ByteBuffer.allocate(6),40_000_000))
+        assertFalse(writer.consumeAck(ByteBuffer.allocate(2),40_000_000))
+    }
+
+    @Test fun idleRetriesAreBoundedAndSettleDoesNotChangePrecisionOrDuplicateEdges() {
+        val writer = ModernInput(9,9)
+        val held = GamepadState(buttons=16,leftX=.05f)
+        val first = writer.packet(held,0)!!
+        val settled = writer.packet(held,16)!!
+        assertEquals(first.getShort(40),settled.getShort(40))
+        assertEquals(0xc1000,first.getInt(48))
+        assertEquals(0x1000,settled.getInt(48))
+        for (ms in listOf(32L,48L,64L)) {
+            val retry = writer.packet(held,ms)!!
+            assertEquals(1,retry.get(32).toInt())
+            assertEquals(2,retry.getInt(14))
+        }
+        assertNull(writer.packet(held,80))
+        assertEquals(3,writer.packet(held,564)!!.getInt(14))
+        assertEquals(4,writer.packet(neutral,565)!!.getInt(14))
+    }
+
+    @Test fun analogResendLeavesRoomForTheNext60HzSampleWithoutHoldingNewCommands() {
+        val writer = ModernInput(10,10)
+        writer.packet(neutral,0)
+        val stick = GamepadState(rightY=.65f)
+        writer.packet(stick,1)
+        assertNull(writer.packet(stick,17))
+        assertEquals(3,writer.packet(stick.copy(buttons=16),18)!!.getInt(14))
+        assertEquals(4,writer.packet(neutral,19)!!.getInt(14))
+        assertEquals(4,writer.packet(neutral,35)!!.getInt(14))
+        assertEquals(5,writer.packet(stick,36)!!.getInt(14))
+        assertEquals(5,writer.packet(stick,56)!!.getInt(14))
+    }
+
+    @Test fun eachButtonCounterWrapsAsAnUnsignedByteAndOldAcksExpire() {
+        val writer = ModernInput(10,10)
+        repeat(260) { i ->
+            val b = writer.packet(if (i%2 == 0) GamepadState(16) else neutral,i.toLong())!!
+            assertEquals((i+1) and 255,b.get(32).toInt() and 255)
+        }
+        writer.consumeAck(ack(1),300_000_000)
+        assertTrue(writer.diagnostics().contains("acks=0;"))
+        writer.consumeAck(ack(260),301_000_000)
+        assertNull(writer.packet(neutral,305))
+    }
+
+    @Test fun cumulativeCountersSurviveLossDuplicateAcksAndWrapDuringComplexInput() {
+        val writer = ModernInput(10,10)
+        val last = IntArray(16)
+        val recovered = IntArray(16)
+        val expected = IntArray(16)
+        val buttons = intArrayOf(256,512,1024,2048,4,8,16384,32768,4096,8192,2,0,16,32,64,128)
+        var bits = 0
+        repeat(16_384) { index ->
+            val slot = index % buttons.size
+            if (buttons[slot] != 0) {
+                bits = bits xor buttons[slot]
+                expected[slot]++
+            }
+            val state = GamepadState(bits,leftY=if (index%2 == 0) 1f else -1f,
+                rightX=(index%101)*.01f, rightTrigger=if (index%3 == 0) 1f else 0f)
+            val packet = writer.encode(state,index*8_000_000L,index*8.0)!!
+            // Drop three consecutive datagrams in each complete group of ten.
+            if (index % 10 >= 7) return@repeat
+            val frameId = packet.getInt(14)
+            repeat(16) { i ->
+                val count = packet.get(20+i).toInt() and 255
+                recovered[i] += (count-last[i]) and 255
+                last[i] = count
+            }
+            assertTrue(writer.consumeAck(ack(frameId),index*8_000_000L+1))
+            assertTrue(writer.consumeAck(ack(frameId-1),index*8_000_000L+2))
+        }
+        assertArrayEquals(expected,recovered)
+        assertTrue(writer.diagnostics().contains("acks=11470;"))
+    }
+
+    @Test fun pumpResumesAfterCongestionAndCentersHeldInputOnMenu() {
+        val writer = ModernInput(10,10)
+        val queued = AtomicLong(122)
+        val now = AtomicLong(1_000_000L)
+        val packets = LinkedBlockingQueue<ByteBuffer>()
+        val pump = RealtimeInputPump(queued::get,{ b ->
+            packets.offer(ByteBuffer.wrap(b.array().clone()).order(ByteOrder.LITTLE_ENDIAN))
+        },{ fail("send") },clockNs=now::get,modern=writer)
+        fun next() = packets.poll(2,TimeUnit.SECONDS) ?: throw AssertionError("lost input")
+        try {
+            pump.update(GamepadState(16,leftX=.1f))
+            pump.update(GamepadState(0,leftX=.9f,rightTrigger=1f))
+            pump.start()
+            queued.set(0)
+            now.addAndGet(4_000_000)
+            pump.onBufferedAmountChange()
+            assertEquals(1,next().get(32).toInt())
+            val release = next()
+            assertEquals(2,release.get(32).toInt())
+            assertEquals(65535,release.getShort(38).toInt() and 65535)
+            assertTrue(release.getShort(40)>29000)
+            pump.resetInput(false)
+            val centered = next()
+            assertEquals(0,centered.getInt(48))
+            assertEquals(0,centered.getInt(40))
+        } finally { pump.close() }
+        assertEquals(2L,pump.metrics.acceptedEdges)
+    }
+}

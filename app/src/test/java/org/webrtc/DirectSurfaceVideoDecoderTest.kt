@@ -322,8 +322,25 @@ class DirectSurfaceVideoDecoderTest {
                 assertEquals(listOf(1,2),burst(async,pair,interactive=true,expectedPacked=0) { it*p })
             }
             val train=List(11) { 16-it }
-            assertEquals(listOf(8,11),burst(async,train,interactive=true,expectedPacked=9) { it*p })
+            assertEquals(listOf(11),burst(async,train,interactive=true,expectedPacked=10) { it*p })
+            assertEquals(listOf(11,15),burst(async,List(15){ 16-it },interactive=true,expectedPacked=13) { it*p })
             assertEquals(listOf(4,5),burst(async,listOf(24,22,20,18,2),interactive=true) { it*p })
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun maturePairsNeedActualOverlapAndAnAlreadyDecodedSuccessor() {
+        val period = 16_666_667L
+        for (async in listOf(false,true)) {
+            for (gap in 9..12) {
+                val pair = listOf(13,13-gap)
+                assertEquals(listOf(2),burst(async,pair,interactive=true,expectedPacked=1) { it*period })
+                assertEquals(listOf(1),burst(async,pair,1,interactive=true) { it*period })
+                assertEquals(listOf(1,2),burst(async,pair,idleTv=true) { it*period })
+                assertEquals(listOf(1,2),burst(async,pair,interactive=true) { it*2*period })
+            }
+            // Newer codec PTS alone must not evict the most recent useful capture.
+            assertEquals(listOf(1,2),burst(async,listOf(55,38),interactive=true) { (3-it)*period })
         }
     }
 

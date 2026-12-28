@@ -3732,6 +3732,7 @@ open class MainActivity : Activity() {
                     onRumble = { command -> if(current() && recoveryState.phase==TransmissionRecoveryState.Phase.ACTIVE) rumble.play(command) },compatibility=compatible,
                     videoCodec=settings.videoCodec,maxBitrateKbps=maxBitrateKbps,
                     ipPreference=settings.ipPreference,nativeKeyboardMouse=sessionDesktopMode==DesktopInputMode.NATIVE,
+                    localCoOp=settings.localCoOp,
                     microphoneAllowed=settings.microphone,outputGain=playbackSettings.audioGain,audioMode=settings.audioMode,
                     avcTrial=avcTrial,tryIdleGamepadCadence=settings.tryIdleGamepadCadence && touchMode == TouchMode.OFF,
                     trySkipAudioSamples=settings.trySkipAudioSamples,directVideoTarget=directTarget,

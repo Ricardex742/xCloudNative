@@ -56,7 +56,8 @@ class XCloudWebRtcClient(
     internal val fixedNetworkOnly: Boolean = false,
     responsiveTvPad: Boolean = false,
     private val latency: com.xcloud.tclnative.diagnostics.NativeLatencyTrace? = null,
-    private val preferLan: Boolean = false
+    private val preferLan: Boolean = false,
+    localCoOp: Boolean = false
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
     private val playoutLimit = VideoLatencyPolicy.playoutLimit(network, lowLatencyVideo,
@@ -93,6 +94,10 @@ class XCloudWebRtcClient(
     private val inputReady get() = channelsReady.isCompleted && !channelsReady.isCancelled && !inputRegistrationFailed
     private val pendingTouch = NativeTouchBuffer()
     private val desktopInput=DesktopInputBuffer()
+    override val supportsModernInput = InputNegotiation.eligible(localCoOp, nativeTouch, nativeKeyboardMouse)
+    private var offeredInputVersion = 0
+    @Volatile private var modernInput: ModernInput? = null
+    private val inputClock: () -> Long = if (latency != null) android.os.SystemClock::elapsedRealtimeNanos else System::nanoTime
     private var negotiatedInputVersion=0
     @Volatile private var touchEnabled = nativeTouch
     @Volatile private var inputPump: RealtimeInputPump? = null
@@ -180,7 +185,15 @@ class XCloudWebRtcClient(
     }
     fun microphoneLabel()=if(microphoneActive) "Silenciar microfone" else "Ativar microfone"
     override fun configureChat(supported: Boolean) { chatSupported=supported && microphoneAllowed }
-    override fun configureInput(version: Int) {
+    override fun prepareInput(maxVersion: Int) {
+        offeredInputVersion = if (supportsModernInput) maxVersion else 0
+    }
+
+    override fun configureInput(version: Int, reliableVersion: Int) {
+        val modern = reliableVersion in 9..offeredInputVersion && version in 9..offeredInputVersion
+        modernInput = if (modern) ModernInput(version, reliableVersion) else null
+        handshake.selectInput(modern)
+        if (modern) channelTrace.modernInput()
         negotiatedInputVersion=version
         if(nativeKeyboardMouse && version!=8) throw IOException("INPUT_NATIVE: o serviço não confirmou input v8 para mouse/teclado. Selecione emulação ou controle.")
     }
@@ -288,9 +301,10 @@ class XCloudWebRtcClient(
         handshake.sessionMessages.diagnostics()+"\n"+handshake.gamepadSync.diagnostics()+"\n"+channelTrace.diagnostics()+"\n"+controllerEventTiming.diagnostics()+
         (if(nativeTouch) "\n${pendingTouch.diagnostics()}" else "")+"\n"+remoteInputTrace.diagnostics(negotiatedInputVersion)+"\n"+
         UiText.text("Input sem interação: {0} pacotes de manutenção enviados; sem comandos de jogo",UiText.nested(inputPump?.metrics?.idleReportsSent ?: 0)) +
+        "\n" + (modernInput?.diagnostics() ?: "INPUT_TRANSPORT/LEGACY; input=v$negotiatedInputVersion; offered=$offeredInputVersion") +
         "\n" + currentInputMetrics().queueDiagnostics() +
         "\nINPUT_EDGE/EXPIRED=${inputPump?.metrics?.expiredGamepadEdges ?: 0}" +
-        "\nINPUT_CADENCE/${if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +
+        "\nINPUT_CADENCE/${if (modernInput != null) "V2_ACK" else if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +
         (if (nativeTouch) "\nTOUCH_SLOT_INIT/${inputPump?.metrics?.initialStateReportsSent ?: 0}\n" +
             (inputPump?.officialTouchDiagnostics() ?: "TOUCH_HUD_CHANNEL/NONE") else "")
     fun latencyDiagnostics(): String = (if (playoutLimit != null) "Playout solicitado: 0–$playoutLimit ms" else "Playout: adaptativo") +
@@ -476,16 +490,21 @@ class XCloudWebRtcClient(
             codecTrace.preferencesRejected()
             throw IOException("SDP: preferências de codec rejeitadas pelo WebRTC")
         }
-        listOf("control" to "controlV1", "input" to "1.0", "message" to "messageV1", "chat" to "chatV1").forEach { (name, protocol) ->
-            val channel = pc.createDataChannel(name, DataChannel.Init().apply { ordered = true; this.protocol = protocol })
+        InputNegotiation.channels(offeredInputVersion > 0).forEach { (name, protocol) ->
+            val channel = pc.createDataChannel(name, DataChannel.Init().apply {
+                ordered = name != InputNegotiation.REPORTS
+                if (!ordered) maxRetransmits = 0
+                this.protocol = protocol
+            })
                 ?: throw IOException("CHANNELS: não foi possível criar $name")
             channels[name] = channel
             channel.registerObserver(object : DataChannel.Observer {
                 override fun onBufferedAmountChange(amount: Long) {
-                    if (name == "input" && current()) inputPump?.onBufferedAmountChange()
+                    val reports = if (modernInput == null) "input" else InputNegotiation.REPORTS
+                    if (name == reports && current()) inputPump?.onBufferedAmountChange()
                 }
                 override fun onStateChange() {
-                    if(!current()) return
+                    if (!current() || !InputNegotiation.active(name, modernInput != null)) return
                     channelTrace.state(name,channel.state().name)
                     if (channel.state() == DataChannel.State.OPEN) dispatch(handshake.onOpen(name))
                     else if (channel.state() == DataChannel.State.CLOSED && name != "chat") {
@@ -495,8 +514,10 @@ class XCloudWebRtcClient(
                 }
                 override fun onMessage(buffer: DataChannel.Buffer?) {
                     if (!current() || buffer == null) return
-                    channelTrace.received(name,buffer.binary,buffer.data)
-                    if(name=="input" && buffer.binary) {
+                    val modern = modernInput
+                    if (!InputNegotiation.active(name, modern != null)) return
+                    if (buffer.binary && (name == "input" || name == InputNegotiation.RELIABLE || name == InputNegotiation.REPORTS)) {
+                        if (modern != null && modern.consumeAck(buffer.data, inputClock())) return
                         val report=RemoteInputReport.parse(buffer.data)
                         remoteInputTrace.observe(buffer.data,report)
                         report?.let { parsed ->
@@ -511,6 +532,7 @@ class XCloudWebRtcClient(
                         }
                         return
                     }
+                    channelTrace.received(name,buffer.binary,buffer.data)
                     if(name!="message" || buffer.binary || buffer.data.remaining()>8192) return
                     val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.duplicate().get(it) }
                     val json=runCatching { JSONObject(String(bytes,Charsets.UTF_8).trimEnd('\u0000')) }.getOrNull() ?: return
@@ -562,12 +584,13 @@ class XCloudWebRtcClient(
             handshake.sessionMessages.sent(message)
             handshake.gamepadSync.sent(message)
         }
-        // Only the callback carrying startup metadata may start the pump; a duplicate Ack can race it.
-        if (messages.any { it.channel == "input" && it.binary } && inputStarted.compareAndSet(false, true)) {
+        // V2 metadata can precede the message handshake. Only start from the actual registration batch.
+        if (messages.any(handshake.gamepadSync::startsDelivery) && inputStarted.compareAndSet(false, true)) {
             synchronized(pumpLock) {
                 if (closed.get()) return
                 // A late handshake callback can race with retirement of the data channels.
-                val input = channels["input"] ?: return
+                val modern = modernInput
+                val input = channels[if (modern != null) InputNegotiation.REPORTS else "input"] ?: return
                 val pump = RealtimeInputPump(
                 bufferedAmount = { if (closed.get()) Long.MAX_VALUE else input.bufferedAmount() },
                 // DataChannel.send in the pinned WebRTC SDK copies the readable range before calling JNI.
@@ -576,8 +599,8 @@ class XCloudWebRtcClient(
                 prioritize = { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY) }; Unit },
                 initialGamepads = gamepads.keys.toSet(), touch = pendingTouch, inputHz = if(compatibility) 60 else 250,
                 initialTouchDimensions = inputDimensions,desktop=desktopInput,idleReports=nativeTouch && negotiatedInputVersion==8,
-                tryIdleGamepadCadence=idleGamepadTrial, latency=latency,
-                clockNs=if (latency != null) android.os.SystemClock::elapsedRealtimeNanos else System::nanoTime,
+                tryIdleGamepadCadence=idleGamepadTrial && modern == null, latency=latency,
+                clockNs=inputClock, modern=modern,
                 responsivePad=responsivePad,
                 dispatchGuard = if (latency != null && !nativeTouch && !nativeKeyboardMouse) {
                     val main = android.os.Handler(android.os.Looper.getMainLooper())

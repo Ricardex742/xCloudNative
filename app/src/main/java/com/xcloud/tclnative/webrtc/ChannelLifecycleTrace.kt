@@ -17,6 +17,11 @@ class ChannelLifecycleTrace(private val nanoTime: () -> Long=System::nanoTime) {
     private var metadataSent=false
     private var handshakeAck=false
     private val gamepadOrder=java.util.ArrayDeque<String>()
+    @Synchronized internal fun modernInput() {
+        states.remove("input")
+        states[InputNegotiation.RELIABLE] = "CONNECTING"
+        states[InputNegotiation.REPORTS] = "CONNECTING"
+    }
     @Synchronized fun state(channel: String,state: String) {
         if(channel !in states || state !in setOf("CONNECTING","OPEN","CLOSING","CLOSED")) return
         states[channel]=state
@@ -25,7 +30,7 @@ class ChannelLifecycleTrace(private val nanoTime: () -> Long=System::nanoTime) {
         if(state=="CLOSED" && firstCloseMs==null) firstCloseMs=openedAt?.let { (now-it).coerceAtLeast(0)/1_000_000 }
     }
     @Synchronized fun sent(message: ChannelMessage) {
-        if(message.channel=="input" && message.binary) metadataSent=true
+        if((message.channel=="input" || message.channel==InputNegotiation.RELIABLE) && message.binary) metadataSent=true
         if(message.channel=="control" && !message.binary && message.bytes.size<=MAX_JSON) {
             val json=runCatching { JSONObject(String(message.bytes,Charsets.UTF_8)) }.getOrNull() ?: return
             when(json.optString("message")) {

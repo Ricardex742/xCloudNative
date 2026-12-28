@@ -28,6 +28,9 @@ class GamepadStartupSync(
             change(true).also { addition=it }
         }
     }
+    @Synchronized internal fun startsDelivery(message: ChannelMessage) =
+        message === if (enabled) removal else addition
+
     @Synchronized fun remainingMs(): Long? = if(!closed && phase=="WAITING" && removed)
         (DELAY_MS-(clockMs()-startedAt).coerceAtLeast(0)).coerceAtLeast(0) else null
 

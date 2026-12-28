@@ -21,6 +21,7 @@ import com.xcloud.tclnative.net.PlaybackNetwork
 import com.xcloud.tclnative.touch.OfficialTouchBundle
 import com.xcloud.tclnative.touch.OfficialTouchLoad
 import com.xcloud.tclnative.touch.OfficialTouchLoad.Stage
+import com.xcloud.tclnative.webrtc.InputNegotiation
 import com.xcloud.tclnative.webrtc.StreamingPeer
 import com.xcloud.tclnative.webrtc.StreamResolution
 import com.xcloud.tclnative.catalog.XboxProfile
@@ -117,6 +118,7 @@ class XCloudSignalingClient(
     private class Allocation(val attempt: Attempt, val path: String) {
         val transportLock = Mutex()
         var sdpRequest = 1
+        var inputMaximum: Int? = null
         @Volatile var timeLimitSeconds: Long? = null
     }
 
@@ -133,6 +135,8 @@ class XCloudSignalingClient(
     @Volatile private var authorization = session
     private val refreshBeforeCloudPlay = java.util.concurrent.atomic.AtomicBoolean(false)
     private val active = AtomicReference<Allocation?>(null)
+    private val inputConfigClient = requestClient.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(false).followRedirects(false).build()
     private val waitTimeClient = requestClient.newBuilder().callTimeout(3, TimeUnit.SECONDS).build()
     private val keepAliveClient = requestClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
     private val remoteStartClient = requestClient.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
@@ -765,21 +769,33 @@ class XCloudSignalingClient(
                                           onProgress: (String) -> Unit, onStage: (PlaybackStage) -> Unit): String {
             requireActive(allocation)
             val path = allocation.path
+            // Optional, read-only and scoped to this allocation. A missing capability
+            // must not abort a game, repeat PLAY or change another session's offer.
+            val maximum = if (!peer.supportsModernInput) 0 else allocation.inputMaximum ?: try {
+                InputNegotiation.advertisedVersion(sessionRequest(allocation, "$path/configuration",
+                    "INPUT_CONFIGURATION", client = inputConfigClient)).also { allocation.inputMaximum = it }
+            } catch (_: IOException) {
+                currentCoroutineContext().ensureActive()
+                requireActive(allocation)
+                0
+            }
+            peer.prepareInput(maximum)
             val (offer, candidates) = peer.createOfferSdp()
             requireActive(allocation)
             val configuration = JSONObject().put("chatConfiguration", JSONObject().put("bytesPerSample", 2)
                 .put("expectedClipDurationMs", 20).put("format", JSONObject().put("codec", "opus").put("container", "webm"))
                 .put("numChannels", 1).put("sampleFrequencyHz", 24000))
-            listOf("chat" to 1, "control" to 3, "input" to 8, "message" to 1).forEach { (channel, version) ->
+            listOf("chat" to 1, "control" to 3, "message" to 1).forEach { (channel, version) ->
                 configuration.put(channel, JSONObject().put("minVersion", 1).put("maxVersion", version))
             }
+            InputNegotiation.offer(configuration, maximum)
             if(microphone) configuration.put("chatStream",JSONObject().put("minVersion",1).put("maxVersion",1))
             sessionRequest(allocation, "$path/sdp", "SDP_OFFER", "POST", JSONObject().put("messageType", "offer")
                 .put("requestId", requestId).put("sdp", offer).put("configuration", configuration))
             peer.onOfferPosted()
             onStage(PlaybackStage.OFFER_POSTED)
             val answerObject=exchange(allocation, "$path/sdp", "SDP_ANSWER",requestId) as? JSONObject
-            peer.configureInput(answerObject?.optInt("input",0) ?: 0)
+            InputNegotiation.select(peer, maximum, answerObject)
             peer.configureChat(microphone && (answerObject?.optInt("chatStream",0) ?: 0)>0)
             val answer = answerObject?.optString("sdp")
                 ?.takeIf { it.isNotBlank() } ?: throw IOException("SDP_ANSWER: resposta sem SDP")

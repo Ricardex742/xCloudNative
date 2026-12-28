@@ -57,6 +57,8 @@ class SignalingTest {
     private var rejectCatalog = false
     private var rejectTransport = false
     private var rejectSdp = false
+    private var inputConfig: String? = null
+    private var inputAnswer = JSONObject()
     private val offer = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\n"
     private val peer = object : StreamingPeer {
         override suspend fun createOfferSdp(): Pair<String, List<IceCandidate>> {
@@ -107,9 +109,10 @@ class SignalingTest {
                         if (rejectConnect) response("""{"code":"Unauthorized","token":"must-not-leak"}""", 401)
                         else { connectSent = true; response("", 204) }
                     }
+                    "GET" to "/session/configuration" -> inputConfig?.let { response(it) } ?: response("{}",404)
                     "POST" to "/session/sdp" -> if(rejectSdp) response("{}",400) else if (provisioned) response("{}") else
                         response("""{"code":"SessionNotConnectable"}""", 400)
-                    "GET" to "/session/sdp" -> response(JSONObject().put("exchangeResponse", JSONObject().put("sdp", "v=0\r\nanswer").toString()).toString())
+                    "GET" to "/session/sdp" -> response(JSONObject().put("exchangeResponse", inputAnswer.put("sdp", "v=0\r\nanswer").toString()).toString())
                     "POST" to "/session/ice" -> {
                         events.add(if (events.contains("answer")) "postIceAfterAnswer" else "postIceBeforeAnswer")
                         if (rejectIce) response("""{"code":"BadIce","token":"must-not-leak"}""", 400) else response("", 204)
@@ -139,6 +142,56 @@ class SignalingTest {
                 throw UnknownHostException("fixture")
             chain.proceed(chain.request())
         }.build(), pause, { now })
+
+    private inner class InputPeer : StreamingPeer by peer {
+        override val supportsModernInput = true
+        var offered = -1
+        var selected = 0 to 0
+        override fun prepareInput(maxVersion: Int) { offered = maxVersion }
+        override fun configureInput(version: Int, reliableVersion: Int) { selected = version to reliableVersion }
+        override suspend fun createOfferSdp(): Pair<String,List<IceCandidate>> {
+            assertTrue(offered >= 0)
+            return peer.createOfferSdp()
+        }
+    }
+
+    @Test fun modernChannelsRequireAnExplicitPairAndReconnectCanReturnToLegacy() = runBlocking {
+        inputConfig = """{"clientStreamingConfigOverrides":{"inputConfiguration":{"useUnreliableInput":true,"inputChannelMaxVersion":9}}}"""
+        inputAnswer = JSONObject("""{"input":8,"reliableinput":9,"unreliableinput":9}""")
+        val client = signaling()
+        val modern = InputPeer()
+        client.startAndConnectWebRtcSession("real-id", modern) {}.getOrThrow()
+        assertEquals(9,modern.offered)
+        assertEquals(9 to 9,modern.selected)
+        val request = requests.single { it.method == "POST" && it.path == "/session/sdp" }
+        val config = JSONObject(request.body.clone().readUtf8()).getJSONObject("configuration")
+        assertTrue(config.getBoolean("useUnreliableInput"))
+        for (channel in listOf("input","unreliableinput","reliableinput")) {
+            assertEquals(9,config.getJSONObject(channel).getInt("maxVersion"))
+            assertEquals(if (channel=="input") 1 else 9,config.getJSONObject(channel).getInt("minVersion"))
+        }
+        for (version in listOf<Any?>(null,8,10,"9")) {
+            inputAnswer.put("reliableinput",version)
+            val legacy = InputPeer()
+            client.reconnectExistingSession(legacy).getOrThrow()
+            assertEquals(8 to 0,legacy.selected)
+        }
+        assertEquals(1,requests.count { it.path == "/session/configuration" })
+        assertEquals(1,requests.count { it.path == "/v5/sessions/cloud/play" })
+    }
+
+    @Test fun missingConfigurationKeepsTheOriginalOfferAndIgnoresUnsolicitedChannels() = runBlocking {
+        inputAnswer = JSONObject("""{"input":8,"reliableinput":10,"unreliableinput":10}""")
+        val input = InputPeer()
+        signaling().startAndConnectWebRtcSession("real-id",input) {}.getOrThrow()
+        assertEquals(0,input.offered)
+        assertEquals(8 to 0,input.selected)
+        val request = requests.single { it.method == "POST" && it.path == "/session/sdp" }
+        val config = JSONObject(request.body.clone().readUtf8()).getJSONObject("configuration")
+        assertFalse(config.has("unreliableinput"))
+        assertFalse(config.has("reliableinput"))
+        assertEquals(8,config.getJSONObject("input").getInt("maxVersion"))
+    }
 
     @Test fun aTransientStateDnsFailureKeepsTheQueueAllocationAndConnect() = runBlocking {
         queuedStates = 15

@@ -9,6 +9,8 @@ interface StreamingPeer {
     suspend fun setRemoteAnswer(answerSdp: String)
     suspend fun addRemoteCandidates(candidates: List<IceCandidate>)
     fun configureChat(supported: Boolean) {}
-    fun configureInput(version: Int) {}
+    val supportsModernInput: Boolean get() = false
+    fun prepareInput(maxVersion: Int) {}
+    fun configureInput(version: Int, reliableVersion: Int) {}
     suspend fun awaitReady()
 }

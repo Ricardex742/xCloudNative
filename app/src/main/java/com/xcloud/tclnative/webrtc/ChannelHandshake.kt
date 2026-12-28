@@ -17,12 +17,19 @@ class ChannelHandshake(private val nativeTouch: Boolean = false,
     private val opened = mutableSetOf<String>()
     private var acknowledged = false
     private var started = false
+    private var modern = false
+    @Synchronized internal fun selectInput(useModern: Boolean) {
+        check(opened.isEmpty())
+        modern = useModern
+    }
     @Volatile var displayDimensions: ClientDisplayDimensions? = null
     val ready: Boolean @Synchronized get() = started
 
     @Synchronized fun onOpen(channel: String): List<ChannelMessage> {
-        if (!opened.add(channel)) return emptyList()
+        if (!InputNegotiation.active(channel, modern) || !opened.add(channel)) return emptyList()
         val messages = mutableListOf<ChannelMessage>()
+        if (channel == InputNegotiation.RELIABLE)
+            messages += ChannelMessage(channel, GamepadPacket.metadata(0.0, sequence = 1), true)
         if (channel == "message") messages += encode("message", JSONObject()
             .put("type", "Handshake").put("version", "messageV1").put("id", UUID.randomUUID().toString()).put("cv", "0"))
         messages += startIfReady()
@@ -38,13 +45,16 @@ class ChannelHandshake(private val nativeTouch: Boolean = false,
         return if(registration.isEmpty() || !activateCloudTitle) registration else registration+sessionMessages.activateTitle()
     }
     private fun startIfReady(): List<ChannelMessage> {
-        if (started || !acknowledged || !opened.containsAll(listOf("message", "control", "input"))) return emptyList()
+        if (started || !acknowledged || "message" !in opened || "control" !in opened) return emptyList()
+        if (modern) {
+            if (InputNegotiation.RELIABLE !in opened || InputNegotiation.REPORTS !in opened) return emptyList()
+        } else if ("input" !in opened) return emptyList()
         started = true
-        return listOf(encode("control", JSONObject().put("message", "authorizationRequest").put("accessKey", "4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E")),
+        return listOfNotNull(encode("control", JSONObject().put("message", "authorizationRequest").put("accessKey", "4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E")),
             // Reset the logical slot before the delayed registration, independently of user input.
             gamepadSync.begin(),
             // The server must learn maxTouchPoints before touchInputEnabled, as in the web client.
-            ChannelMessage("input", GamepadPacket.metadata(0.0, if(nativeTouch) 10 else 0), true),
+            if (modern) null else ChannelMessage("input", GamepadPacket.metadata(0.0, if(nativeTouch) 10 else 0), true),
             config("/streaming/systemUi/configuration", JSONObject().put("version", JSONArray(listOf(0, 2, 0)))
                 .put("systemUis", JSONArray().apply { if (activateCloudTitle) put(StreamingSessionMessages.GAME_TIME_UI_ID) })),
             config("/streaming/properties/clientappinstallidchanged", JSONObject().put("clientAppInstallId", UUID.randomUUID().toString())),

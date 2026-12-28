@@ -159,7 +159,8 @@ internal class RealtimeInputPump(
     private val tryIdleGamepadCadence: Boolean = false,
     private val responsivePad: Boolean = false,
     private val latency: NativeLatencyTrace? = null,
-    private val dispatchGuard: PadDispatchGuard? = null
+    private val dispatchGuard: PadDispatchGuard? = null,
+    private val modern: ModernInput? = null
 ) {
     init { require(inputHz in 60..INPUT_HZ) }
     private val running = AtomicBoolean(false)
@@ -173,7 +174,7 @@ internal class RealtimeInputPump(
     private val lock = Any()
     // The server sends coordinate metadata even to controller-only TVs.
     // responsivePad is negotiated only without touch, desktop or Remote Play.
-    @Volatile private var touchDimensions = if (responsivePad) null else initialTouchDimensions
+    @Volatile private var touchDimensions = if (responsivePad || modern != null) null else initialTouchDimensions
     @Volatile private var thread: Thread? = null
     @Volatile private var watchingDrain = false
     @Volatile private var amountChanged = false
@@ -201,7 +202,7 @@ internal class RealtimeInputPump(
             if (buffers[index].update(state, now, eventNs, latency)) {
                 // A channel can drain without a callback while an unchanged report
                 // is parked. Allow a fresh command to recheck capacity immediately.
-                if (responsivePad && watchingDrain) amountChanged = true
+                if ((responsivePad || modern != null) && watchingDrain) amountChanged = true
                 thread?.let(LockSupport::unpark)
             }
         }
@@ -248,7 +249,7 @@ internal class RealtimeInputPump(
     }
     fun pointers(events: List<NativePointer>) { touch.add(events); thread?.let(LockSupport::unpark) }
     fun setTouchDimensions(dimensions: TouchInputDimensions) {
-        if (responsivePad) return
+        if (responsivePad || modern != null) return
         touchDimensions = dimensions
         thread?.let(LockSupport::unpark)
     }
@@ -345,11 +346,11 @@ internal class RealtimeInputPump(
                         if(active.isEmpty()) 0 else 1+23*active.size
                     }
                     val contactCount=if(dimensions == null) 0 else touch.nextCount()
-                    val maximum=maxOf(MAX_BUFFERED_BYTES,2L*(14+gamepadBytes+(if(contactCount==0) 0 else 2+20*contactCount)))
+                    val maximum=if (modern != null) 2L * modern.size else maxOf(MAX_BUFFERED_BYTES,2L*(14+gamepadBytes+(if(contactCount==0) 0 else 2+20*contactCount)))
                     // On the TV pad path, keep the second report available for
                     // fresh input. A redundant report must not queue ahead of a
                     // new movement or release. Never consume an edge to decide.
-                    val padOnly = responsivePad && dimensions == null && gamepadBytes > 0
+                    val padOnly = (responsivePad || modern != null) && dimensions == null && gamepadBytes > 0
                     val deferRefresh = padOnly && queued in 1 until maximum && !desktop.pending() &&
                         synchronized(lock) {
                             dispatchGuard?.blocked(queried) != true && retireAfterNeutral.isEmpty() && officialTouchSlots == 0 &&
@@ -400,7 +401,8 @@ internal class RealtimeInputPump(
                         // No held control or synthetic finger, and no extra state after real input starts.
                         val initial=initialStatePending && dimensions!=null && !hasInput
                         val idle=idleReports && !hasInput && !initial && now-lastReportAt>=IDLE_REPORT_NS
-                        val packet=if(initial) writer.neutralTouchSlot(sequence++,(now-started)/1_000_000.0)
+                        val packet=if (modern != null) modern.encode(states[0] ?: neutral, now, (now-started)/1_000_000.0)
+                            else if(initial) writer.neutralTouchSlot(sequence++,(now-started)/1_000_000.0)
                             else if(hasInput || idle) writer.encode(states, sequence++,
                             (now - started) / 1_000_000.0,pointers,dimensions?.width ?: 1,dimensions?.height ?: 1,
                             desktopFrames.first,desktopFrames.second,touchSlots) else null
@@ -491,6 +493,7 @@ internal class RealtimeInputPump(
                         synchronized(lock) { active.any { buffers[it].hasUrgent() } }
                     val interval = when {
                         retry -> if (fastRetries++ < 2) 1_000_000L else 2_000_000L
+                        modern != null && !backpressured && !deferRefresh -> modern.nextInterval(now)
                         idleCadence -> idlePeriod
                         heldCadence -> heldPeriod
                         else -> period
