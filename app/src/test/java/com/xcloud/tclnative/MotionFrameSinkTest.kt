@@ -939,9 +939,75 @@ class MotionFrameSinkTest {
         }
     }
 
+    @Test fun arrivalClockRejectsSingleStallsAndRegularPairsAndRelearnsAfterReset() {
+        val clock = MotionArrivalClock()
+        val step = 1_000_000_000L / 60
+        var now = 1_000_000_000L
+        fun observe(offset: Long) {
+            now += step
+            clock.observe(now + offset, 60, 90)
+            clock.submitted(2_000_000L, localClock = false)
+        }
+        repeat(300) { observe(if (it == 201) 5_000_000L else 0L) }
+        assertFalse(clock.uneven)
+        // Short and long callbacks cancel at every other source frame.
+        repeat(300) { observe(if (it % 2 == 0) 3_000_000L else -3_000_000L) }
+        assertFalse(clock.uneven)
+        val jitter = longArrayOf(0, 4_000_000, -4_000_000, 0)
+        repeat(120) { observe(jitter[it % 4]) }
+        assertTrue(clock.uneven)
+        clock.submitted(6_000_000L, localClock = true)
+        assertFalse(clock.uneven)
+        repeat(120) { observe(jitter[it % 4]) }
+        assertTrue(clock.uneven)
+        now += 100_000_000L
+        observe(0L)
+        assertFalse(clock.uneven)
+        assertEquals(now, clock.predictedNs)
+        repeat(120) { observe(jitter[it % 4]) }
+        assertFalse(clock.uneven)
+        repeat(120) { observe(jitter[it % 4]) }
+        assertTrue(clock.uneven)
+        repeat(12) { observe(0L) }
+        assertFalse(clock.uneven)
+        clock.reset()
+        assertEquals(0L, clock.meanWorkNs)
+        assertEquals(0L, clock.spreadNs)
+    }
+
     @Test fun fractionalNinetyHandlesUnevenDecoderArrivalsWithoutTradingAwayOriginals() {
+        checkPacedDelivery(191L, 90, 185)
+    }
+
+    @Test fun fractionalNinetyKeepsTheDecoderFromPassingJitterToTheNextPair() {
+        // Fixed traces with regular media times and early/late decoder callbacks.
+        // Use one bound for every trace, so an improvement in an easier sequence
+        // cannot conceal a regression on another.
+        for (seed in listOf(101, 110, 120, 121, 124, 127, 137, 142, 143, 152)) {
+            checkPacedDelivery(1001L * seed + 4, 90, 159)
+        }
+    }
+
+    @Test fun doubleRateHandlesUnevenArrivalsWithoutQueuingAnotherOriginal() {
+        checkPacedDelivery(101105L, 60, 15)
+        checkPacedDelivery(101105L, 120, 525)
+    }
+
+    @Test fun earlyPairsDoNotLeaveLongGapsWithEitherTimestampSource() {
+        for (arrivalOnly in listOf(false, true)) {
+            checkPacedDelivery(511515L, 60, 4, arrivalOnly, gaussian = true)
+        }
+        checkPacedDelivery(504510L, 90, 434, arrivalOnly = true)
+    }
+
+    private fun checkPacedDelivery(
+        seed: Long, target: Int, maximumOutliers: Int,
+        arrivalOnly: Boolean = false, gaussian: Boolean = false
+    ) {
+        val source = if (target == 60) 30 else 60
+        val count = 30 * source
         val clock = Clock()
-        val backend = Backend(clock)
+        val backend = if (source == 30) NativeBackend(clock) else Backend(clock)
         val origin = clock.now
         val arrivals = mutableMapOf<Long, Long>()
         val gaps = mutableListOf<Long>()
@@ -951,30 +1017,50 @@ class MotionFrameSinkTest {
             gaps += clock.now - previous
             previous = clock.now
             arrivals.remove(frame.timestampNs)?.let { delays += clock.now - it }
-        }, { backend }, clock, sourceFps = 60, initialTargetFps = 90, adaptiveCadence = true,
-            multiplier = com.xcloud.tclnative.settings.GenerationMultiplier.X150)
-        val random = java.util.Random(191L)
-        repeat(1800) { i ->
-            val pts = i * 1_000_000_000L / 60
-            val offset = if (i % 5 == 0) 0L else (random.nextInt(11_000) - 5500) * 1000L
+        }, { backend }, clock, sourceFps = source, initialTargetFps = target, adaptiveCadence = true,
+            multiplier = if (target == 90) com.xcloud.tclnative.settings.GenerationMultiplier.X150
+                else com.xcloud.tclnative.settings.GenerationMultiplier.X200)
+        val random = java.util.Random(seed)
+        repeat(count) { i ->
+            val pts = i * 1_000_000_000L / source
+            val offset = when {
+                gaussian -> (random.nextGaussian() * 2_600_000).toLong().coerceIn(-5_000_000L, 5_000_000L)
+                i % (if (arrivalOnly) 10 else 5) == 0 -> 0L
+                else -> (random.nextInt(11_000) - 5500) * 1000L
+            }
             clock.advance(origin + pts + offset - clock.now)
-            val stamp = origin + pts / 1_000_000L * 1_000_000L
-            arrivals[stamp] = clock.now
+            val stamp = if (arrivalOnly) 0L else origin + pts / 1_000_000L * 1_000_000L
+            arrivals[if (arrivalOnly) clock.now else stamp] = clock.now
             backend.signature = 20 + i % 2 * 16
-            backend.costNs = (800 + random.nextInt(2700)) * 1000L
+            backend.costNs = if (gaussian) (1000 + random.nextInt(1950)) * 1000L
+                else (800 + random.nextInt(2700)) * 1000L
             push(sink, stamp)
             clock.flush()
         }
         clock.advance(50_000_000L)
         assertTrue(arrivals.isEmpty())
-        assertEquals(1800, delays.size)
-        assertTrue(delays.all { it in 0L..14_000_000L })
-        assertTrue(delays.sorted()[1710] <= 13_000_000L)
-        assertTrue(sink.snapshot().generated in 890L..900L)
-        // After warm-up at least 93% of gaps should be within half a 90 Hz tick.
-        val steady = gaps.drop(41)
-        val period = 1_000_000_000L / 90
-        assertTrue(steady.count { it !in period / 2..period * 3 / 2 } * 100 <= steady.size * 7)
+        assertEquals(count, delays.size)
+        val maxDelay = if (source == 30) 22_000_000L else 14_000_000L
+        assertTrue(delays.all { it in 0L..maxDelay })
+        val p95 = delays.sorted()[count * 95 / 100]
+        when (target) {
+            60 -> {
+                assertTrue(p95 <= 20_000_000L)
+                assertEquals(894L, sink.snapshot().generated)
+            }
+            90 -> {
+                assertTrue(p95 <= 13_000_000L)
+                assertTrue(delays.average() < 8_600_000.0)
+                assertEquals(if (arrivalOnly) 867L else 897L, sink.snapshot().generated)
+            }
+            120 -> {
+                assertTrue(p95 <= 11_200_000L)
+                assertEquals(1795L, sink.snapshot().generated)
+            }
+        }
+        // Drop 40 outputs and count gaps outside half to 1.5 display periods.
+        val outliers = gaps.drop(41).count { it * 2 * target !in 1_000_000_000L..3_000_000_000L }
+        assertTrue("target=$target seed=$seed gaps=$outliers", outliers <= maximumOutliers)
         sink.close()
         clock.flush()
         assertTrue(backend.buffers.all { it.refs == 0 })
