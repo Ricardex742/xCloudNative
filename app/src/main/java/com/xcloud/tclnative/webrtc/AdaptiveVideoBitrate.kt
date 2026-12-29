@@ -71,6 +71,15 @@ internal class AdaptiveVideoBitrate(
     private var route: String? = null
     private var stream: String? = null
     private var lastCut: Long? = null
+    private var previousRate = 0
+    private var previousCapacity: Int? = null
+
+    private fun endRun() {
+        bad = 0
+        good = 0
+        previousRate = 0
+        previousCapacity = null
+    }
     @Volatile private var feedback = VideoBitrateStats.Feedback.UNKNOWN
 
     /** Capabilities in the applied video answer, not evidence that feedback was sent. */
@@ -102,8 +111,7 @@ internal class AdaptiveVideoBitrate(
     private fun reset() {
         baseRtt = 0.0
         baseJitter = 0.0
-        bad = 0
-        good = 0
+        endRun()
         next = base.startKbps
         lastCut = null
         lastValid = null
@@ -112,14 +120,13 @@ internal class AdaptiveVideoBitrate(
     /** Full foreground intervals only. Never infer congestion from low VBR or local FPS. */
     @Synchronized fun observe(now: Long, m: StreamMetrics): VideoBitrateStats? {
         if (!active) return null
-        val available = m.incomingKbps
+        val available = m.incomingKbps?.takeIf { it > 0 }
         fun snapshot(state: VideoBitrateStats.State) = VideoBitrateStats(offer.minKbps, offer.startKbps,
             offer.maxKbps, next, available, state, feedback)
         // A disconnected peer can briefly report no inbound stream at all.
         // Keep the previous hint age-limited, never refresh it from a blackout.
         if (m.videoStreamId == null && m.receivedPackets == null) {
-            bad = 0
-            good = 0
+            endRun()
             return snapshot(VideoBitrateStats.State.LEARNING)
         }
         val at = lastValid
@@ -133,8 +140,7 @@ internal class AdaptiveVideoBitrate(
         val kbps = m.bitrateMbps?.takeIf { it in 0.1..500.0 }?.times(1000)?.toInt()
         if ((m.intervalSeconds ?: 0.0) !in 0.5..2.5 || (m.receivedPackets ?: 0) < 64 ||
             rtt == null || jitter == null || loss == null || kbps == null) {
-            bad = 0
-            good = 0
+            endRun()
             return snapshot(VideoBitrateStats.State.LEARNING)
         }
         lastValid = now
@@ -157,14 +163,33 @@ internal class AdaptiveVideoBitrate(
         val quality = mode == StreamNetworkMode.QUALITY
         val confirmed = bad >= (if (quality) 3 else 2)
         if (confirmed && lastCut?.let { now - it < 2500 } != true) {
-            val capacity = minOf(available ?: kbps, kbps)
-            val target = capacity * (if (quality) 95 else 90) / 100
-            val step = next * (if (loss >= 5.0) 60 else 75) / 100
-            next = maxOf(offer.minKbps, step, minOf(target, next * 90 / 100))
-            lastCut = now
+            // A single quiet VBR frame interval cannot establish a new bottleneck.
+            // Once the recommendation fits the sustained rate, stop cutting.
+            val delivered = maxOf(kbps, previousRate)
+            val capacity = maxOf(available ?: kbps, previousCapacity ?: previousRate)
+            val target = minOf(delivered, capacity) * (if (quality) 95 else 90) / 100
+            val severe = loss >= 5.0 || (!quality && queued && uneven && loss >= 2.0)
+            val step = next * (if (severe) 60 else 75) / 100
+            val reduced = maxOf(offer.minKbps, step, target)
+            if (reduced < next) {
+                next = reduced
+                lastCut = now
+            }
         } else if (good >= 4 && next < base.startKbps) {
-            next = minOf(base.startKbps, next + maxOf(500, next / 8))
+            // Only accelerate on repeated evidence of headroom. Low scene
+            // complexity alone is not a capacity estimate. A fresh receiver
+            // estimate can hold the ramp, but never forces a cut on clean RTP.
+            val measured = minOf(kbps, previousRate)
+            val prior = previousCapacity
+            val ceiling = if (available != null && prior != null)
+                minOf(base.startKbps, (minOf(available, prior) * 95L / 100L).toInt())
+            else base.startKbps
+            val supported = maxOf(measured, minOf(available ?: 0, prior ?: 0))
+            val step = if (supported >= next * 1.25) next / 4 else next / 8
+            next = maxOf(next, minOf(ceiling, next + maxOf(500, step)))
         }
+        previousRate = kbps
+        previousCapacity = available
         return snapshot(when {
             confirmed -> VideoBitrateStats.State.CONGESTED
             !clean -> VideoBitrateStats.State.WATCH

@@ -139,6 +139,46 @@ class AdaptiveVideoBitrateTest {
         assertEquals(1000,p.restart(46000,hq,0))
     }
 
+    @Test fun sustainedPressureCannotDriveTheHintBelowTheSupportedRate() {
+        val p=controller()
+        p.observe(0,ok)
+        val m=stressed.copy(bitrateMbps=10.0,packetLossPercent=3.0)
+        assertEquals(20000,p.observe(1000,m)!!.nextStartKbps)
+        assertEquals(12000,p.observe(2000,m)!!.nextStartKbps)
+        for (i in 3..60) {
+            val hint=p.observe(i*1000L,m)!!.nextStartKbps
+            if(i>=5) assertEquals(9000,hint)
+        }
+        assertEquals(9000,p.restart(60500,hq,0))
+        assertEquals(30000,p.offer.maxKbps)
+    }
+
+    @Test fun singleLowVbrIntervalDoesNotDefineCapacityDuringPressure() {
+        val p=controller()
+        p.observe(1000,ok)
+        val warm=stressed.copy(bitrateMbps=18.0,incomingKbps=null)
+        p.observe(2000,warm)
+        val dip=p.observe(3000,warm.copy(bitrateMbps=1.0))!!
+        assertEquals(16200,dip.nextStartKbps)
+    }
+
+    @Test fun cleanButConstrainedLinkDoesNotImmediatelyOvershootOnReconnect() {
+        val p=controller(restart=6500)
+        val limited=ok.copy(incomingKbps=10000,bitrateMbps=8.5)
+        repeat(25) { p.observe(1000L*it,limited) }
+        assertEquals(9500,p.restart(25000,hq,0))
+        assertEquals(9500,p.observe(25000,ok.copy(incomingKbps=30000))!!.nextStartKbps)
+        repeat(5) { p.observe(26000L+1000L*it,ok.copy(incomingKbps=30000)) }
+        assertNull(p.restart(31000,hq,0))
+    }
+
+    @Test fun spareCapacityAcceleratesRecoveryOnlyAfterRepeatedEvidence() {
+        val p=controller(restart=8000)
+        repeat(3) { p.observe(it*1000L,ok.copy(bitrateMbps=5.0)) }
+        assertEquals(9000,p.observe(3000,ok)!!.nextStartKbps)
+        assertEquals(11250,p.observe(4000,ok)!!.nextStartKbps)
+    }
+
     @Test fun capacityOnlyComesFromTheActiveIncomingPair() {
         val c = StreamStatsCollector()
         fun read(incoming: Double?): StreamMetrics = c.collect(listOf(

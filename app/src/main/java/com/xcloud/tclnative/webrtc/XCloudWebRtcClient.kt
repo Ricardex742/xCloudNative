@@ -15,6 +15,7 @@ import com.xcloud.tclnative.settings.StreamNetworkMode
 import com.xcloud.tclnative.settings.DevicePerformancePolicy
 import com.xcloud.tclnative.touch.OfficialTouchNotice
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -109,6 +110,8 @@ class XCloudWebRtcClient(
     private val statisticsLock = Any()
     private val statisticsSampler = RtcStatisticsSampler<RTCStatsReport>()
     private val videoRepair = VideoPacketRecovery()
+    // The observer only posts a hint. JNI checks and video recovery belong to the stats worker.
+    private val controlDrain = Channel<Long>(Channel.CONFLATED)
     private val visibilityEpoch = java.util.concurrent.atomic.AtomicInteger()
     internal fun statisticsDiagnostics() = statisticsSampler.diagnostics() + "\n" + videoRepair.diagnostics()
     private val decoderRecovery = DecoderRecoveryController()
@@ -512,6 +515,7 @@ class XCloudWebRtcClient(
             channels[name] = channel
             channel.registerObserver(object : DataChannel.Observer {
                 override fun onBufferedAmountChange(amount: Long) {
+                    if (name == "control" && amount > 0 && current()) controlDrain.trySend(monotonicMs())
                     val reports = if (modernInput == null) "input" else InputNegotiation.REPORTS
                     if (name == reports && current()) inputPump?.onBufferedAmountChange()
                 }
@@ -709,14 +713,24 @@ class XCloudWebRtcClient(
         if (!canProbe(epoch, visibility)) return videoRepair.reset()
         val progress = decoderRecovery.lastVideoMs()
         videoRepair.observe(monotonicMs(), started, progress, sample, metrics) {
-            try {
-                val channel = channels["control"]
-                channel != null && channel.state() == DataChannel.State.OPEN && channel.bufferedAmount() == 0L &&
-                    canProbe(epoch, visibility) && progress == decoderRecovery.lastVideoMs() && requestVideoKeyframe()
-            } catch (_: IllegalStateException) {
-                // A retired data channel must not terminate the statistics worker.
-                false
-            }
+            tryEarlyKeyframe(epoch, visibility, progress)
+        }
+    }
+
+    private fun controlQueueEmpty() = try {
+        channels["control"]?.let { it.state() == DataChannel.State.OPEN && it.bufferedAmount() == 0L } == true
+    } catch (_: IllegalStateException) {
+        false
+    }
+
+    private fun tryEarlyKeyframe(epoch: Int, visibility: Int, progress: Long): Boolean {
+        if (!canProbe(epoch, visibility)) return false
+        return try {
+            controlQueueEmpty() && canProbe(epoch, visibility) &&
+                progress == decoderRecovery.lastVideoMs() && requestVideoKeyframe()
+        } catch (_: IllegalStateException) {
+            // The channel can retire between the generation check and the JNI call.
+            false
         }
     }
 
@@ -733,12 +747,21 @@ class XCloudWebRtcClient(
                 return
             }
             val due = videoRepair.nextProbeMs(now, decoderRecovery.lastVideoMs())
-            if (due >= deadline - 100 || deadline - now <= 100) {
-                delay(deadline - now)
-                return
-            }
-            if (due > now) {
-                delay(due - now)
+            val wake = if (due >= deadline - 100 || deadline - now <= 100) deadline else due
+            if (wake > now) {
+                if (!videoRepair.waitingForControl) {
+                    delay(wake - now)
+                } else {
+                    val check = videoRepair.nextControlCheckMs
+                    val signal = withTimeoutOrNull(minOf(wake, check) - now) { controlDrain.receive() }
+                    val resumed = monotonicMs()
+                    if ((signal != null || resumed >= check) && canProbe(epoch, visibility)) {
+                        val progress = decoderRecovery.lastVideoMs()
+                        videoRepair.controlReady(resumed, progress, signal ?: resumed, controlQueueEmpty()) {
+                            tryEarlyKeyframe(epoch, visibility, progress)
+                        }
+                    }
+                }
                 continue
             }
             val id = videoRepair.beginProbe()

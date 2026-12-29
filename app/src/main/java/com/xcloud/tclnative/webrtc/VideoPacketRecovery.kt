@@ -35,6 +35,15 @@ internal class VideoPacketRecovery {
         const val MIN_GAP_MS = 320L
         const val REFERENCE_GAP_MS = 420L
         const val MAX_PROBES = 4
+        const val MAX_SILENT_PROBES = 6
+        const val REFERENCE_TIMEOUT_MS = 650L
+        const val RECHECK_MS = 140L
+        const val REPORT_INTERVAL_MS = 1000L
+        const val REPORT_GUARD_MS = 100L
+        // M137 caches getStats for 50 ms. Reserve a further 30 ms for dispatch.
+        const val SAMPLE_MS = 80L
+        const val CACHE_GUARD_MS = 65L
+        const val CONTROL_RECHECK_MS = 32L
     }
 
     private var previous: RtcSample? = null
@@ -45,6 +54,18 @@ internal class VideoPacketRecovery {
     private var attempts = 0
     private var retryAt = 0L
     private var quiet = false
+    private var silentProbes = 0
+    private var waiting = false
+    private var confirmedAt = 0L
+    private var lastReportFrame = 0L
+    private var refusedAt = 0L
+    private var reportDue = 0L
+    private var sampledReport = 0L
+    private var checkAt = 0L
+    val waitingForControl get() = waiting
+    // Some SCTP stacks coalesce notifications. Check the queue only after
+    // a refusal, while the confirmed RTP evidence is still fresh.
+    val nextControlCheckMs get() = if (waiting && checkAt <= confirmedAt + MIN_GAP_MS) checkAt else Long.MAX_VALUE
     private var graceUntil = 0L
     private var probes = 0
     private var windowStart = 0L
@@ -55,15 +76,22 @@ internal class VideoPacketRecovery {
     private var queuedMs = 0.0
     private var pressure = false
     @Volatile private var checks = 0
+    @Volatile private var drainRequests = 0
+    @Volatile private var blackoutChecks = 0
     @Volatile private var requests = 0
     @Volatile private var refused = 0
     @Volatile private var lastGapMs = 0L
     @Volatile private var lastRequest: Long? = null
 
-    fun diagnostics() = "VIDEO_REPAIR/probes=$checks early_requests=$requests refused=$refused last_gap_ms=$lastGapMs"
+    fun diagnostics() = "VIDEO_REPAIR/probes=$checks early_requests=$requests refused=$refused last_gap_ms=$lastGapMs" +
+        " drain_requests=$drainRequests silence_probes=$blackoutChecks"
 
     fun reset() {
         previous = null
+        waiting = false
+        lastReportFrame = 0
+        sampledReport = 0
+        reportDue = 0
         armedUntil = 0
         progress = 0
         baseRtt = 0.0
@@ -111,38 +139,100 @@ internal class VideoPacketRecovery {
         progress = lastFrame
         probes = 0
         attempts = 0
+        waiting = false
         retryAt = 0
         quiet = false
         damage = false
     }
 
-    private fun armed(now: Long) = progress > 0 && now < armedUntil && attempts < 3 &&
+    private fun armed(now: Long) = progress > 0 && now < armedUntil &&
         now - progress in 0..2400 && lastRequest?.let { now - it < 5000 } != true
 
     // Called only by the statistics worker. On healthy streams this schedules
     // a clock check, never an extra JNI call. Never poll behind a stuck request.
     fun nextProbeMs(now: Long, lastFrame: Long): Long {
         updateProgress(lastFrame)
-        if (now - windowStart >= 5000) { windowStart = now; windowProbes = 0 }
-        if (previous == null || !armed(now) || probes >= MAX_PROBES || windowProbes >= MAX_PROBES) return Long.MAX_VALUE
+        if (now - windowStart >= 5000) {
+            windowStart = now
+            windowProbes = 0
+            silentProbes = 0
+        }
+        if (previous == null || !armed(now)) {
+            waiting = false
+            return Long.MAX_VALUE
+        }
+        if (attempts >= 3) return Long.MAX_VALUE
+        if (quiet) {
+            if (silentProbes >= MAX_SILENT_PROBES) return Long.MAX_VALUE
+        } else if (windowProbes >= MAX_PROBES || probes >= MAX_PROBES) return Long.MAX_VALUE
         val confirm = when {
-            sampledAt <= progress -> 0L
-            // Space out checks across a blackout instead of spending both
-            // observations before packets have a chance to return.
-            quiet && sampledAt < progress + 750 -> maxOf(progress + 650, sampledAt + 140)
-            quiet -> sampledAt + (budgetMs + 140).coerceIn(350, 550)
+            sampledAt <= progress -> minOf(progress + MIN_GAP_MS - SAMPLE_MS, reportDue - REPORT_GUARD_MS - 1)
+            quiet -> silentCheck()
             damage -> maxOf(sampledAt + roundTripMs, progress + MIN_GAP_MS)
             sampledAt - progress < budgetMs -> sampledAt + 120
-            else -> maxOf(sampledAt + 140, progress + REFERENCE_GAP_MS)
+            else -> maxOf(progress + REFERENCE_GAP_MS, sampledAt + RECHECK_MS)
         }
-        return maxOf(progress + budgetMs, sampledAt + 120, confirm, graceUntil, retryAt)
+        return maxOf(progress + budgetMs, sampledAt + (if (quiet) CACHE_GUARD_MS else SAMPLE_MS), confirm, graceUntil, retryAt)
+    }
+
+    // A full report and decoder progress are independent clocks. Preserve an
+    // outstanding confirmation from the last healthy report when a newer frame
+    // shifts the deadline. Fold nearby checks together outside the stats cache.
+    private fun silentCheck(): Long {
+        val timeout = progress + REFERENCE_TIMEOUT_MS
+        val followUp = timeout + RECHECK_MS
+        val pending = lastReportFrame + REFERENCE_TIMEOUT_MS + RECHECK_MS
+        val backoff = (budgetMs + RECHECK_MS).coerceIn(350, 550)
+        val recentReport = sampledReport >= timeout + REPORT_GUARD_MS
+        return when {
+            sampledAt + SAMPLE_MS <= timeout - RECHECK_MS -> timeout - RECHECK_MS
+            // Confirm once promptly after a late full report, without moving
+            // the next backoff deadline when that check also finds silence.
+            recentReport && sampledAt == sampledReport -> sampledReport + RECHECK_MS
+            recentReport && sampledAt - sampledReport in RECHECK_MS until RECHECK_MS + CACHE_GUARD_MS -> sampledReport + backoff
+            // On slow paths the native repair window already spans the first
+            // confirmation. Keep its cadence instead of deferring to the report.
+            budgetMs >= MIN_GAP_MS && sampledAt < timeout + REPORT_GUARD_MS ->
+                maxOf(timeout, sampledAt + RECHECK_MS)
+            budgetMs >= MIN_GAP_MS -> sampledAt + backoff
+            pending in timeout + (RECHECK_MS - REPORT_GUARD_MS)..followUp && sampledAt < pending ->
+                if (sampledAt <= timeout - RECHECK_MS) minOf(timeout, pending - CACHE_GUARD_MS) else pending
+            sampledAt - pending in 0 until CACHE_GUARD_MS && sampledAt in timeout until followUp ->
+                if (followUp - sampledAt >= CACHE_GUARD_MS) followUp else followUp + backoff
+            sampledAt < timeout + REPORT_GUARD_MS -> maxOf(timeout, sampledAt + RECHECK_MS)
+            else -> sampledAt + backoff
+        }
     }
 
     fun beginProbe(): String {
-        probes++
         checks++
-        windowProbes++
+        if (quiet) {
+            silentProbes++
+            blackoutChecks++
+        } else {
+            probes++
+            windowProbes++
+        }
         return checkNotNull(previous).id
+    }
+
+    // Only the statistics worker may retry. A drain wakes a previously refused
+    // request, never a new request. Old evidence requires another observation.
+    fun controlReady(now: Long, lastFrame: Long, signalAt: Long, available: Boolean,
+                     send: () -> Boolean) {
+        updateProgress(lastFrame)
+        if (!waiting || signalAt !in refusedAt..now) return
+        if (!available) {
+            checkAt = now + CONTROL_RECHECK_MS
+            return
+        }
+        waiting = false
+        if (!armed(now) || now < graceUntil) return
+        if (now - confirmedAt !in 0..MIN_GAP_MS) {
+            retryAt = now
+            return
+        }
+        request(now, send, drained = true)
     }
 
     /** A null metrics object denotes an exceptional, video-only observation. */
@@ -169,13 +259,22 @@ internal class VideoPacketRecovery {
         if (!continuous) reset()
         updateProgress(lastFrame)
         sampledAt = started
+        if (metrics != null) {
+            reportDue = now + REPORT_INTERVAL_MS
+            sampledReport = started
+            if (lastFrame > 0 && started - lastFrame in 0..REPORT_GUARD_MS) lastReportFrame = lastFrame
+        }
+        val pending = waiting
+        waiting = false
         previous = sample
         if (metrics != null) tune(now, metrics, lastFrame)
         if (!continuous || !armed(now) || lastFrame > started) return
         // The regular report can land between the loss and the first probe.
         // Remember that evidence during the grace period. Any frame clears it.
         if ((delta("pliCount") ?: 0) > 0 || (delta("firCount") ?: 0) > 0) {
-            graceUntil = now + roundTripMs + 120
+            // Allow at least two round trips on short paths. Keep the
+            // longer native recovery window under pressure or high RTT.
+            graceUntil = now + roundTripMs + if (roundTripMs <= SAMPLE_MS && !pressure) SAMPLE_MS else 120
         }
         damage = damage || (delta("packetsLost") ?: 0) > 0 || (delta("nackCount") ?: 0) > 0 ||
             (delta("retransmittedPacketsReceived") ?: 0) > 0
@@ -185,21 +284,35 @@ internal class VideoPacketRecovery {
         val complete = delta("framesReceived") ?: 0
         // Without explicit loss, require a train of complete frames before
         // shortening the fallback. One late frame alone still gets 650 ms.
-        val stalled = (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= 650 && complete >= 1)
+        val stalled = (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= REFERENCE_TIMEOUT_MS && complete >= 1)
         // Two samples after the last access unit prove packets are still flowing.
         // Never request on a quiet network, partial statistics or a local display stall.
         if (now - lastFrame < maxOf(budgetMs, MIN_GAP_MS) || firstAt <= lastFrame ||
-            started - firstAt < 100 || now < graceUntil || started < retryAt ||
+            started - firstAt < CACHE_GUARD_MS || now < graceUntil ||
             (packets ?: 0) < 2 || delta("framesDecoded") != 0L || (!damage && !stalled)) return
+        confirmedAt = started
+        if (started < retryAt || attempts >= 3) {
+            waiting = pending && attempts <= 3
+            return
+        }
+        request(now, send)
+    }
+
+    private fun request(now: Long, send: () -> Boolean, drained: Boolean = false) {
         attempts++
         if (send()) {
             lastRequest = now
-            lastGapMs = now - lastFrame
+            lastGapMs = now - progress
             requests++
+            if (drained) drainRequests++
         } else {
-            // The control channel accepted nothing. Allow two spaced retries on
-            // fresh RTP evidence, still subject to the PLI and manual guards.
+            // Keep the timed fallback if the channel never signals a drain.
+            // After three refusals only a verified empty queue can wake
+            // the pending request once more. No extra RTP probes or blind sends.
+            checkAt = now + CONTROL_RECHECK_MS
+            refusedAt = now
             refused++
+            waiting = attempts <= 3
             retryAt = now + if (attempts == 1) (2 * roundTripMs + 230).coerceIn(300, 500)
                 else (4 * roundTripMs + 340).coerceIn(450, 800)
         }
