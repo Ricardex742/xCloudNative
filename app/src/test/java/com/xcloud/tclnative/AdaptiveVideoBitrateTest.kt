@@ -179,6 +179,56 @@ class AdaptiveVideoBitrateTest {
         assertEquals(11250,p.observe(4000,ok)!!.nextStartKbps)
     }
 
+    @Test fun intermittentQueueGrowthNeedsCorroborationAcrossSeveralBursts() {
+        for (mode in listOf(StreamNetworkMode.DEFAULT,StreamNetworkMode.QUALITY)) {
+            val p=controller(mode)
+            val plain=controller(mode)
+            val count=if(mode==StreamNetworkMode.QUALITY) 4 else 3
+            repeat(count) { i ->
+                val t=2000L*i
+                p.observe(t,ok)
+                plain.observe(t,ok)
+                assertNull(p.restart(t,hq,0))
+                val m=p.observe(t+1000,stressed)!!
+                if (i+1==count) {
+                    assertEquals(State.CONGESTED,m.state)
+                    assertTrue(m.nextStartKbps < 20000)
+                } else assertEquals(20000,m.nextStartKbps)
+                assertEquals(20000,plain.observe(t+1000,ok.copy(packetLossPercent=2.1))!!.nextStartKbps)
+            }
+        }
+    }
+
+    @Test fun missingCapacityCannotEraseTheLimitOrExtendItForever() {
+        val p=controller(restart=8000)
+        val low=ok.copy(bitrateMbps=8.0,incomingKbps=10000)
+        repeat(15) { i ->
+            val rate=p.observe(i*1000L,if (i%3==0) low else low.copy(incomingKbps=null))!!
+            assertTrue(rate.nextStartKbps<=9500)
+        }
+        assertEquals(9500,p.observe(15000,ok.copy(incomingKbps=35000))!!.nextStartKbps)
+        assertTrue(p.observe(16000,ok)!!.nextStartKbps>9500)
+        repeat(6) { p.observe(17000L+it*1000,ok) }
+        assertNull(p.restart(23000,hq,0))
+    }
+
+    @Test fun oneHighEstimateCannotSpeedRecoveryAcrossGapsOrRouteChanges() {
+        val p=controller(restart=7000)
+        val low=ok.copy(bitrateMbps=7.0,incomingKbps=8000)
+        repeat(15) { i ->
+            val capacity=when(i%4) { 2 -> 30000; 3 -> null; else -> 8000 }
+            val rate=p.observe(i*1000L,low.copy(incomingKbps=capacity))!!
+            assertTrue(rate.nextStartKbps<=7600)
+        }
+        assertEquals(20000,p.observe(15000,ok.copy(selectedPairId="next"))!!.nextStartKbps)
+        val fast=controller(restart=8000)
+        repeat(3) { i ->
+            assertEquals(8000,fast.observe(i*1000L,ok.copy(incomingKbps=30000))!!.nextStartKbps)
+        }
+        assertEquals(12000,fast.observe(3000,ok.copy(incomingKbps=30000))!!.nextStartKbps)
+        assertEquals(8000,fast.offer.startKbps)
+    }
+
     @Test fun capacityOnlyComesFromTheActiveIncomingPair() {
         val c = StreamStatsCollector()
         fun read(incoming: Double?): StreamMetrics = c.collect(listOf(

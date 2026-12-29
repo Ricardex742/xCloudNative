@@ -45,8 +45,28 @@ class VideoPacketRecoveryTest {
         assertEquals(1,sent)
         assertEquals(Long.MAX_VALUE,p.nextProbeMs(second+1000,second+999))
         assertTrue(p.diagnostics().contains("last_gap_ms=320"))
-        val high = policy(playing.copy(rttMs=220.0,jitterMs=20.0))
-        assertEquals(frame+640,high.nextProbeMs(frame,frame))
+    }
+
+    @Test fun longPathCanConfirmAtTheBudgetWithoutSpendingAnotherRoundTrip() {
+        val frame = start+10
+        for (case in 0..5) {
+            val high = policy(playing.copy(rttMs=220.0,jitterMs=20.0))
+            val first = high.nextProbeMs(frame,frame)
+            assertTrue(first in frame+240..frame+420)
+            high.beginProbe()
+            high.observe(first,first,frame,video(first,140,nack=2,decoded=14),null) { error("early") }
+            val due = high.nextProbeMs(first,frame)
+            assertEquals(frame+640,due)
+            high.beginProbe()
+            val last = if (case==1) due-10 else frame
+            val sample = video(due,if (case==2) 140 else 180,nack=2,
+                decoded=if (case==3) 15 else 14,pli=if (case==4) 1 else 0,ssrc=if(case==5) 2 else 1)
+            high.observe(due,due,last,sample,null) { error("queue not yet checked") }
+            assertEquals(case==0,high.waitingForControl)
+            var sent = 0
+            high.controlReady(due,last,due,true) { sent++; true }
+            assertEquals(if (case==0) 1 else 0,sent)
+        }
     }
 
     @Test fun lossInRegularSampleDuringRttGraceIsRememberedOnlyWhileFrozen() {
@@ -204,8 +224,11 @@ class VideoPacketRecoveryTest {
     @Test fun drainWakesOnlyThePendingRequestWithNoExtraStatsCall() {
         val p=refused()
         val t=start+330
-        assertEquals(t+32,p.nextControlCheckMs)
+        assertEquals(t+20,p.nextControlCheckMs)
         p.controlReady(t+1,start+10,t-1,true) { error("old signal") }
+        assertEquals(t+20,p.nextControlCheckMs)
+        p.controlReady(t+20,start+10,t+20,false) { error("busy at confirmation") }
+        assertEquals(t+32,p.nextControlCheckMs)
         p.controlReady(t+50,start+10,t+50,false) { error("still queued") }
         assertEquals(t+82,p.nextControlCheckMs)
         var calls=0
@@ -216,6 +239,33 @@ class VideoPacketRecoveryTest {
         assertEquals(Long.MAX_VALUE,p.nextControlCheckMs)
         assertTrue(p.diagnostics().contains("drain_requests=1"))
         assertTrue(p.diagnostics().contains("probes=0"))
+    }
+
+    @Test fun missedDrainUsesTheConfirmationDeadlineWithoutMovingThePeriodicCheck() {
+        val last=start+10
+        val p=policy(playing.copy(rttMs=50.0,jitterMs=15.0))
+        p.observe(last+280,last+280,last,video(last+280,140,nack=3),null) { error("early") }
+        p.observe(last+360,last+360,last,video(last+360,180,nack=3),null) { false }
+        assertEquals(last+392,p.nextControlCheckMs)
+        p.controlReady(last+392,last,last+392,false) { error("full") }
+        assertEquals(last+400,p.nextControlCheckMs)
+        p.controlReady(last+400,last,last+400,false) { error("full") }
+        assertEquals(last+424,p.nextControlCheckMs)
+        p.controlReady(last+424,last,last+424,true) { true }
+        assertFalse(p.waitingForControl)
+        assertTrue(p.diagnostics().contains("probes=0"))
+    }
+
+    @Test fun regularReportCanIntersectTheBackoffWithoutLosingTheNextCheck() {
+        val p=refused()
+        val last=start+10
+        val report=last+560
+        p.observe(report+4,report,last,video(report,215,nack=4),playing) { error("backoff") }
+        assertTrue(p.nextControlCheckMs<=report+4)
+        var sent=0
+        p.controlReady(report+4,last,report+4,true) { sent++; true }
+        p.controlReady(report+5,last,report+5,true) { error("duplicate") }
+        assertEquals(1,sent)
     }
 
     @Test fun drainCannotOutliveVideoProgressManualRequestsOrMissingRtp() {
@@ -252,6 +302,28 @@ class VideoPacketRecoveryTest {
         assertFalse(p.waitingForControl)
     }
 
+    @Test fun lateDrainAfterThreeRefusalsNeedsANewFullReportWithFreshRtp() {
+        val last=start+10
+        for (flowing in listOf(true,false)) {
+            val p=refused()
+            repeat(2) { i ->
+                val t=p.nextProbeMs(last+320,last)
+                p.beginProbe()
+                p.observe(t,t,last,video(t,200L+i*20,nack=4),null) { false }
+            }
+            val late=last+1500
+            p.controlReady(late,last,late,true) { error("stale evidence") }
+            assertEquals(Long.MAX_VALUE,p.nextControlCheckMs)
+            assertEquals(Long.MAX_VALUE,p.nextProbeMs(late,last))
+            val t=last+1700
+            p.observe(t,t,last,video(t,if (flowing) 260 else 220,nack=4),playing) { error("queue first") }
+            var sent=0
+            p.controlReady(t,last,t,true) { sent++;true }
+            assertEquals(if(flowing) 1 else 0,sent)
+            assertFalse(p.waitingForControl)
+        }
+    }
+
     @Test fun silentNetworkHasBoundedChecksAndNoKeyframes() {
         val p=policy()
         val last=start+10
@@ -267,6 +339,42 @@ class VideoPacketRecoveryTest {
             assertTrue(++checks<=7)
         }
         assertTrue(checks>=4)
+    }
+
+    @Test fun preemptedPreviewCannotDisableTheSilenceLimit() {
+        val high=playing.copy(rttMs=145.0,jitterMs=18.0)
+        val p=policy(high)
+        val last=start+850
+        assertTrue(p.nextProbeMs(last,last)>start+1000)
+        p.observe(start+1000,start+1000,last,video(start+1000,100),high.copy(fps=0.0)) { error("quiet") }
+        var now=start+1000
+        var count=0
+        while (true) {
+            val t=p.nextProbeMs(now,last)
+            if (t==Long.MAX_VALUE) break
+            assertTrue(t>now)
+            p.beginProbe()
+            p.observe(t,t,last,video(t,100),null) { error("quiet") }
+            now=t
+            assertTrue(++count<=7)
+        }
+        assertTrue(count>0)
+        assertTrue(p.diagnostics().contains("silence_probes=$count"))
+    }
+
+    @Test fun lastBlackoutCheckLeavesTimeForDeliveryBeforeExpiry() {
+        val p=policy()
+        val last=start+20
+        val m=playing.copy(fps=0.0)
+        p.observe(last+300,last+300,last,video(last+300,100),m) { error("quiet") }
+        p.observe(last+1340,last+1340,last,video(last+1340,100),m) { error("quiet") }
+        p.observe(last+1820,last+1820,last,video(last+1820,100),null) { error("quiet") }
+        val t=p.nextProbeMs(last+1860,last)
+        assertEquals(last+2050,t)
+        p.beginProbe()
+        var sent=0
+        p.observe(t+40,t,last,video(t,180,nack=4),null) { sent++; true }
+        assertEquals(1,sent)
     }
 
     @Test fun highRttKeepsTheNativeFeedbackGracePeriod() {

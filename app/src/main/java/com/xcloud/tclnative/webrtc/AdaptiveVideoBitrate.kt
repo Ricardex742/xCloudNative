@@ -73,12 +73,26 @@ internal class AdaptiveVideoBitrate(
     private var lastCut: Long? = null
     private var previousRate = 0
     private var previousCapacity: Int? = null
+    private var pressureWindow = 0
+    private var stressedRate = 0
+    private var stressedCapacity = 0
+    private var recentSupport = 0
+    private var estimate = 0
+    private var estimateAt = 0L
+    private var priorEstimate = 0
+    private var priorAt = 0L
 
     private fun endRun() {
         bad = 0
         good = 0
         previousRate = 0
         previousCapacity = null
+        pressureWindow = 0
+        stressedRate = 0
+        stressedCapacity = 0
+        recentSupport = 0
+        estimate = 0
+        priorEstimate = 0
     }
     @Volatile private var feedback = VideoBitrateStats.Feedback.UNKNOWN
 
@@ -115,6 +129,22 @@ internal class AdaptiveVideoBitrate(
         next = base.startKbps
         lastCut = null
         lastValid = null
+    }
+
+    // A missing estimate is not evidence that a bottleneck disappeared.
+    // Retain two actual observations briefly, without refreshing their age
+    // on missing samples or treating them as new evidence for a faster ramp.
+    private fun recoveryCeiling(now: Long, available: Int?): Int {
+        if (available != null) {
+            priorEstimate = estimate
+            priorAt = estimateAt
+            estimate = available
+            estimateAt = now
+        }
+        if (estimate == 0 || now - estimateAt !in 0..3500) return base.startKbps
+        val limit = if (priorEstimate > 0 && now - priorAt in 0..3500)
+            minOf(estimate, priorEstimate) else estimate
+        return minOf(base.startKbps, (limit * 95L / 100L).toInt())
     }
 
     /** Full foreground intervals only. Never infer congestion from low VBR or local FPS. */
@@ -161,33 +191,53 @@ internal class AdaptiveVideoBitrate(
         bad = if (pressure) bad + 1 else 0
         good = if (clean) good + 1 else 0
         val quality = mode == StreamNetworkMode.QUALITY
-        val confirmed = bad >= (if (quality) 3 else 2)
+        // Corroborate intermittent pressure. Isolated loss or a low VBR
+        // scene cannot fill the window without delay or capacity evidence.
+        val corroborated = pressure && (queued || uneven || tight)
+        pressureWindow = ((pressureWindow shl 1) or (if (corroborated) 1 else 0)) and
+            (if (quality) 0x7f else 0x1f)
+        val recurring = corroborated && pressureWindow.countOneBits() >= (if (quality) 4 else 3)
+        val consecutive = bad >= (if (quality) 3 else 2)
+        val confirmed = consecutive || recurring
+        val ceiling = recoveryCeiling(now, available)
+        val supported = maxOf(minOf(kbps, previousRate), minOf(available ?: 0, previousCapacity ?: 0))
         if (confirmed && lastCut?.let { now - it < 2500 } != true) {
-            // A single quiet VBR frame interval cannot establish a new bottleneck.
-            // Once the recommendation fits the sustained rate, stop cutting.
-            val delivered = maxOf(kbps, previousRate)
-            val capacity = maxOf(available ?: kbps, previousCapacity ?: previousRate)
+            // Compare two affected intervals when a clean interval separates
+            // the bursts. One quiet scene cannot establish a lower rate.
+            val delivered = maxOf(kbps, if (consecutive) previousRate else stressedRate)
+            val prior = if (consecutive) previousCapacity ?: previousRate else stressedCapacity
+            val capacity = maxOf(available ?: kbps, prior)
             val target = minOf(delivered, capacity) * (if (quality) 95 else 90) / 100
-            val severe = loss >= 5.0 || (!quality && queued && uneven && loss >= 2.0)
-            val step = next * (if (severe) 60 else 75) / 100
+            // Allow a deeper step only after sustained queue growth with
+            // consistent delivery and independent confirmation of pressure.
+            val constrained = available != null && previousCapacity != null &&
+                minOf(available, prior) >= delivered * 0.9 && capacity <= delivered
+            val sustained = !quality && bad >= 5 && queued && uneven &&
+                minOf(kbps, previousRate) >= delivered * 0.9 && (constrained || loss >= 2.0)
+            val step = when {
+                sustained -> next / 2
+                loss >= 5.0 || (!quality && queued && uneven && loss >= 2.0) -> next * 60 / 100
+                else -> next * 75 / 100
+            }
             val reduced = maxOf(offer.minKbps, step, target)
             if (reduced < next) {
                 next = reduced
                 lastCut = now
             }
         } else if (good >= 4 && next < base.startKbps) {
-            // Only accelerate on repeated evidence of headroom. Low scene
-            // complexity alone is not a capacity estimate. A fresh receiver
-            // estimate can hold the ramp, but never forces a cut on clean RTP.
-            val measured = minOf(kbps, previousRate)
-            val prior = previousCapacity
-            val ceiling = if (available != null && prior != null)
-                minOf(base.startKbps, (minOf(available, prior) * 95L / 100L).toInt())
-            else base.startKbps
-            val supported = maxOf(measured, minOf(available ?: 0, prior ?: 0))
+            // Three clean measurements support a larger step only up to
+            // a rate already demonstrated by the path. Never exceed the cap.
             val step = if (supported >= next * 1.25) next / 4 else next / 8
-            next = maxOf(next, minOf(ceiling, next + maxOf(500, step)))
+            val proven = minOf(supported, recentSupport)
+            val fast = minOf(next + next / 2, (proven * 95L / 100L).toInt())
+            val candidate = maxOf(next + maxOf(500, step), fast)
+            next = maxOf(next, minOf(ceiling, candidate))
         }
+        if (corroborated) {
+            stressedRate = kbps
+            stressedCapacity = available ?: kbps
+        }
+        recentSupport = if (clean) supported else 0
         previousRate = kbps
         previousCapacity = available
         return snapshot(when {
