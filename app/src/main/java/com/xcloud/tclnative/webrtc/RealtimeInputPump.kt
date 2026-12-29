@@ -254,13 +254,16 @@ internal class RealtimeInputPump(
     @Volatile private var amountChanged = false
     private val priority = if (modern != null) ModernInputPriority() else null
 
+    private val retry = InputQueueRetry()
     @Volatile private var joinedEdges = 0L
     internal fun priorityDiagnostics() = priority?.let { it.diagnostics() + "; chord_edges=$joinedEdges" }.orEmpty()
 
     // A WebRTC callback is only a hint. Never send, query JNI or wait on the signaling thread.
     fun onBufferedAmountChange() {
         if (watchingDrain && !amountChanged) {
-            priority?.drained(clockNs())
+            val now = clockNs()
+            priority?.drained(now)
+            retry.drained(now)
             amountChanged = true
             thread?.let(LockSupport::unpark)
         }
@@ -363,7 +366,6 @@ internal class RealtimeInputPump(
                 var maxDelay = 0.0
                 var windowStarted = started
                 var backpressured = false
-                var fastRetries = 0
                 var savingSlot = false
                 val writer = GamepadPacket.Writer()
                 val states = HashMap<Int, GamepadState>(4)
@@ -583,13 +585,15 @@ internal class RealtimeInputPump(
                     if (endsDelayWindow) { maxDelay = 0.0; windowStarted = now }
                     // An urgent state always resumes the regular schedule from a longer idle wait.
                     // Some SCTP implementations coalesce drain notifications.
-                    // Shorten only the first five waits for a blocked command.
-                    if (!backpressured) fastRetries = 0
-                    val retry = padOnly && backpressured && fastRetries < 5 &&
-                        synchronized(lock) { active.any { buffers[it].hasUrgent() } }
+                    // A drain hint still bypasses the timer. Only spend
+                    // the short retry budget while an actual command waits.
+                    val pending = padOnly && backpressured && synchronized(lock) {
+                        active.any { buffers[it].hasUrgent() }
+                    }
+                    val recheck = retry.intervalNs(now, pending, period)
                     val interval = when {
                         savingSlot -> slotWait
-                        retry -> if (fastRetries++ < 2) 1_000_000L else 2_000_000L
+                        pending -> recheck
                         modern != null && !backpressured && !deferRefresh -> modern.nextInterval(now)
                         idleCadence -> idlePeriod
                         heldCadence -> heldPeriod
@@ -628,5 +632,34 @@ internal class RealtimeInputPump(
         const val IDLE_REPORT_NS=1_000_000_000L
         // At most two reports queued locally before suppressing additional state snapshots.
         const val MAX_BUFFERED_BYTES = 2 * 38L
+    }
+}
+
+/** A network that coalesces drain callbacks should not add a full input tick
+ * to an action. Base the short window on elapsed time, not on wakeup count:
+ * new stick updates and spurious callbacks may wake the worker very often.
+ * A continuously blocked queue cannot restart the window on each event. */
+internal class InputQueueRetry {
+    private var blockedAt = Long.MIN_VALUE
+    @Volatile private var lastDrain = Long.MIN_VALUE
+
+    fun drained(now: Long) { lastDrain = now }
+
+    fun intervalNs(now: Long, pending: Boolean, period: Long): Long {
+        if (!pending) {
+            blockedAt = Long.MIN_VALUE
+            return period
+        }
+        if (blockedAt == Long.MIN_VALUE) blockedAt = now
+        val age = now - blockedAt
+        val drain = lastDrain
+        val signaled = drain != Long.MIN_VALUE && now - drain in 0..100_000_000L
+        // Keep the normal fallback when the transport is reporting drains.
+        // Otherwise cover one 60 Hz interval with a bounded series of checks.
+        return when {
+            age < 2_000_000L || (!signaled && age < 8_000_000L) -> 1_000_000L
+            age < 8_000_000L || (!signaled && age < 16_000_000L) -> 2_000_000L
+            else -> period
+        }
     }
 }

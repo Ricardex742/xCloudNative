@@ -81,10 +81,14 @@ internal class AdaptiveVideoBitrate(
     private var estimateAt = 0L
     private var priorEstimate = 0
     private var priorAt = 0L
+    private var limitingRate = 0
+    private var limitedAt = 0L
+    private var toleratedAt: Long? = null
 
     private fun endRun() {
         bad = 0
         good = 0
+        toleratedAt = null
         previousRate = 0
         previousCapacity = null
         pressureWindow = 0
@@ -128,6 +132,7 @@ internal class AdaptiveVideoBitrate(
         endRun()
         next = base.startKbps
         lastCut = null
+        limitingRate = 0
         lastValid = null
     }
 
@@ -189,7 +194,13 @@ internal class AdaptiveVideoBitrate(
         baseRtt += (rtt - baseRtt) * if (rtt < baseRtt) 0.5 else alpha
         baseJitter += (jitter - baseJitter) * if (jitter < baseJitter) 0.5 else alpha
         bad = if (pressure) bad + 1 else 0
-        good = if (clean) good + 1 else 0
+        // One minor loss in an otherwise healthy run pauses the ramp.
+        // It never counts as clean or increases the recommendation itself.
+        val margin = minOf(available ?: 0, previousCapacity ?: 0) >= base.startKbps * 1.15
+        if (clean) good++
+        else if (good >= 2 && margin && !pressure && !tight && !queued && !uneven &&
+            loss < 0.5 && toleratedAt?.let { now - it < 3500 } != true) toleratedAt = now
+        else good = 0
         val quality = mode == StreamNetworkMode.QUALITY
         // Corroborate intermittent pressure. Isolated loss or a low VBR
         // scene cannot fill the window without delay or capacity evidence.
@@ -200,8 +211,9 @@ internal class AdaptiveVideoBitrate(
         val consecutive = bad >= (if (quality) 3 else 2)
         val confirmed = consecutive || recurring
         val ceiling = recoveryCeiling(now, available)
-        val supported = maxOf(minOf(kbps, previousRate), minOf(available ?: 0, previousCapacity ?: 0))
-        if (confirmed && lastCut?.let { now - it < 2500 } != true) {
+        val measured = minOf(kbps, previousRate)
+        val supported = maxOf(measured, minOf(available ?: 0, previousCapacity ?: 0))
+        if (confirmed) {
             // Compare two affected intervals when a clean interval separates
             // the bursts. One quiet scene cannot establish a lower rate.
             val delivered = maxOf(kbps, if (consecutive) previousRate else stressedRate)
@@ -212,26 +224,40 @@ internal class AdaptiveVideoBitrate(
             // consistent delivery and independent confirmation of pressure.
             val constrained = available != null && previousCapacity != null &&
                 minOf(available, prior) >= delivered * 0.9 && capacity <= delivered
-            val sustained = !quality && bad >= 5 && queued && uneven &&
-                minOf(kbps, previousRate) >= delivered * 0.9 && (constrained || loss >= 2.0)
+            val sustained = !quality && bad >= 3 && queued && uneven &&
+                measured >= delivered * 0.9 && (constrained || loss >= 2.0)
+            if (sustained) {
+                limitingRate = minOf(delivered, capacity)
+                limitedAt = now
+            }
             val step = when {
                 sustained -> next / 2
                 loss >= 5.0 || (!quality && queued && uneven && loss >= 2.0) -> next * 60 / 100
                 else -> next * 75 / 100
             }
             val reduced = maxOf(offer.minKbps, step, target)
-            if (reduced < next) {
+            // React on the third corroborated sample if the previous step
+            // still leaves the start above the measured path capacity.
+            val urgent = sustained && next > limitingRate
+            val cooldown = if (urgent) 1000L else 2500L
+            if (reduced < next && lastCut?.let { now - it < cooldown } != true) {
                 next = reduced
                 lastCut = now
             }
-        } else if (good >= 4 && next < base.startKbps) {
+        } else if (clean && good >= 4 && next < base.startKbps) {
             // Three clean measurements support a larger step only up to
             // a rate already demonstrated by the path. Never exceed the cap.
             val step = if (supported >= next * 1.25) next / 4 else next / 8
             val proven = minOf(supported, recentSupport)
             val fast = minOf(next + next / 2, (proven * 95L / 100L).toInt())
             val candidate = maxOf(next + maxOf(500, step), fast)
-            next = maxOf(next, minOf(ceiling, candidate))
+            // After a confirmed bottleneck, losing the ICE estimate alone
+            // cannot prove recovery. Let two delivered intervals or two
+            // fresh estimates lift this bound. Expire it with the restart hint.
+            val guard = if (limitingRate > 0 && now - limitedAt in 0..15000)
+                maxOf(limitingRate * 95 / 100, measured * 9 / 8, minOf(available ?: 0, previousCapacity ?: 0))
+            else base.startKbps
+            next = maxOf(next, minOf(ceiling, candidate, guard))
         }
         if (corroborated) {
             stressedRate = kbps

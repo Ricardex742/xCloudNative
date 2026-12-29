@@ -203,6 +203,52 @@ class VideoPacketRecoveryTest {
         assertEquals(Long.MAX_VALUE,p.nextProbeMs(now,last))
     }
 
+    @Test fun earlierReferenceCheckRequiresFreshProgressOnTheNetworkOnly() {
+        val last=start+10
+        for (case in 0..6) {
+            val p=policy()
+            val a=p.nextProbeMs(last,last)
+            p.beginProbe()
+            p.observe(a,a,last,video(a,150),null) { error("early") }
+            val b=p.nextProbeMs(a,last)
+            assertEquals(last+320,b)
+            p.beginProbe()
+            val sample=video(b,if(case==1) 150 else 180, decoded=if(case==2) 12 else 11,
+                pli=if(case==3) 1 else 0, received=if(case==4) 13 else 14)
+            val progress=if(case==5) b-4 else last
+            if (case==6) p.keyframeSent(b-10)
+            p.observe(b,b,progress,sample,null) { error("check queue first") }
+            assertEquals(case==0,p.waitingForControl)
+            if (case==4) assertEquals(last+420,p.nextProbeMs(b,last))
+            var sent=0
+            p.controlReady(b,progress,b,true) { sent++;true }
+            assertEquals(if(case==0) 1 else 0,sent)
+        }
+    }
+
+    @Test fun recoveryInsideSilentBackoffPreservesTheNormalDeadline() {
+        val last=start+10
+        val path=playing.copy(rttMs=88.0,jitterMs=12.0)
+        for (recovered in listOf(true,false)) {
+            val p=policy(path)
+            val t=last+790
+            p.observe(t,t,last,video(t,100),path.copy(fps=0.0)) { error("silent") }
+            val first=p.nextProbeMs(t,last)
+            p.beginProbe()
+            p.observe(first,first,last,video(first,100),null) { error("silent") }
+            val check=p.nextProbeMs(first,last)
+            assertTrue(check in first+80 until t+484)
+            p.beginProbe()
+            val sample=if(recovered) video(check,180,nack=4) else video(check,100)
+            p.observe(check,check,last,sample,null) { error("queue first") }
+            assertEquals(recovered,p.waitingForControl)
+            if (!recovered) assertEquals(t+484,p.nextProbeMs(check,last))
+            var sends=0
+            p.controlReady(check,last,check,true) { sends++;true }
+            assertEquals(if (recovered) 1 else 0,sends)
+        }
+    }
+
     @Test fun noLossNeedsSeveralCompleteFramesToShortenTheGracePeriod() {
         for (count in 0..4) {
             val p = policy()
@@ -224,12 +270,16 @@ class VideoPacketRecoveryTest {
     @Test fun drainWakesOnlyThePendingRequestWithNoExtraStatsCall() {
         val p=refused()
         val t=start+330
-        assertEquals(t+20,p.nextControlCheckMs)
+        assertEquals(t+16,p.nextControlCheckMs)
         p.controlReady(t+1,start+10,t-1,true) { error("old signal") }
+        assertEquals(t+16,p.nextControlCheckMs)
+        p.controlReady(t+16,start+10,t+16,false) { error("still full") }
         assertEquals(t+20,p.nextControlCheckMs)
         p.controlReady(t+20,start+10,t+20,false) { error("busy at confirmation") }
         assertEquals(t+32,p.nextControlCheckMs)
         p.controlReady(t+50,start+10,t+50,false) { error("still queued") }
+        assertEquals(t+66,p.nextControlCheckMs)
+        p.controlReady(t+70,start+10,t+70,false) { error("late check") }
         assertEquals(t+82,p.nextControlCheckMs)
         var calls=0
         p.controlReady(t+90,start+10,t+85,true) { calls++;true }
@@ -246,10 +296,14 @@ class VideoPacketRecoveryTest {
         val p=policy(playing.copy(rttMs=50.0,jitterMs=15.0))
         p.observe(last+280,last+280,last,video(last+280,140,nack=3),null) { error("early") }
         p.observe(last+360,last+360,last,video(last+360,180,nack=3),null) { false }
+        assertEquals(last+376,p.nextControlCheckMs)
+        p.controlReady(last+380,last,last+380,false) { error("late check") }
         assertEquals(last+392,p.nextControlCheckMs)
         p.controlReady(last+392,last,last+392,false) { error("full") }
         assertEquals(last+400,p.nextControlCheckMs)
         p.controlReady(last+400,last,last+400,false) { error("full") }
+        assertEquals(last+408,p.nextControlCheckMs)
+        p.controlReady(last+408,last,last+408,false) { error("full") }
         assertEquals(last+424,p.nextControlCheckMs)
         p.controlReady(last+424,last,last+424,true) { true }
         assertFalse(p.waitingForControl)

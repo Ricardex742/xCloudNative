@@ -3,6 +3,7 @@ package com.xcloud.tclnative
 import com.xcloud.tclnative.webrtc.GamepadInputBuffer
 import com.xcloud.tclnative.webrtc.GamepadState
 import com.xcloud.tclnative.webrtc.InputMetrics
+import com.xcloud.tclnative.webrtc.InputQueueRetry
 import com.xcloud.tclnative.webrtc.RealtimeInputPump
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,6 +13,25 @@ import java.nio.ByteBuffer
 internal fun ByteBuffer.readInputPacket(): ByteArray = ByteArray(remaining()).also { get(it) }
 
 class InputBufferTest {
+    @Test fun onlyBlockedCommandsUseTheFastWindowAndNewEventsCannotExtendIt() {
+        val retry=InputQueueRetry()
+        fun waitMs(ms:Long, pending:Boolean=true)=retry.intervalNs(ms*1_000_000L,pending,4_000_000L)/1_000_000L
+        assertEquals(4L,waitMs(0,false))
+        for (i in 1L..8L) assertEquals(1L,waitMs(i))
+        assertEquals(2L,waitMs(9))
+        assertEquals(2L,waitMs(16))
+        assertEquals(4L,waitMs(17))
+        assertEquals(4L,waitMs(35))
+        assertEquals(4L,waitMs(36,false))
+        assertEquals(1L,waitMs(37))
+        retry.drained(38_000_000L)
+        assertEquals(2L,waitMs(39))
+        assertEquals(4L,waitMs(45))
+        assertEquals(4L,waitMs(140,false))
+        assertEquals(1L,waitMs(141))
+        assertEquals(1L,waitMs(146))
+    }
+
     @Test fun diagnosticSnapshotsAreThrottledWithoutSlowingPacketsAndFinalBytesAreAccurate() {
         val clock = java.util.concurrent.atomic.AtomicLong()
         val snapshots = java.util.IdentityHashMap<InputMetrics, Boolean>()
