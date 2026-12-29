@@ -208,6 +208,21 @@ class ModernInputTest {
         assertEquals(0L,wait(252)) // pressure window elapsed
     }
 
+    @Test fun silentQueueNeedsRepeatedPressureForLongerReservationAndNeverHoldsAnEdge() {
+        val policy = ModernInputPriority()
+        fun wait(ms: Long, full: Boolean = false, motion: Boolean = true) =
+            policy.waitNs(ms*1_000_000L,full,motion)
+        policy.action(0L)
+        assertEquals(0L,wait(1,full=true))
+        assertEquals(0L,wait(4,full=true))
+        for (t in listOf(5L,7L,9L)) assertEquals(2_000_000L,wait(t))
+        assertEquals(0L,wait(11))
+        assertEquals(2_000_000L,wait(12))
+        assertEquals(0L,wait(13,motion=false))
+        assertEquals(2_000_000L,wait(70))
+        assertEquals(0L,wait(72))
+    }
+
     @Test fun onlyFastContinuousStickSamplesCanShareTheNextButtonPacket() {
         val held = GamepadState(leftX=.4f,rightY=-.8f)
         fun mayShare(next: GamepadState, ms: Long = 8L): Boolean {
@@ -226,6 +241,70 @@ class ModernInputTest {
         assertFalse(mayShare(motion.copy(rightY=.1f)))
         assertFalse(mayShare(motion.copy(leftY=.3f)))
         assertFalse(mayShare(neutral))
+    }
+
+    @Test fun simultaneousV2EdgesShareOneSnapshotAndEachKeepsItsOwnCounter() {
+        for (version in 9..10) {
+            val buffer = GamepadInputBuffer(modern=true)
+            val writer = ModernInput(version,version)
+            val keys = 0x1030
+            val press = GamepadState(buttons=keys,leftTrigger=.8f)
+            val events = listOf(GamepadState(16),GamepadState(48),GamepadState(keys),press,
+                press.copy(buttons=0x1020),press.copy(buttons=0x1000),press.copy(buttons=0),neutral)
+            for ((i,state) in events.withIndex()) buffer.update(state,i*200_000L,i*200_000L)
+            for ((i,expected) in listOf(press,neutral).withIndex()) {
+                val sent = buffer.next(4_000_000L)
+                assertEquals(expected,sent)
+                assertEquals(4,buffer.dispatchedCount)
+                assertEquals(1_200_000L,buffer.dispatchedOffsetNs)
+                val packet = writer.packet(sent,4L+i)!!
+                for (position in listOf(28,32,33)) assertEquals(i+1,packet.get(position).toInt())
+                assertEquals(GamepadPacket.trigger(expected.leftTrigger),packet.getShort(36))
+            }
+            assertFalse(buffer.hasEdges())
+        }
+    }
+
+    @Test fun chordsNeverMergeTapsRollsSystemKeysUnknownTimingOrLegacyReports() {
+        fun check(masks: List<Int>, source: Long = 0L, arrival: Long = 0L, modern: Boolean = true) {
+            val buffer = GamepadInputBuffer(modern)
+            for ((i,mask) in masks.withIndex()) buffer.update(GamepadState(mask),i*arrival,i*source)
+            for (mask in masks) assertEquals(mask,buffer.next(4_000_000L).buttons)
+            assertFalse(buffer.hasEdges())
+        }
+        check(listOf(16,0,16))
+        check(listOf(16,32,64))
+        check(listOf(16,16 or 0x100))
+        check(listOf(4,20))
+        check(listOf(16,48),source=1_100_000L)
+        check(listOf(16,48),arrival=1_100_000L)
+        check(listOf(16,48),source=-1L)
+        check(listOf(16,48),modern=false)
+    }
+
+    @Test fun joinedEdgesKeepTheirOwnQueueTimesAndCancelStillCentersThePad() {
+        val now = AtomicLong(1_000_000L)
+        val packets = LinkedBlockingQueue<ByteBuffer>()
+        val pump = RealtimeInputPump({0L},{ b ->
+            packets.offer(ByteBuffer.wrap(b.array().clone()).order(ByteOrder.LITTLE_ENDIAN))
+        },{ fail("send") },clockNs=now::get,modern=ModernInput(10,10))
+        fun next() = packets.poll(2,TimeUnit.SECONDS) ?: throw AssertionError("lost input")
+        try {
+            pump.update(GamepadState(16),eventNs=now.get())
+            now.addAndGet(500_000L)
+            pump.update(GamepadState(48),eventNs=now.get())
+            now.set(3_000_000L)
+            pump.start()
+            val pressed = next()
+            assertEquals(1,pressed.get(32).toInt())
+            assertEquals(1,pressed.get(33).toInt())
+            pump.resetGamepads()
+            assertEquals(0,next().getInt(48))
+        } finally { pump.close() }
+        assertEquals(2L,pump.metrics.acceptedEdges)
+        assertEquals(3_500_000L,pump.metrics.edgeTotalNs)
+        assertEquals(2_000_000L,pump.metrics.edgeMaxNs)
+        assertTrue("chord_edges=1" in pump.priorityDiagnostics())
     }
 
     @Test fun v2PreservesSixteenRecentEdgesWithoutReplayingExpiredInput() {

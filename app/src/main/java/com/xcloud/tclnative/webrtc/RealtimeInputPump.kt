@@ -21,7 +21,15 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
     internal var dispatchedEdgeNs = Long.MIN_VALUE
         private set
     private class Edge(val buttons: Int, var leftTrigger: Float, var rightTrigger: Float, val queuedAtNs: Long,
-                       val eventNs: Long, val button: Boolean, val trigger: Boolean)
+                       val eventNs: Long, val button: Boolean, val trigger: Boolean) {
+        var simultaneous: Edge? = null
+        fun digital() = buttons or (if (leftTrigger > 0f) 0x10000 else 0) or
+            (if (rightTrigger > 0f) 0x20000 else 0)
+    }
+    internal var dispatchedCount = 0
+        private set
+    internal var dispatchedOffsetNs = 0L
+        private set
     private var stickNs = -1L
     private var stickEvent = -1L
     private var sentStickNs = -1L
@@ -102,6 +110,8 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
 
     private fun takeNext(nowNs: Long): GamepadState {
         dispatchedEdgeNs = Long.MIN_VALUE
+        dispatchedCount = 0
+        dispatchedOffsetNs = 0L
         sentEdge = null
         sentStickNs = -1
         if (neutralPending) {
@@ -118,14 +128,54 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
         sentEdge = edge
         dispatched = if (edge == null) latest else {
             dispatchedEdgeNs = edge.queuedAtNs
-            latest.copy(buttons=edge.buttons,leftTrigger=edge.leftTrigger,rightTrigger=edge.rightTrigger)
+            dispatchedCount = 1
+            val last = if (modern && edges.isNotEmpty() && edge.eventNs >= 0) chord(edge) else edge
+            latest.copy(buttons=last.buttons,leftTrigger=last.leftTrigger,rightTrigger=last.rightTrigger)
         }
         return dispatched
     }
+    // The Android dispatcher can split one physical chord into several callbacks.
+    // Only combine already pending, distinct presses OR distinct releases. The
+    // first event never waits for partners. Preserve taps, rolls and system keys.
+    private fun chord(first: Edge): Edge {
+        val before = dispatched.buttons or (if (dispatched.leftTrigger > 0f) 0x10000 else 0) or
+            (if (dispatched.rightTrigger > 0f) 0x20000 else 0)
+        var mask = first.digital()
+        val delta = mask xor before
+        if (delta == 0 || delta and CHORD_MASK.inv() != 0) return first
+        val down = delta and mask != 0
+        if (down && delta and before != 0) return first
+        var last = first
+        var earliest = first.eventNs
+        var latestEvent = earliest
+        while (dispatchedCount < 4) {
+            val next = edges.peekFirst() ?: break
+            val offset = next.queuedAtNs - first.queuedAtNs
+            earliest = minOf(earliest, next.eventNs)
+            latestEvent = maxOf(latestEvent, next.eventNs)
+            if (offset !in 0..CHORD_NS || earliest < 0 || latestEvent - earliest > CHORD_NS) break
+            val bits = next.digital()
+            val change = mask xor bits
+            if (change == 0 || change and CHORD_MASK.inv() != 0 ||
+                change and (if (down) mask else bits) != 0) break
+            edges.removeFirst()
+            last.simultaneous = next
+            last = next
+            mask = bits
+            dispatchedCount++
+            dispatchedOffsetNs += offset
+        }
+        return last
+    }
+
     // Only the sending thread touches the dispatched fields. A concurrent
     // update while send() is in JNI belongs to the next packet.
     internal fun accepted(trace: NativeLatencyTrace, ns: Long) {
-        sentEdge?.let { trace.accepted(ns, it.queuedAtNs, it.eventNs, it.button, it.trigger, false) }
+        var edge = sentEdge
+        while (edge != null) {
+            trace.accepted(ns, edge.queuedAtNs, edge.eventNs, edge.button, edge.trigger, false)
+            edge = edge.simultaneous
+        }
         if (sentStickNs >= 0) trace.accepted(ns, sentStickNs, sentStickEvent, false, false, true)
     }
     @Synchronized fun expireEdges(nowNs: Long) {
@@ -145,6 +195,8 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
     }
 
     private companion object {
+        const val CHORD_NS = 1_000_000L
+        const val CHORD_MASK = 0x3f0f0 // ABXY, shoulders, stick clicks and both triggers
         const val MAX_EDGE_AGE_NS = 100_000_000L
     }
 }
@@ -202,7 +254,8 @@ internal class RealtimeInputPump(
     @Volatile private var amountChanged = false
     private val priority = if (modern != null) ModernInputPriority() else null
 
-    internal fun priorityDiagnostics() = priority?.diagnostics().orEmpty()
+    @Volatile private var joinedEdges = 0L
+    internal fun priorityDiagnostics() = priority?.let { it.diagnostics() + "; chord_edges=$joinedEdges" }.orEmpty()
 
     // A WebRTC callback is only a hint. Never send, query JNI or wait on the signaling thread.
     fun onBufferedAmountChange() {
@@ -464,8 +517,10 @@ internal class RealtimeInputPump(
                                 for (index in buffers.indices) {
                                     if (edgeMask and (1 shl index) == 0) continue
                                     val age = (acceptedAt - edgeTimes[index]).coerceAtLeast(0L)
-                                    acceptedEdges++
-                                    edgeTotalNs += age
+                                    val count = buffers[index].dispatchedCount
+                                    if (count > 1) joinedEdges += count - 1
+                                    acceptedEdges += count
+                                    edgeTotalNs += age * count - buffers[index].dispatchedOffsetNs
                                     edgeMaxNs = maxOf(edgeMaxNs, age)
                                 }
                             }

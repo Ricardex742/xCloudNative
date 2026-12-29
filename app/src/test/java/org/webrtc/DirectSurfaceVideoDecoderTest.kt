@@ -369,6 +369,30 @@ class DirectSurfaceVideoDecoderTest {
     }
 
     @Test @Config(shadows = [OutputDriver::class])
+    fun actionDrainsReadyPicturesAfterOutputPreemptionWithoutChangingNormalPacing() {
+        val p = 16_666_667L
+        val late = listOf(107,90,73,56,39,22,5)
+        for (async in listOf(false,true)) {
+            fun run(ages: List<Int>, ready: Int = ages.size, cost: Long = 0L) =
+                burst(async,ages,ready,interactive=true,action=true,releaseCostMs=cost) { it*p }
+            assertEquals(listOf(7),run(late))
+            assertEquals(listOf(3),run(listOf(36,19,2)))
+            assertEquals(listOf(2,3),run(listOf(33,16,1)))
+            assertEquals(listOf(5),run(late,5))
+            assertEquals(listOf(1),run(late,1))
+            assertEquals(listOf(4,7),run(late,cost=1L))
+            assertEquals(listOf(4,7),burst(async,late,interactive=true) { it*p })
+            assertEquals(listOf(4,5),burst(async,late,order=listOf(1,2,3,4,5),
+                interactive=true,action=true) { if(it==5) 6*p else it*p })
+            assertEquals(listOf(4,6),burst(async,late,order=listOf(1,2,3,4,6),
+                interactive=true,action=true) { it*p })
+            assertEquals(listOf(2), run(listOf(19,6)))
+            assertEquals(listOf(1,2),run(listOf(16,3)))
+            for (gap in 14..18) assertEquals(listOf(1,2),run(listOf(20,20-gap)))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
     fun actionBurstStopsAtTheTimeBudgetEvenWithMoreReadyOutputs() {
         val p = 16_666_667L
         val series = List(18) { 18-it }

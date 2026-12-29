@@ -97,6 +97,7 @@ class XCloudWebRtcClient(
     override val supportsModernInput = InputNegotiation.eligible(localCoOp, nativeTouch, nativeKeyboardMouse)
     private var offeredInputVersion = 0
     @Volatile private var modernInput: ModernInput? = null
+    internal val usesModernInput get() = modernInput != null
     private val inputClock: () -> Long = if (latency != null) android.os.SystemClock::elapsedRealtimeNanos else System::nanoTime
     private var negotiatedInputVersion=0
     @Volatile private var touchEnabled = nativeTouch

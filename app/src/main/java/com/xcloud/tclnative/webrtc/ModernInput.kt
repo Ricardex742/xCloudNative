@@ -129,7 +129,8 @@ internal class ModernInput(val version: Int, val reliableVersion: Int) {
  * The input worker owns this state except for the channel's drain hint.
  */
 internal class ModernInputPriority {
-    private var congestedUntil = Long.MIN_VALUE
+    private var lastFull = Long.MIN_VALUE
+    private var repeated = false
     private var actionUntil = Long.MIN_VALUE
     private var deadline = Long.MIN_VALUE
     @Volatile private var lastDrain = Long.MIN_VALUE
@@ -146,9 +147,13 @@ internal class ModernInputPriority {
     }
 
     fun waitNs(now: Long, full: Boolean, replaceable: Boolean): Long {
-        if (full) congestedUntil = now + PRESSURE_NS
+        if (full) {
+            repeated = lastFull != Long.MIN_VALUE && now - lastFull in 0 until REPEAT_NS
+            lastFull = now
+        }
         reservedForAction = false
-        if (full || !replaceable || now >= congestedUntil || now >= actionUntil) {
+        if (full || !replaceable || lastFull == Long.MIN_VALUE ||
+            now - lastFull >= PRESSURE_NS || now >= actionUntil) {
             reservedForAction = !full && now < deadline
             deadline = Long.MIN_VALUE
             return 0L
@@ -156,7 +161,10 @@ internal class ModernInputPriority {
         if (deadline == Long.MIN_VALUE) {
             val drain = lastDrain
             val notified = drain != Long.MIN_VALUE && now - drain in 0..PRESSURE_NS
-            deadline = now + if (notified) WITH_DRAIN_NS else POLL_NS
+            // Some transports never signal drains. Repeated saturation warrants
+            // the same bounded reservation, still rechecking capacity every 2 ms.
+            val busy = repeated && now - lastFull < REPEAT_NS
+            deadline = now + if (notified || busy) RESERVATION_NS else POLL_NS
             reservations++
         }
         if (now >= deadline) {
@@ -172,6 +180,7 @@ internal class ModernInputPriority {
         const val ACTION_NS = 100_000_000L
         const val PRESSURE_NS = 250_000_000L
         const val POLL_NS = 2_000_000L
-        const val WITH_DRAIN_NS = 6_000_000L
+        const val REPEAT_NS = 65_000_000L
+        const val RESERVATION_NS = 6_000_000L
     }
 }

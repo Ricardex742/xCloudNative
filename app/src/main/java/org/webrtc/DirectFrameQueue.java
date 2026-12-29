@@ -15,16 +15,32 @@ final class DirectFrameQueue {
     long ageNs, queuedNs;
     long nextCaptureNs, nextQueuedNs;
 
+    private boolean consecutive(long period, long capture, long queued) {
+      if (period <= 0 || captureNs <= 0 || capture <= captureNs || queued < queuedNs) return false;
+      long cadence = capture - captureNs;
+      return cadence >= period * 3 / 4 && cadence <= period * 5 / 4;
+    }
+
+    // A preempted output thread may return several ready pictures together
+    // even though the input timestamps themselves are evenly spaced.
+    boolean delayedRun(long period, long capture, long queued) {
+      return ageNs >= period && consecutive(period, capture, queued) &&
+          queued - queuedNs <= period * 5 / 4;
+    }
+
     // A catch-up burst released upstream can have almost zero codec age.
     // Compare deltas within each clock, never the two clock origins.
     boolean packed(long period, long capture, long queued, boolean action) {
-      if (period <= 0 || captureNs <= 0 || capture <= captureNs || queued < queuedNs) return false;
+      if (!consecutive(period, capture, queued)) return false;
       long cadence = capture - captureNs;
-      if (cadence < period * 3 / 4 || cadence > period * 5 / 4) return false;
       long gap = queued - queuedNs;
       if (gap < period / 2) return true;
       // A partially drained burst can still compress 16.7 ms into 9–12 ms.
-      if (gap >= period * 3 / 4) return false;
+      if (gap >= period * 3 / 4) {
+        // A milder contraction needs both a full cycle of age and a
+        // measurable gain. Ordinary near-refresh arrivals still pass through.
+        return action && ageNs >= period && gap < period * 5 / 6 && cadence - gap >= period / 5;
+      }
       // A button/trigger edge favors the latest capture of an already
       // decoded pair. Require a real contraction even with clock jitter.
       if (action && ageNs >= gap && cadence - gap >= period / 5) return true;

@@ -4549,11 +4549,13 @@ open class MainActivity : Activity() {
     // Android InputEvent.eventTime uses uptimeMillis, not elapsedRealtime.
     // Convert only the event age, while both clocks are sampled in the same dispatch.
     private fun eventTimeNs(timeMs: Long, key: Boolean): Long {
-        val trace = reportTracker?.imagePerformance?.latency ?: return -1
+        val trace = reportTracker?.imagePerformance?.latency
+        // The V2 sender also compares event times on devices without TV tracing.
+        if (trace == null && webrtcClient?.usesModernInput != true) return -1
         val age = android.os.SystemClock.uptimeMillis() - timeMs
         if (age !in 0..10_000) return -1
         val ns = android.os.SystemClock.elapsedRealtimeNanos()
-        trace.android(ns, age, key)
+        trace?.android(ns, age, key)
         return ns - age * 1_000_000
     }
 
