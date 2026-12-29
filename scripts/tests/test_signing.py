@@ -95,6 +95,17 @@ class PersistentSigningTest(unittest.TestCase):
         with self.assertRaises(SigningError):
             package_metadata(valid.replace("versionCode='16'", "versionCode='15'"))
 
+    def test_experimental_and_standard_are_never_interchangeable(self):
+        normal = "package: name='com.xcloud.tclnative' versionCode='256' versionName='1.0.0-beta.18'"
+        beta = normal.replace("tclnative", "tclnative.experimental")
+        self.assertEqual("com.xcloud.tclnative.experimental", package_metadata(beta, experimental=True)["package"])
+        with self.assertRaises(SigningError):
+            package_metadata(normal, experimental=True)
+        with self.assertRaises(SigningError):
+            package_metadata(beta)
+        with self.assertRaises(SigningError):
+            package_metadata(beta.replace("experimental", "arbitrary"), experimental=True)
+
     def test_distribution_verification_rejects_a_debuggable_manifest(self):
         valid = "package: name='com.xcloud.tclnative' versionCode='98' versionName='0.40.3-session-stability'"
         debug = valid + "\napplication-debuggable\nsdkVersion:'24'\n"

@@ -51,6 +51,10 @@ final class DirectDisplayClock {
   private long lastPipelineAdjustment;
   private static final long BUTTON_WINDOW_NS = 100_000_000L;
 
+  static boolean recentButton(long now, long buttonNs) {
+    return buttonNs != 0 && now >= buttonNs && now - buttonNs <= BUTTON_WINDOW_NS;
+  }
+
   private void clearPipeline() {
     pipelineSamples = deepMatches = 0;
     pipelineOffset = 0;
@@ -113,7 +117,7 @@ final class DirectDisplayClock {
         resetPhase();
         missedRelease = false;
       }
-      boolean action = buttonNs != 0 && now >= buttonNs && now - buttonNs <= BUTTON_WINDOW_NS;
+      boolean action = recentButton(now, buttonNs);
       return register(now, ptsUs, age, period, recentInput(now, inputNs), action);
     } finally {
       lock.unlock();

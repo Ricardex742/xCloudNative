@@ -184,6 +184,98 @@ class ModernInputTest {
         assertTrue(writer.diagnostics().contains("acks=11470;"))
     }
 
+    @Test fun reservationRequiresBothCongestionAndActionsAndCannotBeExtendedByMotion() {
+        val policy = ModernInputPriority()
+        fun wait(ms: Long, full: Boolean = false, motion: Boolean = true) =
+            policy.waitNs(ms * 1_000_000L, full, motion)
+        assertEquals(0L,wait(1,full=true))
+        assertEquals(0L,wait(2)) // no button or trigger yet
+        policy.action(3_000_000L)
+        assertEquals(2_000_000L,wait(4))
+        assertEquals(1_000_000L,wait(5))
+        assertEquals(0L,wait(6)) // no drain callbacks
+        policy.drained(7_000_000L)
+        assertEquals(2_000_000L,wait(8))
+        assertEquals(2_000_000L,wait(10))
+        assertEquals(1_000_000L,wait(13))
+        assertEquals(0L,wait(14))
+        assertEquals(2_000_000L,wait(15))
+        assertEquals(0L,wait(16,motion=false))
+        policy.action(16_000_000L)
+        assertTrue(policy.diagnostics().contains("combined_actions=1"))
+        assertEquals(0L,wait(117)) // interaction window elapsed
+        policy.action(251_000_000L)
+        assertEquals(0L,wait(252)) // pressure window elapsed
+    }
+
+    @Test fun onlyFastContinuousStickSamplesCanShareTheNextButtonPacket() {
+        val held = GamepadState(leftX=.4f,rightY=-.8f)
+        fun mayShare(next: GamepadState, ms: Long = 8L): Boolean {
+            val buffer = GamepadInputBuffer(modern=true)
+            buffer.update(held,0)
+            buffer.next(0)
+            buffer.update(next,ms*1_000_000L)
+            return buffer.replaceableMotion()
+        }
+        val motion = held.copy(leftX=.5f)
+        assertTrue(mayShare(motion))
+        assertFalse(mayShare(motion,16))
+        assertFalse(mayShare(motion.copy(buttons=16)))
+        assertFalse(mayShare(motion.copy(leftTrigger=.4f)))
+        assertFalse(mayShare(motion.copy(rightY=0f)))
+        assertFalse(mayShare(motion.copy(rightY=.1f)))
+        assertFalse(mayShare(motion.copy(leftY=.3f)))
+        assertFalse(mayShare(neutral))
+    }
+
+    @Test fun v2PreservesSixteenRecentEdgesWithoutReplayingExpiredInput() {
+        val buffer = GamepadInputBuffer(modern=true)
+        repeat(16) { i -> buffer.update(GamepadState(buttons=if(i%2==0) 16 else 0),i*2_000_000L) }
+        repeat(16) { i -> assertEquals(if(i%2==0) 16 else 0,buffer.next(35_000_000L).buttons) }
+        assertEquals(0L,buffer.coalescedEdges)
+        buffer.update(GamepadState(buttons=32),40_000_000L)
+        buffer.update(neutral,45_000_000L)
+        assertEquals(neutral,buffer.next(150_000_000L))
+        assertEquals(2L,buffer.expiredEdges)
+    }
+
+    @Test fun pendingStickTravelsWithReleaseEvenBeforeTheChannelDrains() {
+        val writer = ModernInput(10,10)
+        val queued = AtomicLong(122)
+        val now = AtomicLong(1_000_000L)
+        val packets = LinkedBlockingQueue<ByteBuffer>()
+        val pump = RealtimeInputPump(queued::get,{ b ->
+            packets.offer(ByteBuffer.wrap(b.array().clone()).order(ByteOrder.LITTLE_ENDIAN))
+        },{ fail("send") },clockNs=now::get,modern=writer)
+        fun next() = packets.poll(2,TimeUnit.SECONDS) ?: throw AssertionError("lost input")
+        fun await(condition: () -> Boolean) {
+            val end = System.nanoTime()+TimeUnit.SECONDS.toNanos(2)
+            while (!condition() && System.nanoTime()<end) Thread.yield()
+            assertTrue(condition())
+        }
+        val down = GamepadState(buttons=16,leftX=.5f)
+        try {
+            pump.update(down)
+            pump.start()
+            await { pump.metrics.backpressureSkips>0 }
+            queued.set(61)
+            pump.onBufferedAmountChange()
+            assertEquals(1,next().get(32).toInt())
+            now.set(9_000_000L)
+            pump.update(down.copy(leftX=.7f))
+            await { "slot_reservations=1;" in pump.priorityDiagnostics() }
+            assertTrue(packets.isEmpty())
+            now.set(10_000_000L)
+            pump.update(GamepadState(leftX=.8f))
+            val packet = next()
+            assertEquals(2,packet.get(32).toInt())
+            assertEquals(GamepadPacket.axis(.8f),packet.getShort(40))
+            assertTrue(packets.isEmpty())
+        } finally { pump.close() }
+        assertEquals(2L,pump.metrics.acceptedEdges)
+        assertTrue(pump.priorityDiagnostics().contains("combined_actions=1"))
+    }
+
     @Test fun pumpResumesAfterCongestionAndCentersHeldInputOnMenu() {
         val writer = ModernInput(10,10)
         val queued = AtomicLong(122)

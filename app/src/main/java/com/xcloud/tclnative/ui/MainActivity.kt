@@ -51,6 +51,7 @@ import com.xcloud.tclnative.ui.dashboard.SettingsPage
 import com.xcloud.tclnative.catalog.CatalogCard
 import com.xcloud.tclnative.catalog.OfficialGalleryCards
 import com.xcloud.tclnative.catalog.CatalogCache
+import com.xcloud.tclnative.catalog.CatalogHome
 import com.xcloud.tclnative.catalog.withMetadataFallback
 import java.io.File
 import com.xcloud.tclnative.signaling.GameTitle
@@ -127,7 +128,7 @@ open class MainActivity : Activity() {
     protected open fun createCatalogService(cache: CatalogCache? = null, beforeRequest: suspend () -> Unit = {}) =
         CatalogService(cache=cache,beforeRequest=beforeRequest)
 
-    private lateinit var rootLayout: FrameLayout
+    private lateinit var rootLayout: PlaybackRoot
     private val playbackDisplay by lazy { com.xcloud.tclnative.renderer.PlaybackDisplayPreference(window) }
     private val joystickDispatch by lazy { com.xcloud.tclnative.webrtc.JoystickDispatchPreference(window.decorView) }
     private var immediateJoystickForSession=false
@@ -434,7 +435,7 @@ open class MainActivity : Activity() {
         playbackSettings = settingsStore.read()
         configureVideoOutput(playbackSettings)
 
-        rootLayout = FrameLayout(this).apply {
+        rootLayout = PlaybackRoot(this).apply {
             setBackgroundColor(Color.BLACK)
         }
 
@@ -537,7 +538,10 @@ open class MainActivity : Activity() {
             onPointers={ events -> if(!screenOnly && transmissionRecovery?.phase==TransmissionRecoveryState.Phase.ACTIVE) webrtcClient?.sendPointers(events) },
             coordinates={ x, y -> surfaceRenderer.touchCoordinates(x - surfaceRenderer.left, y - surfaceRenderer.top) },
             onMenu={ showTouchGameMenu() })
-        surfaceRenderer.onDisplayDimensionsChanged = { webrtcClient?.updateDisplayDimensions(it) }
+        surfaceRenderer.onDisplayDimensionsChanged = {
+            // Browsing changes only the local viewport, never the remote game's touch layout.
+            if (!sessionSaved) webrtcClient?.updateDisplayDimensions(it)
+        }
         surfaceRenderer.onVideoAspectChanged = {
             touchView.releaseVideoContacts()
             if (portraitLayout != null) rootLayout.post(::updatePortraitLayout)
@@ -1088,8 +1092,14 @@ open class MainActivity : Activity() {
         accountProgress(UiText.text("Conectando sua conta ao Xbox…"))
         accountJob = mainScope.launch {
             authenticator.authenticateToXCloud().onSuccess { session ->
-                try {
-                    authenticator.getConsoleTransferToken(session.credentialGeneration)
+                if (!current()) return@launch
+                val signaling = dashboardSignaling(session)
+                val artwork = async(Dispatchers.IO) { catalogCache.warm() }
+                val titles = try {
+                    CatalogHome.start(
+                        authorizeConsole = { authenticator.getConsoleTransferToken(session.credentialGeneration) },
+                        fetch = signaling::fetchCatalogGames
+                    )
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
                     if (current()) accountFailure(error, CloudConnectionStep.CONSOLE_TOKEN) { if (current()) connectToXboxCloud() }
@@ -1098,7 +1108,16 @@ open class MainActivity : Activity() {
                 if (!current()) return@launch
                 currentSession=session
                 accountProgress(if(pendingLaunch.titleId!=null) UiText.text("Preparando o jogo do atalho…") else UiText.text("Conta conectada. Carregando seu catálogo…"))
-                renderGameDashboard(session)
+                artwork.await()
+                if (!current()) return@launch
+                titles.fold(
+                    onSuccess = { renderGameDashboard(session, prepared = signaling, initial = it) },
+                    onFailure = { error ->
+                        accountFailure(error, CloudConnectionStep.CATALOG, session.credentialGeneration) {
+                            renderGameDashboard(session)
+                        }
+                    }
+                )
             }.onFailure { error ->
                 if (current()) accountFailure(error, CloudConnectionStep.AUTHORIZATION, expectedGeneration = credentialGeneration) {
                     if (current()) connectToXboxCloud()
@@ -1113,22 +1132,23 @@ open class MainActivity : Activity() {
                 ConsoleAction(UiText.text("Continuar")) {}, ConsoleAction(UiText.text("Sair")) { finish() }))
     }
 
-    private fun renderGameDashboard(session: XCloudSession, validatedGames: List<GameTitle>? = null) {
+    private fun dashboardSignaling(session: XCloudSession) = XCloudSignalingClient(session, transferTokenProvider = {
+            authenticator.getConsoleTransferToken(session.credentialGeneration, playbackNetwork)
+        }, renewCloudAuthorization = { authenticator.renewCloudAuthorization(it, playbackNetwork) },
+            dnsNetworkKey = ::adaptiveDnsNetworkKey, playbackNetwork = playbackNetwork)
+
+    private fun renderGameDashboard(session: XCloudSession, validatedGames: List<GameTitle>? = null,
+                                    prepared: XCloudSignalingClient? = null, initial: List<GameTitle>? = null) {
         if (currentSession !== session) return
         playtimeJob?.cancel();playtimeJob=null;playtimeCheckedAt=null
         ownershipJob?.cancel();ownershipJob=null
         galleryLaunchJob?.cancel(); galleryLaunchJob=null
         recentHistoryJob?.cancel(); recentHistoryJob=null
-        val signaling = XCloudSignalingClient(session, transferTokenProvider = {
-            authenticator.getConsoleTransferToken(session.credentialGeneration, playbackNetwork)
-        }, renewCloudAuthorization = { authenticator.renewCloudAuthorization(it, playbackNetwork) },
-            dnsNetworkKey = ::adaptiveDnsNetworkKey, playbackNetwork = playbackNetwork)
+        val signaling = prepared ?: dashboardSignaling(session)
         dashboardCatalog.start dashboard@ { owner ->
             fun current() = owner.isCurrent() && currentSession === session
-            val allGames = try {
-                validatedGames ?: signaling.fetchCatalogGames().let { raw ->
-                    withContext(Dispatchers.IO) { catalogCache.restore(raw) }
-                }
+            val source = try {
+                validatedGames ?: initial ?: signaling.fetchCatalogGames()
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -1138,6 +1158,7 @@ open class MainActivity : Activity() {
                 return@dashboard
             }
             if (!current()) return@dashboard
+            val allGames = validatedGames ?: withContext(Dispatchers.IO) { catalogCache.restore(source) }
             val library = validatedGames?.let { gameLibrary } ?: withContext(Dispatchers.IO) {
                 GameLibrary(this@MainActivity, session.libraryAccountId, session.userHash)
             }
@@ -1206,13 +1227,15 @@ open class MainActivity : Activity() {
             refreshCloudHistory(view,signaling,library)
             syncHomeShortcuts()
             if (!sessionSaved) launchPendingShortcut()
-            val baseIds=allGames.mapTo(hashSetOf()) { it.titleId }
-            launch {
-                owner.enrich(catalog, allGames, knownGames = { currentGames },
-                    onMetadata = { hydrated ->
+            suspend fun enrich(titles: List<GameTitle>) {
+                val baseIds = titles.mapTo(hashSetOf()) { it.titleId }
+                owner.enrich(catalog, titles, knownGames = { currentGames },
+                    onMetadata = metadata@ { hydrated ->
                         val known = currentGames.associateBy { it.titleId }
-                        currentGames = hydrated.map { fresh -> known[fresh.titleId]?.let(fresh::withMetadataFallback) ?: fresh } +
+                        val updated = hydrated.map { fresh -> known[fresh.titleId]?.let(fresh::withMetadataFallback) ?: fresh } +
                             currentGames.filter { it.titleId !in baseIds }
+                        if (updated == currentGames) return@metadata
+                        currentGames = updated
                         if (controlPanel.visibility == View.VISIBLE) view.updateMetadata(currentGames)
                         refreshLoadingArt()
                         syncHomeShortcuts()
@@ -1223,6 +1246,23 @@ open class MainActivity : Activity() {
                     onGalleryUpdate = view::updateOfficialGallery,
                     onAdded = view::setAddedGallery,
                     offering = session.offering)
+            }
+            launch {
+                enrich(allGames)
+                CatalogHome.refresh(source, catalogWork::await,
+                    ready = { current() && dashboard === view && activityVisible && activeGame == null &&
+                        galleryLaunchJob?.isActive != true && controlPanel.visibility == View.VISIBLE },
+                    fetch = signaling::fetchCatalogGames,
+                    publish = { old, fresh ->
+                        val updated = CatalogHome.merge(old, fresh, currentGames)
+                        if (updated != currentGames) {
+                            currentGames = updated
+                            view.replaceCatalog(updated)
+                            syncHomeShortcuts()
+                            syncRecentHome()
+                        }
+                        enrich(updated)
+                    })
             }
             launch {
                 authenticator.loadXboxProfile().onSuccess { profile ->
@@ -2287,7 +2327,8 @@ open class MainActivity : Activity() {
             }) else null,
             saveSession=if(active && transmissionReady && currentSession!=null && reload!=null) ({ confirmSaveSession(back) }) else null,
             controllerProfiles=if(active) ({ showControllerProfiles(back) }) else null,
-            miniPlayer=if (active && transmissionReady && supportsMiniPlayer()) ({ openMiniPlayer() }) else null,
+            miniPlayer=if (active && transmissionReady && (supportsMiniPlayer() || currentSession != null && reload != null))
+                ({ chooseMiniPlayer(generation, back) }) else null,
             orientation = if (active && supportsPortraitPlayback()) ({ showPlaybackOrientation(back) }) else null,
             capture = if (canCaptureGame()) ({ showImageCapture(back) }) else null,
             recording = if (canCaptureGame() || gameRecording != null) ConsoleAction(
@@ -2621,6 +2662,19 @@ open class MainActivity : Activity() {
     private fun supportsMiniPlayer(): Boolean = Build.VERSION.SDK_INT >= 26 && !devicePlatform.television &&
         sessionSettings?.tryDirectOutput != true &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun chooseMiniPlayer(generation: Int, back: () -> Unit) {
+        if (generation != playbackGeneration || sessionSaved || !transmissionReady) return
+        if (currentSession == null || reloadTransmission == null) return openMiniPlayer()
+        fun browse() {
+            if (generation == playbackGeneration && !isInPictureInPictureMode) saveSession(live = true)
+        }
+        if (!supportsMiniPlayer()) return browse()
+        ConsoleDialogs.menu(this, UiText.text("Miniplayer"), listOf(
+            ConsoleAction(UiText.text("Catálogo")) { browse() },
+            ConsoleAction("Android") { if (generation == playbackGeneration) openMiniPlayer() }
+        ), back)
+    }
 
     private fun openMiniPlayer() {
         if (Build.VERSION.SDK_INT < 26 || !supportsMiniPlayer() || !transmissionReady || sessionSaved ||
@@ -3020,7 +3074,7 @@ open class MainActivity : Activity() {
         view.setSavedSession(if (sessionSaved) ::resumeSavedSession else null)
     }
 
-    private fun saveSession() {
+    private fun saveSession(live: Boolean = false) {
         val account = currentSession ?: return
         val client = webrtcClient ?: return
         if (!activityVisible || sessionSaved || !transmissionReady || reloadTransmission == null ||
@@ -3040,7 +3094,9 @@ open class MainActivity : Activity() {
         client.suppressGameAudio(true)
         reportTracker?.setVisible(false)
         touchView.visibility = View.INVISIBLE
-        surfaceRenderer.visibility = View.INVISIBLE
+        if (live && surfaceRenderer.parent === rootLayout) {
+            CatalogMiniPlayer(rootLayout, surfaceRenderer, UiText.text("Retomar partida"), ::resumeSavedSession)
+        } else surfaceRenderer.visibility = View.INVISIBLE
         hudTextView.visibility = View.GONE
         renderStatistics()
         restoreVideoOutput()
@@ -3058,6 +3114,7 @@ open class MainActivity : Activity() {
 
     private fun clearSavedSession() {
         if (!sessionSaved) return
+        rootLayout.miniPlayer?.close()
         sessionSaved = false
         dashboard?.setSavedSession(null)
         surfaceRenderer.visibility = View.VISIBLE
@@ -3146,6 +3203,7 @@ open class MainActivity : Activity() {
             return
         }
         applySavedResolution()
+        touchView.visibility = View.VISIBLE
         touchView.configure(currentTouchMode, game, activeHudStore.read(game.titleId))
         officialTouch?.let(::applyOfficialTouch)
         webrtcClient?.let { client ->
@@ -5061,6 +5119,7 @@ open class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::rootLayout.isInitialized) rootLayout.miniPlayer?.close()
         externalPlayback?.enable(false)
         endPhonePairing()
         activityVisible = false

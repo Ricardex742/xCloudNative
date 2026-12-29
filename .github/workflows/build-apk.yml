@@ -187,10 +187,51 @@ jobs:
             app/build/reports/themes/
 
 
+  experimental:
+    name: Compilar xCLOUD Beta para instalação em paralelo
+    if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/setup_ci_android.sh
+      - name: Preparar assinatura fixa do aplicativo
+        env:
+          XCLOUD_ANDROID_KEYSTORE_BASE64: ${{ secrets.XCLOUD_ANDROID_KEYSTORE_BASE64 }}
+        run: python3 scripts/prepare_signing.py
+      - name: Compilar e validar pacote independente
+        env:
+          XCLOUD_MAVEN_CENTRAL_URL: https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -Pxcloud.experimental=true :app:verifyRuntimeArtifacts :app:assembleRelease
+          mkdir -p "$RUNNER_TEMP/beta"
+          apk="$RUNNER_TEMP/beta/xCLOUD-Beta.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          python3 scripts/verify_apk_signing.py "$apk" --experimental --require-nondebuggable
+          cd "$RUNNER_TEMP/beta"
+          sha256sum xCLOUD-Beta.apk > xCLOUD-Beta.apk.sha256
+          printf '%s\n' "$GITHUB_SHA" > revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xCLOUD-Beta-Experimental
+          path: ${{ runner.temp }}/beta/
+          if-no-files-found: error
+          overwrite: true
+
   smoke:
     name: Abrir e retomar no Android API ${{ matrix.api }}
-    needs: build
-    if: needs.build.outputs.artifact == 'TCL-xCloud-App-Release-Android10'
+    needs: [build, experimental]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      needs.build.outputs.artifact == 'TCL-xCloud-App-Release-Android10' &&
+      (needs.experimental.result == 'success' || needs.experimental.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -205,6 +246,11 @@ jobs:
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/signed-apk
+      - uses: actions/download-artifact@v4
+        if: needs.experimental.result == 'success'
+        with:
+          name: xCLOUD-Beta-Experimental
+          path: ${{ runner.temp }}/beta
       - name: Preparar ADB e KVM
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0'
@@ -220,6 +266,7 @@ jobs:
           disable-animations: true
           script: |
             bash scripts/smoke_device.sh "$RUNNER_TEMP/signed-apk/app-release.apk" emulator-5554 phone --repeats 3 --report "$RUNNER_TEMP/android-smoke.json"
+            if [ '${{ needs.experimental.result }}' = 'success' ]; then bash scripts/smoke_parallel.sh; fi
             if [ '${{ inputs.renderer_trial }}' = 'true' ]; then python3 scripts/renderer_trial_device.py "$RUNNER_TEMP/renderer-trial.json" --serial emulator-5554; fi
       - uses: actions/upload-artifact@v4
         if: always() && inputs.renderer_trial
@@ -231,7 +278,9 @@ jobs:
         with:
           name: android-smoke-api-${{ matrix.api }}
           overwrite: true
-          path: ${{ runner.temp }}/android-smoke.json
+          path: |
+            ${{ runner.temp }}/android-smoke.json
+            ${{ runner.temp }}/android-beta-smoke.json
           if-no-files-found: error
 
 

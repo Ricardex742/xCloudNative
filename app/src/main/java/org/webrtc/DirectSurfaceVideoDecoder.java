@@ -25,11 +25,18 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // Bound catch-up even when the producer is still feeding the decoder.
   private static final int STALL_SKIPS = 11;
   private static final int PACKED_SKIPS = 10;
+  // Only after an action, allow up to a quarter second of compressed
+  // source frames when the driver has already returned them in one turn.
+  private static final int ACTION_SKIPS = 15;
   private int burstLimit(DirectFrameQueue.Frame first) {
     if (first.ageNs >= 160_000_000L) return STALL_SKIPS;
     long period = target.refreshPeriodNs;
-    return period > 0 && first.hasLater && first.packed(period, first.nextCaptureNs, first.nextQueuedNs)
-        && DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs) ? PACKED_SKIPS : MAX_SKIPS;
+    if (period <= 0 || !first.hasLater) return MAX_SKIPS;
+    long now = System.nanoTime();
+    if (!DirectDisplayClock.recentInput(now, target.lastInputNs)) return MAX_SKIPS;
+    boolean action = DirectDisplayClock.recentButton(now, target.lastButtonNs);
+    if (!first.packed(period, first.nextCaptureNs, first.nextQueuedNs, action)) return MAX_SKIPS;
+    return action ? ACTION_SKIPS : PACKED_SKIPS;
   }
 
   // For a compressed burst only extend the normal three skips while the
@@ -37,10 +44,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // spent releasing the previous slot in the quarter-refresh budget.
   private boolean canContinue(int skipped, int limit, long started, DirectFrameQueue.Frame current) {
     if (skipped >= limit) return false;
-    if (limit != PACKED_SKIPS || skipped < MAX_SKIPS) return true;
+    if (skipped < MAX_SKIPS || limit == STALL_SKIPS) return true;
     long period = target.refreshPeriodNs;
-    return current.hasLater && SystemClock.elapsedRealtimeNanos() - started < period / 4 &&
-        current.packed(period, current.nextCaptureNs, current.nextQueuedNs);
+    long budget = skipped >= PACKED_SKIPS ? period / 8 : period / 4;
+    return current.hasLater && SystemClock.elapsedRealtimeNanos() - started < budget &&
+        current.packed(period, current.nextCaptureNs, current.nextQueuedNs, limit == ACTION_SKIPS);
   }
   private final String codecName;
   private final DirectVideoTarget target;
@@ -222,16 +230,16 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // The TV may deliver multiple outputs together after preemption. During input
   // look for a *ready* successor after a late decode or a compressed input pair.
   // Outside the interaction window retain the normal 50 ms catch-up policy.
-  private boolean lookAhead(DirectFrameQueue.Frame picture) {
+  private boolean lookAhead(DirectFrameQueue.Frame picture, int limit) {
     if (picture.checkForNewer) return true;
     long period = target.refreshPeriodNs;
     if (!picture.hasLater || period == 0) return false;
     if (picture.ageNs < period + 4_000_000L &&
-        !picture.packed(period, picture.nextCaptureNs, picture.nextQueuedNs)) return false;
+        !picture.packed(period, picture.nextCaptureNs, picture.nextQueuedNs, limit == ACTION_SKIPS)) return false;
     return DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs);
   }
 
-  private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate) {
+  private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate, int limit) {
     if (candidate.ptsUs <= current.ptsUs) return false;
     long period = target.refreshPeriodNs;
     // PTS is a local sequence. Never throw away the first usable picture
@@ -240,7 +248,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Keep the existing late-frame policy. For a fresh pair, the codec
     // may have returned a different successor from the one in the queue.
     return current.checkForNewer || (period > 0 && (current.ageNs >= period + 4_000_000L ||
-        current.packed(period, candidate.captureNs, candidate.queuedNs)));
+        current.packed(period, candidate.captureNs, candidate.queuedNs, limit == ACTION_SKIPS)));
   }
 
   private void present(MediaCodec decoder, int index, MediaCodec.BufferInfo info, MediaCodec.BufferInfo next) {
@@ -252,7 +260,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     int limit = burstLimit(current);
     long started = current.queuedNs + current.ageNs;
     for (int skipped = 0; next != null && running &&
-        canContinue(skipped, limit, started, current) && lookAhead(current); skipped++) {
+        canContinue(skipped, limit, started, current) && lookAhead(current, limit); skipped++) {
       int following = decoder.dequeueOutputBuffer(next, 0);
       if (following < 0) {
         submit(decoder, index, current, false);
@@ -266,7 +274,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         decoder.releaseOutputBuffer(following, false);
         return;
       }
-      boolean newer = replaces(current, candidate);
+      boolean newer = replaces(current, candidate, limit);
       submit(decoder, index, current, newer);
       current = candidate;
       index = following;
@@ -399,7 +407,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           return;
         }
         if (heldIndex >= 0) {
-          boolean newer = replaces(held, current);
+          boolean newer = replaces(held, current, limit);
           finishHeld(decoder, newer);
           if (!newer || !canContinue(++skipped, limit, burstStarted, current)) {
             submit(decoder, index, current, false);
@@ -410,7 +418,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
           limit = burstLimit(current);
           burstStarted = current.queuedNs + current.ageNs;
         }
-        if (running && lookAhead(current) && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
+        if (running && lookAhead(current, limit) && (flushPosted || !handler.getLooper().getQueue().isIdle())) {
           if (!flushPosted) flushPosted = handler.post(flush);
           if (flushPosted) {
             heldIndex = index;

@@ -8,7 +8,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.LockSupport
 
 /** Preserve short button presses while coalescing analog motion into its latest position. */
-class GamepadInputBuffer {
+class GamepadInputBuffer(private val modern: Boolean = false) {
+    // Preserve an extra burst of taps on the V2 worker. The same 100 ms
+    // expiry still bounds replay after a stall or a loss of focus.
+    private val capacity = if (modern) 16 else 8
+    private var lastMotionNs = Long.MIN_VALUE
+    private var fastMotion = false
     private val neutral = GamepadState()
     private var latest = neutral
     private var dispatched = neutral
@@ -40,6 +45,10 @@ class GamepadInputBuffer {
             stickEvent = eventNs
         }
         val motion = stick || state.leftTrigger!=latest.leftTrigger || state.rightTrigger!=latest.rightTrigger
+        if (modern && stick) {
+            fastMotion = lastMotionNs != Long.MIN_VALUE && nowNs - lastMotionNs in 0..12_000_000L
+            lastMotionNs = nowNs
+        }
         motionPending=motionPending || motion
         // Strength changes within the same held press are analog motion, not a replay queue.
         if(edges.isNotEmpty() && state.leftTrigger>0 && latest.leftTrigger>0 && state.leftTrigger != latest.leftTrigger) {
@@ -52,7 +61,7 @@ class GamepadInputBuffer {
         }
         latest = state
         if (edge) {
-            if (edges.size == 8) {
+            if (edges.size == capacity) {
                 edges.removeFirst()
                 coalescedEdges++
             }
@@ -63,6 +72,17 @@ class GamepadInputBuffer {
     // Also check the latest state: a stale edge may have expired while the
     // previous (different) report was still on the wire.
     @Synchronized fun isRefresh(previous: GamepadState?) = !hasUrgent() && latest == previous
+    // An analog sample may travel with the next edge. Never postpone a
+    // release, stick recenter or a direction reversal into the opposite half.
+    @Synchronized internal fun replaceableMotion(): Boolean {
+        if (!motionPending || !fastMotion || hasEdges()) return false
+        return latest.leftTrigger == dispatched.leftTrigger && latest.rightTrigger == dispatched.rightTrigger &&
+            sameDirection(dispatched.leftX, latest.leftX) && sameDirection(dispatched.leftY, latest.leftY) &&
+            sameDirection(dispatched.rightX, latest.rightX) && sameDirection(dispatched.rightY, latest.rightY)
+    }
+
+    private fun sameDirection(before: Float, after: Float) = before == after || before * after > 0f
+
     @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
     @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
 
@@ -116,6 +136,8 @@ class GamepadInputBuffer {
         }
     }
     @Synchronized fun discardBacklog() {
+        lastMotionNs = Long.MIN_VALUE
+        fastMotion = false
         coalescedEdges += edges.size
         edges.clear()
         stickNs = -1
@@ -164,7 +186,7 @@ internal class RealtimeInputPump(
 ) {
     init { require(inputHz in 60..INPUT_HZ) }
     private val running = AtomicBoolean(false)
-    private val buffers = Array(4) { GamepadInputBuffer() }
+    private val buffers = Array(4) { GamepadInputBuffer(modern != null) }
     private val active = initialGamepads.toMutableSet()
     private val revisions = LongArray(4)
     private var officialTouchSlots = 0
@@ -178,10 +200,14 @@ internal class RealtimeInputPump(
     @Volatile private var thread: Thread? = null
     @Volatile private var watchingDrain = false
     @Volatile private var amountChanged = false
+    private val priority = if (modern != null) ModernInputPriority() else null
+
+    internal fun priorityDiagnostics() = priority?.diagnostics().orEmpty()
 
     // A WebRTC callback is only a hint. Never send, query JNI or wait on the signaling thread.
     fun onBufferedAmountChange() {
         if (watchingDrain && !amountChanged) {
+            priority?.drained(clockNs())
             amountChanged = true
             thread?.let(LockSupport::unpark)
         }
@@ -213,6 +239,7 @@ internal class RealtimeInputPump(
     fun resetGamepads() = synchronized(lock) {
         for (index in active) buffers[index].cancel()
         dispatchGuard?.observe(GamepadState(),false,clockNs(),-1)
+        if (modern != null && watchingDrain) amountChanged = true
         thread?.let(LockSupport::unpark)
     }
 
@@ -226,6 +253,7 @@ internal class RealtimeInputPump(
     fun resetPrimary() = synchronized(lock) {
         if (0 in active) buffers[0].cancel()
         dispatchGuard?.observe(GamepadState(),false,clockNs(),-1)
+        if (modern != null && watchingDrain) amountChanged = true
         thread?.let(LockSupport::unpark)
     }
 
@@ -283,6 +311,7 @@ internal class RealtimeInputPump(
                 var windowStarted = started
                 var backpressured = false
                 var fastRetries = 0
+                var savingSlot = false
                 val writer = GamepadPacket.Writer()
                 val states = HashMap<Int, GamepadState>(4)
                 val retirementRevisions = LongArray(4)
@@ -320,7 +349,7 @@ internal class RealtimeInputPump(
                     val dimensions = touchDimensions
                     val early = now < deadline
                     if (early) {
-                        val canCheck = !backpressured || amountChanged
+                        val canCheck = (!backpressured && !savingSlot) || amountChanged
                         val urgent = canCheck && (synchronized(lock) {
                             retireAfterNeutral.isNotEmpty() || active.any { buffers[it].hasUrgent() }
                         } || desktop.pending() || (dimensions != null && touch.pending()))
@@ -356,10 +385,21 @@ internal class RealtimeInputPump(
                             dispatchGuard?.blocked(queried) != true && retireAfterNeutral.isEmpty() && officialTouchSlots == 0 &&
                                 states.size == active.size && active.all { buffers[it].isRefresh(states[it]) }
                         }
+                    val slotWait = if (priority == null) 0L else {
+                        val motion = queued in 1 until maximum && !deferRefresh && synchronized(lock) {
+                            0 in active && dispatchGuard?.blocked(queried) != true &&
+                                buffers[0].replaceableMotion()
+                        }
+                        priority.waitNs(now, queued >= maximum, motion)
+                    }
+                    savingSlot = slotWait > 0
                     latency?.poll(queried, (now - deadline).coerceAtLeast(0), queried - queryStart,
                         queued, queued >= maximum, deferRefresh)
                     if (deferRefresh) {
                         watchingDrain = false
+                        backpressured = false
+                    } else if (savingSlot) {
+                        // Leave one slot free for a new action. A drain or an input wakes us.
                         backpressured = false
                     } else if (queued >= maximum) {
                         backpressured=true
@@ -420,6 +460,7 @@ internal class RealtimeInputPump(
                                 for (index in buffers.indices) if (index in states) buffers[index].accepted(latency, acceptedAt)
                             }
                             if (edgeMask != 0) {
+                                priority?.action(acceptedAt)
                                 for (index in buffers.indices) {
                                     if (edgeMask and (1 shl index) == 0) continue
                                     val age = (acceptedAt - edgeTimes[index]).coerceAtLeast(0L)
@@ -492,6 +533,7 @@ internal class RealtimeInputPump(
                     val retry = padOnly && backpressured && fastRetries < 5 &&
                         synchronized(lock) { active.any { buffers[it].hasUrgent() } }
                     val interval = when {
+                        savingSlot -> slotWait
                         retry -> if (fastRetries++ < 2) 1_000_000L else 2_000_000L
                         modern != null && !backpressured && !deferRefresh -> modern.nextInterval(now)
                         idleCadence -> idlePeriod

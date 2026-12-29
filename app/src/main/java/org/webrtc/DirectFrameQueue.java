@@ -17,14 +17,18 @@ final class DirectFrameQueue {
 
     // A catch-up burst released upstream can have almost zero codec age.
     // Compare deltas within each clock, never the two clock origins.
-    boolean packed(long period, long capture, long queued) {
+    boolean packed(long period, long capture, long queued, boolean action) {
       if (period <= 0 || captureNs <= 0 || capture <= captureNs || queued < queuedNs) return false;
       long cadence = capture - captureNs;
       if (cadence < period * 3 / 4 || cadence > period * 5 / 4) return false;
       long gap = queued - queuedNs;
       if (gap < period / 2) return true;
       // A partially drained burst can still compress 16.7 ms into 9–12 ms.
-      if (gap >= period * 3 / 4 || cadence - gap < period / 4) return false;
+      if (gap >= period * 3 / 4) return false;
+      // A button/trigger edge favors the latest capture of an already
+      // decoded pair. Require a real contraction even with clock jitter.
+      if (action && ageNs >= gap && cadence - gap >= period / 5) return true;
+      if (cadence - gap < period / 4) return false;
       if (ageNs + cadence - gap >= period + 4_000_000L) return true;
       // A mature first picture can overlap an already decoded successor
       // even with less than 4 ms of slack. Both output paths still have

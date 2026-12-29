@@ -507,6 +507,12 @@ class GameDashboardView(
         games=titles
         refresh()
     }
+    internal fun replaceCatalog(titles: List<GameTitle>) {
+        val byId = titles.associateBy { it.titleId }
+        galleryBindings.entries.removeAll { it.value.titleId !in byId }
+        galleryBindings.entries.forEach { it.setValue(byId.getValue(it.value.titleId)) }
+        setGames(titles)
+    }
     fun updateMetadata(titles: List<GameTitle>) {
         pendingMetadata=titles
         scheduleMetadata()

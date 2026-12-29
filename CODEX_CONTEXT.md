@@ -2,6 +2,13 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
+## Catálogo, miniplayer e instalação independente
+
+- Depois da autenticação na nuvem, `CatalogHome` sobrepõe a consulta de títulos, o preparo do token de console e a leitura do índice local de capas. A entrada pelo atalho aguarda os dois serviços. Só a resposta autenticada estabelece acesso ao catálogo.
+- O painel ativo verifica mudanças a cada 15 minutos em primeiro plano e fora da partida. Reutiliza a seleção, as artes e os títulos resolvidos separadamente nas galerias. Em falha temporária ou resposta vazia, mantém a lista anterior. Ao sair ou trocar de conta, cancelar o trabalho do painel.
+- Em Miniplayer, a opção Catálogo reaproveita a sessão e a superfície. Em aparelhos sem PiP do Android, abre o catálogo diretamente quando houver conta ativa. O vídeo fica sem áudio, microfone e entrada de jogo até retomar. Conferir composição das camadas, retorno do toque e troca de jogo no aparelho, incluindo a Saída direta.
+- O Actions manual de distribuição gera também `xCLOUD-Beta-Experimental` com `-Pxcloud.experimental=true`. A instalação independente usa o sufixo `.experimental`, links `xcloud-beta://play` e atalhos próprios. A instalação padrão mantém os links antigos e a identidade de atualização. Ambos exigem o certificado fixo. O teste de convivência abre os dois pacotes na mesma imagem Android e confere o destino dos links. Publicação de Release continua separada.
+
 ## Apresentação automática em TVs 4K
 
 - No renderizador nativo em tela cheia, a saída automática com proteção de desempenho tenta 2160p no painel 4K a partir de 59 Hz, mesmo com janela Android 1080p. Exige vídeo e área 16:9, fonte até 1080p, alvo de 60 FPS e reserva de memória. Saída direta, compatibilidade, interpolação, comparações, efeitos manuais de laboratório e reconstrução temporal ou neural manuais ficam fora dessa seleção.
@@ -52,6 +59,8 @@ Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resu
 ## Entrada, vibração e apresentação na TV
 
 - Modern Input V2 é automático para controle individual. Após provisionar, consultar `/configuration` na alocação. Oferecer os canais 2.0 só com autorização do serviço e exigir a confirmação de `reliableinput` e `unreliableinput` nas versões 9 ou 10. Coop local, toque nativo, mouse e teclado nativos e sessões sem a dupla confirmada usam o canal ordenado.
+- No V2, reservar o segundo espaço do canal apenas sob pressão recente, durante uma combinação e com movimento contínuo substituível. Novas ações, reversões e retorno ao centro interrompem a espera. Conferir `slot_reservations` e `combined_actions`. O limite de espera vale para as amostras agrupáveis e não mede o tempo até a imagem aparecer.
+- A Saída direta síncrona e assíncrona considera as ações dos últimos 100 ms ao escolher entre imagens já prontas. Para ultrapassar dez descartes em uma rajada comprimida, exigir menos de 1/8 de ciclo gasto e limitar a 15. Validar a cadência e a resposta visível em TV física com combinações rápidas.
 - Os metadados seguem pelo canal confiável. Os estados completos têm contadores de transição e até três reenvios do último estado, sem reter mudanças novas até o ACK. Testes locais cobrem negociação, reconexão, perda em rajadas, solturas e retomada. Em partida real, conferir `INPUT_TRANSPORT`, ACKs, vibração e os dois modos de Saída direta. O tempo de confirmação do pacote não mede a resposta visível do jogo.
 
 - Em partidas de TV com controle Android no jogador 1, o envio verifica a resposta da fila de eventos da interface enquanto há movimento. Após 150 ms sem resposta e uma sondagem pendente, centraliza só os eixos. Eventos novos têm prioridade. O contador `INPUT_QUEUE/ui_stalls` mede essa intervenção local. A falta de movimento, sozinha, é normal ao segurar o analógico.

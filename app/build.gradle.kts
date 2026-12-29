@@ -7,6 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val experimental = providers.gradleProperty("xcloud.experimental").map(String::toBooleanStrict).getOrElse(false)
 val trialReleaseAbi = providers.gradleProperty("xcloud.trialReleaseAbi").orNull
 val trialReleaseShrink = providers.gradleProperty("xcloud.trialReleaseShrink").map(String::toBooleanStrict).getOrElse(false)
 check(trialReleaseAbi == null || trialReleaseAbi in setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")) {
@@ -17,12 +18,15 @@ android {
     namespace = "com.xcloud.tclnative"
     compileSdk = 34
 
+    buildFeatures { buildConfig = true }
+    if (experimental) sourceSets.getByName("release").res.srcDir("src/experimental/res")
     defaultConfig {
+        manifestPlaceholders["gameScheme"] = "xcloud"
         applicationId = "com.xcloud.tclnative"
         minSdk = 24
         targetSdk = 34
-        versionCode = 255
-        versionName = "1.0.0-beta.17"
+        versionCode = 256
+        versionName = "1.0.0-beta.18"
     }
 
     signingConfigs {
@@ -38,6 +42,10 @@ android {
 
     buildTypes {
         release {
+            if (experimental) {
+                applicationIdSuffix = ".experimental"
+                manifestPlaceholders["gameScheme"] = "xcloud-beta"
+            }
             signingConfig = signingConfigs.getByName("debug")
             trialReleaseAbi?.let { ndk.abiFilters.add(it) }
             isMinifyEnabled = trialReleaseShrink

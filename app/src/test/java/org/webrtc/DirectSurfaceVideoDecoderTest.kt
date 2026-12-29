@@ -175,6 +175,7 @@ class DirectSurfaceVideoDecoderTest {
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
                       order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
                       expectedPacked: Int? = null, idleTv: Boolean = false,
+                      action: Boolean = false, releaseCostMs: Long = 0L,
                       capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
@@ -198,7 +199,10 @@ class DirectSurfaceVideoDecoderTest {
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
             if (interactive || idleTv) target.setTvRefreshRate(60f)
-            if (interactive) target.noteInput()
+            if (interactive) target.noteInput(action)
+            if (releaseCostMs > 0) driver.onRelease = {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(releaseCostMs))
+            }
             agesMs.forEachIndexed { i, age -> queue.queue(i+1L, capture(i+1), now-age*1_000_000L) }
             fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
             if (async) {
@@ -342,6 +346,44 @@ class DirectSurfaceVideoDecoderTest {
             // Newer codec PTS alone must not evict the most recent useful capture.
             assertEquals(listOf(1,2),burst(async,listOf(55,38),interactive=true) { (3-it)*period })
         }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun freshActionsFavorAReadySuccessorButDoNotPredictIt() {
+        val p = 16_666_667L
+        for (async in listOf(false,true)) {
+            for (gap in 9..12) {
+                val pair = listOf(gap+1,1)
+                assertEquals(listOf(2),burst(async,pair,interactive=true,action=true) { it*p })
+                assertEquals(listOf(1),burst(async,pair,1,interactive=true,action=true) { it*p })
+                assertEquals(listOf(1,2),burst(async,pair,interactive=true,action=true) { it*p*2 })
+                assertEquals(listOf(1,2),burst(async,pair,interactive=true,action=true) { (3-it)*p })
+            }
+            // Normal cadence and a different actual successor must preserve both outputs.
+            assertEquals(listOf(1,2),burst(async,listOf(18,2),interactive=true,action=true) { it*p })
+            assertEquals(listOf(1,3),burst(async,listOf(12,2,1),order=listOf(1,3),interactive=true,action=true) { it*p })
+            assertEquals(listOf(2,3),burst(async,listOf(20,10,1),interactive=true,action=true) {
+                if (it==3) 4*p else it*p
+            })
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun actionBurstStopsAtTheTimeBudgetEvenWithMoreReadyOutputs() {
+        val p = 16_666_667L
+        val series = List(18) { 18-it }
+        for (async in listOf(false,true)) {
+            assertEquals(listOf(16,18),burst(async,series,interactive=true,action=true) { it*p })
+            assertEquals(listOf(5),burst(async,series,5,interactive=true,action=true) { it*p })
+            val slow = burst(async,series,interactive=true,action=true,releaseCostMs=2) { it*p }
+            assertEquals(4,slow.first())
+            assertEquals(18,slow.last())
+        }
+        val at = 1_000_000_000L
+        assertTrue(DirectDisplayClock.recentButton(at,at-100_000_000L))
+        assertFalse(DirectDisplayClock.recentButton(at,at-100_000_001L))
+        assertFalse(DirectDisplayClock.recentButton(at,at+1L))
+        assertFalse(DirectDisplayClock.recentButton(at,0))
     }
 
     @Test @Config(shadows = [OutputDriver::class])

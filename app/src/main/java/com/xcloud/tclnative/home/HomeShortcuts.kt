@@ -20,10 +20,11 @@ import com.xcloud.tclnative.settings.DevicePlatform
 import com.xcloud.tclnative.signaling.GameTitle
 import java.util.Locale
 
-internal enum class HomeChannel(val providerId: String, val preferenceKey: String) {
+internal enum class HomeChannel(private val baseId: String, val preferenceKey: String) {
     FAVORITES("xcloud-favorites-v1", "favorites_enabled"),
     RECENT("xcloud-recent-v1", "recent_enabled");
 
+    val providerId: String get() = if (GameLaunchLink.experimental) "$baseId-beta" else baseId
     val title: String get() = when (this) {
         FAVORITES -> "Favoritos xCLOUD"
         RECENT -> UiText.text("Jogados recentemente · xCLOUD")
@@ -44,7 +45,7 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
     fun pin(game: GameTitle, bitmap: Bitmap?): Boolean {
         if (Build.VERSION.SDK_INT < 26 || !supportsPin) return false
         val shortcut = ShortcutInfo.Builder(context, "game-" + game.titleId)
-            .setShortLabel(game.name.take(80)).setLongLabel("Jogar ${game.name}")
+            .setShortLabel(if (GameLaunchLink.experimental) "β " + game.name.take(78) else game.name.take(80)).setLongLabel("Jogar ${game.name}")
             .setIcon(bitmap?.let(Icon::createWithBitmap) ?: Icon.createWithResource(context, R.drawable.brand_logo))
             .setIntent(GameLaunchLink.intent(context, game.titleId)).build()
         return context.getSystemService(ShortcutManager::class.java).requestPinShortcut(shortcut, null)
@@ -123,7 +124,7 @@ internal class HomeShortcuts(private val context: Context, private val channel: 
         val channelId = publishedId ?: run {
             val values = ContentValues().apply {
                 put(TvContract.Channels.COLUMN_TYPE, TvContract.Channels.TYPE_PREVIEW)
-                put(TvContract.Channels.COLUMN_DISPLAY_NAME, channel.title)
+                put(TvContract.Channels.COLUMN_DISPLAY_NAME, if (GameLaunchLink.experimental) channel.title + " Beta" else channel.title)
                 put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID, channel.providerId)
                 put(TvContract.Channels.COLUMN_APP_LINK_INTENT_URI,
                     (context.packageManager.getLeanbackLaunchIntentForPackage(context.packageName)

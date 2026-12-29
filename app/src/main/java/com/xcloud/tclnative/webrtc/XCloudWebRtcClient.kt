@@ -301,7 +301,7 @@ class XCloudWebRtcClient(
         handshake.sessionMessages.diagnostics()+"\n"+handshake.gamepadSync.diagnostics()+"\n"+channelTrace.diagnostics()+"\n"+controllerEventTiming.diagnostics()+
         (if(nativeTouch) "\n${pendingTouch.diagnostics()}" else "")+"\n"+remoteInputTrace.diagnostics(negotiatedInputVersion)+"\n"+
         UiText.text("Input sem interação: {0} pacotes de manutenção enviados; sem comandos de jogo",UiText.nested(inputPump?.metrics?.idleReportsSent ?: 0)) +
-        "\n" + (modernInput?.diagnostics() ?: "INPUT_TRANSPORT/LEGACY; input=v$negotiatedInputVersion; offered=$offeredInputVersion") +
+        "\n" + (modernInput?.let { it.diagnostics() + inputPump?.priorityDiagnostics().orEmpty() } ?: "INPUT_TRANSPORT/LEGACY; input=v$negotiatedInputVersion; offered=$offeredInputVersion") +
         "\n" + currentInputMetrics().queueDiagnostics() +
         "\nINPUT_EDGE/EXPIRED=${inputPump?.metrics?.expiredGamepadEdges ?: 0}" +
         "\nINPUT_CADENCE/${if (modernInput != null) "V2_ACK" else if (idleGamepadTrial) "NEUTRAL_60" else "STANDARD"}; polls=${inputPump?.metrics?.polls ?: 0}; neutral=${inputPump?.metrics?.neutralGamepadReports ?: 0}" +

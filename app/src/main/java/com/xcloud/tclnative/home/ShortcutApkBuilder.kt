@@ -17,7 +17,8 @@ import java.util.zip.ZipOutputStream
 
 /** Builds a tiny, independently signed launcher app; the xCLOUD update key is never embedded or used. */
 object ShortcutApkBuilder {
-    fun packageName(id: String)="com.xcloud.game.g"+MessageDigest.getInstance("SHA-256")
+    internal val prefix = if (GameLaunchLink.experimental) "com.xcloud.game.b" else "com.xcloud.game.g"
+    fun packageName(id: String) = prefix + MessageDigest.getInstance("SHA-256")
         .digest(id.uppercase(java.util.Locale.ROOT).toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
     fun build(template: File, output: File, id: String, name: String, icon: ByteArray, banner: ByteArray,

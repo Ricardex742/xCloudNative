@@ -51,7 +51,8 @@ class GameShortcutInstaller(private val context: Context) {
             context.assets.open("game-shortcut/template.apk").use { source -> template.outputStream().use { source.copyTo(it) } }
             val art=cover ?: BitmapFactory.decodeResource(context.resources,R.drawable.brand_logo,
                 BitmapFactory.Options().apply { inSampleSize=4; inScaled=false }).also { fallback=it }
-            ShortcutApkBuilder.build(template,output,game.titleId,game.name.take(256),png(art,256,256),png(art,320,180),signer())
+            val label = if (GameLaunchLink.experimental) "β " + game.name.take(254) else game.name.take(256)
+            ShortcutApkBuilder.build(template,output,game.titleId,label,png(art,256,256),png(art,320,180),signer())
             @Suppress("DEPRECATION")
             val parsed=context.packageManager.getPackageArchiveInfo(output.path,PackageManager.GET_ACTIVITIES)
             check(parsed?.packageName==packageName && parsed.activities?.any {
@@ -80,7 +81,7 @@ class GameShortcutInstaller(private val context: Context) {
     companion object {
         private const val KEY_ALIAS = "xcloud-game-shortcuts-v1"
         private const val INSTALL_GRACE_MS = 24 * 60 * 60_000L
-        private val apkName = Regex("com[.]xcloud[.]game[.]g[0-9a-f]{24}(?:-[0-9a-f]{32})?[.]apk")
+        private val apkName = Regex(Regex.escape(ShortcutApkBuilder.prefix) + "[0-9a-f]{24}(?:-[0-9a-f]{32})?[.]apk")
 
         internal fun isShortcutApkName(name: String) = apkName.matches(name)
 

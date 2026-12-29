@@ -121,3 +121,57 @@ internal class ModernInput(val version: Int, val reliableVersion: Int) {
         private const val MAX_REPEATS = 3
     }
 }
+
+/**
+ * Reserve the second V2 packet for an action only during a recent queue
+ * saturation and a combination of buttons and fast, same-direction motion.
+ * A replacement stick sample never extends the original deadline.
+ * The input worker owns this state except for the channel's drain hint.
+ */
+internal class ModernInputPriority {
+    private var congestedUntil = Long.MIN_VALUE
+    private var actionUntil = Long.MIN_VALUE
+    private var deadline = Long.MIN_VALUE
+    @Volatile private var lastDrain = Long.MIN_VALUE
+    @Volatile private var reservations = 0L
+    @Volatile private var combined = 0L
+    private var reservedForAction = false
+
+    fun drained(now: Long) { lastDrain = now }
+
+    fun action(now: Long) {
+        actionUntil = now + ACTION_NS
+        if (reservedForAction) combined++
+        reservedForAction = false
+    }
+
+    fun waitNs(now: Long, full: Boolean, replaceable: Boolean): Long {
+        if (full) congestedUntil = now + PRESSURE_NS
+        reservedForAction = false
+        if (full || !replaceable || now >= congestedUntil || now >= actionUntil) {
+            reservedForAction = !full && now < deadline
+            deadline = Long.MIN_VALUE
+            return 0L
+        }
+        if (deadline == Long.MIN_VALUE) {
+            val drain = lastDrain
+            val notified = drain != Long.MIN_VALUE && now - drain in 0..PRESSURE_NS
+            deadline = now + if (notified) WITH_DRAIN_NS else POLL_NS
+            reservations++
+        }
+        if (now >= deadline) {
+            deadline = Long.MIN_VALUE
+            return 0L
+        }
+        return minOf(deadline - now, POLL_NS)
+    }
+
+    fun diagnostics() = "; slot_reservations=$reservations; combined_actions=$combined"
+
+    private companion object {
+        const val ACTION_NS = 100_000_000L
+        const val PRESSURE_NS = 250_000_000L
+        const val POLL_NS = 2_000_000L
+        const val WITH_DRAIN_NS = 6_000_000L
+    }
+}

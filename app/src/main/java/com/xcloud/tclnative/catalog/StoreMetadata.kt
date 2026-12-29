@@ -250,6 +250,8 @@ class CatalogCache(
         return artwork
     }
 
+    @Synchronized internal fun warm() { index() }
+
     /** A visual hint before authentication; callers must validate launch access with the live catalog. */
     @Synchronized fun artwork(titleId: String): GameTitle? = index()
         ?.merge(GameTitle(titleId,UiText.text("Seu jogo")))

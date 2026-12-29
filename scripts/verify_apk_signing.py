@@ -18,9 +18,10 @@ def signer_certificate(output, expected):
     return matches[0].lower()
 
 
-def package_metadata(output, require_nondebuggable=False):
+def package_metadata(output, require_nondebuggable=False, *, experimental=False):
+    expected = "com.xcloud.tclnative.experimental" if experimental else "com.xcloud.tclnative"
     match = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", output)
-    if not match or match[1] != "com.xcloud.tclnative":
+    if not match or match[1] != expected:
         raise SigningError("Identificador do aplicativo alterado; o APK não atualizaria a instalação existente.")
     if int(match[2]) < 16:
         raise SigningError("versionCode anterior à correção de assinatura. Publicação bloqueada.")
@@ -55,6 +56,7 @@ def runtime_metadata(output, expected_abi=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
+    parser.add_argument("--experimental", action="store_true", help="Exigir o pacote isolado xCLOUD Beta")
     parser.add_argument("--require-nondebuggable", action="store_true")
     parser.add_argument("--expected-abi", choices=("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
     args = parser.parse_args()
@@ -70,7 +72,8 @@ def main():
         fingerprint = signer_certificate(signature.stdout, expected_certificate())
         badging = subprocess.run([str(build_tools / "aapt"), "dump", "badging", str(args.apk)],
                                  capture_output=True, text=True, check=True)
-        metadata = package_metadata(badging.stdout, require_nondebuggable=args.require_nondebuggable)
+        metadata = package_metadata(badging.stdout, require_nondebuggable=args.require_nondebuggable,
+                                    experimental=args.experimental)
         metadata.update(runtime_metadata(badging.stdout, args.expected_abi))
     except (SigningError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from None
