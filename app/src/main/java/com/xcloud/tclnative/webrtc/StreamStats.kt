@@ -23,7 +23,8 @@ data class StreamMetrics(
     val receivedFrames: Long? = null,
     val rawRtcDecodeMs: Double? = null, val mediaCodecDecodeMs: Double? = null,
     val localPresentationFps: Double? = null, val processCpuMsPerSecond: Double? = null,
-    val rendererRoute: String? = null, val h264Qp: Double? = null
+    val rendererRoute: String? = null, val h264Qp: Double? = null,
+    val repair: VideoRepairStats? = null
 ) {
     fun compactOverlay(input: InputMetrics): String {
         fun n(value: Double?, decimals: Int = 1) = value?.takeIf(Double::isFinite)
@@ -108,7 +109,13 @@ class StreamStatsCollector(private val routes: NetworkRouteMonitor? = null) {
         val validDecodeMs = rtcDecodeMs?.takeIf { it.isFinite() && (it < 1000 ||
             seconds == null || decoded < seconds * 10) }
         // packetsLost is signed: late arrival corrections must not become a negative loss percentage.
-        val lost = old?.number("packetsLost")?.let { before -> video.number("packetsLost")?.let { (it - before).coerceAtLeast(0.0) } }
+        val lossDelta = old?.number("packetsLost")?.let { before -> video.number("packetsLost")?.minus(before) }
+        val lost = lossDelta?.coerceAtLeast(0.0)
+        val repair = if (old == null || old.text("codecId") != video.text("codecId") ||
+            old.number("ssrc") != video.number("ssrc") || received == null) null else VideoRepairStats(
+            delta("nackCount")?.toLong(), delta("retransmittedPacketsReceived")?.toLong(),
+            delta("pliCount")?.toLong(), delta("firCount")?.toLong(), delta("keyFramesDecoded")?.toLong(),
+            lossDelta?.let { (-it).coerceAtLeast(0.0).toLong() })
         val codecSample=byId[video.text("codecId")]
         val codec = codecSample?.text("mimeType")?.substringAfter('/')?.let {
             CodecPreference.label(it,CodecPreference.parseParameters(codecSample.text("sdpFmtpLine") ?: ""))
@@ -162,7 +169,7 @@ class StreamStatsCollector(private val routes: NetworkRouteMonitor? = null) {
             receivedPackets=received?.toLong(),totalReceivedVideoBytes=video.number("bytesReceived")?.takeIf { it>=0 }?.toLong(),
             videoStreamId=video.id,transportReceivedBytes=transport?.number("bytesReceived")?.takeIf { it>=0 }?.toLong(),
             transportSentBytes=transport?.number("bytesSent")?.takeIf { it>=0 }?.toLong(),transportId=transport?.id,
-            receivedFrames=delta("framesReceived")?.toLong(), h264Qp=qp
+            receivedFrames=delta("framesReceived")?.toLong(), h264Qp=qp, repair=repair
         )
     }
 

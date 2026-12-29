@@ -21,6 +21,16 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   // Never starve the Surface under sustained load. Only supersede late pictures
   // when a later decoded output (not just another input) has been reserved.
   private static final int MAX_SKIPS = 3;
+  private long lastEnqueueNs;
+
+  // An RTX burst can arrive before the previous decode slot is recycled.
+  // Borrow only the unused part of a 16 ms cycle. A free buffer never waits.
+  static long inputWaitUs(long previousNs, long nowNs) {
+    long elapsed = nowNs - previousNs;
+    if (previousNs == 0 || elapsed < 0 || elapsed >= INPUT_WAIT_US * 1000) return INPUT_WAIT_US;
+    return 2 * INPUT_WAIT_US - (elapsed + 999) / 1000;
+  }
+
 
   // Bound catch-up even when the producer is still feeding the decoder.
   private static final int STALL_SKIPS = 11;
@@ -197,9 +207,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     String stall = queue.stallReason(SystemClock.elapsedRealtimeNanos());
     if (stall != null) return fail(stall);
     try {
-      long start = measurements == null && target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
+      long start = SystemClock.elapsedRealtimeNanos();
       if (target.measurements != null) target.measurements.input(start);
-      int index = async == null ? codec.dequeueInputBuffer(INPUT_WAIT_US) : async.input();
+      long timeoutUs = inputWaitUs(lastEnqueueNs, start);
+      lastEnqueueNs = 0;
+      int index = async == null ? codec.dequeueInputBuffer(timeoutUs) : async.input(timeoutUs);
       if (measurements != null) measurements.recordInputWait(SystemClock.elapsedRealtimeNanos() - start, index >= 0);
       if (index < 0) {
         queue.inputTimeout();
@@ -216,8 +228,10 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       // Capture timestamps can repeat or be unavailable. Keep the original for WebRTC.
       long ptsUs = Math.max(lastCodecPtsUs + 1, TimeUnit.NANOSECONDS.toMicros(System.nanoTime()));
       lastCodecPtsUs = ptsUs;
-      queue.queue(ptsUs, image.captureTimeNs, SystemClock.elapsedRealtimeNanos());
+      long queued = SystemClock.elapsedRealtimeNanos();
+      queue.queue(ptsUs, image.captureTimeNs, queued);
       codec.queueInputBuffer(index, 0, size, ptsUs, 0);
+      lastEnqueueNs = queued;
       return VideoCodecStatus.OK;
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
@@ -389,8 +403,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     }
 
     private boolean firstInput = true;
-    int input() throws InterruptedException {
-      long timeout = firstInput ? FIRST_CALLBACK_US : INPUT_WAIT_US;
+    int input(long timeoutUs) throws InterruptedException {
+      long timeout = firstInput ? FIRST_CALLBACK_US : timeoutUs;
       firstInput = false;
       Integer index = available.poll(timeout, TimeUnit.MICROSECONDS);
       return index == null ? -1 : index;
@@ -484,6 +498,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   }
 
   @Override public VideoCodecStatus release() {
+    lastEnqueueNs = 0;
     running = false;
     queue.stopWaiting();
     stopNotifications();

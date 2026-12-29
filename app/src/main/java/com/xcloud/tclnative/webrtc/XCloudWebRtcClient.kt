@@ -106,7 +106,9 @@ class XCloudWebRtcClient(
     @Volatile private var audioMetrics = AudioStreamMetrics()
     private val statisticsLock = Any()
     private val statisticsSampler = RtcStatisticsSampler<RTCStatsReport>()
-    internal fun statisticsDiagnostics() = statisticsSampler.diagnostics()
+    private val videoRepair = VideoPacketRecovery()
+    private val visibilityEpoch = java.util.concurrent.atomic.AtomicInteger()
+    internal fun statisticsDiagnostics() = statisticsSampler.diagnostics() + "\n" + videoRepair.diagnostics()
     private val decoderRecovery = DecoderRecoveryController()
     private val decoderMeasurements = DecoderMeasurements(latency?.let { trace ->
         DecoderMeasurements.OutputListener { now, duration -> trace.codec(now, duration) }
@@ -206,7 +208,11 @@ class XCloudWebRtcClient(
     }
     fun canUseMicrophone()=microphoneAllowed && chatSupported && !closed.get()
     fun microphoneNegotiated()=chatNegotiated
-    fun setAudioForeground(visible: Boolean) { microphoneForeground=visible;if(!visible) setMicrophoneMuted(true) }
+    fun setAudioForeground(visible: Boolean) {
+        if (visible != microphoneForeground) visibilityEpoch.incrementAndGet()
+        microphoneForeground = visible
+        if (!visible) setMicrophoneMuted(true)
+    }
     internal fun silenceMicrophoneForTeardown() = setAudioForeground(false)
 
     private fun captureAllowed() = !closed.get() && MicrophonePolicy.canCapture(
@@ -315,7 +321,7 @@ class XCloudWebRtcClient(
 
     init {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
-            .setFieldTrials(VideoLatencyPolicy.fieldTrials(playoutLimit))
+            .setFieldTrials(VideoLatencyPolicy.receiverTrials(playoutLimit, compatibility))
             .setEnableInternalTracer(false).createInitializationOptions())
         // Receive-only Surface decoding does not need a shared GL context. Keep the
         // encoder factory for SDP negotiation, including when its context is null.
@@ -636,13 +642,9 @@ class XCloudWebRtcClient(
                     }
                     lastBackgroundSampleMs = if (foreground) null else now
                     val epoch = peerGeneration.get()
-                    val report = statisticsSampler.sample { complete ->
-                        synchronized(statisticsLock) {
-                            val peer = peerConnection
-                            if (closed.get() || peer == null || epoch != peerGeneration.get()) false
-                            else { peer.getStats { complete(it) }; true }
-                        }
-                    }
+                    val visibility = visibilityEpoch.get()
+                    val started = monotonicMs()
+                    val report = sampleRtc(epoch)
                     if (report != null && !closed.get() && epoch == peerGeneration.get()) {
                         val samples = report.statsMap.values.map { RtcSample(it.id, it.type, it.timestampUs, it.members) }
                         if (exitTrace != null) {
@@ -665,18 +667,77 @@ class XCloudWebRtcClient(
                         val mediaCodecMs = if (measuredFrames > 0 && before != null)
                             (measured.totalNs - before.totalNs) / 1e6 / measuredFrames else null
                         val rtc = statsCollector.collect(samples)
-                        val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs)
+                        observePackets(epoch, visibility, started, samples.firstOrNull { it.id == rtc.videoStreamId }, rtc)
+                        val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs,
+                            repair = videoRepair.describe(rtc))
                         audioMetrics = audioStatsCollector.collect(samples)
                         if (!closed.get() && epoch == peerGeneration.get()) {
                             latency?.sample(android.os.SystemClock.elapsedRealtimeNanos(), metrics, audioMetrics.bufferMs)
                             onStatistics(metrics, inputPump?.metrics ?: InputMetrics())
                         }
                     }
-                    delay(1000)
+                    if (report == null) videoRepair.reset()
+                    waitForNextReport(epoch, visibility)
                 }
             }
         }
         startInputDelivery()
+    }
+
+    private fun monotonicMs() = System.nanoTime() / 1_000_000L
+
+    private suspend fun sampleRtc(epoch: Int) = statisticsSampler.sample { complete ->
+        synchronized(statisticsLock) {
+            val peer = peerConnection
+            if (closed.get() || peer == null || epoch != peerGeneration.get()) false
+            else { peer.getStats { complete(it) }; true }
+        }
+    }
+
+    private fun canProbe(epoch: Int, visibility: Int) = !compatibility && inputReady &&
+        !closed.get() && serverEnded.get() == null && microphoneForeground &&
+        !playbackSuppressed && visibilityEpoch.get() == visibility && epoch == peerGeneration.get()
+
+    private fun observePackets(epoch: Int, visibility: Int, started: Long, sample: RtcSample?, metrics: StreamMetrics?) {
+        if (!canProbe(epoch, visibility)) return videoRepair.reset()
+        val progress = decoderRecovery.lastVideoMs()
+        videoRepair.observe(monotonicMs(), started, progress, sample, metrics) {
+            try {
+                val channel = channels["control"]
+                channel != null && channel.state() == DataChannel.State.OPEN && channel.bufferedAmount() == 0L &&
+                    canProbe(epoch, visibility) && progress == decoderRecovery.lastVideoMs() && requestVideoKeyframe()
+            } catch (_: IllegalStateException) {
+                // A retired data channel must not terminate the statistics worker.
+                false
+            }
+        }
+    }
+
+    // Single owner: regular stats have priority. A delayed probe does not add
+    // another full interval to the next report or enter the input/audio workers.
+    private suspend fun waitForNextReport(epoch: Int, visibility: Int) {
+        val deadline = monotonicMs() + 1000
+        while (true) {
+            val now = monotonicMs()
+            if (now >= deadline) return
+            if (!canProbe(epoch, visibility)) {
+                videoRepair.reset()
+                delay(deadline - now)
+                return
+            }
+            val due = videoRepair.nextProbeMs(now, decoderRecovery.lastVideoMs())
+            if (due >= deadline - 100 || deadline - now <= 100) {
+                delay(deadline - now)
+                return
+            }
+            if (due > now) {
+                delay(due - now)
+                continue
+            }
+            val id = videoRepair.beginProbe()
+            val sample = sampleRtc(epoch)?.statsMap?.get(id)?.let { RtcSample(it.id, it.type, it.timestampUs, it.members) }
+            observePackets(epoch, visibility, now, sample, null)
+        }
     }
 
     private fun startInputDelivery() = synchronized(pumpLock) {
@@ -710,7 +771,9 @@ class XCloudWebRtcClient(
         val control = channels["control"] ?: return false
         if (control.state() != DataChannel.State.OPEN) return false
         val message = "{\"message\":\"videoKeyframeRequested\",\"ifrRequested\":true}"
-        return control.send(DataChannel.Buffer(ByteBuffer.wrap(message.toByteArray(Charsets.UTF_8)), false))
+        val accepted = control.send(DataChannel.Buffer(ByteBuffer.wrap(message.toByteArray(Charsets.UTF_8)), false))
+        if (accepted) videoRepair.keyframeSent(monotonicMs())
+        return accepted
     }
 
     fun recoverVideoDecoder(): Boolean {

@@ -1,6 +1,7 @@
 package com.xcloud.tclnative.diagnostics
 
 import com.xcloud.tclnative.webrtc.StreamMetrics
+import com.xcloud.tclnative.webrtc.VideoRepairStats
 import com.xcloud.tclnative.renderer.FrameGenerationPhase
 import com.xcloud.tclnative.settings.FsrMode
 import com.xcloud.tclnative.settings.ImageProfile
@@ -129,7 +130,8 @@ data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bi
                        val generation: GenerationSample? = null, val imageFilter: ImageFilterSample? = null,
                        val renderer: PresentationRoute? = null, val cpuMsPerSecond: Double? = null,
                        val inputSchedulerMaxMs: Double? = null, val thermalStatus: Int? = null,
-                       val h264Qp: Double? = null, val segment: Int? = null) {
+                       val h264Qp: Double? = null, val segment: Int? = null,
+                       val repair: VideoRepairStats? = null) {
     internal fun json() = JSONObject().put("ms", ms).put("rttMs", rtt.validMetric()).put("lossPercent", loss.validMetric())
         .put("bitrateMbps", bitrate.validMetric()).put("decodedFps", fps.validMetric()).put("submittedFps", displayedFps.validMetric())
         .put("jitterMs", jitter.validMetric()).put("bufferMs", buffer.validMetric()).put("decodeMs", decode.validMetric())
@@ -139,7 +141,7 @@ data class HealthPoint(val ms: Long, val rtt: Double?, val loss: Double?, val bi
         .put("receivedRate", receivedRate.validMetric()).put("decodedRate", decodedRate.validMetric())
         .put("renderer", renderer?.name).put("cpuMsPerSecond", cpuMsPerSecond.validMetric())
         .put("inputSchedulerMaxMs", inputSchedulerMaxMs.validMetric()).put("thermalStatus", thermalStatus)
-        .put("h264Qp", h264Qp.validMetric()).put("segment", segment)
+        .put("h264Qp", h264Qp.validMetric()).put("segment", segment).put("videoRepair", repair?.json())
 }
 
 enum class HealthEventKind { DECODER_STALL, PRESENTATION_SLOW, NETWORK, WITH_VIDEO, WITHOUT_VIDEO, VIDEO_UNKNOWN, IMAGE_BACK, RECONNECT, RECONNECTED, INTERRUPTED, SESSION_ENDED }
@@ -191,7 +193,7 @@ data class SessionHealth(val points: List<HealthPoint> = emptyList(), val events
                     PresentationRoute.entries.firstOrNull { it.name == p.optString("renderer") },
                     p.number("cpuMsPerSecond"), p.number("inputSchedulerMaxMs"),
                     p.optInt("thermalStatus", -1).takeIf { it in 0..6 }, p.number("h264Qp")?.takeIf { it <= 51 },
-                    p.optInt("segment", -1).takeIf { it >= 0 })
+                    p.optInt("segment", -1).takeIf { it >= 0 }, VideoRepairStats.read(p.optJSONObject("videoRepair")))
             }, readList("events", MAX_EVENTS) { e ->
                 val ms = e.optLong("ms", -1)
                 HealthEventKind.entries.firstOrNull { it.name == e.optString("kind") }
@@ -269,7 +271,7 @@ internal class SessionHealthRecorder {
             m.jitterMs, m.jitterBufferMs, m.decodeMs, dropped, received, decoded, generation, imageFilter,
             PresentationRoute.entries.firstOrNull { it.name == m.rendererRoute },
             m.processCpuMsPerSecond.validMetric(), inputSchedulerMaxMs.validMetric(),
-            thermalStatus?.takeIf { it in 0..6 }, m.h264Qp.validMetric()?.takeIf { it <= 51 }, segment)
+            thermalStatus?.takeIf { it in 0..6 }, m.h264Qp.validMetric()?.takeIf { it <= 51 }, segment, m.repair)
         latest = point
         if (observations++ % stride == 0L) {
             if (points.size == SessionHealth.MAX_POINTS) {

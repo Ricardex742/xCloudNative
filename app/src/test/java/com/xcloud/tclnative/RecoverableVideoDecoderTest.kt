@@ -32,6 +32,19 @@ class RecoverableVideoDecoderTest {
         .setCaptureTimeNs(1).setFrameType(if (key) EncodedImage.FrameType.VideoFrameKey else EncodedImage.FrameType.VideoFrameDelta)
         .createEncodedImage()
 
+    @Test fun videoWatchdogIgnoresCallbacksFromRetiredDecoders() {
+        val control = DecoderRecoveryController()
+        val underlying = Decoder()
+        val decoder = RecoverableVideoDecoder({ underlying },null,control)
+        assertEquals(VideoCodecStatus.OK,decoder.initDecode(settings,callback))
+        assertEquals(0L,control.lastVideoMs())
+        decoder.decode(image(true),info)
+        assertTrue(control.lastVideoMs() != 0L)
+        decoder.release()
+        underlying.callback!!.onDecodedFrame(null, 1, 0)
+        assertEquals(0L,control.lastVideoMs())
+    }
+
     @Test fun aCrossThreadResetWaitsForAnIdrAndKeepsCallbackAndNewResolution() {
         val control = DecoderRecoveryController()
         val created = mutableListOf<Decoder>()

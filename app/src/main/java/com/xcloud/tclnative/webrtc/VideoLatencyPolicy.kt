@@ -11,6 +11,13 @@ object VideoLatencyPolicy {
     internal fun fieldTrials(limitMs: Int?): String = if (limitMs != null)
         "WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:$limitMs/" else ""
 
+    // M137 VCMTiming and VideoStreamBufferController. Pace only complete,
+    // decodable frames on the zero-minimum path, never delay a 60 Hz stream.
+    // The size threshold bypasses pacing under backlog. It does not drop frames.
+    internal fun receiverTrials(limitMs: Int?, compatibility: Boolean): String =
+        fieldTrials(limitMs) + if (limitMs != null && !compatibility)
+            "WebRTC-ZeroPlayoutDelay/min_pacing:5ms,max_decode_queue_size:12/" else ""
+
     // A constrained TV needs more jitter headroom than the 40 ms latency preset.
     // Request at most six 60 Hz intervals, without introducing a minimum wait.
     internal fun playoutLimit(mode: StreamNetworkMode, lowLatencyVideo: Boolean,

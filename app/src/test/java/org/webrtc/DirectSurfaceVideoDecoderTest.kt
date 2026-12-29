@@ -25,6 +25,18 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class DirectSurfaceVideoDecoderTest {
+    @Test fun burstOnlyBorrowsTimeLeftInThePreviousDecodeCycle() {
+        val start = 1_000_000_000L
+        fun wait(ns: Long) = DirectSurfaceVideoDecoder.inputWaitUs(start,start+ns)
+        assertEquals(8000L,DirectSurfaceVideoDecoder.inputWaitUs(0L,1L))
+        assertEquals(8000L,wait(-1L))
+        assertEquals(8000L,wait(16_666_667L))
+        assertEquals(8000L,wait(8_000_000L))
+        assertEquals(11000L,wait(5_000_000L))
+        assertEquals(10999L,wait(5_000_001L))
+        assertEquals(16000L,wait(0L))
+    }
+
     private fun codec(name: String, hardware: Boolean, mime: String = "video/avc"): MediaCodecInfo {
         val caps = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
             .setMediaFormat(MediaFormat.createVideoFormat(mime, 1280, 720))

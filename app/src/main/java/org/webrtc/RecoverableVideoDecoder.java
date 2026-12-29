@@ -71,6 +71,7 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
   }
   @Override public VideoCodecStatus decode(EncodedImage image, DecodeInfo info) {
     if (released || !initialized || decoder == null) return VideoCodecStatus.UNINITIALIZED;
+    controller.submitted();
     boolean key = image.frameType == EncodedImage.FrameType.VideoFrameKey;
     if (key && resetRequested.compareAndSet(true, false)) {
       boolean changePath = standard != null && !standardOnly && (preferStandard || (repaired && !output.receivedFrame));
@@ -126,6 +127,7 @@ public final class RecoverableVideoDecoder implements VideoDecoder {
     try {
       VideoCodecStatus status = decoder.initDecode(settings, (frame, decodeTime, qp) -> {
         if (output != epoch) return;
+        controller.delivered();
         if (!epoch.receivedFrame) {
           epoch.receivedFrame = true;
           if (learned != null) onAlternateFrame.accept(configured, learned);
