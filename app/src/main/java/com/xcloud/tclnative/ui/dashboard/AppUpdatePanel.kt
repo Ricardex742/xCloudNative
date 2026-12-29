@@ -21,19 +21,8 @@ internal class AppUpdatePanel(private val context: Context, private val updates:
         val title = UiText.text("Verificar atualização")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         val dialog = settingsPanel(context, title, ConsoleGlyph.REFRESH, ConsolePanelPurpose.SETTINGS_LIST)
-        dialog.body.addView(dialog.text(UiText.text("Versão instalada: {0}", UiText.nested(version))))
-        // Stable releases cannot update the separate application ID.
-        if (com.xcloud.tclnative.home.GameLaunchLink.experimental) {
-            dialog.focusFirst(dialog.addMenuItem("xCLOUD Beta · GitHub Actions") {
-                openDownload("https://github.com/Ricardex742/xCloudNative/actions/workflows/build-apk.yml")
-                back()
-            })
-            dialog.addAction(UiText.text("Voltar"), back)
-            dialog.setOnCancelListener { back() }
-            dialog.show()
-            return dialog
-        }
         val status = dialog.text(UiText.text("Consultando o GitHub…"))
+        dialog.body.addView(dialog.text(UiText.text("Versão instalada: {0}", UiText.nested(version))))
         dialog.body.addView(status)
         var apk: AppUpdate.Available? = null
         val download = dialog.addMenuItem(UiText.text("Baixar APK oficial")) {

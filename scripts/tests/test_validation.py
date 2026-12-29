@@ -101,13 +101,6 @@ class AndroidContractTest(unittest.TestCase):
         self.assertFalse(app_resumed(f"  topPausingActivity=ActivityRecord{{abc u0 {ACTIVITY} t17}}"))
         self.assertFalse(app_resumed(f"  Hist #0: ActivityRecord{{abc u0 {ACTIVITY} t17}}"))
 
-    def test_parallel_install_distinguishes_both_launchers(self):
-        beta = "com.xcloud.tclnative.experimental/com.xcloud.tclnative.ui.MainActivity"
-        output = f"topResumedActivity: ActivityRecord{{abc u0 {beta} t17}}"
-        self.assertTrue(app_resumed(output, beta))
-        self.assertFalse(app_resumed(output))
-        self.assertFalse(app_resumed(output.replace(beta, ACTIVITY), beta))
-
     def test_smoke_records_a_resume_and_rejects_a_process_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             apk = Path(folder) / "app-release.apk"

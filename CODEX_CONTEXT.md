@@ -2,12 +2,11 @@
 
 Leia este arquivo junto com `AGENTS.md`. O usuário pediu explicitamente um resumo no repositório para continuar o trabalho em outro ambiente. Aqui estão decisões técnicas e pendências; gravações, conversas literais, dados de conta e diagnósticos pessoais completos continuam privados.
 
-## Catálogo, miniplayer e instalação independente
+## Catálogo e miniplayer
 
 - Depois da autenticação na nuvem, `CatalogHome` sobrepõe a consulta de títulos, o preparo do token de console e a leitura do índice local de capas. A entrada pelo atalho aguarda os dois serviços. Só a resposta autenticada estabelece acesso ao catálogo.
 - O painel ativo verifica mudanças a cada 15 minutos em primeiro plano e fora da partida. Reutiliza a seleção, as artes e os títulos resolvidos separadamente nas galerias. Em falha temporária ou resposta vazia, mantém a lista anterior. Ao sair ou trocar de conta, cancelar o trabalho do painel.
 - Em Miniplayer, a opção Catálogo reaproveita a sessão e a superfície. Em aparelhos sem PiP do Android, abre o catálogo diretamente quando houver conta ativa. O vídeo fica sem áudio, microfone e entrada de jogo até retomar. Conferir composição das camadas, retorno do toque e troca de jogo no aparelho, incluindo a Saída direta.
-- O Actions manual de distribuição gera também `xCLOUD-Beta-Experimental` com `-Pxcloud.experimental=true`. A instalação independente usa o sufixo `.experimental`, links `xcloud-beta://play` e atalhos próprios. A instalação padrão mantém os links antigos e a identidade de atualização. Ambos exigem o certificado fixo. O teste de convivência abre os dois pacotes na mesma imagem Android e confere o destino dos links. Publicação de Release continua separada.
 
 ## Apresentação automática em TVs 4K
 

@@ -31,11 +31,11 @@ def total_pss(output):
     return modern if modern is not None else value(r"^\s*TOTAL\s+([0-9]+)\s+[0-9]+", output)
 
 
-def app_resumed(output, activity=ACTIVITY):
-    expanded = activity.replace("/.", "/" + PACKAGE + ".")
+def app_resumed(output):
+    expanded = PACKAGE + "/" + PACKAGE + ".ui.MainActivity"
     for line in output.splitlines():
         if re.match(r"\s*(?:topResumedActivity|mResumedActivity|ResumedActivity)\s*[:=]", line):
-            if activity in line.split() or expanded in line.split():
+            if ACTIVITY in line.split() or expanded in line.split():
                 return True
     return False
 
@@ -48,10 +48,7 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--expected-abi", choices=("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
     parser.add_argument("--repeats", type=int, choices=range(1, 11), default=1, metavar="1–10")
-    parser.add_argument("--experimental", action="store_true")
     args = parser.parse_args()
-    package = PACKAGE + ".experimental" if args.experimental else PACKAGE
-    activity = package + "/" + PACKAGE + ".ui.MainActivity" if args.experimental else ACTIVITY
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     if not sdk:
         parser.error("Configure ANDROID_HOME ou ANDROID_SDK_ROOT.")
@@ -69,14 +66,14 @@ def main():
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             output = command("shell", "dumpsys", "activity", "activities", timeout=10)
-            if app_resumed(output, activity) == expected:
+            if app_resumed(output) == expected:
                 return
             time.sleep(0.25)
         transition = "abertura" if expected else "saída para o launcher"
         raise RuntimeError(f"O Android não confirmou a {transition}.")
 
     def process_id():
-        pid = command("shell", "pidof", package, timeout=5, required=False).strip()
+        pid = command("shell", "pidof", PACKAGE, timeout=5, required=False).strip()
         if not pid.isdecimal():
             raise RuntimeError("O processo do aplicativo não permaneceu ativo.")
         return pid
@@ -86,8 +83,6 @@ def main():
             raise RuntimeError("O aparelho não está disponível no ADB.")
         verifier = Path(__file__).with_name("verify_apk_signing.py")
         verify = [sys.executable, str(verifier), str(args.apk), "--require-nondebuggable"]
-        if args.experimental:
-            verify.append("--experimental")
         if args.expected_abi:
             verify.extend(("--expected-abi", args.expected_abi))
         subprocess.run(verify, check=True, timeout=60)
@@ -96,22 +91,22 @@ def main():
             raise RuntimeError("O Android não confirmou a instalação do APK.")
         suffix = "LEANBACK_LAUNCHER" if args.form_factor == "tv" else "LAUNCHER"
         intent = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category." + suffix)
-        resolved = command("shell", "cmd", "package", "resolve-activity", "--brief", *intent, "-p", package)
-        if activity not in resolved.splitlines():
+        resolved = command("shell", "cmd", "package", "resolve-activity", "--brief", *intent, "-p", PACKAGE)
+        if ACTIVITY not in resolved.splitlines():
             raise RuntimeError("O launcher não resolveu a Activity esperada.")
         # A force-stopped package can be excluded from implicit intent resolution.
-        launch_intent = (*intent, "-n", activity)
+        launch_intent = (*intent, "-n", ACTIVITY)
 
         api = command("shell", "getprop", "ro.build.version.sdk").strip()
         abi = command("shell", "getprop", "ro.product.cpu.abi").strip()
         samples = []
         for sample in range(1, args.repeats + 1):
-            command("shell", "am", "force-stop", package)
+            command("shell", "am", "force-stop", PACKAGE)
             cold = launch_metrics(command("shell", "am", "start", "-W", *launch_intent, include_stderr=True),
                                   f"a abertura a frio da repetição {sample}")
             wait_for_visibility(True)
             pid = process_id()
-            pss = total_pss(command("shell", "dumpsys", "meminfo", package, required=False))
+            pss = total_pss(command("shell", "dumpsys", "meminfo", PACKAGE, required=False))
             command("shell", "input", "keyevent", "KEYCODE_HOME")
             wait_for_visibility(False)
             resumed = launch_metrics(command("shell", "am", "start", "-W", *launch_intent, include_stderr=True),
