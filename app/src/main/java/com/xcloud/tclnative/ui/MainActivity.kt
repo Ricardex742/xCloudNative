@@ -3694,7 +3694,8 @@ open class MainActivity : Activity() {
                 val avcTrial = if (settings.tryAlternateDecoder && settings.videoMode == VideoMode.ADAPTIVE)
                     org.webrtc.AvcDecoderTrial() else null
                 // Capability discovery and native factory initialization must not block the menu/UI.
-                suspend fun buildRtc(connection: PlaybackTransport): XCloudWebRtcClient {
+                var offerNetwork: android.net.Network? = null
+                suspend fun buildRtc(connection: PlaybackTransport, previous: AdaptiveVideoBitrate? = null): XCloudWebRtcClient {
                     val token = connection.epoch
                     val resolution=sessionSettings?.resolution ?: settings.resolution
                     val directTarget = if (settings.tryDirectOutput) {
@@ -3712,7 +3713,13 @@ open class MainActivity : Activity() {
                     return attempt.createPeer {
                         val fixedOnly = playbackNetwork.restricted
                         if (fixedOnly && currentFixedNetwork() == null) throw FixedNetworkUnavailableException()
+                        // Use a fresh start after a network change, an explicit cap edit or a resolution switch.
+                        val currentNetwork = runCatching { connectivity?.activeNetwork }.getOrNull()
+                        val restart = if (currentNetwork != null && currentNetwork == offerNetwork)
+                            previous?.restart(android.os.SystemClock.elapsedRealtime(), resolution, maxBitrateKbps) else null
+                        offerNetwork = currentNetwork
                         XCloudWebRtcClient(this@MainActivity, playbackEgl,
+                    restartVideoKbps = restart, adaptiveBitrate = sessionOptions.networkMode != StreamNetworkMode.NONE,
                     onVideoTrackReady = { track ->
                         playbackScope.launch {
                             connection.attachVideo(::current) {
@@ -3955,7 +3962,7 @@ open class MainActivity : Activity() {
                                 surfaceRenderer.onRenderError = { error ->
                                     if (transportIsCurrent(replacement)) replacement.failure.complete(RenderFailureException(error))
                                 }
-                                rtc = buildRtc(replacement)
+                                rtc = buildRtc(replacement, if (bitrate == null) rtc.videoBitrate else null)
                                 rtc.setAudioForeground(activityVisible)
                                 surfaceRenderer.displayDimensions()?.let(rtc::updateDisplayDimensions)
                                 signaling.reconnectExistingSession(rtc,microphone=settings.microphone,

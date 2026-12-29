@@ -24,7 +24,9 @@ data class StreamMetrics(
     val rawRtcDecodeMs: Double? = null, val mediaCodecDecodeMs: Double? = null,
     val localPresentationFps: Double? = null, val processCpuMsPerSecond: Double? = null,
     val rendererRoute: String? = null, val h264Qp: Double? = null,
-    val repair: VideoRepairStats? = null
+    val repair: VideoRepairStats? = null,
+    val incomingKbps: Int? = null, val selectedPairId: String? = null,
+    val videoBitrate: VideoBitrateStats? = null
 ) {
     fun compactOverlay(input: InputMetrics): String {
         fun n(value: Double?, decimals: Int = 1) = value?.takeIf(Double::isFinite)
@@ -39,6 +41,7 @@ data class StreamMetrics(
         val resolution = if (width != null && height != null) "${width}x$height" else "n/d"
         val budget = when {
             maxBitrateKbps > 0 -> "${maxBitrateKbps/1000.0}"
+            videoBitrate != null -> "${videoBitrate.minKbps/1000.0}–${videoBitrate.maxKbps/1000.0}"
             compatibility -> "1–6"
             else -> "${profile.minKbps/1000}–${profile.maxKbps/1000}"
         }
@@ -154,7 +157,9 @@ class StreamStatsCollector(private val routes: NetworkRouteMonitor? = null) {
             height = video.number("frameHeight")?.toInt()?.takeIf { it > 0 },
             fps = if (seconds != null && decoded != null) decoded / seconds else video.number("framesPerSecond"),
             bitrateMbps = if (seconds != null) delta("bytesReceived")?.times(8)?.div(seconds * 1_000_000) else null,
-            rttMs = rttMs,
+            rttMs = rttMs, selectedPairId = selectedPair?.id,
+            incomingKbps = selectedPair?.number("availableIncomingBitrate")?.takeIf { it in 1000.0..1.0e11 }
+                ?.div(1000)?.toInt(),
             jitterMs = video.number("jitter")?.takeIf { it >= 0 }?.times(1000),
             jitterBufferMs = bufferMs("jitterBufferDelay"),
             jitterBufferTargetMs = bufferMs("jitterBufferTargetDelay"),

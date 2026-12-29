@@ -23,6 +23,7 @@ class StreamDiagnosticHistory {
             result.put(JSONObject().put("elapsedMs", sample.time - start)
                 .put("width", m.width).put("height", m.height).put("codec", m.codec)
                 .put("h264Qp", m.h264Qp).put("videoRepair", m.repair?.json())
+                .put("videoBitrate", m.videoBitrate?.json())
                 .put("decoder", m.decoder).put("renderer", m.rendererRoute)
                 .put("bitrateMbps", m.bitrateMbps).put("rttMs", m.rttMs).put("jitterMs", m.jitterMs)
                 .put("jitterBufferMs", m.jitterBufferMs).put("packetLossPercent", m.packetLossPercent)

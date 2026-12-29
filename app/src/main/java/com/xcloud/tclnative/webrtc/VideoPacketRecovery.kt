@@ -31,14 +31,20 @@ data class VideoRepairStats(
 internal class VideoPacketRecovery {
     // Short bursts usually resolve during native retransmission. A regular
     // report between the two probes must not bypass this minimum.
-    private companion object { const val MIN_GAP_MS = 320L }
+    private companion object {
+        const val MIN_GAP_MS = 320L
+        const val REFERENCE_GAP_MS = 420L
+        const val MAX_PROBES = 4
+    }
 
     private var previous: RtcSample? = null
     private var sampledAt = 0L
     private var armedUntil = 0L
     private var progress = 0L
     private var damage = false
-    private var requested = false
+    private var attempts = 0
+    private var retryAt = 0L
+    private var quiet = false
     private var graceUntil = 0L
     private var probes = 0
     private var windowStart = 0L
@@ -104,11 +110,13 @@ internal class VideoPacketRecovery {
         if (lastFrame == progress) return
         progress = lastFrame
         probes = 0
-        requested = false
+        attempts = 0
+        retryAt = 0
+        quiet = false
         damage = false
     }
 
-    private fun armed(now: Long) = progress > 0 && now < armedUntil && !requested &&
+    private fun armed(now: Long) = progress > 0 && now < armedUntil && attempts < 3 &&
         now - progress in 0..2400 && lastRequest?.let { now - it < 5000 } != true
 
     // Called only by the statistics worker. On healthy streams this schedules
@@ -116,12 +124,18 @@ internal class VideoPacketRecovery {
     fun nextProbeMs(now: Long, lastFrame: Long): Long {
         updateProgress(lastFrame)
         if (now - windowStart >= 5000) { windowStart = now; windowProbes = 0 }
-        if (previous == null || !armed(now) || probes >= 2 || windowProbes >= 4) return Long.MAX_VALUE
-        val confirm = if (sampledAt >= progress) {
-            if (damage) maxOf(sampledAt + roundTripMs, progress + MIN_GAP_MS)
-            else maxOf(sampledAt + 140, progress + 650)
-        } else 0L
-        return maxOf(progress + budgetMs, sampledAt + 120, confirm, graceUntil)
+        if (previous == null || !armed(now) || probes >= MAX_PROBES || windowProbes >= MAX_PROBES) return Long.MAX_VALUE
+        val confirm = when {
+            sampledAt <= progress -> 0L
+            // Space out checks across a blackout instead of spending both
+            // observations before packets have a chance to return.
+            quiet && sampledAt < progress + 750 -> maxOf(progress + 650, sampledAt + 140)
+            quiet -> sampledAt + (budgetMs + 140).coerceIn(350, 550)
+            damage -> maxOf(sampledAt + roundTripMs, progress + MIN_GAP_MS)
+            sampledAt - progress < budgetMs -> sampledAt + 120
+            else -> maxOf(sampledAt + 140, progress + REFERENCE_GAP_MS)
+        }
+        return maxOf(progress + budgetMs, sampledAt + 120, confirm, graceUntil, retryAt)
     }
 
     fun beginProbe(): String {
@@ -165,17 +179,29 @@ internal class VideoPacketRecovery {
         }
         damage = damage || (delta("packetsLost") ?: 0) > 0 || (delta("nackCount") ?: 0) > 0 ||
             (delta("retransmittedPacketsReceived") ?: 0) > 0
+        val packets = delta("packetsReceived")
+        quiet = packets == 0L
+        val gap = now - lastFrame
+        val complete = delta("framesReceived") ?: 0
+        // Without explicit loss, require a train of complete frames before
+        // shortening the fallback. One late frame alone still gets 650 ms.
+        val stalled = (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= 650 && complete >= 1)
         // Two samples after the last access unit prove packets are still flowing.
         // Never request on a quiet network, partial statistics or a local display stall.
         if (now - lastFrame < maxOf(budgetMs, MIN_GAP_MS) || firstAt <= lastFrame ||
-            started - firstAt < 100 || now < graceUntil ||
-            (delta("packetsReceived") ?: 0) < 2 || delta("framesDecoded") != 0L ||
-            (!damage && (now - lastFrame < 650 || (delta("framesReceived") ?: 0) < 1))) return
-        requested = true
+            started - firstAt < 100 || now < graceUntil || started < retryAt ||
+            (packets ?: 0) < 2 || delta("framesDecoded") != 0L || (!damage && !stalled)) return
+        attempts++
         if (send()) {
             lastRequest = now
             lastGapMs = now - lastFrame
             requests++
-        } else refused++
+        } else {
+            // The control channel accepted nothing. Allow two spaced retries on
+            // fresh RTP evidence, still subject to the PLI and manual guards.
+            refused++
+            retryAt = now + if (attempts == 1) (2 * roundTripMs + 230).coerceIn(300, 500)
+                else (4 * roundTripMs + 340).coerceIn(450, 800)
+        }
     }
 }

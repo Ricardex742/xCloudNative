@@ -132,10 +132,66 @@ class VideoPacketRecoveryTest {
             p.observe(t,t,start+1,video(t,100L+10*i,nack=2),null) { attempts++;false }
         }
         assertEquals(1,attempts)
-        assertEquals(Long.MAX_VALUE,p.nextProbeMs(start+700,start+1))
-        assertTrue(p.diagnostics().contains("refused=1"))
-        p.keyframeSent(start+800)
-        assertEquals(Long.MAX_VALUE,p.nextProbeMs(start+1300,start+900))
+        val retry = p.nextProbeMs(start+700,start+1)
+        assertEquals(start+910,retry)
+        p.observe(start+800,start+800,start+1,video(start+800,130,nack=2),playing) { error("backoff") }
+        p.beginProbe()
+        p.observe(retry,retry,start+1,video(retry,140,nack=2),null) { attempts++;false }
+        assertEquals(2,attempts)
+        val final = p.nextProbeMs(retry,start+1)
+        assertEquals(retry+500,final)
+        p.beginProbe()
+        p.observe(final,final,start+1,video(final,160,nack=2),null) { attempts++;false }
+        assertEquals(3,attempts)
+        p.observe(final+500,final+500,start+1,video(final+500,170,nack=3),playing) { error("exhausted") }
+        assertEquals(Long.MAX_VALUE,p.nextProbeMs(final+500,start+1))
+        assertTrue(p.diagnostics().contains("refused=3"))
+        p.keyframeSent(start+2000)
+        assertEquals(Long.MAX_VALUE,p.nextProbeMs(start+2300,start+2100))
+    }
+
+    @Test fun retryNeedsFreshTrafficAndRespectsProgressManualRequestAndNativeFeedback() {
+        for (case in 0..4) {
+            val p = policy()
+            val last = start+10
+            val a = last+250
+            val b = last+390
+            p.observe(a,a,last,video(a,140,nack=5),null) { error("early") }
+            p.observe(b,b,last,video(b,170,nack=5),null) { false }
+            val retry = p.nextProbeMs(b,last)
+            if (case == 1) p.keyframeSent(b+80)
+            var sent = 0
+            p.observe(retry,retry,if (case == 2) retry-3 else last,
+                video(retry,if (case == 3) 170 else 240,nack=5,pli=if (case == 4) 1 else 0),null) { sent++;true }
+            assertEquals(if (case == 0) 1 else 0,sent)
+        }
+    }
+
+    @Test fun blackoutWaitsForLivePacketsAndLeavesRoomForARecoveryProbe() {
+        val p = policy()
+        val last = start+10
+        var now = last
+        var sent = 0
+        repeat(4) {
+            val next = p.nextProbeMs(now,last)
+            assertTrue(next-now in 120..550)
+            now=next
+            p.beginProbe()
+            p.observe(now,now,last,video(now,if (it<3) 100 else 150,nack=4),null) { sent++;true }
+            assertEquals(if (it<3) 0 else 1,sent)
+        }
+        assertEquals(Long.MAX_VALUE,p.nextProbeMs(now,last))
+    }
+
+    @Test fun noLossNeedsSeveralCompleteFramesToShortenTheGracePeriod() {
+        for (count in 0..4) {
+            val p = policy()
+            val frame=start+10
+            p.observe(frame+225,frame+225,frame,video(frame+225,150),null) { error("early") }
+            var sent=0
+            p.observe(frame+430,frame+430,frame,video(frame+430,190,received=10L+count),null) { sent++;true }
+            assertEquals(if(count<3) 0 else 1,sent)
+        }
     }
 
     @Test fun regularCountersDoNotCountNacksAsRecoveredPacketsAndSurvivePostGameExport() {

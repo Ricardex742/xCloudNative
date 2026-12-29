@@ -43,7 +43,11 @@ object StreamProfile {
 
     fun receiveSdp(raw: String, profile: StreamResolution = StreamResolution.HD_1080_HQ, compatibility: Boolean = false,
                    maxBitrateKbps: Int = 0, network: StreamNetworkMode = StreamNetworkMode.DEFAULT): String {
-        val (minKbps, startKbps, maxKbps) = budget(profile, compatibility, maxBitrateKbps, network)
+        return receiveSdp(raw, budget(profile, compatibility, maxBitrateKbps, network))
+    }
+
+    internal fun receiveSdp(raw: String, budget: Budget): String {
+        val (minKbps, startKbps, maxKbps) = budget
         val sections = mutableListOf<MutableList<String>>()
         raw.replace("\r\n", "\n").lineSequence().filter { it.isNotBlank() }.forEach { line ->
             if (sections.isEmpty() || line.startsWith("m=")) sections.add(mutableListOf())

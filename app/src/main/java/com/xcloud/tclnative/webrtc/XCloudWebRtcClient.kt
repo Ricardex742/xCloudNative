@@ -57,7 +57,9 @@ class XCloudWebRtcClient(
     responsiveTvPad: Boolean = false,
     private val latency: com.xcloud.tclnative.diagnostics.NativeLatencyTrace? = null,
     private val preferLan: Boolean = false,
-    localCoOp: Boolean = false
+    localCoOp: Boolean = false,
+    restartVideoKbps: Int? = null,
+    adaptiveBitrate: Boolean = true
 ) : StreamingPeer {
     private val network = if (compatibility) StreamNetworkMode.DEFAULT else networkMode
     private val playoutLimit = VideoLatencyPolicy.playoutLimit(network, lowLatencyVideo,
@@ -123,6 +125,9 @@ class XCloudWebRtcClient(
         !nativeTouch && !nativeKeyboardMouse
     private val effectiveCodec=if(compatibility) VideoCodecMode.H264_BASELINE else videoCodec
     private val codecTrace=CodecNegotiationTrace(effectiveCodec)
+    internal val videoBitrate = AdaptiveVideoBitrate(streamResolution,
+        compatibility || effectiveCodec == VideoCodecMode.H264_BASELINE, maxBitrateKbps, network,
+        restartVideoKbps, adaptiveBitrate)
     private val decoderFactory: ExperimentalVideoDecoderFactory
     fun codecDiagnostics(): String = codecTrace.diagnostics()+"\n"+UiText.text("Capacidade local do teste: {0}",UiText.nested(decoderFactory.diagnostics()))+UiText.text("\nBitrate máximo solicitado: ")+(if(maxBitrateKbps==0) UiText.text("Automático") else "${maxBitrateKbps/1000.0} Mbps") + "\n" + decoderRecovery.diagnostics() + (avcTrial?.let { "\n${it.diagnostics()}" } ?: "") +
         decoderMeasurements.inputDiagnostics() +
@@ -267,8 +272,7 @@ class XCloudWebRtcClient(
             override fun onCreateFailure(error: String?) { offer.completeExceptionally(IOException("CHAT: oferta recusada")) }
         },MediaConstraints())
         val raw=withTimeout(10000) { offer.await() }
-        val local=SessionDescription(raw.type,StreamProfile.receiveSdp(raw.description,streamResolution,
-            compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps,network))
+        val local=SessionDescription(raw.type,StreamProfile.receiveSdp(raw.description,videoBitrate.offer))
         withTimeout(10000) { setDescription("CHAT_LOCAL") { pc.setLocalDescription(it,local) } }
         return local.description
     }
@@ -321,7 +325,8 @@ class XCloudWebRtcClient(
 
     init {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
-            .setFieldTrials(VideoLatencyPolicy.receiverTrials(playoutLimit, compatibility))
+            .setFieldTrials(VideoLatencyPolicy.receiverTrials(playoutLimit, compatibility) +
+                videoBitrate.receiverTrial(microphoneAllowed))
             .setEnableInternalTracer(false).createInitializationOptions())
         // Receive-only Surface decoding does not need a shared GL context. Keep the
         // encoder factory for SDP negotiation, including when its context is null.
@@ -570,7 +575,7 @@ class XCloudWebRtcClient(
             override fun onCreateFailure(error: String?) { offer.completeExceptionally(IOException("SDP: createOffer falhou")) }
         }, MediaConstraints())
         val original = offer.await()
-        val description = SessionDescription(original.type, StreamProfile.receiveSdp(original.description, streamResolution,compatibility || effectiveCodec==VideoCodecMode.H264_BASELINE,maxBitrateKbps,network))
+        val description = SessionDescription(original.type, StreamProfile.receiveSdp(original.description, videoBitrate.offer))
         codecTrace.localOffer(description.description)
         setDescription("SDP_LOCAL") { observer -> pc.setLocalDescription(observer, description) }
         val candidates=gathering.awaitCandidates()
@@ -669,7 +674,9 @@ class XCloudWebRtcClient(
                         val rtc = statsCollector.collect(samples)
                         observePackets(epoch, visibility, started, samples.firstOrNull { it.id == rtc.videoStreamId }, rtc)
                         val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs,
-                            repair = videoRepair.describe(rtc))
+                            repair = videoRepair.describe(rtc),
+                            videoBitrate = if (canProbe(epoch, visibility) && monotonicMs() - started in 0..350)
+                                videoBitrate.observe(android.os.SystemClock.elapsedRealtime(), rtc) else null)
                         audioMetrics = audioStatsCollector.collect(samples)
                         if (!closed.get() && epoch == peerGeneration.get()) {
                             latency?.sample(android.os.SystemClock.elapsedRealtimeNanos(), metrics, audioMetrics.bufferMs)
@@ -889,6 +896,7 @@ class XCloudWebRtcClient(
         codecTrace.remoteAnswer(answerSdp)
         withTimeout(10_000) { setDescription("SDP_REMOTE") { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, answerSdp)) } }
         codecTrace.answerApplied()
+        videoBitrate.answer(answerSdp)
     }
 
     override fun onOfferPosted() { codecTrace.offerPosted() }
