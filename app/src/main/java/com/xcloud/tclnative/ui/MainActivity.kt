@@ -3367,7 +3367,7 @@ open class MainActivity : Activity() {
         val slot = controllerSlot(device.id, device.sources, confirmedGamepad = true, register = down) ?: return
         if (controllers.updateAndroidTrigger(slot, device.id, side, down)) {
             if (down) touchView.physicalInput(controllers.physical(slot))
-            publishGamepad(slot, eventNs = eventNs)
+            publishGamepad(slot, eventNs = eventNs, inputDevice = device)
         }
     }
 
@@ -4546,11 +4546,13 @@ open class MainActivity : Activity() {
 
     private fun updateJoystickDispatch() { joystickDispatch.request(activityVisible && immediateJoystickForSession && gameplayInputEnabled()) }
 
-    private fun combinedInput(slot: Int,physicalOverride: GamepadState?=null): GamepadState {
+    private fun combinedInput(slot: Int, physicalOverride: GamepadState? = null, inputDevice: InputDevice? = null): GamepadState {
         if (screenOnly) return GamepadState()
         val raw=physicalOverride ?: controllers.physical(slot)
         val source=controllers.sourceFor(slot)
-        val device=(source as? ControllerSource.Android)?.let { InputDevice.getDevice(it.deviceId) }
+        val device = (source as? ControllerSource.Android)?.let { sourcePad ->
+            inputDevice?.takeIf { it.id == sourcePad.deviceId } ?: InputDevice.getDevice(sourcePad.deviceId)
+        }
         val nanoTest = nanoCloudConnectTest
         if (nanoTest?.running(playbackGeneration) == true && source != null && raw != GamepadState()) {
             nanoTest.noteLocalController()
@@ -4585,12 +4587,12 @@ open class MainActivity : Activity() {
     }
 
     private fun publishGamepad(slot: Int, temporary: Boolean = false, preserveButtonEdges: Boolean = false,
-                               eventNs: Long = -1) {
+                               eventNs: Long = -1, inputDevice: InputDevice? = null) {
         val auxiliary=slot==0 && currentTouchMode==TouchMode.NATIVE && controllers.sourceFor(0)==null &&
             (temporary || sessionSettings?.gyroNativeTouch==true)
         val officialTouch = slot == 0 && currentTouchMode == TouchMode.NATIVE &&
             controllers.sourceFor(0) == null && touchView.usingOfficialControls
-        webrtcClient?.updateGamepad(combinedInput(slot), slot, auxiliary, preserveButtonEdges, officialTouch, eventNs,
+        webrtcClient?.updateGamepad(combinedInput(slot, inputDevice = inputDevice), slot, auxiliary, preserveButtonEdges, officialTouch, eventNs,
             androidPrimary = slot == 0 && televisionInput && controllers.sourceFor(0) is ControllerSource.Android)
         if (slot == 0 && reportTracker?.imagePerformance?.latency?.buttons(controllers.physical(0).buttons,
                 android.os.SystemClock::elapsedRealtimeNanos) == true) {
@@ -4662,8 +4664,7 @@ open class MainActivity : Activity() {
         return true
     }
     private fun controllerSlot(deviceId: Int,source: Int,confirmedGamepad: Boolean,register: Boolean = true): Int? {
-        val android=ControllerSource.Android(deviceId)
-        controllers.existingSlot(android)?.let { return it }
+        controllers.androidSlot(deviceId)?.let { return it }
         if (!televisionInput) {
             if (!AndroidGamepadPolicy.supportsGamepad(source)) return 0
             return if (register) controllers.slot(deviceId, InputDevice.getDevice(deviceId)?.descriptor).also { if(it==0) refreshControllerGyro() } else null
@@ -4917,13 +4918,14 @@ open class MainActivity : Activity() {
             ?: com.xcloud.tclnative.webrtc.JoystickLayout(device, event.source).also { joystickLayout = it }
         val axes = layout.read(event)
         if (observe) AppControllerWindows.triggers(this).observe(event, device, axes.leftTrigger, axes.rightTrigger)
-        if (televisionInput && controllers.existingSlot(ControllerSource.Android(event.deviceId)) == null &&
-            !AndroidGamepadPolicy.confirmsJoystick(axes)) return true
-        val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = true) ?: return true
+        val slot = controllers.androidSlot(event.deviceId) ?: run {
+            if (televisionInput && !AndroidGamepadPolicy.confirmsJoystick(axes)) return true
+            controllerSlot(event.deviceId, event.source, confirmedGamepad = true) ?: return true
+        }
         webrtcClient?.recordControllerEvent(event.eventTime, receivedAt, event.historySize, device?.name)
         controllers.updateAndroidMotion(slot, axes)
         touchView.physicalInput(controllers.physical(slot))
-        publishGamepad(slot, eventNs = eventNs)
+        publishGamepad(slot, eventNs = eventNs, inputDevice = device)
         return true
     }
 
@@ -4959,7 +4961,7 @@ open class MainActivity : Activity() {
         val eventNs = eventTimeNs(event.eventTime, true)
         // For a known player, avoid asking Android for the pad's supported
         // keys on every A or B press. Unassigned TV remotes still need proof.
-        val slot = controllers.existingSlot(ControllerSource.Android(event.deviceId))
+        val slot = controllers.androidSlot(event.deviceId)
             ?: controllerSlot(event.deviceId, event.source, confirmedGamepad = down &&
                 televisionInput && AndroidGamepadPolicy.confirmsGamepad(event), register = down) ?: return true
         if (down) touchView.physicalInput(GamepadState(buttons = mask))

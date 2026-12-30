@@ -52,6 +52,8 @@ internal class VideoPacketRecovery {
 
     private var previous: RtcSample? = null
     private var sampledAt = 0L
+    // Reserve the previous getStats round trip plus wake-up jitter.
+    private var dispatchMargin = REPORT_GUARD_MS
     private var preview: RtcSample? = null
     private var previewAt = 0L
     private var previewUsed = false
@@ -189,25 +191,51 @@ internal class VideoPacketRecovery {
             waiting = false
             return Long.MAX_VALUE
         }
-        if (attempts >= 3) return Long.MAX_VALUE
+        if (attempts > 3) return Long.MAX_VALUE
         val normal = windowProbes + extraProbes + (if (previewUsed) 1 else 0)
-        val used = normal + silentProbes
-        if (used >= MAX_PROBES + MAX_SILENT_PROBES) return Long.MAX_VALUE
+        val remaining = MAX_PROBES + MAX_SILENT_PROBES - normal - silentProbes
+        if (remaining <= 0) return Long.MAX_VALUE
+        // A final refusal still allows one send on a confirmed empty queue.
+        // Refresh only expired evidence, never move or add a send deadline.
+        if (attempts == 3) {
+            val refresh = maxOf(confirmedAt + MIN_GAP_MS + 1, sampledAt + SAMPLE_MS, graceUntil)
+            if (waiting && !quiet && nextControlCheckMs == Long.MAX_VALUE && extraAt < confirmedAt &&
+                maxOf(now, refresh) <= reportDue - 2 * REPORT_GUARD_MS) {
+                extraDue = true
+                return refresh
+            }
+            return Long.MAX_VALUE
+        }
         if (quiet) {
             // Reserve time for delivery of the final sample. If the next
             // report risks arriving after expiry, borrow at most one unused
             // normal slot. Never extend the observation window.
             val lastChance = minOf(armedUntil, progress + MAX_GAP_MS) - MAX_REPORT_AGE_MS
             val next = silentCheck()
-            if (silentProbes <= MAX_SILENT_PROBES && reportDue > lastChance &&
-                (silentProbes == MAX_SILENT_PROBES || next > lastChance) &&
-                lastChance >= maxOf(sampledAt + SAMPLE_MS, graceUntil, retryAt)) return lastChance
-            if (silentProbes >= MAX_SILENT_PROBES) return Long.MAX_VALUE
+            val exhausted = silentProbes >= MAX_SILENT_PROBES
+            val finalProbe = silentProbes <= MAX_SILENT_PROBES && reportDue > lastChance &&
+                (exhausted || next > lastChance) &&
+                lastChance >= maxOf(sampledAt + SAMPLE_MS, graceUntil, retryAt)
+            if (finalProbe || exhausted) {
+                // Check a long blackout once midway, keeping the last slot
+                // and the original baseline even if traffic has not resumed.
+                val end = if (finalProbe) lastChance else reportDue
+                val middle = sampledAt + (end - sampledAt) / 2
+                if (remaining > 1 && middle > extraAt &&
+                    middle >= maxOf(progress + budgetMs, graceUntil, retryAt, sampledAt + RECHECK_MS) &&
+                    maxOf(now, middle) <= end - RECHECK_MS) {
+                    extraDue = true
+                    return middle
+                }
+                return if (finalProbe) lastChance else Long.MAX_VALUE
+            }
             val due = maxOf(progress + budgetMs, sampledAt + CACHE_GUARD_MS, next, graceUntil, retryAt)
             // Split long blind intervals without shifting the normal schedule.
             // Leave one slot for the last observation before expiry.
             val end = minOf(due, reportDue)
-            if (normal < MAX_PROBES - 1 && end - sampledAt >= 2 * RECHECK_MS) {
+            if ((normal < MAX_PROBES - 1 || (sampledAt >= lastChance &&
+                normal < MAX_PROBES && remaining > 1)) &&
+                end - sampledAt >= 2 * RECHECK_MS) {
                 val middle = sampledAt + (end - sampledAt) / 2
                 if (middle > extraAt && middle >= maxOf(progress + budgetMs, graceUntil, retryAt) &&
                     now <= end - SAMPLE_MS && middle < reportDue - REPORT_GUARD_MS) {
@@ -233,10 +261,13 @@ internal class VideoPacketRecovery {
         val due = maxOf(progress + budgetMs, sampledAt + SAMPLE_MS, confirm, graceUntil, retryAt)
         // On a blocked channel the next timed retry may be much later than
         // the evidence lifetime. Refresh the evidence, never the retry budget.
-        if (waiting && attempts in 1..2 && nextControlCheckMs == Long.MAX_VALUE &&
-            normal < MAX_PROBES && extraAt < confirmedAt) {
+        if (waiting && attempts in 1..2 && remaining > 1 && nextControlCheckMs == Long.MAX_VALUE &&
+            extraAt < confirmedAt) {
             val refresh = maxOf(confirmedAt + MIN_GAP_MS + 1, sampledAt + SAMPLE_MS, graceUntil)
-            if (maxOf(now, refresh) <= minOf(due, reportDue - REPORT_GUARD_MS) - REPORT_GUARD_MS) {
+            // Borrow from the shared allowance only when the previous
+            // callback cost still fits and a timed retry stays available.
+            val margin = if (normal < MAX_PROBES) minOf(dispatchMargin, REPORT_GUARD_MS) else dispatchMargin
+            if (maxOf(now, refresh) <= minOf(due, reportDue - REPORT_GUARD_MS) - margin) {
                 extraDue = true
                 return refresh
             }
@@ -247,7 +278,7 @@ internal class VideoPacketRecovery {
         // Without loss, require a run of complete frames as before.
         if (sampledAt > progress && !waiting && attempts == 0 && normal < MAX_PROBES - 1) {
             val check = maxOf(progress + maxOf(budgetMs, MIN_GAP_MS), sampledAt + SAMPLE_MS, graceUntil)
-            val margin = if (damage) REPORT_GUARD_MS else SAMPLE_MS
+            val margin = if (damage) minOf(dispatchMargin, REPORT_GUARD_MS) else SAMPLE_MS
             if (check > extraAt && maxOf(now, check) <= minOf(due, reportDue) - margin) {
                 extraDue = true
                 return check
@@ -342,6 +373,7 @@ internal class VideoPacketRecovery {
             reset()
             return
         }
+        dispatchMargin = (now - started + SAMPLE_MS / 2).coerceAtLeast(SAMPLE_MS)
         val before = previous
         val firstAt = sampledAt
         fun value(row: RtcSample?, key: String) = (row?.values?.get(key) as? Number)?.toLong()
@@ -413,16 +445,16 @@ internal class VideoPacketRecovery {
         val complete = delta("framesReceived", proof) ?: 0
         // Without explicit loss, require a train of complete frames before
         // shortening the fallback. One late frame alone still gets 650 ms.
-        val previewStall = usingPreview && complete >= 4 && (delta("bytesReceived", proof) ?: 0) > 0 &&
+        val confirmedStall = complete >= 4 && (delta("bytesReceived", proof) ?: 0) > 0 &&
             started - proofAt >= SAMPLE_MS && started - lastFrame >= maxOf(MIN_GAP_MS, budgetMs) &&
             now - started <= MIN_GAP_MS
-        val stalled = previewStall || (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= REFERENCE_TIMEOUT_MS && complete >= 1)
+        val stalled = confirmedStall || (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= REFERENCE_TIMEOUT_MS && complete >= 1)
         // Two samples after the last access unit prove packets are still flowing.
         // Never request on a quiet network, partial statistics or a local display stall.
         if (now - lastFrame < maxOf(budgetMs, MIN_GAP_MS) ||
             started - proofAt < CACHE_GUARD_MS || now < graceUntil ||
             (delta("packetsReceived", proof) ?: 0) < 2 || delta("framesDecoded", proof) != 0L || (!damage && !stalled)) return
-        if (usingPreview) {
+        if (usingPreview || (!damage && gap < REFERENCE_GAP_MS && confirmedStall)) {
             // A look-ahead can only advance a request with fresh post-gap
             // traffic. If the queue is busy, leave every retry available.
             if (proof.timestampUs >= sample.timestampUs ||
@@ -479,7 +511,7 @@ internal class VideoPacketRecovery {
         } else {
             // Keep the timed fallback if the channel never signals a drain.
             // After three refusals only a verified empty queue can wake
-            // the pending request once more. No extra RTP probes or blind sends.
+            // the pending request once more, with fresh RTP evidence.
             scheduleControlCheck(now)
             checkpoint = if (advanceMs > 0 && !drained) now + advanceMs else Long.MAX_VALUE
             refusedAt = now

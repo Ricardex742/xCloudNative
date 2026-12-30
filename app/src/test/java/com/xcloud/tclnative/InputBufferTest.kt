@@ -4,6 +4,7 @@ import com.xcloud.tclnative.webrtc.GamepadInputBuffer
 import com.xcloud.tclnative.webrtc.GamepadState
 import com.xcloud.tclnative.webrtc.InputMetrics
 import com.xcloud.tclnative.webrtc.InputQueueRetry
+import com.xcloud.tclnative.webrtc.PadWork
 import com.xcloud.tclnative.webrtc.RealtimeInputPump
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,33 +14,79 @@ import java.nio.ByteBuffer
 internal fun ByteBuffer.readInputPacket(): ByteArray = ByteArray(remaining()).also { get(it) }
 
 class InputBufferTest {
-    @Test fun onlyBlockedCommandsUseTheFastWindowAndNewEventsCannotExtendIt() {
-        val retry=InputQueueRetry()
-        fun waitMs(ms:Long, pending:Boolean=true)=retry.intervalNs(ms*1_000_000L,pending,4_000_000L)/1_000_000L
-        assertEquals(4L,waitMs(0,false))
-        for (i in 1L..8L) assertEquals(1L,waitMs(i))
-        assertEquals(2L,waitMs(9))
-        assertEquals(2L,waitMs(16))
-        assertEquals(4L,waitMs(17))
-        assertEquals(4L,waitMs(35))
-        assertEquals(4L,waitMs(36,false))
-        assertEquals(1L,waitMs(37))
-        retry.drained(38_000_000L)
-        assertEquals(2L,waitMs(39))
-        assertEquals(4L,waitMs(45))
-        assertEquals(4L,waitMs(140,false))
-        assertEquals(1L,waitMs(141))
-        assertEquals(1L,waitMs(146))
+    @Test fun analogMotionAndBurstsShareTheOriginalDeadlineEvenAfterAnIntermittentDrain() {
+        val retry = InputQueueRetry()
+        fun at(ms: Long, kind: PadWork) =
+            retry.intervalNs(ms * 1_000_000L, kind, 4_000_000L)
+        assertEquals(4_000_000L, at(0, PadWork.NONE))
+        retry.drained(500_000L)
+        assertEquals(1_000_000L, at(1, PadWork.MOTION))
+        assertEquals(1_000_000L, at(10, PadWork.MOTION))
+        assertEquals(500_000L, at(12, PadWork.BURST))
+        assertEquals(2_000_000L, at(17, PadWork.MOTION))
+        assertEquals(2_000_000L, at(31, PadWork.BURST))
+        assertEquals(4_000_000L, at(33, PadWork.BURST))
+        assertEquals(4_000_000L, at(34, PadWork.NONE))
+        assertEquals(1_000_000L, at(35, PadWork.BUTTON))
+    }
+
+    @Test fun digitalPairsAreDetectedWithoutConsumingAMovementOrARelease() {
+        val pad = GamepadInputBuffer(modern = true)
+        assertEquals(PadWork.NONE, pad.pendingWork())
+        pad.update(GamepadState(leftX = .2f), 0)
+        assertEquals(PadWork.MOTION, pad.pendingWork())
+        pad.update(GamepadState(leftX = .4f, buttons = 16), 1)
+        assertEquals(PadWork.BUTTON, pad.pendingWork())
+        pad.update(GamepadState(leftX = .5f), 2)
+        assertEquals(PadWork.BURST, pad.pendingWork())
+        assertEquals(GamepadState(leftX = .5f, buttons = 16), pad.next(3))
+        assertEquals(PadWork.BUTTON, pad.pendingWork())
+        pad.cancel()
+        assertEquals(PadWork.BUTTON, pad.pendingWork())
+        assertEquals(GamepadState(), pad.next(4))
+        assertEquals(PadWork.NONE, pad.pendingWork())
+    }
+
+    @Test fun anExpensiveChannelQuerySuppressesExtraWakeupsAcrossBlocks() {
+        val retry = InputQueueRetry()
+        fun waitNs(ms: Long, kind: PadWork, cost: Long = 0L) =
+            retry.intervalNs(ms * 1_000_000L, kind, 4_000_000L, cost)
+        assertEquals(500_000L, waitNs(0, PadWork.BURST))
+        assertEquals(1_000_000L, waitNs(1, PadWork.BURST, 100_000L))
+        assertEquals(2_000_000L, waitNs(9, PadWork.MOTION))
+        assertEquals(4_000_000L, waitNs(10, PadWork.NONE))
+        assertEquals(1_000_000L, waitNs(90, PadWork.BURST))
+        assertEquals(500_000L, waitNs(101, PadWork.BURST))
+    }
+
+    @Test fun extraEdgeNeverMovesTheExistingDeadlineLaterAtAnyPhase() {
+        val retry = InputQueueRetry()
+        for (offset in 0L..999_999L step 13_647L) {
+            val now = 5_000_000L + offset
+            val original = 6_000_000L
+            val next = retry.deadlineNs(now, original, 500_000L)
+            assertTrue(next in (now + 1)..original)
+            if (next < original) {
+                assertTrue(next - now >= 250_000L)
+                assertEquals(original, retry.deadlineNs(next, next, 500_000L))
+            }
+        }
+        assertEquals(5_500_000L, retry.deadlineNs(5_000_000L, 9_000_000L, 500_000L))
+        assertEquals(5_000_000L, retry.deadlineNs(4_900_000L, 5_000_000L, 2_000_000L))
     }
 
     @Test fun v2ActionsKeepABoundedRetryEvenWhenDrainCallbacksBecomeIntermittent() {
         val retry = InputQueueRetry()
         fun waitMs(ms: Long, digital: Boolean, pending: Boolean = true) =
-            retry.intervalNs(ms * 1_000_000L, pending, 4_000_000L, digital) / 1_000_000L
+            retry.intervalNs(ms * 1_000_000L, when {
+                !pending -> PadWork.NONE
+                digital -> PadWork.BUTTON
+                else -> PadWork.MOTION
+            }, 4_000_000L) / 1_000_000L
         assertEquals(1L, waitMs(0, false))
-        assertEquals(2L, waitMs(8, false))
+        assertEquals(1L, waitMs(8, false))
         retry.drained(8_500_000L)
-        assertEquals(4L, waitMs(9, false))
+        assertEquals(1L, waitMs(9, false))
         assertEquals(1L, waitMs(10, true))
         assertEquals(1L, waitMs(15, true))
         assertEquals(2L, waitMs(16, true))
@@ -61,7 +108,7 @@ class InputBufferTest {
             var polls = 0
             while (time < 100_000_000L) {
                 if (signal && time == 12_000_000L) retry.drained(time)
-                val delay = retry.intervalNs(time, true, 4_000_000L, digital = true)
+                val delay = retry.intervalNs(time, PadWork.BUTTON, 4_000_000L)
                 assertEquals(when {
                     time < 16_000_000L -> 1_000_000L
                     time < 32_000_000L -> 2_000_000L
@@ -77,7 +124,7 @@ class InputBufferTest {
     @Test fun repeatedReliableDrainsSavePollsButOneSilentClearRearmsTheFallback() {
         val retry = InputQueueRetry()
         fun waitAt(ms: Long, blocked: Boolean = true) =
-            retry.intervalNs(ms * 1_000_000L, blocked, 4_000_000L, digital = blocked)
+            retry.intervalNs(ms * 1_000_000L, if (blocked) PadWork.BUTTON else PadWork.NONE, 4_000_000L)
         repeat(8) { i ->
             val time = 20L * i
             waitAt(time)

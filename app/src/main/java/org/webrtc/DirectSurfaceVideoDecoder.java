@@ -64,8 +64,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     return MAX_SKIPS;
   }
 
-  // Include driver release cost. A late run with ordinary input spacing
-  // gets at most an eighth of a refresh for the extended search.
+  // Include driver release cost, including any time spent waiting for the
+  // callback thread. An output that isn't already ready is never awaited.
   private boolean canContinue(int skipped, int limit, long started, DirectFrameQueue.Frame current) {
     if (skipped >= limit) return false;
     if (skipped < MAX_SKIPS || limit == STALL_SKIPS) return true;
@@ -77,15 +77,24 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
       int limit, int skipped, long started) {
     long period = target.refreshPeriodNs;
     if (period <= 0) return false;
-    long elapsed = SystemClock.elapsedRealtimeNanos() - started;
+    long now = SystemClock.elapsedRealtimeNanos();
+    long elapsed = now - started;
     if (skipped >= ACTION_SKIPS) {
       // Recheck the actual output as well as the predicted next PTS.
       return elapsed < period / 16 && queued - current.queuedNs < period / 2 &&
           current.packed(period, capture, queued, false);
     }
-    if (elapsed >= (skipped >= PACKED_SKIPS ? period / 8 : period / 4)) return false;
-    return compressed(current, period, capture, queued, limit) ||
-        (limit != PACKED_SKIPS && elapsed < period / 8 && current.delayedRun(period, capture, queued));
+    boolean compact = compressed(current, period, capture, queued, limit);
+    if (!compact && (limit == PACKED_SKIPS || !current.delayedRun(period, capture, queued))) return false;
+    long budget = compact && skipped < PACKED_SKIPS ? period / 4 : period / 8;
+    if (elapsed < budget) return true;
+    // Keep enough headroom for BOTH the obsolete slot and its replacement.
+    // Use the slower of the last step and the running average so a single
+    // slow callback cannot hide behind a batch of cheap earlier releases.
+    if (skipped >= PACKED_SKIPS || elapsed >= period / 3 || now < slowReleaseUntilNs) return false;
+    long step = Math.max(now - (current.queuedNs + current.ageNs), elapsed / skipped);
+    return elapsed + 2 * step < period / 2 &&
+        DirectDisplayClock.recentButton(System.nanoTime(), target.lastRapidInputNs);
   }
 
   private final String codecName;
@@ -105,6 +114,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private long lastCodecPtsUs;
   // Output thread only. Both clocks must agree before rejecting stale video.
   private long submittedPtsUs, submittedCaptureNs;
+  private long slowReleaseUntilNs;
   private int initialWidth, initialHeight;
   private SurfaceFrame dimensions;
 
@@ -128,7 +138,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (encodedWidth > 0) initialWidth = encodedWidth;
     if (encodedHeight > 0) initialHeight = encodedHeight;
     dimensions = new SurfaceFrame(initialWidth, initialHeight);
-    lastCodecPtsUs = submittedPtsUs = submittedCaptureNs = 0;
+    lastCodecPtsUs = submittedPtsUs = submittedCaptureNs = slowReleaseUntilNs = 0;
     // Drivers can reject callbacks or priority/low latency hints. Each retry
     // gets a fresh codec. Never mix callback and dequeue APIs on one instance.
     boolean callbacks = target.requestAsync;
@@ -364,15 +374,21 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (!skip && picture.ptsUs < submittedPtsUs &&
         regresses(period, submittedCaptureNs, picture.captureNs)) skip = true;
     boolean render = !skip && running && target.available();
-    long before = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
+    boolean measure = target.measurements != null || (skip && period > 0);
+    long before = measure ? SystemClock.elapsedRealtimeNanos() : 0;
     DirectDisplayClock clock = displayClock;
     long now = render && clock != null ? System.nanoTime() : 0;
     long deadline = render && clock != null
         ? clock.target(now, picture.ptsUs, picture.ageNs, target.refreshPeriodNs, target.lastInputNs, target.lastButtonNs) : 0;
     if (deadline != 0) decoder.releaseOutputBuffer(index, deadline);
     else decoder.releaseOutputBuffer(index, render);
-    long after = target.measurements == null ? 0 : SystemClock.elapsedRealtimeNanos();
-    if (skip) queue.superseded(packed);
+    long after = measure ? SystemClock.elapsedRealtimeNanos() : 0;
+    if (skip) {
+      // A single expensive discard invalidates optimistic estimates for
+      // the rest of this burst and the next few refreshes.
+      if (period > 0 && after - before >= period / 12) slowReleaseUntilNs = after + 6 * period;
+      queue.superseded(packed);
+    }
     // Delivery can be retired while releaseOutputBuffer is blocked in the driver.
     if (render && running && target.submitted(dimensions.getWidth(), dimensions.getHeight())) {
       submittedPtsUs = picture.ptsUs;

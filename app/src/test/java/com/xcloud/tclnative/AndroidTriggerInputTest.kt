@@ -142,6 +142,29 @@ class AndroidTriggerInputTest {
         }
     }
 
+    @Test fun controllerSnapshotsStayImmutableAcrossDuplicateKeysAndSimultaneousActions() {
+        val pad = device(75)
+        val other = device(76)
+        val monitor = AndroidControllerMonitor
+        monitor.clear()
+        try {
+            val press = key(pad, 400, KeyEvent.KEYCODE_BUTTON_A)
+            repeat(2) { monitor.key(press, pad, null, false) }
+            monitor.key(key(pad, 400, KeyEvent.KEYCODE_BUTTON_B), pad, null, false)
+            motion(75, 400, MotionEvent.AXIS_X, -.4f) { monitor.motion(it, pad, .6f, 0f) }
+            val held = monitor.snapshot()
+            monitor.key(key(pad, 400, KeyEvent.KEYCODE_BUTTON_A, action = KeyEvent.ACTION_UP), pad, null, false)
+            motion(75, 401, MotionEvent.AXIS_X, .2f) { monitor.motion(it, pad, 0f, 0f) }
+            assertEquals(GamepadState(buttons = 32, leftX = .2f), monitor.snapshot().state)
+            monitor.key(key(other, 400, KeyEvent.KEYCODE_BUTTON_A), other, null, false)
+            assertEquals(GamepadState(buttons = 16), monitor.snapshot().state)
+            monitor.forget(other.id)
+            assertEquals(AndroidControllerMonitor.Snapshot(3, 1, 2), monitor.snapshot())
+            assertEquals(2L, held.down)
+            assertEquals(GamepadState(buttons = 48, leftX = -.4f, leftTrigger = .6f), held.state)
+        } finally { monitor.clear() }
+    }
+
     @Test fun monitorSeparatesControllersAndDoesNotDropQuickReleasesOrTranslateScanCodesTwice() {
         val filter = AndroidTriggerInput(RuntimeEnvironment.getApplication())
         val one = device(51)

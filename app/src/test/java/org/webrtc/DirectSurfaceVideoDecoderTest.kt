@@ -444,6 +444,25 @@ class DirectSurfaceVideoDecoderTest {
     }
 
     @Test @Config(shadows = [OutputDriver::class])
+    fun rapidCatchUpRequiresReadyFramesAndStopsAfterAnExpensiveDiscard() {
+        val late = listOf(107, 90, 73, 56, 39, 22, 5)
+        val packed = List(7) { 16 - it }
+        for (async in listOf(false, true)) for (action in listOf(false, true)) {
+            fun run(ages: List<Int>, ready: Int = ages.size, cost: Long = 1, stall: Int? = null) =
+                burst(async, ages, ready, interactive = true, action = action, repeatedInput = true,
+                    releaseCostMs = cost, stallAt = stall) { it * 16_666_667L }
+
+            assertEquals(listOf(7), run(late))
+            assertEquals(listOf(7), run(packed))
+            assertEquals(listOf(5), run(late, ready = 5))
+            assertEquals(listOf(4, 7), run(packed, cost = 2))
+            // The first discard alone consumed the original time budget.
+            // Subsequent zero-cost releases must not mask this stall.
+            assertEquals(listOf(4, 7), run(late, cost = 3, stall = 1))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
     fun rapidBurstRevalidatesDriverTimeAndActualCadenceBeyondFifteenSkips() {
         val p = 16_666_667L
         val packed = List(24) { 24 - it }

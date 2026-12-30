@@ -40,11 +40,16 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
     private var usbCommands=0L
     private var androidCommands=0L
     var touchRumble=false
-    var enabled=true
+    @Volatile private var epoch = 0L
+    @Volatile var enabled=true
         set(value) { val changed=field!=value;field=value;if(changed && !value) stop() }
     fun play(raw: RumbleCommand) {
+        // Called from WebRTC. Disabled effects must not fill the UI queue.
+        // A concurrent stop can remove callbacks just before this post.
+        val submittedEpoch = epoch
+        if (!enabled) return
         handler.post {
-            if(!enabled) return@post
+            if (!enabled || submittedEpoch != epoch) return@post
             val command = raw.scaled(strength)
             val player = command.player
             if (player !in generation.indices) return@post
@@ -139,6 +144,7 @@ class ControllerRumble(private val deviceFor: (Int) -> Int?, private val usb: Us
         }
     }
     fun stop() {
+        epoch++
         generation.indices.forEach { generation[it]++ }
         handler.removeCallbacksAndMessages(null)
         separate.values.flatten().forEach { runCatching { it.cancel() } }

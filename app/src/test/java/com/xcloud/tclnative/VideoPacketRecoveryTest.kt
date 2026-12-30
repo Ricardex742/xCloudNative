@@ -508,6 +508,99 @@ class VideoPacketRecoveryTest {
         assertEquals(1,sent)
     }
 
+    @Test fun anExtraLossCheckFitsOnlyIfThePreviousCallbackLeftRoom() {
+        val path = playing.copy(rttMs = 170.0)
+        val report = start + 1000
+        val last = report - 400
+        for (cost in listOf(20L, 65L)) {
+            val p = policy(path)
+            p.observe(report + cost, report, last, video(report, 160, nack = 3), path.copy(fps = 0.0)) {
+                error("first post-gap observation")
+            }
+            val due = p.nextProbeMs(report + cost, last)
+            val fallback = report + 170
+            if (cost == 20L) {
+                assertEquals(report + 80, due)
+                p.beginProbe()
+                p.observe(due + cost, due, last, video(due, 160, nack = 3), null) { error("no packets") }
+                assertFalse(p.waitingForControl)
+                assertEquals(fallback, p.nextProbeMs(due + cost, last))
+            } else {
+                assertEquals(fallback, due)
+            }
+        }
+    }
+
+    @Test fun fourCompleteFramesAlsoConfirmAStallBetweenOrdinaryReports() {
+        val last = start + 10
+        for (case in 0..5) {
+            val p = policy()
+            val first = last + 240
+            val second = last + 340
+            p.observe(first, first, last, video(first, 160), null) { error("too early") }
+            val sample = video(second, if (case == 1) 161 else 220, received = if (case == 2) 13 else 14,
+                decoded = if (case == 3) 12 else 11, pli = if (case == 4) 1 else 0)
+            p.observe(second, second, last, sample, null) { error("check queue first") }
+            assertEquals(case == 0 || case == 5, p.waitingForControl)
+            var sent = 0
+            p.controlReady(second, last, second, case != 5) { sent++; true }
+            assertEquals(if (case == 0) 1 else 0, sent)
+            if (case == 5) assertEquals(second + 16, p.nextControlCheckMs)
+        }
+    }
+
+    @Test fun lastBlackoutIntervalCanDetectLivePacketsWithoutLosingItsFinalCheck() {
+        val last = start + 10
+        val path = playing.copy(rttMs = 90.0, jitterMs = 12.0)
+        for (flowing in listOf(false, true)) {
+            val p = policy(path)
+            val t = last + 1660
+            val final = last + 2050
+            p.observe(last + 1340, last + 1340, last, video(last + 1340, 100), path.copy(fps = 0.0)) { error("silent") }
+            p.observe(t, t, last, video(t, 100), null) { error("silent") }
+            val middle = p.nextProbeMs(t, last)
+            assertEquals((t + final) / 2, middle)
+            p.beginProbe()
+            p.observe(middle, middle, last, if (flowing) video(middle, 150, nack = 3) else video(middle, 100),
+                null) { error("check queue first") }
+            assertEquals(flowing, p.waitingForControl)
+            if (!flowing) {
+                assertEquals(final, p.nextProbeMs(middle, last))
+                p.beginProbe()
+                p.observe(final, final, last, video(final, 170, nack = 3), null) { true }
+            } else {
+                p.controlReady(middle, last, middle, true) { true }
+            }
+            assertTrue(p.diagnostics().contains("early_requests=1"))
+        }
+    }
+
+    @Test fun expiredThirdRefusalRequiresNewTrafficAndAnEmptyQueue() {
+        val last = start + 10
+        for (case in 0..3) {
+            val p = refused()
+            val second = last + 630
+            val third = last + 1130
+            p.observe(second, second, last, video(second, 210, nack = 3), null) { false }
+            p.observe(third, third, last, video(third, 260, nack = 3), playing.copy(fps = 0.0)) { false }
+            assertTrue(p.diagnostics().contains("refused=3 "))
+            while (p.nextControlCheckMs != Long.MAX_VALUE) {
+                val check = p.nextControlCheckMs
+                p.controlReady(check, last, check, false) { error("busy") }
+            }
+            val check = p.nextProbeMs(third + 320, last)
+            assertEquals(third + 321, check)
+            p.beginProbe()
+            val sample = video(check, if (case == 1) 260 else 300, nack = 3, decoded = if (case == 2) 12 else 11)
+            p.observe(check, check, last, sample, null) { error("check queue first") }
+            var attempts = 0
+            p.controlReady(check, last, check, case != 3) { attempts++; false }
+            p.controlReady(check + 1, last, check + 1, false) { error("busy") }
+            assertEquals(if (case == 0) 1 else 0, attempts)
+            assertEquals(Long.MAX_VALUE, p.nextProbeMs(check + 2, last))
+        }
+    }
+
     @Test fun highRttKeepsTheNativeFeedbackGracePeriod() {
         val p=policy(playing.copy(rttMs=150.0,jitterMs=18.0))
         val last=start+10

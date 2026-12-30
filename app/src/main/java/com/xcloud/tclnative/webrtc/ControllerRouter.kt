@@ -9,17 +9,17 @@ class ControllerRouter {
 
     fun makePrimary(source: ControllerSource): Boolean {
         if (reserveTouch) return false
-        val oldSlot = devices[source]
+        val oldSlot = existingSlot(source)
         if (oldSlot == 0) return true
-        sourceFor(0)?.let { previous ->
-            val replacement = oldSlot ?: (1..3).firstOrNull { coOp && it !in devices.values }
-            if (replacement != null) devices[previous] = replacement else devices.remove(previous)
-        }
-        devices[source] = 0
+        val replacement = oldSlot ?: (1..3).firstOrNull { coOp && devices[it] == null }
+        if (replacement != null) devices[replacement] = devices[0]
+        devices[0] = source
         reset()
         return true
     }
-    private val devices=mutableMapOf<ControllerSource,Int>()
+    // Keep the four slots authoritative. Motion and button dispatch can look
+    // up either direction without allocating a map iterator or a source key.
+    private val devices = arrayOfNulls<ControllerSource>(4)
     private val states=Array(4) { GamepadState() }
     private val androidKeys = Array(4) { mutableMapOf<Pair<Int, Int>, Int>() }
     private val androidKeyMasks = IntArray(4)
@@ -31,41 +31,49 @@ class ControllerRouter {
     private var xboxButtonPressed = false
     private var reserveTouch=false
     val reservesPlayerOne get()=reserveTouch
-    fun beginSession(enabled: Boolean, touchPlayerOne: Boolean = false) { devices.clear(); identities.clear(); previousSlots.clear(); coOp=enabled; reserveTouch=enabled && touchPlayerOne; reset() }
+    fun beginSession(enabled: Boolean, touchPlayerOne: Boolean = false) { devices.fill(null); identities.clear(); previousSlots.clear(); coOp=enabled; reserveTouch=enabled && touchPlayerOne; reset() }
     fun slot(deviceId: Int, descriptor: String? = null): Int? {
         val source = ControllerSource.Android(deviceId)
         if (!descriptor.isNullOrBlank()) {
             identities[source] = descriptor
             val preferred = previousSlots.remove(descriptor)
-            if (preferred != null && preferred !in devices.values && source !in devices) {
-                devices[source] = preferred
+            if (preferred != null && devices[preferred] == null && source !in devices) {
+                devices[preferred] = source
                 resetSlot(preferred)
             }
         }
         return slot(source)
     }
-    fun slot(source: ControllerSource): Int? = devices[source] ?: ((if(reserveTouch) 1 else 0) until (if(coOp) 4 else 1))
-        .firstOrNull { it !in devices.values }?.also {
-            devices[source]=it
+    fun slot(source: ControllerSource): Int? = existingSlot(source) ?: ((if(reserveTouch) 1 else 0) until (if(coOp) 4 else 1))
+        .firstOrNull { devices[it] == null }?.also {
+            devices[it]=source
             // An unassigned slot may contain fallback directional input from a remote.
             resetSlot(it)
         }
-    fun sourceFor(slot: Int): ControllerSource? = devices.entries.firstOrNull { it.value==slot }?.key
-    fun existingSlot(source: ControllerSource): Int? = devices[source]
+    fun sourceFor(slot: Int): ControllerSource? = devices.getOrNull(slot)
+    fun existingSlot(source: ControllerSource): Int? = devices.indexOf(source).takeIf { it >= 0 }
+    internal fun androidSlot(deviceId: Int): Int? {
+        for (slot in devices.indices) {
+            val source = devices[slot]
+            if (source is ControllerSource.Android && source.deviceId == deviceId) return slot
+        }
+        return null
+    }
     fun deviceFor(slot: Int): Int? = (sourceFor(slot) as? ControllerSource.Android)?.deviceId
     fun remove(deviceId: Int): Int? = remove(ControllerSource.Android(deviceId))
     fun remove(source: ControllerSource): Int? {
         val identity = identities.remove(source)
-        val slot = devices.remove(source) ?: return null
+        val slot = existingSlot(source) ?: return null
+        devices[slot] = null
         if (identity != null) previousSlots[identity] = slot
         resetSlot(slot)
         return slot
     }
     fun attachUsb(source: ControllerSource.Usb,androidId: Int?,aliases: Set<Int> = emptySet()): Int? {
-        val existing=devices[source]
+        val existing=existingSlot(source)
         val previous=(aliases+listOfNotNull(androidId)).mapNotNull { remove(it) }
         val target=existing ?: previous.minOrNull()
-        if(target!=null) { devices[source]=target;return target }
+        if(target!=null) { devices[target]=source;return target }
         return slot(source)
     }
     fun physical(slot: Int) = states[slot]
@@ -93,7 +101,7 @@ class ControllerRouter {
         )
     }
     internal fun updateAndroidTrigger(slot: Int, deviceId: Int, side: TriggerSide, down: Boolean): Boolean {
-        if (devices[ControllerSource.Android(deviceId)] != slot) return false
+        if (androidSlot(deviceId) != slot) return false
         val triggers = androidTriggers[slot]
         if (!triggers.key(side, down)) return false
         states[slot] = states[slot].copy(leftTrigger = triggers.leftValue, rightTrigger = triggers.rightValue)

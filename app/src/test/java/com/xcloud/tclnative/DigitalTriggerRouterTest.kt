@@ -15,6 +15,29 @@ class DigitalTriggerRouterTest {
     private val router = ControllerRouter()
     private val slot = checkNotNull(router.slot(11))
 
+    @Test fun androidLookupFollowsPlayerSwapsReclaimsAndUsbTakeover() {
+        router.beginSession(true)
+        for (i in 0..3) assertEquals(i, router.slot(200+i, "pad-$i"))
+        assertTrue(router.makePrimary(ControllerSource.Android(203)))
+        assertEquals(3, router.androidSlot(200))
+        assertEquals(0, router.androidSlot(203))
+        assertEquals(0, router.remove(203))
+        assertTrue(router.makePrimary(ControllerSource.Android(202)))
+        assertEquals(0, router.androidSlot(202))
+        assertNull(router.sourceFor(2))
+        assertNull(router.androidSlot(203))
+        val usb = ControllerSource.Usb("port", 1, 2, 0, "pad")
+        assertEquals(0, router.attachUsb(usb, 202, setOf(201)))
+        assertNull(router.androidSlot(201))
+        assertNull(router.androidSlot(202))
+        assertEquals(usb, router.sourceFor(0))
+        assertEquals(1, router.slot(205, "pad-1"))
+        router.beginSession(true, touchPlayerOne = true)
+        assertNull(router.androidSlot(205))
+        assertEquals(1, router.slot(200))
+        assertNull(router.deviceFor(0))
+    }
+
     @Test fun heldButtonsSurviveBothSticksAndHatAndReleaseIndependently() {
         assertTrue(router.updateAndroidTrigger(slot, 11, LEFT, true))
         assertTrue(router.updateAndroidTrigger(slot, 11, RIGHT, true))

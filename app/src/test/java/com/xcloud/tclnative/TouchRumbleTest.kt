@@ -12,10 +12,36 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class TouchRumbleTest {
+    @Test @LooperMode(LooperMode.Mode.PAUSED)
+    fun disablingStopsTheMotorAndDoesNotReplayQueuedOrDisabledEffectsOnResume() {
+        val context = RuntimeEnvironment.getApplication()
+        val motor = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        shadowOf(motor).setHasVibrator(true)
+        val main = shadowOf(Looper.getMainLooper())
+        val effect = RumbleCommand(0, 70, 10, 0, 0, 300, 0, 0)
+        val rumble = ControllerRumble({ null }, phoneVibrator = { motor }).apply { touchRumble = true }
+        try {
+            rumble.play(effect)
+            main.idle()
+            assertTrue(shadowOf(motor).isVibrating)
+            rumble.play(effect)
+            rumble.enabled = false
+            assertFalse(shadowOf(motor).isVibrating)
+            repeat(100) { rumble.play(effect) }
+            rumble.enabled = true
+            main.idle()
+            assertFalse(shadowOf(motor).isVibrating)
+            rumble.play(effect)
+            main.idle()
+            assertTrue(shadowOf(motor).isVibrating)
+        } finally { rumble.stop() }
+    }
+
     @Test fun phoneRumbleIsOptInForTouchPlayerZeroAndStopsWithTheSession() {
         val context=RuntimeEnvironment.getApplication();val vibrator=context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         shadowOf(vibrator).setHasVibrator(true)

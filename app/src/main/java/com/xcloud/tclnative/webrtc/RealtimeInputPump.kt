@@ -91,6 +91,13 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
 
     private fun sameDirection(before: Float, after: Float) = before == after || before * after > 0f
 
+    @Synchronized internal fun pendingWork(): PadWork = when {
+        edges.size > 1 -> PadWork.BURST
+        neutralPending || edges.isNotEmpty() -> PadWork.BUTTON
+        motionPending -> PadWork.MOTION
+        else -> PadWork.NONE
+    }
+
     @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
     @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
 
@@ -442,13 +449,13 @@ internal class RealtimeInputPump(
                     watchingDrain = true
                     val queryStart = if (latency != null) clockNs() else 0L
                     queued = bufferedAmount()
-                    val queried = if (latency != null || dispatchGuard != null) clockNs() else 0L
+                    val queried = if (latency != null || dispatchGuard != null ||
+                        ((responsivePad || modern != null) && queued >= MAX_BUFFERED_BYTES)) clockNs() else now
                     polls++
                     if (!running.get()) break
                     var idleCadence = false
                     var heldCadence = false
-                    var pending = false
-                    var digital = false
+                    var work = PadWork.NONE
                     val gamepadBytes=synchronized(lock) {
                         if (queued >= MAX_BUFFERED_BYTES && 0 in active) dispatchGuard?.blocked(queried)
                         if(active.isEmpty()) 0 else 1+23*active.size
@@ -491,8 +498,8 @@ internal class RealtimeInputPump(
                                 val buffer = buffers[index]
                                 buffer.expireEdges(now)
                                 if (!padOnly) continue
-                                if (modern != null && index == 0) digital = buffer.hasEdges()
-                                if (digital || buffer.hasUrgent()) pending = true
+                                val kind = buffer.pendingWork()
+                                if (kind > work) work = kind
                             }
                         }
                     } else {
@@ -628,7 +635,8 @@ internal class RealtimeInputPump(
                     // Some SCTP implementations coalesce drain notifications.
                     // A drain hint still bypasses the timer. Only spend
                     // the short retry budget while an actual command waits.
-                    val recheck = retry.intervalNs(now, pending, period, digital)
+                    val pending = work != PadWork.NONE
+                    val recheck = retry.intervalNs(now, work, period, queried - now)
                     val interval = when {
                         savingSlot -> slotWait
                         pending -> recheck
@@ -642,8 +650,11 @@ internal class RealtimeInputPump(
                     }
                     // A successful early report already refreshed the full pad.
                     // Pending work still bypasses this deadline on every loop.
-                    deadline = if (now >= deadline || (padOnly && !backpressured && !deferRefresh))
-                        now + interval else minOf(deadline, now + interval)
+                    deadline = when {
+                        pending -> retry.deadlineNs(now, deadline, interval)
+                        now >= deadline || (padOnly && !backpressured && !deferRefresh) -> now + interval
+                        else -> minOf(deadline, now + interval)
+                    }
                 }
             } catch (error: Exception) {
                 if (running.get()) onFailure()
@@ -676,19 +687,38 @@ internal class RealtimeInputPump(
     }
 }
 
+internal enum class PadWork { NONE, MOTION, BUTTON, BURST }
+
 /** A network that coalesces drain callbacks should not add a full input tick
  * to an action. Base the short window on elapsed time, not on wakeup count:
  * new stick updates and spurious callbacks may wake the worker very often.
  * A continuously blocked queue cannot restart the window on each event. */
 internal class InputQueueRetry {
+    private companion object {
+        const val HALF_MS = 500_000L
+    }
+
     private var blockedAt = Long.MIN_VALUE
     private var consecutiveHints = 0
+    private var lastSlowQuery = Long.MIN_VALUE
     @Volatile private var lastDrain = Long.MIN_VALUE
 
     fun drained(now: Long) { lastDrain = now }
 
-    fun intervalNs(now: Long, pending: Boolean, period: Long, digital: Boolean = false): Long {
-        if (!pending) {
+    // A second edge can wake the worker between polls. Insert a halfway
+    // check only when there is room, keeping the original deadline in phase.
+    // Otherwise a newly scheduled retry could be later than the old one.
+    fun deadlineNs(now: Long, previous: Long, interval: Long): Long {
+        val remaining = previous - now
+        if (remaining <= 0L) return now + interval
+        if (interval == HALF_MS && remaining <= 2 * HALF_MS) {
+            return if (remaining >= HALF_MS + HALF_MS / 2) previous - HALF_MS else previous
+        }
+        return minOf(previous, now + interval)
+    }
+
+    fun intervalNs(now: Long, work: PadWork, period: Long, queryNs: Long = 0L): Long {
+        if (work == PadWork.NONE) {
             if (blockedAt != Long.MIN_VALUE) {
                 // Infer reliability once per blockage, never once per callback.
                 // A silent clear restores the short fallback on the next action.
@@ -706,10 +736,17 @@ internal class InputQueueRetry {
         // Bound the extra checks to the original stall, even across combos.
         val drain = lastDrain
         val signaled = drain != Long.MIN_VALUE && now - drain in 0..100_000_000L
-        if (digital && (!signaled || consecutiveHints < 8)) return when {
-            age < 16_000_000L -> 1_000_000L
-            age < 32_000_000L -> 2_000_000L
-            else -> period
+        // While a pair of transitions is trapped, also check halfway
+        // through the input tick. Never spin or extend the original budget.
+        // Back off after JNI contention, including preemption during the read.
+        if (queryNs >= 100_000L) lastSlowQuery = now
+        val cheap = lastSlowQuery == Long.MIN_VALUE || now - lastSlowQuery >= 100_000_000L
+        if (!signaled || consecutiveHints < 8) {
+            if (cheap && work == PadWork.BURST && age < 16_000_000L) return HALF_MS
+            if (work >= PadWork.BUTTON || cheap) {
+                if (age < 16_000_000L) return 1_000_000L
+                if (age < 32_000_000L) return 2_000_000L
+            }
         }
         return when {
             age < 2_000_000L || (!signaled && age < 8_000_000L) -> 1_000_000L
