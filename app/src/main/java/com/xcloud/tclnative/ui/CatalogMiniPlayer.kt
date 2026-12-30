@@ -33,15 +33,16 @@ internal class CatalogMiniPlayer(
     private val density = root.resources.displayMetrics.density
     private var dockRight = true
     private var dockBottom = false
-    private var lastBounds = Rect()
+    // Focus, drag and repeated measurement all run on the UI thread.
+    private val lastBounds = Rect()
+    private val area = Rect()
+    private val origin = IntArray(2)
     private val focus = ViewTreeObserver.OnGlobalFocusChangeListener { _, target ->
         if (target != null && !root.isInTouchMode && target.width in 1..root.width / 2 &&
             target.height in 1..root.height / 2) {
-            val area = Rect()
             if (target.getGlobalVisibleRect(area)) {
-                val location = IntArray(2)
-                root.getLocationOnScreen(location)
-                area.offset(-location[0], -location[1])
+                root.getLocationInWindow(origin)
+                area.offset(-origin[0], -origin[1])
                 if (Rect.intersects(area, lastBounds)) {
                     dockRight = area.centerX() < root.width / 2
                     dockBottom = area.centerY() < root.height / 2
@@ -66,7 +67,6 @@ internal class CatalogMiniPlayer(
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                     if (abs(event.rawX - startX) > slop || abs(event.rawY - startY) > slop) moving = true
                     if (moving) {
-                        val origin = IntArray(2)
                         root.getLocationOnScreen(origin)
                         dockRight = event.rawX - origin[0] >= root.width / 2
                         dockBottom = event.rawY - origin[1] >= root.height / 2
@@ -100,10 +100,10 @@ internal class CatalogMiniPlayer(
         val pad = minOf((12 * density).toInt(), w / 24, h / 24)
         val x = if (dockRight) w - pad - 16 * unit else pad
         val y = if (dockBottom) h - pad - 9 * unit else pad
-        val bounds = Rect(x, y, x + 16 * unit, y + 9 * unit)
-        if (bounds == lastBounds) return
-        lastBounds = bounds
-        fun params() = FrameLayout.LayoutParams(bounds.width(), bounds.height(), Gravity.TOP or
+        if (lastBounds.left == x && lastBounds.top == y &&
+            lastBounds.width() == 16 * unit && lastBounds.height() == 9 * unit) return
+        lastBounds.set(x, y, x + 16 * unit, y + 9 * unit)
+        fun params() = FrameLayout.LayoutParams(lastBounds.width(), lastBounds.height(), Gravity.TOP or
             if (root.layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.END else Gravity.START).apply {
             leftMargin = x
             topMargin = y

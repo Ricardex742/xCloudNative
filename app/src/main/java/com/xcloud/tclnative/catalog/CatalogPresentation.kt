@@ -46,7 +46,8 @@ internal class CatalogPresentationEngine {
         val search=CatalogQuery(input.query)
         fun ownership(card: CatalogCard) = input.ownership[card.ownershipProductId()] ?: Ownership.UNKNOWN
         val eligible=catalog.select(input).asSequence().filter { card ->
-            search.matches(card) && input.ownershipFilter.accepts(ownership(card)) &&
+            search.matches(card) &&
+                (input.ownershipFilter == OwnershipFilter.ALL || input.ownershipFilter.accepts(ownership(card))) &&
                 (!input.tab.hasBrowseTools || input.genre == null || input.genre in card.genres) &&
                 (!input.touchOnly || catalog.inTouchGallery(card))
         }
@@ -60,14 +61,15 @@ internal class CatalogPresentationEngine {
         } else eligible
         val visible=(input.limit?.let(matching::take) ?: matching).toList()
         val alphabet = if (input.tab.hasBrowseTools && input.limit == null) sortedMapOf<Char, Int>().apply {
-            val initials = catalog.initials.getValue(input.tab)
+            val initials = catalog.browse(input.tab).initials
             visible.forEachIndexed { index, card ->
                 val initial = initials.getValue(card.key)
                 if (initial !in this) put(initial, index)
             }
         } else emptyMap()
         return CatalogPresentation(visible,visible.withIndex().associate { it.value.key to it.index },catalog.subscription,
-            catalog.products,catalog.purchaseProducts,catalog.genres[input.tab].orEmpty(),alphabet)
+            catalog.products,catalog.purchaseProducts,
+            if (input.tab.hasBrowseTools) catalog.browse(input.tab).genres else emptySet(),alphabet)
     }
     private class IndexedCatalog(private val source: CatalogInput) {
         val products=if(source.galleries.containsKey(OfficialGalleryKind.GAME_PASS))
@@ -87,53 +89,70 @@ internal class CatalogPresentationEngine {
                     }
                 }
             }
-        private val index=CloudTitleIndex(games)
+        private val index by lazy(LazyThreadSafetyMode.NONE) { CloudTitleIndex(games) }
         private val touchProducts=source.galleries[OfficialGalleryKind.TOUCH]?.products.orEmpty()
             .mapTo(hashSetOf()) { it.productId }
         fun inTouchGallery(card: CatalogCard): Boolean = card.product?.productId in touchProducts ||
             card.game?.productId?.let(GamePassCatalog::productKey) in touchProducts
         private fun addTouchBadge(card: CatalogCard): CatalogCard =
             if (!card.touchCompatible && inTouchGallery(card)) card.copy(touchCompatible = true) else card
-        private val galleries=source.galleries.mapNotNull { (kind,gallery) -> gallery?.let {
-            val cards = OfficialGalleryCards.matching(it,index,source.bindings,membership,"").map(::addTouchBadge)
-            kind to if (kind == OfficialGalleryKind.PURCHASED) sortByEnglishTitle(cards) else cards.toList()
+        // Sorting, normalization and license ordering are paid for only by the tabs that
+        // need them. A saved session can reopen Recent repeatedly as artwork batches arrive.
+        private val galleries = source.galleries.mapNotNull { (kind, gallery) -> gallery?.let {
+            kind to OfficialGalleryCards.matching(it,index,source.bindings,membership,"").map(::addTouchBadge).toList()
         } }.toMap()
         val purchaseProducts = galleries[OfficialGalleryKind.PURCHASED].orEmpty()
-            .mapNotNull(CatalogCard::ownershipProductId).toSet()
-        private val official=galleries.values.flatten().distinctBy { it.key }
-        private val byProduct=official.associateBy { it.product!!.productId }
-        private val byTitle=official.filter { it.game!=null }.groupBy { GamePassCatalog.productKey(it.game!!.titleId) }
-        private val native=games.associate { game ->
+            .mapNotNullTo(linkedSetOf(), CatalogCard::ownershipProductId)
+        private val purchased by lazy(LazyThreadSafetyMode.NONE) {
+            sortByEnglishTitle(galleries[OfficialGalleryKind.PURCHASED].orEmpty().asSequence())
+        }
+        private val official by lazy(LazyThreadSafetyMode.NONE) { galleries.values.flatten().distinctBy { it.key } }
+        private val byProduct by lazy(LazyThreadSafetyMode.NONE) { official.associateBy { it.product!!.productId } }
+        private val byTitle by lazy(LazyThreadSafetyMode.NONE) {
+            official.filter { it.game!=null }.groupBy { GamePassCatalog.productKey(it.game!!.titleId) }
+        }
+        private val byId by lazy(LazyThreadSafetyMode.NONE) { games.associateBy { it.titleId } }
+        private val nativeCards = HashMap<String, CatalogCard>()
+        private fun nativeCard(title: GameTitle): CatalogCard = nativeCards.getOrPut(title.titleId) {
+            val game=byId.getValue(title.titleId)
             val direct=game.productId?.let { byProduct[GamePassCatalog.productKey(it)] }
                 ?.takeIf { it.game?.titleId?.equals(game.titleId,true)==true }
             val alias=direct ?: byTitle[GamePassCatalog.productKey(game.titleId)]?.singleOrNull()
-            game.titleId to addTouchBadge(CatalogCard(game,alias?.product,alias?.gamePass ?: game.gamePass,nativeIdentity=true))
+            addTouchBadge(CatalogCard(game,alias?.product,alias?.gamePass ?: game.gamePass,nativeIdentity=true))
         }
-        private val allCards = run {
-            val selected=GameLibrary.select(games,LibraryTab.ALL,emptySet(),emptyMap(),products?.toList(),null).map { native.getValue(it.titleId) }
-            val represented=selected.mapNotNull { it.product?.productId }.toSet()
-            sortForBrowse(selected + official.filter { it.product!!.productId !in represented })
+        private fun allCards(): List<CatalogCard> {
+            val selected = games.map(::nativeCard)
+            val represented = selected.mapNotNullTo(hashSetOf()) { it.product?.productId }
+            // Preserve gallery precedence and the previous order of ties when sorting by name.
+            val extra = galleries.asSequence().flatMap { (kind, cards) ->
+                val remaining = cards.asSequence().filter { it.product!!.productId !in represented }
+                if (kind == OfficialGalleryKind.PURCHASED) sortByEnglishTitle(remaining).asSequence() else remaining
+            }.distinctBy { it.key }
+            return selected + extra
         }
-        private val browseCards = mapOf(
-            LibraryTab.ALL to allCards,
-            LibraryTab.PURCHASED to galleries[OfficialGalleryKind.PURCHASED].orEmpty(),
-            LibraryTab.GAME_PASS to sortForBrowse(galleries[OfficialGalleryKind.GAME_PASS]
-                ?: games.filter { GamePassCatalog.contains(it, membership, titles) }.map { native.getValue(it.titleId) })
-        )
-        val initials = browseCards.mapValues { (tab, cards) ->
-            cards.associate { card ->
-                val title = if (tab == LibraryTab.PURCHASED) card.englishSortName else card.name
-                card.key to initial(normalizedTitle(title))
+        class Browse(val cards: List<CatalogCard>, val initials: Map<String, Char>) {
+            val genres = cards.flatMapTo(linkedSetOf()) { it.genres }
+        }
+        private val tabs = mutableMapOf<LibraryTab, Browse>()
+        fun browse(tab: LibraryTab): Browse = tabs.getOrPut(tab) {
+            when (tab) {
+                LibraryTab.ALL -> sortForBrowse(allCards())
+                LibraryTab.GAME_PASS -> sortForBrowse(galleries[OfficialGalleryKind.GAME_PASS]
+                    ?: games.filter { it.gamePass }.map(::nativeCard))
+                LibraryTab.PURCHASED -> Browse(purchased, purchased.associate {
+                    it.key to initial(normalizedTitle(it.englishSortName))
+                })
+                else -> error("No browse index for this tab")
             }
         }
-        val genres = browseCards.mapValues { (_, cards) -> cards.flatMap { it.genres }.toSet() }
 
         fun matches(input: CatalogInput)=source.games===input.games && source.galleries==input.galleries &&
-            source.bindings==input.bindings && source.legacyProducts==input.legacyProducts && source.legacyTitles==input.legacyTitles
+            source.bindings==input.bindings && source.legacyTitles==input.legacyTitles &&
+            (OfficialGalleryKind.GAME_PASS in source.galleries || source.legacyProducts==input.legacyProducts)
         fun select(input: CatalogInput): List<CatalogCard> {
-            browseCards[input.tab]?.let { return it }
-            return GameLibrary.select(games,input.tab,input.favorites,emptyMap(),products?.toList(),input.added,"",titles,input.recent)
-                .map { native.getValue(it.titleId) }
+            if (input.tab.hasBrowseTools) return browse(input.tab).cards
+            return GameLibrary.select(games,input.tab,input.favorites,emptyMap(),null,input.added,"",titles,input.recent)
+                .map(::nativeCard)
         }
         private fun normalizedTitle(title: String) = Normalizer.normalize(title.trim(), Normalizer.Form.NFD)
             .filterNot { it.category == CharCategory.NON_SPACING_MARK }.lowercase(Locale.ROOT)
@@ -141,10 +160,16 @@ internal class CatalogPresentationEngine {
         private fun initial(title: String) =
             title.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.takeIf { it in 'A'..'Z' } ?: '#'
 
-        private fun sortForBrowse(cards: List<CatalogCard>): List<CatalogCard> = cards.map { card ->
-            val name = normalizedTitle(card.name)
-            Triple(initial(name), name, card)
-        }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+        private fun sortForBrowse(cards: List<CatalogCard>): Browse {
+            val sorted = cards.map { card ->
+                val name = normalizedTitle(card.name)
+                Triple(initial(name), name, card)
+            }.sortedWith { left, right ->
+                val order = left.first.compareTo(right.first)
+                if (order != 0) order else left.second.compareTo(right.second)
+            }
+            return Browse(sorted.map { it.third }, sorted.associate { it.third.key to it.first })
+        }
 
         private fun sortByEnglishTitle(cards: Sequence<CatalogCard>): List<CatalogCard> {
             val alphabet = Collator.getInstance(Locale.US).apply { strength = Collator.PRIMARY }

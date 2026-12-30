@@ -30,11 +30,13 @@ final class DirectFrameQueue {
 
     // During rapid transitions a second decoded frame may already be ready
     // even before the first has spent a full refresh in the decoder.
+    // Allow a little capture jitter (16 ms captured, 13 ms queued),
+    // keeping near-normal 14–18 ms TV arrivals out of this fast path.
     boolean contracted(long period, long capture, long queued) {
       if (!consecutive(period, capture, queued)) return false;
       long gap = queued - queuedNs;
-      return gap >= period * 3 / 4 && gap < period * 5 / 6 &&
-          ageNs - gap >= 1_000_000L && capture - captureNs - gap >= period / 5;
+      return gap >= period / 2 && gap < period * 5 / 6 &&
+          ageNs - gap >= 1_000_000L && capture - captureNs - gap >= period / 6;
     }
 
     // A catch-up burst released upstream can have almost zero codec age.

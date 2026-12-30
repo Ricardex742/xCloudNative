@@ -7,6 +7,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogPresentationEngineTest {
+    @Test fun lazyTabsPreserveTieOrderAndDoNotInvalidateOnDerivedMembership() {
+        val a = GalleryProduct("AAAAAAAAAAAA", "Árvore", englishName = "Tree")
+        val b = GalleryProduct("BBBBBBBBBBBB", "Arvore", englishName = "Branch")
+        val c = GalleryProduct("CCCCCCCCCCCC", "Casa")
+        val pass = OfficialGallery(OfficialGalleryKind.GAME_PASS, listOf(c))
+        val purchase = OfficialGallery(OfficialGalleryKind.PURCHASED, listOf(a, b))
+        val input = CatalogInput(listOf(GameTitle("c", "Casa", c.productId)),
+            listOf(pass, purchase).associateBy { it.kind }, emptyMap(), null, emptySet(),
+            LibraryTab.RECENT, emptySet(), null, listOf("c"), "")
+        val engine = CatalogPresentationEngine()
+        val recent = engine.build(input)
+        val derived = input.copy(legacyProducts = recent.gamePassProducts)
+        assertSame(recent.cards.single(), engine.build(derived).cards.single())
+        val all = engine.build(derived.copy(tab = LibraryTab.ALL))
+        assertEquals(listOf(b, a, c), all.cards.map { it.product })
+        assertEquals(mapOf('A' to 0, 'C' to 2), all.alphabetPositions)
+        val purchased = engine.build(derived.copy(tab = LibraryTab.PURCHASED))
+        assertEquals(listOf(b, a), purchased.cards.map { it.product })
+        assertEquals(mapOf('B' to 0, 'T' to 1), purchased.alphabetPositions)
+        assertSame(all.cards.first(), engine.build(derived.copy(tab = LibraryTab.ALL)).cards.first())
+        assertTrue(engine.build(input.copy(galleries = emptyMap(), tab = LibraryTab.GAME_PASS)).cards.isEmpty())
+    }
+
     @Test fun touchBadgeUsesConfirmedSupportAcrossCatalogs() {
         val listed = GalleryProduct("AAAAAAAAAAAA", "Toque oficial")
         val standard = GalleryProduct("BBBBBBBBBBBB", "Controle comum")

@@ -271,6 +271,39 @@ class AdaptiveVideoBitrateTest {
         }
     }
 
+    @Test fun aQuietSceneBetweenBurstsDoesNotHideTheBottleneck() {
+        val peak = stressed.copy(bitrateMbps = 7.0, incomingKbps = 7000, packetLossPercent = 2.6)
+        val quiet = ok.copy(bitrateMbps = 5.0)
+        fun afterThirdBurst(gap: StreamMetrics, evidence: StreamMetrics = peak,
+                            mode: StreamNetworkMode = StreamNetworkMode.DEFAULT): Int {
+            val p = controller(mode)
+            p.observe(0, ok)
+            listOf(evidence, gap, evidence, gap).forEachIndexed { i, m ->
+                assertEquals(20000, p.observe(1000L * (i + 1), m)!!.nextStartKbps)
+            }
+            val rate = p.observe(5000L, peak)!!.nextStartKbps
+            assertEquals(20000, p.offer.startKbps)
+            return rate
+        }
+        assertEquals(7000, afterThirdBurst(quiet))
+        assertEquals(10000, afterThirdBurst(quiet, peak.copy(incomingKbps = null)))
+        assertEquals(12000, afterThirdBurst(ok))
+        assertEquals(12000, afterThirdBurst(quiet.copy(incomingKbps = 30000)))
+        assertEquals(20000, afterThirdBurst(quiet, mode = StreamNetworkMode.QUALITY))
+    }
+
+    @Test fun restoringTheOriginalStartRequiresRepeatedHeadroom() {
+        for (estimate in listOf(30000, null)) {
+            val p = controller(restart = 5000)
+            val fast = ok.copy(incomingKbps = estimate)
+            repeat(3) { p.observe(it * 1000L, fast) }
+            assertEquals(7500, p.observe(3000L, fast)!!.nextStartKbps)
+            val last = p.observe(4000L, fast.copy(incomingKbps = 30000))!!
+            assertEquals(if (estimate == null) 11250 else 20000, last.nextStartKbps)
+            assertEquals(5000, p.offer.startKbps)
+        }
+    }
+
     @Test fun capacityOnlyComesFromTheActiveIncomingPair() {
         val c = StreamStatsCollector()
         fun read(incoming: Double?): StreamMetrics = c.collect(listOf(

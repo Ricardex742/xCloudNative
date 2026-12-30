@@ -601,6 +601,92 @@ class VideoPacketRecoveryTest {
         }
     }
 
+    @Test fun longBlockedQueueCanDrainBetweenChecksWithoutShiftingTheFallback() {
+        val p = refused()
+        val last = start + 10
+        val first = last + 320
+        val retry = p.nextProbeMs(first, last)
+        for (offset in listOf(16L, 20L, 32L, 48L, 64L, 72L)) {
+            val now = first + offset
+            assertEquals(now, p.nextControlCheckMs)
+            p.controlReady(now, last, now, false) { error("still queued") }
+        }
+        assertEquals(first + 80, p.nextControlCheckMs)
+        assertEquals(retry, p.nextProbeMs(first + 72, last))
+        var sent = 0
+        p.controlReady(first + 80, last, first + 80, true) { sent++; true }
+        assertEquals(1, sent)
+        assertTrue(p.diagnostics().contains("probes=0"))
+    }
+
+    @Test fun lastCheckUsesTheExactEvidenceDeadlineOnlyOnce() {
+        val last = start + 10
+        val expiry = last + 640
+        for (delay in 0L..1L) {
+            val p = refused()
+            p.controlReady(expiry - 7, last, expiry - 7, false) { error("busy") }
+            assertEquals(expiry, p.nextControlCheckMs)
+            var sent = 0
+            p.controlReady(expiry + delay, last, expiry + delay, true) { sent++; true }
+            assertEquals(if (delay == 0L) 1 else 0, sent)
+            assertEquals(Long.MAX_VALUE, p.nextControlCheckMs)
+        }
+    }
+
+    @Test fun slowStatsNeverRemoveTheReservedLastCheck() {
+        val p = refused()
+        val last = start + 10
+        val second = last + 630
+        val report = last + 800
+        val third = report + 479
+        p.observe(second, second, last, video(second, 210, nack = 3), null) { false }
+        p.observe(report, report, last, video(report, 235, nack = 3), playing.copy(fps = 0.0)) { false }
+        p.observe(third + 220, third, last, video(third, 260, nack = 3), null) { false }
+        assertTrue(p.diagnostics().contains("refused=3 "))
+        while (p.nextControlCheckMs != Long.MAX_VALUE) {
+            val at = p.nextControlCheckMs
+            p.controlReady(at, last, at, false) { error("busy") }
+        }
+        // Exactly 200 ms remain before the regular report.
+        assertEquals(report + 800, p.nextProbeMs(third + 320, last))
+    }
+
+    @Test fun repeatedRefreshNeedsTrafficSinceTheMostRecentConfirmation() {
+        val last = start + 10
+        for (case in 0..4) {
+            val p = refused()
+            val second = last + 630
+            val third = last + 1130
+            p.observe(second, second, last, video(second, 210, nack = 3), null) { false }
+            p.observe(third, third, last, video(third, 260, nack = 3), playing.copy(fps = 0.0)) { false }
+            fun refresh(previous: Long, sample: (Long) -> RtcSample): Long {
+                while (p.nextControlCheckMs != Long.MAX_VALUE) {
+                    val at = p.nextControlCheckMs
+                    p.controlReady(at, last, at, false) { error("busy") }
+                }
+                val next = p.nextProbeMs(previous + 320, last)
+                assertEquals(previous + 321, next)
+                p.beginProbe()
+                p.observe(next, next, last, sample(next), null) { error("queue must drain first") }
+                return next
+            }
+            val first = refresh(third) { video(it, 300, nack = 3) }
+            val next = refresh(first) {
+                when (case) {
+                    1 -> video(it, 300, nack = 3)
+                    2 -> video(it, 301, nack = 3)
+                    3 -> video(it, 350, nack = 3, pli = 1)
+                    4 -> video(first, 350, nack = 3)
+                    else -> video(it, 350, nack = 3)
+                }
+            }
+            var sent = 0
+            p.controlReady(next, last, next, true) { sent++; true }
+            assertEquals(if (case == 0) 1 else 0, sent)
+            assertEquals(Long.MAX_VALUE, p.nextControlCheckMs)
+        }
+    }
+
     @Test fun highRttKeepsTheNativeFeedbackGracePeriod() {
         val p=policy(playing.copy(rttMs=150.0,jitterMs=18.0))
         val last=start+10

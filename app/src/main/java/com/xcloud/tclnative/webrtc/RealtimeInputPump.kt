@@ -285,7 +285,8 @@ internal class RealtimeInputPump(
 
     private val retry = InputQueueRetry()
     @Volatile private var joinedEdges = 0L
-    internal fun priorityDiagnostics() = priority?.let { it.diagnostics() + "; chord_edges=$joinedEdges" }.orEmpty()
+    @Volatile private var reusedSlots = 0L
+    internal fun priorityDiagnostics() = priority?.let { it.diagnostics() + "; chord_edges=$joinedEdges; slot_reuses=$reusedSlots" }.orEmpty()
 
     // A WebRTC callback is only a hint. Never send, query JNI or wait on the signaling thread.
     fun onBufferedAmountChange() {
@@ -396,6 +397,7 @@ internal class RealtimeInputPump(
                 var windowStarted = started
                 var backpressured = false
                 var savingSlot = false
+                var spareSlot = false
                 val writer = GamepadPacket.Writer()
                 val states = HashMap<Int, GamepadState>(4)
                 val retirementRevisions = LongArray(4)
@@ -446,12 +448,21 @@ internal class RealtimeInputPump(
                     maxDelay = maxOf(maxDelay, (now - deadline).coerceAtLeast(0) / 1_000_000.0)
                     // Arm before sampling to cover a drain racing the JNI call.
                     amountChanged = false
-                    watchingDrain = true
-                    val queryStart = if (latency != null) clockNs() else 0L
-                    queued = bufferedAmount()
-                    val queried = if (latency != null || dispatchGuard != null ||
-                        ((responsivePad || modern != null) && queued >= MAX_BUFFERED_BYTES)) clockNs() else now
-                    polls++
+                    // Only this worker writes V2 reports. If the channel was empty
+                    // before sending a fixed-size report, at least one slot remains
+                    // for the next queued edge. Spend it once, never on a refresh.
+                    val reuse = spareSlot && buffers[0].hasEdges()
+                    spareSlot = false
+                    watchingDrain = !reuse
+                    val queryStart = if (latency != null && !reuse) clockNs() else 0L
+                    if (reuse) {
+                        reusedSlots++
+                    } else {
+                        queued = bufferedAmount()
+                        polls++
+                    }
+                    val queried = if (!reuse && (latency != null || dispatchGuard != null ||
+                        ((responsivePad || modern != null) && queued >= MAX_BUFFERED_BYTES))) clockNs() else now
                     if (!running.get()) break
                     var idleCadence = false
                     var heldCadence = false
@@ -479,7 +490,7 @@ internal class RealtimeInputPump(
                         priority.waitNs(now, queued >= maximum, motion)
                     }
                     savingSlot = slotWait > 0
-                    latency?.poll(queried, (now - deadline).coerceAtLeast(0), queried - queryStart,
+                    if (!reuse) latency?.poll(queried, (now - deadline).coerceAtLeast(0), queried - queryStart,
                         queued, queued >= maximum, deferRefresh)
                     if (deferRefresh) {
                         watchingDrain = false
@@ -559,6 +570,7 @@ internal class RealtimeInputPump(
                                 for (index in buffers.indices) if (index in states) buffers[index].accepted(latency, acceptedAt)
                             }
                             if (edgeMask != 0) {
+                                spareSlot = modern != null && !reuse && queued == 0L && buffers[0].hasEdges()
                                 priority?.action(acceptedAt)
                                 for (index in buffers.indices) {
                                     if (edgeMask and (1 shl index) == 0) continue
@@ -701,6 +713,8 @@ internal class InputQueueRetry {
     private var blockedAt = Long.MIN_VALUE
     private var consecutiveHints = 0
     private var lastSlowQuery = Long.MIN_VALUE
+    private var pendingDeadline = Long.MIN_VALUE
+    private var splitWait = false
     @Volatile private var lastDrain = Long.MIN_VALUE
 
     fun drained(now: Long) { lastDrain = now }
@@ -709,16 +723,30 @@ internal class InputQueueRetry {
     // check only when there is room, keeping the original deadline in phase.
     // Otherwise a newly scheduled retry could be later than the old one.
     fun deadlineNs(now: Long, previous: Long, interval: Long): Long {
-        val remaining = previous - now
+        // Keep the slower timer as an upper bound across a second edge,
+        // an intervening check and the 32/64 ms changes of cadence.
+        val original = if (pendingDeadline != Long.MIN_VALUE) pendingDeadline else previous
+        pendingDeadline = Long.MIN_VALUE
+        val remaining = original - now
+        if (splitWait && interval in 2_000_000L..4_000_000L) {
+            val due = if (remaining <= 0L) now + interval else minOf(original, now + interval)
+            if (due - now >= interval / 2 + HALF_MS / 2) {
+                pendingDeadline = due
+                return due - interval / 2
+            }
+            return due
+        }
         if (remaining <= 0L) return now + interval
         if (interval == HALF_MS && remaining <= 2 * HALF_MS) {
             return if (remaining >= HALF_MS + HALF_MS / 2) previous - HALF_MS else previous
         }
-        return minOf(previous, now + interval)
+        return minOf(original, now + interval)
     }
 
     fun intervalNs(now: Long, work: PadWork, period: Long, queryNs: Long = 0L): Long {
         if (work == PadWork.NONE) {
+            pendingDeadline = Long.MIN_VALUE
+            splitWait = false
             if (blockedAt != Long.MIN_VALUE) {
                 // Infer reliability once per blockage, never once per callback.
                 // A silent clear restores the short fallback on the next action.
@@ -741,7 +769,11 @@ internal class InputQueueRetry {
         // Back off after JNI contention, including preemption during the read.
         if (queryNs >= 100_000L) lastSlowQuery = now
         val cheap = lastSlowQuery == Long.MIN_VALUE || now - lastSlowQuery >= 100_000_000L
-        if (!signaled || consecutiveHints < 8) {
+        // Only a queued pair justifies the extra check. Stop on a
+        // reliable callback history or a slow JNI read, and after 64 ms.
+        val uncertain = !signaled || consecutiveHints < 8
+        splitWait = uncertain && cheap && work == PadWork.BURST && age in 16_000_000L until 64_000_000L
+        if (uncertain) {
             if (cheap && work == PadWork.BURST && age < 16_000_000L) return HALF_MS
             if (work >= PadWork.BUTTON || cheap) {
                 if (age < 16_000_000L) return 1_000_000L

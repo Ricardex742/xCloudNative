@@ -13,6 +13,23 @@ import org.junit.Test
 import java.net.Proxy
 
 class CatalogTest {
+    @Test fun unchangedBatchesStillFinishWithoutPublishingDuplicateSnapshots() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        try {
+            repeat(2) { server.enqueue(MockResponse().setBody("""{"Products":[]}""")) }
+            val games = (0..50).map { GameTitle("cloud-$it", "Game $it", "P$it",
+                posterUrl = "https://example.com/$it.jpg") }
+            val service = CatalogService(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build(),
+                server.url("/").toString().trimEnd('/'))
+            val progress = mutableListOf<CatalogService.Progress>()
+            val snapshots = mutableListOf<List<GameTitle>>()
+            service.hydrate(games, { progress.add(it) }) { snapshots.add(it) }
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf(games), snapshots)
+            assertEquals(CatalogService.Progress(51, 51, true, false), progress.last())
+        } finally { server.shutdown() }
+    }
+
     @Test fun unchangedPublicArtDoesNotRewriteTheCacheEvenWhenSessionRightsChange() {
         val directory = kotlin.io.path.createTempDirectory("catalog-identical").toFile()
         try {
@@ -28,6 +45,8 @@ class CatalogTest {
             assertEquals(original, file.lastModified())
             assertFalse(file.readText().contains("private-program"))
             assertEquals(fresh, cache.restore(listOf(fresh)).single())
+            val replacement = GameTitle(game.titleId, "New edition", "other", gamePass = false)
+            assertSame(replacement, cache.restore(listOf(replacement)).single())
             assertTrue(file.delete())
             cache.save(listOf(game))
             assertEquals(game.posterUrl, CatalogCache(file).artwork(game.titleId)?.posterUrl)

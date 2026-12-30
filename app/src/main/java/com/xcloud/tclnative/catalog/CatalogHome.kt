@@ -46,6 +46,30 @@ internal object CatalogHome {
         }
     }
 
+    /** Merge one artwork snapshot without rebuilding every row on the UI thread. */
+    fun applyMetadata(hydrated: List<GameTitle>, known: List<GameTitle>, baseIds: Set<String>): List<GameTitle> {
+        if (hydrated.size == known.size && hydrated.size == baseIds.size &&
+            hydrated.indices.all { hydrated[it].titleId == known[it].titleId }) {
+            var changed: MutableList<GameTitle>? = null
+            for (i in hydrated.indices) {
+                val fresh = hydrated[i]
+                val old = known[i]
+                if (fresh == old) continue
+                val merged = fresh.withMetadataFallback(old)
+                if (merged != old) {
+                    if (changed == null) changed = known.toMutableList()
+                    changed[i] = merged
+                }
+            }
+            return changed ?: known
+        }
+        // Resolving a gallery item while the catalog loads can add or reorder titles.
+        val byId = known.associateBy { it.titleId }
+        val merged = hydrated.map { fresh -> byId[fresh.titleId]?.let(fresh::withMetadataFallback) ?: fresh } +
+            known.filter { it.titleId !in baseIds }
+        return if (merged == known) known else merged
+    }
+
     fun merge(previous: List<GameTitle>, fresh: List<GameTitle>, known: List<GameTitle>): List<GameTitle> {
         val nativeIds = previous.mapTo(hashSetOf()) { it.titleId }
         val byId = known.associateBy { it.titleId }

@@ -30,6 +30,30 @@ class InputBufferTest {
         assertEquals(1_000_000L, at(35, PadWork.BUTTON))
     }
 
+    @Test fun pairedEdgesKeepOriginalRetryAcrossIntervalBoundaries() {
+        fun next(retry: InputQueueRetry, ms: Long, due: Long, work: PadWork, cost: Long = 0): Long {
+            val now = ms * 1_000_000L
+            val interval = retry.intervalNs(now, work, 4_000_000L, cost)
+            return retry.deadlineNs(now, due * 1_000_000L, interval) / 1_000_000L
+        }
+        val pair = PadWork.BURST
+        for (edge in listOf(16L, 31L, 32L, 63L, 64L)) {
+            val retry = InputQueueRetry()
+            retry.intervalNs(0L, PadWork.BUTTON, 4_000_000L)
+            val half = if (edge < 32) 1L else 2L
+            val due = edge + half * 2
+            val early = next(retry, edge, edge, pair)
+            if (edge < 64) {
+                assertEquals(edge + half, early)
+                assertEquals(due, next(retry, early, early, pair))
+            } else assertEquals(due, early)
+        }
+        val retry = InputQueueRetry()
+        retry.intervalNs(0L, pair, 4_000_000L)
+        assertEquals(33L, next(retry, 31, 31, pair, 100_000L))
+        assertEquals(37L, next(retry, 33, 33, pair))
+    }
+
     @Test fun digitalPairsAreDetectedWithoutConsumingAMovementOrARelease() {
         val pad = GamepadInputBuffer(modern = true)
         assertEquals(PadWork.NONE, pad.pendingWork())

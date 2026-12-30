@@ -216,7 +216,9 @@ class CatalogCache(
         }
 
         fun merge(game: GameTitle): GameTitle {
-            val art = byProduct[game.productId] ?: byTitle[game.titleId] ?: return game
+            // A live SKU change can keep its cloud title ID. Never substitute the previous edition.
+            val art = if (game.productId == null) byTitle[game.titleId] ?: return game
+                else byProduct[game.productId] ?: return game
             // Only public presentation fields are cached. Launchability comes from the live title.
             return game.copy(
                 productId = art.productId ?: game.productId,

@@ -38,15 +38,14 @@ public final class DirectVideoTarget {
     long period = refreshPeriodNs;
     if (period == 0) return;
     long now = System.nanoTime();
-    if (action) {
-      if (DirectDisplayClock.recentButton(now, lastButtonNs)) lastRapidInputNs = now;
-      lastButtonNs = now;
-    } else {
-      // Repeated axis updates are a sustained interaction, not button edges.
-      // The display clock must still be able to distinguish the two.
-      long previous = lastInputNs;
-      if (previous > 0 && now >= previous && now - previous <= 2 * period) lastRapidInputNs = now;
+    // A stick and button within two refreshes are a combination in either
+    // order. Keep the button timestamp exclusive to actual button edges.
+    long previous = lastInputNs;
+    if ((previous > 0 && now >= previous && now - previous <= 2 * period) ||
+        (action && DirectDisplayClock.recentButton(now, lastButtonNs))) {
+      lastRapidInputNs = now;
     }
+    if (action) lastButtonNs = now;
     lastInputNs = now;
   }
 

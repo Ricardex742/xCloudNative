@@ -322,7 +322,6 @@ open class MainActivity : Activity() {
     private var sessionCompatibility: (() -> Unit)? = null
     private var nativeTouchDialog: Dialog? = null
     private var dashboard: GameDashboardView? = null
-    private val dashboardCatalog = com.xcloud.tclnative.catalog.DashboardCatalogWork(mainScope)
     private var galleryLaunchJob: Job? = null
     private var recentHistoryJob: Job? = null
     private var ownershipJob: Job? = null
@@ -346,6 +345,7 @@ open class MainActivity : Activity() {
     private val catalogCache by lazy { CatalogCache(File(cacheDir,"catalog-art-v2.json")) }
     private var currentGames = emptyList<GameTitle>()
     private val catalogWork = com.xcloud.tclnative.catalog.CatalogWorkGate(foreground = false)
+    private val dashboardCatalog = com.xcloud.tclnative.catalog.DashboardCatalogWork(mainScope, gate = catalogWork)
     private val streamHistory = com.xcloud.tclnative.webrtc.StreamDiagnosticHistory()
     private var reportTracker: SessionReportTracker?=null
     private val reportStore by lazy { SessionReportStore(applicationContext) }
@@ -1165,10 +1165,12 @@ open class MainActivity : Activity() {
                 return@dashboard
             }
             if (!current()) return@dashboard
-            val allGames = validatedGames ?: withContext(Dispatchers.IO) { catalogCache.restore(source) }
+            // Account preferences and the public artwork cache are independent disk reads.
+            val artwork = if (validatedGames == null) async(Dispatchers.IO) { catalogCache.restore(source) } else null
             val library = validatedGames?.let { gameLibrary } ?: withContext(Dispatchers.IO) {
                 GameLibrary(this@MainActivity, session.libraryAccountId, session.userHash)
             }
+            val allGames = artwork?.await() ?: source
             if (!current()) return@dashboard
             dashboard?.close()
             loginView?.close(); loginView = null
@@ -1238,10 +1240,8 @@ open class MainActivity : Activity() {
                 val baseIds = titles.mapTo(hashSetOf()) { it.titleId }
                 owner.enrich(catalog, titles, knownGames = { currentGames },
                     onMetadata = metadata@ { hydrated ->
-                        val known = currentGames.associateBy { it.titleId }
-                        val updated = hydrated.map { fresh -> known[fresh.titleId]?.let(fresh::withMetadataFallback) ?: fresh } +
-                            currentGames.filter { it.titleId !in baseIds }
-                        if (updated == currentGames) return@metadata
+                        val updated = CatalogHome.applyMetadata(hydrated, currentGames, baseIds)
+                        if (updated === currentGames) return@metadata
                         currentGames = updated
                         if (controlPanel.visibility == View.VISIBLE) view.updateMetadata(currentGames)
                         refreshLoadingArt()
@@ -1279,6 +1279,7 @@ open class MainActivity : Activity() {
                                 library.bindXboxAccount(profile.xuid)
                                 SessionOptionsStore(this@MainActivity, "xuid:${profile.xuid}", session.userHash)
                             }
+                            catalogWork.await()
                             if (!current() || dashboard !== view) return@onSuccess
                             view.refresh(); syncHomeShortcuts(); syncRecentHome()
                         }
@@ -1385,12 +1386,17 @@ open class MainActivity : Activity() {
             try {
                 catalogWork.await()
                 val ids=signaling.fetchRecentGames(currentGames)
+                catalogWork.await()
                 if(dashboard===view) {
                     withContext(Dispatchers.IO) { library.saveCloudRecent(ids) }
+                    catalogWork.await()
                     if(dashboard===view) view.setRecentHistory(ids)
                 }
             } catch(cancelled: CancellationException) { throw cancelled }
-            catch(_: Exception) { if(dashboard===view) view.setRecentHistory(null) }
+            catch(_: Exception) {
+                catalogWork.await()
+                if(dashboard===view) view.setRecentHistory(null)
+            }
         }
     }
 

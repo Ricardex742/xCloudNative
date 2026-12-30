@@ -50,13 +50,14 @@ class CatalogService(
             val updates = enriched.associateBy { it.titleId }
             // Keep metadata from other successful requests when a result only fills some fields.
             val updated = current.map { old -> updates[old.titleId]?.withMetadataFallback(old) ?: old }
-            if (!finished && updated == current) return@withLock
-            current = updated
+            val changed = updated != current
+            if (!finished && !changed) return@withLock
+            if (changed) current = updated
             if (finished) {
                 completed++
                 failed = failed || enriched.any { it.posterUrl == null && it.tileUrl == null }
             }
-            onBatch(current)
+            if (changed) onBatch(current)
             onProgress(Progress(current.count { it.posterUrl != null || it.tileUrl != null }, games.size,
                 finished && completed == chunks.size, failed))
         }

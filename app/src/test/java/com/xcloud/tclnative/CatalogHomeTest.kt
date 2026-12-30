@@ -14,6 +14,25 @@ class CatalogHomeTest {
     private val b = GameTitle("b", "B")
     private val c = GameTitle("c", "C")
 
+    @Test fun incrementalArtReusesUnchangedRowsAndKeepsLiveAccessFlags() {
+        val ids = setOf("a", "b")
+        val old = listOf(a.copy(posterUrl = "art"), b.copy(freeToPlay = true))
+        assertSame(old, CatalogHome.applyMetadata(listOf(a, old[1].copy()), old, ids))
+        val changed = CatalogHome.applyMetadata(listOf(a, b.copy(heroUrl = "hero")), old, ids)
+        assertSame(old[0], changed[0])
+        assertEquals(b.copy(heroUrl = "hero"), changed[1])
+        assertTrue(old[1].freeToPlay)
+        assertSame(changed, CatalogHome.applyMetadata(changed, changed, ids))
+    }
+
+    @Test fun incrementalArtPreservesSeparatelyResolvedTitlesAndReordersById() {
+        val old = listOf(b.copy(posterUrl = "b"), c, a.copy(posterUrl = "a"))
+        val incoming = listOf(a.copy(heroUrl = "hero"), b)
+        val updated = CatalogHome.applyMetadata(incoming, old, setOf("a", "b"))
+        assertEquals(listOf(old[2].copy(heroUrl = "hero"), old[0], c), updated)
+        assertSame(updated, CatalogHome.applyMetadata(incoming, updated, setOf("a", "b")))
+    }
+
     @Test fun independentRequestsOverlapButBothMustFinishBeforeLaunch() = runTest {
         val games = CatalogHome.start({ delay(320) }, { delay(220); listOf(a) })
         assertEquals(320L, currentTime)

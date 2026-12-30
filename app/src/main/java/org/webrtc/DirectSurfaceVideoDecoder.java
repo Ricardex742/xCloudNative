@@ -42,6 +42,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private static final int ACTION_SKIPS = 15;
   private static final int RAPID_SKIPS = 2 * PACKED_SKIPS;
   private int burstLimit(DirectFrameQueue.Frame first) {
+    shortestReleaseNs = Long.MAX_VALUE;
+    longestReleaseNs = 0;
     if (first.ageNs >= 160_000_000L) return STALL_SKIPS;
     long period = target.refreshPeriodNs;
     if (period <= 0 || !first.hasLater) return MAX_SKIPS;
@@ -91,7 +93,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Keep enough headroom for BOTH the obsolete slot and its replacement.
     // Use the slower of the last step and the running average so a single
     // slow callback cannot hide behind a batch of cheap earlier releases.
-    if (skipped >= PACKED_SKIPS || elapsed >= period / 3 || now < slowReleaseUntilNs) return false;
+    if (skipped >= PACKED_SKIPS || elapsed >= period / 2 || now < slowReleaseUntilNs) return false;
+    // When nearing the half-cycle boundary, only a long run of
+    // consistently cheap discards can justify completing another pair.
+    if (elapsed >= period / 3 && (elapsed > skipped * period / 16 || longestReleaseNs > period / 16 ||
+        longestReleaseNs - shortestReleaseNs >= period / 32)) return false;
     long step = Math.max(now - (current.queuedNs + current.ageNs), elapsed / skipped);
     return elapsed + 2 * step < period / 2 &&
         DirectDisplayClock.recentButton(System.nanoTime(), target.lastRapidInputNs);
@@ -114,7 +120,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private long lastCodecPtsUs;
   // Output thread only. Both clocks must agree before rejecting stale video.
   private long submittedPtsUs, submittedCaptureNs;
-  private long slowReleaseUntilNs;
+  private long slowReleaseUntilNs, longestReleaseNs, shortestReleaseNs;
   private int initialWidth, initialHeight;
   private SurfaceFrame dimensions;
 
@@ -386,6 +392,8 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (skip) {
       // A single expensive discard invalidates optimistic estimates for
       // the rest of this burst and the next few refreshes.
+      shortestReleaseNs = Math.min(shortestReleaseNs, after - before);
+      longestReleaseNs = Math.max(longestReleaseNs, after - before);
       if (period > 0 && after - before >= period / 12) slowReleaseUntilNs = after + 6 * period;
       queue.superseded(packed);
     }

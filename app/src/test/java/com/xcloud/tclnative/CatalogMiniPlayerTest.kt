@@ -44,6 +44,11 @@ class CatalogMiniPlayerTest {
         assertEquals(16 * video.height, 9 * video.width)
         assertTrue(video.left > 960 && video.bottom < 540)
         assertEquals(video.left, hit.left)
+        val previousVideo = video.layoutParams
+        val previousHit = hit.layoutParams
+        repeat(40) { pip.position(1920, 1080) }
+        assertSame(previousVideo, video.layoutParams)
+        assertSame(previousHit, hit.layoutParams)
         layout(1280,720)
         assertTrue(video.right <= 1280 && video.bottom <= 720)
         fun touch(action: Int, x: Float, y: Float) {

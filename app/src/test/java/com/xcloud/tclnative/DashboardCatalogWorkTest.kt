@@ -13,6 +13,37 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardCatalogWorkTest {
+    @Test fun lateUpdatesWaitForBothTheCatalogAndForegroundWithoutCrossingAccounts() = runTest {
+        val gate = com.xcloud.tclnative.catalog.CatalogWorkGate()
+        val work = DashboardCatalogWork(this, StandardTestDispatcher(testScheduler), gate)
+        val reply = CompletableDeferred<Unit>()
+        val visible = mutableListOf<Int>()
+        work.start { owner ->
+            reply.await()
+            repeat(24) { index -> owner.publish { visible.add(index) } }
+        }
+        runCurrent()
+        gate.pause()
+        reply.complete(Unit)
+        runCurrent()
+        assertTrue(visible.isEmpty())
+        gate.setForeground(false)
+        gate.resume()
+        runCurrent()
+        assertTrue(visible.isEmpty())
+        gate.setForeground(true)
+        runCurrent()
+        assertEquals((0 until 24).toList(), visible)
+        gate.pause()
+        work.start { owner -> owner.publish { visible.add(24) } }
+        runCurrent()
+        work.start { owner -> owner.publish { visible.add(25) } }
+        runCurrent()
+        gate.resume()
+        runCurrent()
+        assertEquals((0 until 24).toList() + 25, visible)
+    }
+
     @Test fun retiredDashboardCannotPublishALateResultAcrossReloadOrSignOut() = runTest {
         val work = DashboardCatalogWork(this, StandardTestDispatcher(testScheduler))
         val firstReply = CompletableDeferred<Unit>()

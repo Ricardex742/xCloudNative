@@ -188,7 +188,8 @@ class DirectSurfaceVideoDecoderTest {
                       order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
                       expectedPacked: Int? = null, idleTv: Boolean = false,
                       action: Boolean = false, releaseCostMs: Long = 0L, repeatedInput: Boolean = false,
-                      stallAt: Int? = null,
+                      stallAt: Int? = null, leadingAction: Boolean = action,
+                      releaseCostAt: ((Int) -> Long)? = null,
                       capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
@@ -212,11 +213,12 @@ class DirectSurfaceVideoDecoderTest {
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
             if (interactive || idleTv) target.setTvRefreshRate(60f)
-            if (repeatedInput) target.noteInput(action)
+            if (repeatedInput) target.noteInput(leadingAction)
             if (interactive) target.noteInput(action)
-            if (releaseCostMs > 0) driver.onRelease = { index ->
+            if (releaseCostMs > 0 || releaseCostAt != null) driver.onRelease = { index ->
                 if (stallAt == null || stallAt == index) {
-                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(releaseCostMs))
+                    val cost = releaseCostAt?.invoke(index) ?: releaseCostMs
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(cost))
                 }
             }
             agesMs.forEachIndexed { i, age -> queue.queue(i+1L, capture(i+1), now-age*1_000_000L) }
@@ -421,6 +423,41 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(1,2),pair(14))
             assertEquals(listOf(1,2),pair(13,cadence=2*p))
             assertEquals(listOf(1,2),pair(13,cadence=p-1_000_000))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun stickAndButtonCombinationsRecognizeBothOrdersAndAllowMinorCaptureJitter() {
+        for (async in listOf(false, true)) for (action in listOf(false, true)) {
+            fun pair(gap: Int, cadence: Long = 16_000_000L, count: Int = 2, combo: Boolean = true) =
+                burst(async, listOf(16, 16 - gap), count, interactive = true, action = action,
+                    repeatedInput = combo, leadingAction = !action) { it * cadence }
+
+            assertEquals(listOf(2), pair(13, 16_666_667L))
+            assertEquals(listOf(2), pair(13))
+            assertEquals(listOf(2), pair(12, 15_000_000L))
+            assertEquals(listOf(1), pair(13, count = 1))
+            assertEquals(listOf(1, 2), pair(13, combo = false))
+            assertEquals(listOf(1, 2), pair(13, 15_000_000L))
+            assertEquals(listOf(1, 2), pair(13, 33_333_333L))
+            assertEquals(listOf(1, 2), pair(14, 18_000_000L))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun completingTheEighthPictureWithinHalfARefreshRequiresSteadyDriverCosts() {
+        val packed = List(10) { 16 - it }
+        for (async in listOf(false, true)) for (action in listOf(false, true)) {
+            fun run(ready: Int, cost: (Int) -> Long) =
+                burst(async, packed, ready, interactive = true, action = action, repeatedInput = true,
+                    releaseCostAt = cost) { it * 16_666_667L }
+
+            assertEquals(listOf(8), run(8) { 1L })
+            assertEquals(listOf(8, 9), run(9) { 1L })
+            assertEquals(listOf(7), run(7) { 1L })
+            assertEquals(listOf(4, 8), run(8) { 2L })
+            // Cheap initial slots must not conceal a driver slowing down.
+            assertEquals(listOf(9, 10), run(10) { if (it <= 2) 0L else 1L })
         }
     }
 

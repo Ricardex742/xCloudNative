@@ -13,7 +13,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Owns background catalog work and its publication rights for one dashboard at a time. */
-internal class DashboardCatalogWork(private val scope: CoroutineScope, private val ui: CoroutineDispatcher = Dispatchers.Main) {
+internal class DashboardCatalogWork(
+    private val scope: CoroutineScope,
+    private val ui: CoroutineDispatcher = Dispatchers.Main,
+    private val gate: CatalogWorkGate? = null
+) {
     private var job: Job? = null
     private var current: Load? = null
 
@@ -33,7 +37,10 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
     inner class Load {
         fun isCurrent(): Boolean = current === this
 
-        private suspend fun publish(block: () -> Unit) = withContext(ui) {
+        suspend fun publish(block: () -> Unit) = withContext(ui) {
+            // A response already in flight may finish after the player takes over.
+            // Suspend its producer until the dashboard is visible, including mini-player mode.
+            gate?.await()
             if (isCurrent()) block()
         }
 
@@ -49,9 +56,13 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
             offering: CloudOffering = CloudOffering.XGPUWEB
         ) = coroutineScope {
             val native = async {
-                catalog.hydrate(games, onProgress = { progress -> publish { onProgress(progress) } }) {
-                    hydrated -> publish { onMetadata(hydrated) }
-                }
+                var lastProgress: CatalogService.Progress? = null
+                catalog.hydrate(games, onProgress = { progress ->
+                    if (lastProgress != progress) publish { onProgress(progress) }
+                    lastProgress = progress
+                }) { hydrated -> publish { onMetadata(hydrated) } }
+                val known = knownGames()
+                withContext(Dispatchers.Default) { KnownProducts(known) }
             }
             OfficialGalleryKind.entries.forEach { kind ->
                 launch {
@@ -60,12 +71,9 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
                     catch (_: Exception) { null }
                     publish { onGallery(kind, gallery) }
                     if (gallery == null) return@launch
-                    native.await()
-                    val known = knownGames()
-                    catalog.hydrateOfficialGallery(gallery,
-                        productKeys(known.filter { it.name != it.titleId && (it.posterUrl != null || it.tileUrl != null) }),
-                        productKeys(known.filter { it.englishName != null }),
-                        productKeys(known.filter { it.genres.isNotEmpty() }), offering = offering) { hydrated ->
+                    val known = native.await()
+                    catalog.hydrateOfficialGallery(gallery, known.artwork, known.english, known.genres,
+                        offering = offering) { hydrated ->
                         publish { onGalleryUpdate(hydrated) }
                     }
                 }
@@ -77,6 +85,18 @@ internal class DashboardCatalogWork(private val scope: CoroutineScope, private v
         }
     }
 
-    private fun productKeys(games: List<GameTitle>) =
-        games.mapNotNullTo(hashSetOf()) { it.productId?.let(GamePassCatalog::productKey) }
+    // One read-only snapshot shared by all three gallery fetches.
+    private class KnownProducts(games: List<GameTitle>) {
+        val artwork = hashSetOf<String>()
+        val english = hashSetOf<String>()
+        val genres = hashSetOf<String>()
+        init {
+            for (game in games) {
+                val key = game.productId?.let(GamePassCatalog::productKey) ?: continue
+                if (game.name != game.titleId && (game.posterUrl != null || game.tileUrl != null)) artwork.add(key)
+                if (game.englishName != null) english.add(key)
+                if (game.genres.isNotEmpty()) genres.add(key)
+            }
+        }
+    }
 }

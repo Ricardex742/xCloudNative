@@ -405,6 +405,42 @@ class ModernInputTest {
         assertTrue(pump.priorityDiagnostics().contains("combined_actions=1"))
     }
 
+    @Test fun pairedV2EdgesReuseOnlyOneSlotAfterAnEmptyRead() {
+        for (version in listOf(9, 10)) for (preloaded in listOf(false, true)) {
+            val writer = ModernInput(version, version)
+            val size = writer.size.toLong()
+            val amount = AtomicLong(if (preloaded) size else 0)
+            val checks = AtomicLong()
+            val full = java.util.concurrent.CountDownLatch(1)
+            val packets = LinkedBlockingQueue<Pair<Long, Int>>()
+            val pump = RealtimeInputPump({
+                checks.incrementAndGet()
+                amount.get().also { if (it >= 2 * size) full.countDown() }
+            }, { data ->
+                val bytes = amount.addAndGet(data.remaining().toLong())
+                packets.add(bytes to data.get(32).toInt())
+                true
+            }, { fail("send") }, clockNs = { 1_000_000L }, modern = writer)
+            try {
+                pump.update(GamepadState(buttons = 16))
+                pump.update(neutral)
+                pump.update(GamepadState(buttons = 16))
+                pump.start()
+                assertTrue(full.await(2, TimeUnit.SECONDS))
+                assertEquals((if (preloaded) 2 * size else size) to 1, packets.remove())
+                if (!preloaded) assertEquals(2 * size to 2, packets.remove())
+                assertTrue(packets.isEmpty())
+                assertEquals(2L, checks.get())
+                amount.set(0)
+                pump.onBufferedAmountChange()
+                if (preloaded) assertEquals(size to 2, packets.poll(2, TimeUnit.SECONDS))
+                assertEquals((if (preloaded) 2 * size else size) to 3, packets.poll(2, TimeUnit.SECONDS))
+                assertTrue("slot_reuses=1" in pump.priorityDiagnostics())
+            } finally { pump.close() }
+            assertEquals(3L, pump.metrics.acceptedEdges)
+        }
+    }
+
     @Test fun pumpResumesAfterCongestionAndCentersHeldInputOnMenu() {
         val writer = ModernInput(10,10)
         val queued = AtomicLong(122)
