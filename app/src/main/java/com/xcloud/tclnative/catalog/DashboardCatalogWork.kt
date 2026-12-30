@@ -37,10 +37,10 @@ internal class DashboardCatalogWork(
     inner class Load {
         fun isCurrent(): Boolean = current === this
 
-        suspend fun publish(block: () -> Unit) = withContext(ui) {
+        suspend fun publish(metadata: Boolean = false, block: () -> Unit) = withContext(ui) {
             // A response already in flight may finish after the player takes over.
-            // Suspend its producer until the dashboard is visible, including mini-player mode.
-            gate?.await()
+            // Only metadata can also serve the foreground loading screen.
+            if (metadata) gate?.awaitMetadata() else gate?.await()
             if (isCurrent()) block()
         }
 
@@ -58,9 +58,9 @@ internal class DashboardCatalogWork(
             val native = async {
                 var lastProgress: CatalogService.Progress? = null
                 catalog.hydrate(games, onProgress = { progress ->
-                    if (lastProgress != progress) publish { onProgress(progress) }
+                    if (lastProgress != progress) publish(metadata = true) { onProgress(progress) }
                     lastProgress = progress
-                }) { hydrated -> publish { onMetadata(hydrated) } }
+                }) { hydrated -> publish(metadata = true) { onMetadata(hydrated) } }
                 val known = knownGames()
                 withContext(Dispatchers.Default) { KnownProducts(known) }
             }

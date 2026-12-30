@@ -4288,6 +4288,7 @@ open class MainActivity : Activity() {
     private fun beginLoading(game: GameTitle, remote: Boolean = false) {
         val latest=currentGames.firstOrNull { it.titleId==game.titleId }?.withMetadataFallback(game) ?: game
         pendingLoadingGame = latest
+        catalogWork.setLoadingArt(!remote)
         queuePanel.begin(latest, remotePlay = remote)
         loadingArtJob?.cancel()
         if(!remote && latest.posterUrl==null && latest.tileUrl==null) loadingArtJob=mainScope.launch {
@@ -4317,6 +4318,7 @@ open class MainActivity : Activity() {
     }
     private fun finishLoading(forPlayback: Boolean = false) {
         pendingLoadingGame = null
+        catalogWork.setLoadingArt(false)
         loadingArtJob?.cancel(); loadingArtJob=null
         queueTicker?.cancel(); queueTicker = null
         queuePanel.dismiss(forPlayback)
