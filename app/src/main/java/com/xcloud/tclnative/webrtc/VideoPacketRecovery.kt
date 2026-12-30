@@ -231,10 +231,24 @@ internal class VideoPacketRecovery {
             else -> maxOf(progress + REFERENCE_GAP_MS, sampledAt + RECHECK_MS)
         }
         val due = maxOf(progress + budgetMs, sampledAt + SAMPLE_MS, confirm, graceUntil, retryAt)
-        // A run of complete frames can confirm a broken reference early.
-        if (sampledAt > progress && !damage && !waiting && attempts == 0 && normal < MAX_PROBES - 1) {
+        // On a blocked channel the next timed retry may be much later than
+        // the evidence lifetime. Refresh the evidence, never the retry budget.
+        if (waiting && attempts in 1..2 && nextControlCheckMs == Long.MAX_VALUE &&
+            normal < MAX_PROBES && extraAt < confirmedAt) {
+            val refresh = maxOf(confirmedAt + MIN_GAP_MS + 1, sampledAt + SAMPLE_MS, graceUntil)
+            if (maxOf(now, refresh) <= minOf(due, reportDue - REPORT_GUARD_MS) - REPORT_GUARD_MS) {
+                extraDue = true
+                return refresh
+            }
+        }
+        // A regular loss report can arrive near the end of the native repair
+        // budget. Avoid waiting another entire RTT when traffic already proves a
+        // stall. Reserve dispatch time before the ordinary confirmation.
+        // Without loss, require a run of complete frames as before.
+        if (sampledAt > progress && !waiting && attempts == 0 && normal < MAX_PROBES - 1) {
             val check = maxOf(progress + maxOf(budgetMs, MIN_GAP_MS), sampledAt + SAMPLE_MS, graceUntil)
-            if (check > extraAt && maxOf(now, check) <= minOf(due, reportDue) - SAMPLE_MS) {
+            val margin = if (damage) REPORT_GUARD_MS else SAMPLE_MS
+            if (check > extraAt && maxOf(now, check) <= minOf(due, reportDue) - margin) {
                 extraDue = true
                 return check
             }
@@ -356,7 +370,10 @@ internal class VideoPacketRecovery {
                 now < graceUntil || now - started > MIN_GAP_MS || delta("framesDecoded") != 0L ||
                 (delta("packetsReceived") ?: 0) < 2 || (delta("bytesReceived") ?: 0) <= 0 ||
                 (delta("pliCount") ?: 0) > 0 || (delta("firCount") ?: 0) > 0) return
-            val lossEvidence = (delta("nackCount") ?: 0) > 0 || (delta("packetsLost") ?: 0) > 0
+            // Damage seen before silence cannot by itself prove a broken
+            // reference after a blackout. Require fresh damage or four frames.
+            val lossEvidence = (damage && !quiet) || (delta("nackCount") ?: 0) > 0 ||
+                (delta("packetsLost") ?: 0) > 0
             if (!lossEvidence && (delta("framesReceived") ?: 0) < 4) return
             confirmedAt = started
             waiting = true
@@ -373,6 +390,7 @@ internal class VideoPacketRecovery {
             if (lastFrame > 0 && started - lastFrame in 0..REPORT_GUARD_MS) lastReportFrame = lastFrame
         }
         val pending = waiting
+        val refreshed = pending && attempts > 0 && confirmedAt == extraAt
         waiting = false
         previous = sample
         if (metrics != null) tune(now, metrics, lastFrame)
@@ -395,7 +413,10 @@ internal class VideoPacketRecovery {
         val complete = delta("framesReceived", proof) ?: 0
         // Without explicit loss, require a train of complete frames before
         // shortening the fallback. One late frame alone still gets 650 ms.
-        val stalled = (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= REFERENCE_TIMEOUT_MS && complete >= 1)
+        val previewStall = usingPreview && complete >= 4 && (delta("bytesReceived", proof) ?: 0) > 0 &&
+            started - proofAt >= SAMPLE_MS && started - lastFrame >= maxOf(MIN_GAP_MS, budgetMs) &&
+            now - started <= MIN_GAP_MS
+        val stalled = previewStall || (gap >= REFERENCE_GAP_MS && complete >= 3) || (gap >= REFERENCE_TIMEOUT_MS && complete >= 1)
         // Two samples after the last access unit prove packets are still flowing.
         // Never request on a quiet network, partial statistics or a local display stall.
         if (now - lastFrame < maxOf(budgetMs, MIN_GAP_MS) ||
@@ -416,6 +437,9 @@ internal class VideoPacketRecovery {
         if (started < retryAt || attempts >= 3) {
             waiting = pending && attempts <= 3
             if (waiting && metrics != null) {
+                // An extra observation operated inside an expired poll window.
+                // The next regular sample starts its own checks at delivery.
+                if (refreshed) checkAt = now
                 // A full report can preempt the conservative check.
                 if (checkpoint <= now) advanceMs = now - refusedAt
                 checkpoint = now

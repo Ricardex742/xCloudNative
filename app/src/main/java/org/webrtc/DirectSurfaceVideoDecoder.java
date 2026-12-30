@@ -36,9 +36,11 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
   private static final int STALL_SKIPS = 11;
   private static final int PAN_SKIPS = 8;
   private static final int PACKED_SKIPS = 10;
-  // Only after an action, allow up to a quarter second of compressed
-  // source frames when the driver has already returned them in one turn.
+  // A button edge or confirmed backlog merits up to a quarter second
+  // of already decoded video. Only a sustained interaction with very
+  // tightly spaced arrivals can extend this under a stricter time budget.
   private static final int ACTION_SKIPS = 15;
+  private static final int RAPID_SKIPS = 2 * PACKED_SKIPS;
   private int burstLimit(DirectFrameQueue.Frame first) {
     if (first.ageNs >= 160_000_000L) return STALL_SKIPS;
     long period = target.refreshPeriodNs;
@@ -48,8 +50,14 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     boolean action = DirectDisplayClock.recentButton(now, target.lastButtonNs);
     // A continuous pan can outlast the button window. Permit a short
     // catch-up after preemption even when only the sticks are still moving.
-    if (first.packed(period, first.nextCaptureNs, first.nextQueuedNs, action))
-      return action ? ACTION_SKIPS : PACKED_SKIPS;
+    boolean rapid = DirectDisplayClock.recentButton(now, target.lastRapidInputNs);
+    if (first.packed(period, first.nextCaptureNs, first.nextQueuedNs, action || rapid) ||
+        (rapid && first.contracted(period, first.nextCaptureNs, first.nextQueuedNs))) {
+      if (rapid) return RAPID_SKIPS;
+      // A compressed run may transition back to regular arrivals before its
+      // decoded backlog clears. Retain the stricter time budget for that tail.
+      return action || first.ageNs >= 2 * period ? ACTION_SKIPS : PACKED_SKIPS;
+    }
     if (first.ageNs >= period + 4_000_000L &&
         first.delayedRun(period, first.nextCaptureNs, first.nextQueuedNs))
       return action ? ACTION_SKIPS : PAN_SKIPS;
@@ -70,8 +78,13 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     long period = target.refreshPeriodNs;
     if (period <= 0) return false;
     long elapsed = SystemClock.elapsedRealtimeNanos() - started;
+    if (skipped >= ACTION_SKIPS) {
+      // Recheck the actual output as well as the predicted next PTS.
+      return elapsed < period / 16 && queued - current.queuedNs < period / 2 &&
+          current.packed(period, capture, queued, false);
+    }
     if (elapsed >= (skipped >= PACKED_SKIPS ? period / 8 : period / 4)) return false;
-    return current.packed(period, capture, queued, limit == ACTION_SKIPS) ||
+    return compressed(current, period, capture, queued, limit) ||
         (limit != PACKED_SKIPS && elapsed < period / 8 && current.delayedRun(period, capture, queued));
   }
 
@@ -267,16 +280,21 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
         DirectDisplayClock.recentInput(System.nanoTime(), target.lastInputNs);
   }
 
+  private boolean compressed(DirectFrameQueue.Frame current, long period, long capture,
+      long queued, int limit) {
+    return current.packed(period, capture, queued, limit >= ACTION_SKIPS) ||
+        (current.contracted(period, capture, queued) &&
+            DirectDisplayClock.recentButton(System.nanoTime(), target.lastRapidInputNs));
+  }
+
   private boolean eligible(DirectFrameQueue.Frame current, long capture, long queued, int limit, int skipped) {
     long period = target.refreshPeriodNs;
-    // Only lower the age threshold for the tail of a confirmed backlog.
+    // Only lower the age threshold for a confirmed backlog or rapid input.
     // A normally spaced pair alone is never evidence of a burst.
     return current.ageNs >= period + 4_000_000L ||
-        current.packed(period, capture, queued, limit == ACTION_SKIPS) ||
-        (skipped > 0 && (limit == PAN_SKIPS || limit == ACTION_SKIPS) &&
-            current.delayedRun(period, capture, queued)) ||
-        (skipped == 0 && current.contracted(period, capture, queued) &&
-            DirectDisplayClock.recentButton(System.nanoTime(), target.lastComboNs));
+        compressed(current, period, capture, queued, limit) ||
+        (skipped > 0 && (limit == PAN_SKIPS || limit >= ACTION_SKIPS) &&
+            current.delayedRun(period, capture, queued));
   }
 
   private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate,

@@ -29,17 +29,23 @@ public final class DirectVideoTarget {
   final Measurements measurements;
   final boolean requestAsync;
   volatile long refreshPeriodNs;
-  volatile long lastInputNs, lastButtonNs, lastComboNs;
+  volatile long lastInputNs, lastButtonNs, lastRapidInputNs;
 
   /** One-way hint only. Input never acquires the display clock or waits for video. */
   public void noteInput() { noteInput(false); }
 
   public void noteInput(boolean action) {
-    if (refreshPeriodNs == 0) return;
+    long period = refreshPeriodNs;
+    if (period == 0) return;
     long now = System.nanoTime();
     if (action) {
-      if (DirectDisplayClock.recentButton(now, lastButtonNs)) lastComboNs = now;
+      if (DirectDisplayClock.recentButton(now, lastButtonNs)) lastRapidInputNs = now;
       lastButtonNs = now;
+    } else {
+      // Repeated axis updates are a sustained interaction, not button edges.
+      // The display clock must still be able to distinguish the two.
+      long previous = lastInputNs;
+      if (previous > 0 && now >= previous && now - previous <= 2 * period) lastRapidInputNs = now;
     }
     lastInputNs = now;
   }

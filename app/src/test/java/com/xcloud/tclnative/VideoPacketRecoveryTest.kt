@@ -69,6 +69,83 @@ class VideoPacketRecoveryTest {
         }
     }
 
+    @Test fun fourFramesDuringThePreviewCanProveAReferenceStallAtTheNativeBudget() {
+        val frame = start + 10
+        for (case in 0..6) {
+            // Budget 380 ms. Recovery sees only complete frames, no explicit loss.
+            val p = policy(playing.copy(rttMs = 120.0))
+            val first = p.nextProbeMs(frame, frame)
+            p.beginProbe()
+            p.observe(first, first, frame, video(first, 140), null) { error("preview") }
+            val due = p.nextProbeMs(first, frame)
+            assertEquals(frame + 380, due)
+            p.beginProbe()
+            val sample = video(due, if (case == 2) 141 else 190, received = if (case == 1) 13 else 14,
+                decoded = if (case == 3) 12 else 11, pli = if (case == 4) 1 else 0,
+                ssrc = if (case == 5) 2 else 1)
+            val progress = if (case == 6) due - 3 else frame
+            p.observe(due, due, progress, sample, null) { error("queue check first") }
+            assertEquals(case == 0, p.waitingForControl)
+            var sent = 0
+            p.controlReady(due, progress, due, true) { sent++; true }
+            assertEquals(if (case == 0) 1 else 0, sent)
+        }
+    }
+
+    @Test fun blockedControlRechecksTrafficOnlyAfterEvidenceExpiresAndPreservesTheFallback() {
+        val last = start + 10
+        for (case in 0..6) {
+            val p = policy(playing.copy(rttMs = 120.0))
+            val a = last + 240
+            val b = last + 380
+            p.observe(a, a, last, video(a, 140, nack = 3), null) { error("early") }
+            p.observe(b, b, last, video(b, 170, nack = 3), null) { false }
+            val deadline = b + 470
+            assertEquals(deadline, p.nextProbeMs(b, last))
+            var now = b
+            while (p.nextControlCheckMs != Long.MAX_VALUE) {
+                val check = p.nextControlCheckMs
+                assertTrue(check in (now + 1)..(b + 320))
+                now = check
+                p.controlReady(check, last, check, false) { error("busy") }
+            }
+            val refresh = p.nextProbeMs(now, last)
+            assertTrue(refresh in (b + 321)..(deadline - 80))
+            p.beginProbe()
+            val sample = video(refresh, if (case == 2) 170 else 230, nack = 3,
+                decoded = if (case == 3) 12 else 11, pli = if (case == 4) 1 else 0,
+                ssrc = if (case == 5) 2 else 1)
+            val progress = if (case == 6) refresh - 1 else last
+            p.observe(refresh, refresh, progress, sample, null) { error("queue check first") }
+            var sent = 0
+            p.controlReady(refresh, progress, refresh, case != 1) { sent++; true }
+            assertEquals(if (case == 0) 1 else 0, sent)
+            if (case == 1) {
+                assertEquals(deadline, p.nextProbeMs(refresh, last))
+                assertEquals(refresh + 16, p.nextControlCheckMs)
+            }
+        }
+    }
+
+    @Test fun regularLossReportNearBudgetDoesNotCostAnExtraRoundTrip() {
+        val path = playing.copy(rttMs = 220.0, fps = 0.0)
+        val last = start + 500
+        val report = start + 1000
+        for (case in 0..3) {
+            val p = policy(playing.copy(rttMs = 220.0))
+            p.observe(report, report, last, video(report, 160, nack = 4), path) { error("early") }
+            val check = p.nextProbeMs(report, last)
+            assertEquals(last + 580, check)
+            p.beginProbe()
+            p.observe(check, check, last, video(check, if (case == 1) 160 else 200, nack = 4,
+                decoded = if (case == 2) 12 else 11, pli = if (case == 3) 1 else 0), null) {
+                error("queue check first")
+            }
+            assertEquals(case == 0, p.waitingForControl)
+            if (case != 0) assertEquals(report + 220, p.nextProbeMs(check, last))
+        }
+    }
+
     @Test fun lossInRegularSampleDuringRttGraceIsRememberedOnlyWhileFrozen() {
         val frame = start + 800
         for (resumed in listOf(false,true)) {

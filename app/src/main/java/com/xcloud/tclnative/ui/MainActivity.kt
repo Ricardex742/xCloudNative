@@ -157,7 +157,10 @@ open class MainActivity : Activity() {
             mainScope.launch { updateDataNetwork() }
         }
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            mainScope.launch { updateDataNetwork() }
+            // Use the default network callback only for the optional radio lock.
+            // Fixed-network enforcement still verifies the live route independently.
+            val wifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            mainScope.launch { updateDataNetwork(wifi) }
         }
         override fun onLost(network: Network) {
             mainScope.launch { updateDataNetwork() }
@@ -2480,18 +2483,18 @@ open class MainActivity : Activity() {
 
     private fun allowedDataNetwork() = playbackNetwork.allowed()
 
-    private fun syncStreamWifi() {
+    private fun syncStreamWifi(wifiHint: Boolean? = null) {
         val playing = activityResumed && gamePresentationActive && transmissionReady && !sessionSaved
-        val wifi = playing && runCatching {
+        val wifi = playing && (wifiHint ?: runCatching {
             val manager = connectivity ?: return@runCatching false
             val network = manager.activeNetwork ?: return@runCatching false
             manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        }.getOrDefault(false)
+        }.getOrDefault(false))
         streamWifi.update(playing, wifi)
     }
 
-    private fun updateDataNetwork() {
-        syncStreamWifi()
+    private fun updateDataNetwork(wifiHint: Boolean? = null) {
+        syncStreamWifi(wifiHint)
         val allowed = allowedDataNetwork()
         if (!allowed || (dataSettings.wifiOnly && webrtcClient?.fixedNetworkOnly == false && !holdingForFixedNetwork)) {
             fixedNetworkReturnShown = false
@@ -4954,8 +4957,11 @@ open class MainActivity : Activity() {
         }
         if (down && event.isCanceled) return true
         val eventNs = eventTimeNs(event.eventTime, true)
-        val slot = controllerSlot(event.deviceId, event.source, confirmedGamepad = down &&
-            televisionInput && AndroidGamepadPolicy.confirmsGamepad(event), register = down) ?: return true
+        // For a known player, avoid asking Android for the pad's supported
+        // keys on every A or B press. Unassigned TV remotes still need proof.
+        val slot = controllers.existingSlot(ControllerSource.Android(event.deviceId))
+            ?: controllerSlot(event.deviceId, event.source, confirmedGamepad = down &&
+                televisionInput && AndroidGamepadPolicy.confirmsGamepad(event), register = down) ?: return true
         if (down) touchView.physicalInput(GamepadState(buttons = mask))
         if (handleControllerShortcut(slot, mask, down, emitPulse = !event.isCanceled)) return true
         if (controllers.updateAndroidKey(slot, event.deviceId, event.keyCode, mask, down)) publishGamepad(slot, eventNs = eventNs)

@@ -1,8 +1,10 @@
 package com.xcloud.tclnative.webrtc
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.util.SparseArray
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -62,7 +64,23 @@ internal class AndroidTriggerInput(context: Context) {
 
     private val devices = mutableMapOf<Int, State>()
 
-    fun enabled(device: InputDevice) = prefs.getBoolean(device.descriptor, false)
+    // Joystick input and preference notifications run on the UI thread. Keep a
+    // strong reference to the listener since SharedPreferences holds it weakly.
+    private class Options(val descriptor: String?, val filter: Boolean, val digital: Boolean)
+    private val saved = SparseArray<Options>()
+    private val invalidate = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> saved.clear() }
+
+    init { prefs.registerOnSharedPreferenceChangeListener(invalidate) }
+
+    private fun options(device: InputDevice): Options {
+        val descriptor = device.descriptor
+        val cached = saved[device.id]
+        if (cached != null && cached.descriptor == descriptor) return cached
+        return Options(descriptor, prefs.getBoolean(descriptor, false),
+            prefs.getBoolean("digital:$descriptor", false)).also { saved.put(device.id, it) }
+    }
+
+    fun enabled(device: InputDevice) = options(device).filter
 
     fun setEnabled(device: InputDevice, enabled: Boolean) {
         prefs.edit().putBoolean(device.descriptor, enabled).apply()
@@ -71,7 +89,7 @@ internal class AndroidTriggerInput(context: Context) {
 
     // Some drivers advertise an axis but only ever report L2/R2 keys. Opt in per pad,
     // never promote a normal analog threshold key to full pressure by default.
-    fun digitalFallback(device: InputDevice) = prefs.getBoolean("digital:${device.descriptor}", false)
+    fun digitalFallback(device: InputDevice) = options(device).digital
 
     fun setDigitalFallback(device: InputDevice, enabled: Boolean) {
         prefs.edit().putBoolean("digital:${device.descriptor}", enabled).apply()
@@ -79,6 +97,7 @@ internal class AndroidTriggerInput(context: Context) {
     }
 
     fun forget(device: Int) {
+        saved.remove(device)
         devices.remove(device)
         AndroidControllerMonitor.forget(device)
     }

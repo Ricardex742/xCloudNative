@@ -91,7 +91,6 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
 
     private fun sameDirection(before: Float, after: Float) = before == after || before * after > 0f
 
-    @Synchronized internal fun hasMultipleEdges() = edges.size > 1
     @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
     @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
 
@@ -448,6 +447,8 @@ internal class RealtimeInputPump(
                     if (!running.get()) break
                     var idleCadence = false
                     var heldCadence = false
+                    var pending = false
+                    var digital = false
                     val gamepadBytes=synchronized(lock) {
                         if (queued >= MAX_BUFFERED_BYTES && 0 in active) dispatchGuard?.blocked(queried)
                         if(active.isEmpty()) 0 else 1+23*active.size
@@ -482,7 +483,18 @@ internal class RealtimeInputPump(
                     } else if (queued >= maximum) {
                         backpressured=true
                         skipped++
-                        synchronized(lock) { active.forEach { buffers[it].expireEdges(now) } }
+                        // Classify live work while expiring the queue, without a second
+                        // pass or a second critical section on every blocked retry.
+                        synchronized(lock) {
+                            for (index in buffers.indices) {
+                                if (index !in active) continue
+                                val buffer = buffers[index]
+                                buffer.expireEdges(now)
+                                if (!padOnly) continue
+                                if (modern != null && index == 0) digital = buffer.hasEdges()
+                                if (digital || buffer.hasUrgent()) pending = true
+                            }
+                        }
                     } else {
                         watchingDrain = false
                         backpressured=false
@@ -616,11 +628,7 @@ internal class RealtimeInputPump(
                     // Some SCTP implementations coalesce drain notifications.
                     // A drain hint still bypasses the timer. Only spend
                     // the short retry budget while an actual command waits.
-                    val pending = padOnly && backpressured && synchronized(lock) {
-                        active.any { buffers[it].hasUrgent() }
-                    }
-                    val combination = pending && modern != null && buffers[0].hasMultipleEdges()
-                    val recheck = retry.intervalNs(now, pending, period, combination)
+                    val recheck = retry.intervalNs(now, pending, period, digital)
                     val interval = when {
                         savingSlot -> slotWait
                         pending -> recheck
@@ -674,25 +682,36 @@ internal class RealtimeInputPump(
  * A continuously blocked queue cannot restart the window on each event. */
 internal class InputQueueRetry {
     private var blockedAt = Long.MIN_VALUE
+    private var consecutiveHints = 0
     @Volatile private var lastDrain = Long.MIN_VALUE
 
     fun drained(now: Long) { lastDrain = now }
 
-    fun intervalNs(now: Long, pending: Boolean, period: Long, combination: Boolean = false): Long {
+    fun intervalNs(now: Long, pending: Boolean, period: Long, digital: Boolean = false): Long {
         if (!pending) {
+            if (blockedAt != Long.MIN_VALUE) {
+                // Infer reliability once per blockage, never once per callback.
+                // A silent clear restores the short fallback on the next action.
+                val hint = lastDrain
+                consecutiveHints = if (hint >= blockedAt && now - hint in 0..100_000_000L)
+                    minOf(consecutiveHints + 1, 8) else 0
+            }
             blockedAt = Long.MIN_VALUE
             return period
         }
         if (blockedAt == Long.MIN_VALUE) blockedAt = now
         val age = now - blockedAt
+        // A previous drain is not a promise of another callback. A button,
+        // trigger or neutral report must not wait a full tick if it is lost.
+        // Bound the extra checks to the original stall, even across combos.
         val drain = lastDrain
         val signaled = drain != Long.MIN_VALUE && now - drain in 0..100_000_000L
-        // Keep the normal fallback when the transport is reporting drains.
-        // Otherwise cover one 60 Hz interval with a bounded series of checks.
+        if (digital && (!signaled || consecutiveHints < 8)) return when {
+            age < 16_000_000L -> 1_000_000L
+            age < 32_000_000L -> 2_000_000L
+            else -> period
+        }
         return when {
-            // Spend the second half of one frame at full retry rate only
-            // while two or more button/trigger transitions are blocked.
-            !signaled && combination && age < 16_000_000L -> 1_000_000L
             age < 2_000_000L || (!signaled && age < 8_000_000L) -> 1_000_000L
             age < 8_000_000L || (!signaled && age < 16_000_000L) -> 2_000_000L
             else -> period

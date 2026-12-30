@@ -32,16 +32,64 @@ class InputBufferTest {
         assertEquals(1L,waitMs(146))
     }
 
-    @Test fun rapidEdgesUseOnlyTheRemainingRetryWindowWhenDrainSignalsAreMissing() {
+    @Test fun v2ActionsKeepABoundedRetryEvenWhenDrainCallbacksBecomeIntermittent() {
         val retry = InputQueueRetry()
-        fun checkAt(ms: Long, combo: Boolean) = retry.intervalNs(ms*1_000_000, true, 4_000_000L, combo)
-        assertEquals(1_000_000L,checkAt(0,false))
-        assertEquals(2_000_000L,checkAt(8,false))
-        assertEquals(1_000_000L,checkAt(9,true))
-        assertEquals(1_000_000L,checkAt(15,true))
-        assertEquals(4_000_000L,checkAt(16,true))
-        retry.drained(17_000_000L)
-        assertEquals(4_000_000L,checkAt(18,true))
+        fun waitMs(ms: Long, digital: Boolean, pending: Boolean = true) =
+            retry.intervalNs(ms * 1_000_000L, pending, 4_000_000L, digital) / 1_000_000L
+        assertEquals(1L, waitMs(0, false))
+        assertEquals(2L, waitMs(8, false))
+        retry.drained(8_500_000L)
+        assertEquals(4L, waitMs(9, false))
+        assertEquals(1L, waitMs(10, true))
+        assertEquals(1L, waitMs(15, true))
+        assertEquals(2L, waitMs(16, true))
+        retry.drained(26_000_000L)
+        assertEquals(2L, waitMs(31, true))
+        assertEquals(4L, waitMs(32, true))
+        assertEquals(4L, waitMs(34, false))
+        assertEquals(4L, waitMs(35, true))
+        assertEquals(4L, waitMs(36, false, pending = false))
+        assertEquals(1L, waitMs(37, true))
+    }
+
+    @Test fun aLostDrainCannotCostAWholeTickDuringAV2ButtonBurst() {
+        for (signal in listOf(false, true)) {
+            val retry = InputQueueRetry()
+            if (signal) retry.drained(0L)
+            // A new action or a redundant callback cannot renew the fast budget.
+            var time = 0L
+            var polls = 0
+            while (time < 100_000_000L) {
+                if (signal && time == 12_000_000L) retry.drained(time)
+                val delay = retry.intervalNs(time, true, 4_000_000L, digital = true)
+                assertEquals(when {
+                    time < 16_000_000L -> 1_000_000L
+                    time < 32_000_000L -> 2_000_000L
+                    else -> 4_000_000L
+                }, delay)
+                polls++
+                time += delay
+            }
+            assertEquals(41, polls)
+        }
+    }
+
+    @Test fun repeatedReliableDrainsSavePollsButOneSilentClearRearmsTheFallback() {
+        val retry = InputQueueRetry()
+        fun waitAt(ms: Long, blocked: Boolean = true) =
+            retry.intervalNs(ms * 1_000_000L, blocked, 4_000_000L, digital = blocked)
+        repeat(8) { i ->
+            val time = 20L * i
+            waitAt(time)
+            assertEquals(1_000_000L, waitAt(time + 8))
+            repeat(3) { retry.drained((time + 10) * 1_000_000L) }
+            waitAt(time + 11, false)
+        }
+        waitAt(160)
+        assertEquals(4_000_000L, waitAt(168))
+        waitAt(172, false)
+        waitAt(180)
+        assertEquals(1_000_000L, waitAt(188))
     }
 
     @Test fun diagnosticSnapshotsAreThrottledWithoutSlowingPacketsAndFinalBytesAreAccurate() {

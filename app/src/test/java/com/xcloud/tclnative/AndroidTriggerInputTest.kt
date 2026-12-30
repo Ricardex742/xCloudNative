@@ -1,5 +1,8 @@
 package com.xcloud.tclnative
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.os.Looper
 import android.view.MotionEvent
 import com.xcloud.tclnative.webrtc.AndroidControllerMonitor
@@ -55,6 +58,53 @@ class AndroidTriggerInputTest {
         val event = MotionEvent.obtain(0, time, MotionEvent.ACTION_MOVE, 1, arrayOf(pointer), arrayOf(coords),
             0, 0, 1f, 1f, id, 0, InputDevice.SOURCE_JOYSTICK, 0)
         try { apply(event) } finally { event.recycle() }
+    }
+
+    @Test fun triggerSettingsAreReadOncePerPadAndRefreshOnChangesOrReusedIds() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("physical_trigger_filter", Context.MODE_PRIVATE)
+        var reads = 0
+        val counted = object : SharedPreferences by prefs {
+            override fun getBoolean(key: String?, defValue: Boolean): Boolean {
+                reads++
+                return prefs.getBoolean(key, defValue)
+            }
+        }
+        val filter = AndroidTriggerInput(object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = counted
+        })
+        val editor = AndroidTriggerInput(app)
+        val first = device(61)
+        val second = device(62)
+        try {
+            for (i in 0 until 1000) {
+                val pad = if (i % 2 == 0) first else second
+                motion(pad.id, 100L + i, MotionEvent.AXIS_X, .4f) {
+                    filter.observe(it, pad, 0f, 0f)
+                }
+                assertFalse(filter.digitalFallback(pad))
+            }
+            assertEquals(4, reads)
+            editor.setEnabled(first, true)
+            editor.setDigitalFallback(second, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(filter.enabled(first))
+            assertFalse(filter.digitalFallback(first))
+            assertFalse(filter.enabled(second))
+            assertTrue(filter.digitalFallback(second))
+            val replacement = device(63)
+            ReflectionHelpers.setField(replacement, "mId", first.id)
+            assertFalse(filter.enabled(replacement))
+            filter.forget(second.id)
+            val before = reads
+            assertTrue(filter.digitalFallback(second))
+            assertEquals(before + 2, reads)
+        } finally {
+            editor.setEnabled(first, false)
+            editor.setDigitalFallback(second, false)
+            AndroidControllerMonitor.clear()
+        }
     }
 
     @Test fun advertisedAxesProtectKeyFirstAnalogPadsAndAllowOptInForInertAxes() {

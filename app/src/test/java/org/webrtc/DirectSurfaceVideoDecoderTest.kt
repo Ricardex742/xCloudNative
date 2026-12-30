@@ -187,7 +187,8 @@ class DirectSurfaceVideoDecoderTest {
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
                       order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
                       expectedPacked: Int? = null, idleTv: Boolean = false,
-                      action: Boolean = false, releaseCostMs: Long = 0L, combo: Boolean = false,
+                      action: Boolean = false, releaseCostMs: Long = 0L, repeatedInput: Boolean = false,
+                      stallAt: Int? = null,
                       capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
@@ -211,10 +212,12 @@ class DirectSurfaceVideoDecoderTest {
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
             if (interactive || idleTv) target.setTvRefreshRate(60f)
-            if (combo) target.noteInput(true)
+            if (repeatedInput) target.noteInput(action)
             if (interactive) target.noteInput(action)
-            if (releaseCostMs > 0) driver.onRelease = {
-                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(releaseCostMs))
+            if (releaseCostMs > 0) driver.onRelease = { index ->
+                if (stallAt == null || stallAt == index) {
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(releaseCostMs))
+                }
             }
             agesMs.forEachIndexed { i, age -> queue.queue(i+1L, capture(i+1), now-age*1_000_000L) }
             fun info(i: Int) = MediaCodec.BufferInfo().apply { set(0, 8, i.toLong(), 0) }
@@ -412,12 +415,46 @@ class DirectSurfaceVideoDecoderTest {
         val p = 16_666_667L
         for (async in listOf(false,true)) {
             fun pair(gap: Int, ready: Int = 2, cadence: Long = p) =
-                burst(async,listOf(16,16-gap),ready,interactive=true,action=true,combo=true) { it*cadence }
+                burst(async,listOf(16,16-gap),ready,interactive=true,action=true,repeatedInput=true) { it*cadence }
             assertEquals(listOf(2),pair(13))
             assertEquals(listOf(1),pair(13,1))
             assertEquals(listOf(1,2),pair(14))
             assertEquals(listOf(1,2),pair(13,cadence=2*p))
             assertEquals(listOf(1,2),pair(13,cadence=p-1_000_000))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun sustainedMovementUsesOnlyReadyPicturesAndKeepsOrdinaryPairs() {
+        val p = 16_666_667L
+        for (async in listOf(false, true)) {
+            fun pan(ages: List<Int>, count: Int = ages.size, cadence: Long = p) =
+                burst(async, ages, count, interactive = true, repeatedInput = true) { it * cadence }
+            assertEquals(listOf(2), pan(listOf(16, 3)))
+            assertEquals(listOf(1), pan(listOf(16, 3), 1))
+            assertEquals(listOf(1, 2), pan(listOf(16, 3), cadence = 2 * p))
+            assertEquals(listOf(1, 2), pan(listOf(16, 2)))
+            assertEquals(listOf(1, 2), burst(async, listOf(16, 3), interactive = true) { it * p })
+            // A compressed start can have normally spaced pictures still waiting.
+            val mixed = listOf(85, 80, 62, 55, 40, 33, 16, 8, 3)
+            assertEquals(listOf(9), pan(mixed))
+            assertEquals(listOf(4), pan(mixed, 4))
+            assertEquals(listOf(9), burst(async, mixed, interactive = true) { it * p })
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun rapidBurstRevalidatesDriverTimeAndActualCadenceBeyondFifteenSkips() {
+        val p = 16_666_667L
+        val packed = List(24) { 24 - it }
+        for (async in listOf(false, true)) for (action in listOf(false, true)) {
+            fun run(order: List<Int>, stall: Int? = null) =
+                burst(async, packed, order = order, interactive = true, action = action,
+                    repeatedInput = true, releaseCostMs = 2, stallAt = stall ?: -1) { it * p }
+            assertEquals(listOf(21, 24), run((1..24).toList()))
+            assertEquals(listOf(16, 24), run((1..24).toList(), 15))
+            assertEquals(listOf(16, 18), run((1..16).toList() + 18))
+            assertEquals(listOf(13), run((1..13).toList()))
         }
     }
 
