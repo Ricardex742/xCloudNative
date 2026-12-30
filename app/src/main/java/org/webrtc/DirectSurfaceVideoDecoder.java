@@ -34,6 +34,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
 
   // Bound catch-up even when the producer is still feeding the decoder.
   private static final int STALL_SKIPS = 11;
+  private static final int PAN_SKIPS = 8;
   private static final int PACKED_SKIPS = 10;
   // Only after an action, allow up to a quarter second of compressed
   // source frames when the driver has already returned them in one turn.
@@ -45,10 +46,14 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     long now = System.nanoTime();
     if (!DirectDisplayClock.recentInput(now, target.lastInputNs)) return MAX_SKIPS;
     boolean action = DirectDisplayClock.recentButton(now, target.lastButtonNs);
-    if (action && first.ageNs >= period + 4_000_000L &&
-        first.delayedRun(period, first.nextCaptureNs, first.nextQueuedNs)) return ACTION_SKIPS;
-    if (!first.packed(period, first.nextCaptureNs, first.nextQueuedNs, action)) return MAX_SKIPS;
-    return action ? ACTION_SKIPS : PACKED_SKIPS;
+    // A continuous pan can outlast the button window. Permit a short
+    // catch-up after preemption even when only the sticks are still moving.
+    if (first.packed(period, first.nextCaptureNs, first.nextQueuedNs, action))
+      return action ? ACTION_SKIPS : PACKED_SKIPS;
+    if (first.ageNs >= period + 4_000_000L &&
+        first.delayedRun(period, first.nextCaptureNs, first.nextQueuedNs))
+      return action ? ACTION_SKIPS : PAN_SKIPS;
+    return MAX_SKIPS;
   }
 
   // Include driver release cost. A late run with ordinary input spacing
@@ -67,7 +72,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     long elapsed = SystemClock.elapsedRealtimeNanos() - started;
     if (elapsed >= (skipped >= PACKED_SKIPS ? period / 8 : period / 4)) return false;
     return current.packed(period, capture, queued, limit == ACTION_SKIPS) ||
-        (limit == ACTION_SKIPS && elapsed < period / 8 && current.delayedRun(period, capture, queued));
+        (limit != PACKED_SKIPS && elapsed < period / 8 && current.delayedRun(period, capture, queued));
   }
 
   private final String codecName;
@@ -268,7 +273,10 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // A normally spaced pair alone is never evidence of a burst.
     return current.ageNs >= period + 4_000_000L ||
         current.packed(period, capture, queued, limit == ACTION_SKIPS) ||
-        (skipped > 0 && limit == ACTION_SKIPS && current.delayedRun(period, capture, queued));
+        (skipped > 0 && (limit == PAN_SKIPS || limit == ACTION_SKIPS) &&
+            current.delayedRun(period, capture, queued)) ||
+        (skipped == 0 && current.contracted(period, capture, queued) &&
+            DirectDisplayClock.recentButton(System.nanoTime(), target.lastComboNs));
   }
 
   private boolean replaces(DirectFrameQueue.Frame current, DirectFrameQueue.Frame candidate,
@@ -280,7 +288,7 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     if (regresses(period, current.captureNs, candidate.captureNs)) return false;
     // Check what the driver actually returned. A reordered output or
     // delayed callback can invalidate the prediction made by canContinue.
-    if (skipped >= MAX_SKIPS && limit == ACTION_SKIPS) {
+    if (skipped >= MAX_SKIPS && limit != STALL_SKIPS) {
       return extendBurst(current, candidate.captureNs, candidate.queuedNs, limit, skipped, started);
     }
     // Keep the existing late-frame policy. For a fresh pair, the codec

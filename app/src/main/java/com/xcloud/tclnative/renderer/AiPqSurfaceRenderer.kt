@@ -156,40 +156,66 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
     internal fun directOutputState() =
         directTarget?.state() ?: directSetupStatus ?: if (directOutputOnly) "DIRECT/WAITING" else "EGL"
 
-    /** Move the decoder layer away from an opaque TV menu without changing the
-     * Surface lifetime. The cleanup belongs only to the layer we moved. */
-    internal fun coverDirectVideo(): (() -> Unit)? {
-        val layer = directView ?: return null
-        val original = layer.translationX
-        layer.translationX = (maxOf(width, resources.displayMetrics.widthPixels) + layer.width).toFloat()
-        // On some TV compositors a promoted decoder plane ignores view
-        // translations. Hide its compositor layer as well, without retiring
-        // the Surface, resetting the codec or consuming a video buffer.
-        val restorePlane = if (Build.VERSION.SDK_INT >= 29) hideDirectPlane(layer) else null
+    // A SurfaceView can reapply its own layer visibility in the first layout
+    // after the menu opens. Keep the cover across that traversal and any later
+    // surface resize, without destroying the codec or polling during playback.
+    private var menuCovers = 0
+    private var coveredLayer: SurfaceView? = null
+    private var originalX = 0f
+    private var originalAlpha = 1f
+
+    internal fun coverDirectVideo(): () -> Unit {
+        menuCovers++
+        if (menuCovers == 1) directView?.let(::coverLayer)
+        var open = true
         return {
-            if (directView === layer) {
-                layer.translationX = original
-                restorePlane?.invoke()
-                layer.invalidate()
+            if (open) {
+                open = false
+                if (--menuCovers == 0) {
+                    val layer = coveredLayer
+                    coveredLayer = null
+                    if (layer != null && directView === layer) {
+                        layer.translationX = originalX
+                        layer.alpha = originalAlpha
+                        if (Build.VERSION.SDK_INT >= 29 && !setDirectPlane(layer, true)) {
+                            layer.postOnAnimation {
+                                if (directView === layer && menuCovers == 0) setDirectPlane(layer, true)
+                            }
+                        }
+                        layer.invalidate()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun coverLayer(layer: SurfaceView) {
+        if (menuCovers == 0 || directView !== layer) return
+        if (coveredLayer !== layer) {
+            originalX = layer.translationX
+            originalAlpha = layer.alpha
+            coveredLayer = layer
+        }
+        layer.translationX = (maxOf(width, resources.displayMetrics.widthPixels) + layer.width).toFloat()
+        layer.alpha = 0f
+        if (Build.VERSION.SDK_INT >= 29) {
+            setDirectPlane(layer, false)
+            layer.postOnAnimation {
+                if (menuCovers > 0 && directView === layer) setDirectPlane(layer, false)
             }
         }
     }
 
     @androidx.annotation.RequiresApi(29)
-    private fun hideDirectPlane(view: SurfaceView): (() -> Unit)? {
-        val plane = runCatching { view.surfaceControl }.getOrNull() ?: return null
-        fun visible(value: Boolean): Boolean = try {
-            if (!plane.isValid) false else {
-                android.view.SurfaceControl.Transaction().use { it.setVisibility(plane, value).apply() }
-                true
+    private fun setDirectPlane(view: SurfaceView, visible: Boolean): Boolean {
+        return try {
+            val plane = view.surfaceControl
+            if (!plane.isValid) return false
+            android.view.SurfaceControl.Transaction().use {
+                it.setAlpha(plane, if (visible) 1f else 0f).setVisibility(plane, visible).apply()
             }
+            true
         } catch (_: RuntimeException) { false }
-        if (!visible(false)) return null
-        return {
-            if (!visible(true) && plane.isValid) view.postOnAnimation {
-                if (directView === view && view.translationX == 0f) visible(true)
-            }
-        }
     }
 
     private fun updateDirectRefreshRate() {
@@ -268,6 +294,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
                 directRequestToken = submittedToken.get()
                 imageFilterSample = null
                 directTarget = target
+                coverLayer(view)
                 updateDirectRefreshRate()
                 resetFrameRateHint()
                 applyFrameRateHint(holder)
@@ -275,7 +302,10 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (directView === view) applyFrameRateHint(holder)
+                if (directView === view) {
+                    applyFrameRateHint(holder)
+                    coverLayer(view)
+                }
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 if (directView === view) {
@@ -300,6 +330,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
 
     private fun retireDirectOutput() {
         val view = directView
+        coveredLayer = null
         directView = null
         if (directTarget != null) imageFilterSample = null
         directTarget?.retire()

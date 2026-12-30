@@ -216,12 +216,17 @@ class DirectMenuGuardTest {
         val holder = layer.holder
         val dialog = GameMenuPanel.show(owner.get(), emptyList(), {}, directTv = true, coverVideo = true)
         try {
-            dialog.addCleanup(video.coverDirectVideo()!!)
+            val first = video.coverDirectVideo()
+            dialog.addCleanup(video.coverDirectVideo())
+            first()
+            first()
+            assertEquals(0f,layer.alpha)
             assertTrue(layer.translationX >= 1280)
             assertEquals(View.VISIBLE, layer.visibility)
             dialog.dismiss()
             waitMs(50)
             assertEquals(4f, layer.translationX)
+            assertEquals(1f,layer.alpha)
             assertSame(holder, layer.holder)
             assertSame(video, layer.parent)
         } finally {

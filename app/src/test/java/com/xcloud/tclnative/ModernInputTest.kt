@@ -12,6 +12,48 @@ import java.util.concurrent.atomic.AtomicLong
 
 class ModernInputTest {
     private val neutral = GamepadState()
+    @Test fun isolatedTapSurvivesOneLateRefreshAtEveryPollingPhase() {
+        for (stride in 1..8) for (phase in 0 until stride) for (duration in listOf(2,4,6,8))
+            for (trigger in listOf(false,true)) {
+                val queue = GamepadInputBuffer(modern = true)
+                val transitions = mutableListOf<Boolean>()
+                var down = false
+                repeat(24) { i ->
+                    val active = i in 8 until 8 + duration
+                    val axis = (i+1)/32f
+                    val time = 1_000_000_000L + i * 16_000_000L
+                    queue.update(GamepadState(buttons = if (!trigger && active) 16 else 0,
+                        rightTrigger = if (trigger && active) 0.8f else 0f, leftX = axis), time, time)
+                    if ((i + phase + 1) % stride == 0 || i == 23) {
+                        while (queue.hasUrgent()) {
+                            val state = queue.next(time)
+                            assertEquals(axis, state.leftX, 0f)
+                            val pressed = state.buttons != 0 || state.rightTrigger > 0f
+                            if (pressed != down) transitions.add(pressed)
+                            down = pressed
+                        }
+                    }
+                }
+                assertEquals(listOf(true, false), transitions)
+            }
+    }
+
+    @Test fun tapGraceIsBoundedAndNeverResurrectsSystemOrUnrelatedActions() {
+        fun tap(at: Long, buttons: Int, last: Int = 0, modern: Boolean = true): Int {
+            val queue = GamepadInputBuffer(modern)
+            queue.update(GamepadState(buttons = buttons), 0)
+            queue.update(GamepadState(buttons = last), 32_000_000L)
+            queue.expireEdges(103_000_000L)
+            return queue.next(at*1_000_000L).buttons
+        }
+        assertEquals(16, tap(116,16))
+        assertEquals(0, tap(117,16))
+        assertEquals(0, tap(112,16,modern=false))
+        assertEquals(0, tap(112,4))
+        assertEquals(0, tap(112,48))
+        assertEquals(32, tap(112,16,32))
+    }
+
     private fun ack(id: Int) = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).apply {
         putShort(33).putShort(1024).putInt(id)
         position(2)

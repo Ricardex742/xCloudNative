@@ -29,7 +29,7 @@ public final class DirectVideoTarget {
   final Measurements measurements;
   final boolean requestAsync;
   volatile long refreshPeriodNs;
-  volatile long lastInputNs, lastButtonNs;
+  volatile long lastInputNs, lastButtonNs, lastComboNs;
 
   /** One-way hint only. Input never acquires the display clock or waits for video. */
   public void noteInput() { noteInput(false); }
@@ -37,7 +37,10 @@ public final class DirectVideoTarget {
   public void noteInput(boolean action) {
     if (refreshPeriodNs == 0) return;
     long now = System.nanoTime();
-    if (action) lastButtonNs = now;
+    if (action) {
+      if (DirectDisplayClock.recentButton(now, lastButtonNs)) lastComboNs = now;
+      lastButtonNs = now;
+    }
     lastInputNs = now;
   }
 

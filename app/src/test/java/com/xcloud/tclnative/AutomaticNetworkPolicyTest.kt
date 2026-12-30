@@ -7,6 +7,15 @@ import org.junit.Test
 import org.webrtc.PeerConnection
 
 class AutomaticNetworkPolicyTest {
+    @Test fun transportKeepsDefaultTrafficClassForEveryFamily() {
+        for (family in IpPreference.values()) {
+            val config=PeerConnection.RTCConfiguration(emptyList())
+            config.enableDscp=true
+            AutomaticNetworkPolicy.configure(config,family)
+            assertFalse(config.enableDscp)
+        }
+    }
+
     @Test fun automaticChecksLiveAndBackupRoutesWithoutFilteringFamiliesOrRestartingIce() {
         val config=PeerConnection.RTCConfiguration(emptyList())
         AutomaticNetworkPolicy.configure(config,IpPreference.AUTO)

@@ -9,8 +9,8 @@ import java.util.concurrent.locks.LockSupport
 
 /** Preserve short button presses while coalescing analog motion into its latest position. */
 class GamepadInputBuffer(private val modern: Boolean = false) {
-    // Preserve an extra burst of taps on the V2 worker. The same 100 ms
-    // expiry still bounds replay after a stall or a loss of focus.
+    // Preserve an extra burst on V2. Only an isolated completed tap may
+    // cross the usual 100 ms cutoff, and cancellation always clears it.
     private val capacity = if (modern) 16 else 8
     private var lastMotionNs = Long.MIN_VALUE
     private var fastMotion = false
@@ -91,6 +91,7 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
 
     private fun sameDirection(before: Float, after: Float) = before == after || before * after > 0f
 
+    @Synchronized internal fun hasMultipleEdges() = edges.size > 1
     @Synchronized fun hasEdges() = neutralPending || edges.isNotEmpty()
     @Synchronized fun hasUrgent() = neutralPending || edges.isNotEmpty() || motionPending
 
@@ -138,8 +139,7 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
     // Only combine already pending, distinct presses OR distinct releases. The
     // first event never waits for partners. Preserve taps, rolls and system keys.
     private fun chord(first: Edge): Edge {
-        val before = dispatched.buttons or (if (dispatched.leftTrigger > 0f) 0x10000 else 0) or
-            (if (dispatched.rightTrigger > 0f) 0x20000 else 0)
+        val before = dispatchedMask()
         var mask = first.digital()
         val delta = mask xor before
         if (delta == 0 || delta and CHORD_MASK.inv() != 0) return first
@@ -179,11 +179,31 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
         if (sentStickNs >= 0) trace.accepted(ns, sentStickNs, sentStickEvent, false, false, true)
     }
     @Synchronized fun expireEdges(nowNs: Long) {
-        while (edges.peekFirst()?.let { nowNs - it.queuedAtNs > MAX_EDGE_AGE_NS } == true) {
+        while (edges.isNotEmpty()) {
+            val first = edges.first
+            val age = nowNs - first.queuedAtNs
+            if (age <= MAX_EDGE_AGE_NS) break
+            // A completed tap can straddle the expiry boundary during a stall.
+            // Keep only an isolated action and its still-fresh inverse for one
+            // extra refresh. This never waits for a release or extends a backlog.
+            if (modern && age <= MAX_EDGE_AGE_NS + TAP_GRACE_NS && edges.size == 2 &&
+                completedTap(first, edges.last, nowNs)) break
             edges.removeFirst()
             expiredEdges++
             coalescedEdges++
         }
+    }
+    private fun dispatchedMask() = dispatched.buttons or
+        (if (dispatched.leftTrigger > 0f) 0x10000 else 0) or
+        (if (dispatched.rightTrigger > 0f) 0x20000 else 0)
+
+    private fun completedTap(press: Edge, release: Edge, now: Long): Boolean {
+        if (release.queuedAtNs < press.queuedAtNs || now - release.queuedAtNs !in 0..MAX_EDGE_AGE_NS)
+            return false
+        val before = dispatchedMask()
+        val added = press.digital() xor before
+        return added != 0 && added and (added - 1) == 0 && added and CHORD_MASK != 0 &&
+            added and before == 0 && release.digital() == before
     }
     @Synchronized fun discardBacklog() {
         lastMotionNs = Long.MIN_VALUE
@@ -198,6 +218,7 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
         const val CHORD_NS = 1_000_000L
         const val CHORD_MASK = 0x3f0f0 // ABXY, shoulders, stick clicks and both triggers
         const val MAX_EDGE_AGE_NS = 100_000_000L
+        const val TAP_GRACE_NS = 16_666_667L
     }
 }
 
@@ -507,8 +528,10 @@ internal class RealtimeInputPump(
                             if (running.get()) onFailure()
                             break
                         }
-                        if(packet!=null) {
-                            if (resumedEarly) earlyDrainSends++
+                        if (packet != null) {
+                            if (resumedEarly) {
+                                earlyDrainSends++
+                            }
                             val acceptedAt = if (edgeMask != 0 || latency != null) clockNs() else 0L
                             if (latency != null) {
                                 latency.sent(acceptedAt, acceptedAt - sendAt)
@@ -572,8 +595,12 @@ internal class RealtimeInputPump(
                         sentState = states[0] ?: neutral
                         pointerEventsSent += pointers.size
                         sentBytes += packetSize
-                        if (idle) idleReportsSent++
-                        if (initial) initialStateReportsSent++
+                        if (idle) {
+                            idleReportsSent++
+                        }
+                        if (initial) {
+                            initialStateReportsSent++
+                        }
                     }
                     val endsDelayWindow = now - windowStarted >= 1_000_000_000
                     if (now - lastSnapshot >= METRICS_INTERVAL_NS || endsDelayWindow ||
@@ -590,10 +617,14 @@ internal class RealtimeInputPump(
                     val pending = padOnly && backpressured && synchronized(lock) {
                         active.any { buffers[it].hasUrgent() }
                     }
-                    val recheck = retry.intervalNs(now, pending, period)
+                    val combination = pending && modern != null && buffers[0].hasMultipleEdges()
+                    val recheck = retry.intervalNs(now, pending, period, combination)
                     val interval = when {
                         savingSlot -> slotWait
                         pending -> recheck
+                        // Only a duplicate is blocked. New input and real drain
+                        // notifications can still wake us before the retry.
+                        modern != null && padOnly && (backpressured || deferRefresh) -> idlePeriod
                         modern != null && !backpressured && !deferRefresh -> modern.nextInterval(now)
                         idleCadence -> idlePeriod
                         heldCadence -> heldPeriod
@@ -645,7 +676,7 @@ internal class InputQueueRetry {
 
     fun drained(now: Long) { lastDrain = now }
 
-    fun intervalNs(now: Long, pending: Boolean, period: Long): Long {
+    fun intervalNs(now: Long, pending: Boolean, period: Long, combination: Boolean = false): Long {
         if (!pending) {
             blockedAt = Long.MIN_VALUE
             return period
@@ -657,6 +688,9 @@ internal class InputQueueRetry {
         // Keep the normal fallback when the transport is reporting drains.
         // Otherwise cover one 60 Hz interval with a bounded series of checks.
         return when {
+            // Spend the second half of one frame at full retry rate only
+            // while two or more button/trigger transitions are blocked.
+            !signaled && combination && age < 16_000_000L -> 1_000_000L
             age < 2_000_000L || (!signaled && age < 8_000_000L) -> 1_000_000L
             age < 8_000_000L || (!signaled && age < 16_000_000L) -> 2_000_000L
             else -> period

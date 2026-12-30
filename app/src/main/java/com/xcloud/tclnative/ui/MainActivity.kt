@@ -142,6 +142,7 @@ open class MainActivity : Activity() {
     private var networkAnalysisDialog: com.xcloud.tclnative.ui.dashboard.ConsoleDialog? = null
     private val networkAnalysis by lazy { NetworkAnalysis() }
     private val sessionDataStore by lazy { SessionDataStore(this) }
+    private val streamWifi by lazy { com.xcloud.tclnative.net.StreamingWifi.android(this) }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     @Volatile private var dataSettings = SessionDataSettings()
     private val playbackNetwork by lazy { PlaybackNetwork({ dataSettings.wifiOnly }, ::currentFixedNetwork) }
@@ -174,11 +175,13 @@ open class MainActivity : Activity() {
     private var transmissionReady = false
         set(value) {
             field = value
+            syncStreamWifi()
             syncGameplayNotificationCondition()
         }
     private var sessionSaved = false
         set(value) {
             field = value
+            syncStreamWifi()
             updatePlaybackScreenAwake()
             syncGameplayNotificationCondition()
         }
@@ -778,6 +781,7 @@ open class MainActivity : Activity() {
 
     private fun setGamePresentation(active: Boolean) {
         gamePresentationActive = active
+        syncStreamWifi()
         if (!active) pressTalk(false)
         updateTalkButton()
         updateExternalScreen()
@@ -2369,7 +2373,7 @@ open class MainActivity : Activity() {
                 slots, editShortcuts = { editor().show() }, directTv = directTv,
                 coverVideo = directTv) { editor().showMenuOrder() }
                 .also { menu ->
-                    if (directTv) surfaceRenderer.coverDirectVideo()?.let(menu::addCleanup)
+                    if (directTv) menu.addCleanup(surfaceRenderer.coverDirectVideo())
                     if (directTv) menu.guardDirectMenu(reportTracker?.directPerformance, export = {
                         exportDiagnostic(liveVideoDiagnostic(videoDiagnostics()).toString(2))
                     }) {
@@ -2476,7 +2480,18 @@ open class MainActivity : Activity() {
 
     private fun allowedDataNetwork() = playbackNetwork.allowed()
 
+    private fun syncStreamWifi() {
+        val playing = activityResumed && gamePresentationActive && transmissionReady && !sessionSaved
+        val wifi = playing && runCatching {
+            val manager = connectivity ?: return@runCatching false
+            val network = manager.activeNetwork ?: return@runCatching false
+            manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }.getOrDefault(false)
+        streamWifi.update(playing, wifi)
+    }
+
     private fun updateDataNetwork() {
+        syncStreamWifi()
         val allowed = allowedDataNetwork()
         if (!allowed || (dataSettings.wifiOnly && webrtcClient?.fixedNetworkOnly == false && !holdingForFixedNetwork)) {
             fixedNetworkReturnShown = false
@@ -2738,7 +2753,7 @@ open class MainActivity : Activity() {
         gameMenuDialog?.dismiss(); gameMenuDialog = null
         if (::touchView.isInitialized) touchView.setMenuCovered(false)
     }
-    private fun videoDiagnostics()=ImmersiveWindow.diagnostics(window,rootLayout)+"\n"+surfaceRenderer.diagnostics()
+    private fun videoDiagnostics()=ImmersiveWindow.diagnostics(window,rootLayout)+"\n"+surfaceRenderer.diagnostics()+"\n"+streamWifi.diagnostics()
     private fun liveVideoDiagnostic(video: String): JSONObject {
         val direct = reportTracker?.takeIf { it.directOutput }?.directPerformance?.snapshot()
         val received = latestMetrics
@@ -5077,6 +5092,7 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        syncStreamWifi()
         pressTalk(false)
         updateTalkButton()
         micCheck.close()
@@ -5171,6 +5187,7 @@ open class MainActivity : Activity() {
             cleanup.step("shared-egl") { surfaceRenderer.release() }
             android.util.Log.i("xCloudMedia", "ACTIVITY_RELEASE/ ${cleanup.diagnostics()}")
         }
+        streamWifi.update(false, false)
         super.onDestroy()
     }
 }

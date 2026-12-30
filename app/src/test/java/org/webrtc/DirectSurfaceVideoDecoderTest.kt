@@ -187,7 +187,7 @@ class DirectSurfaceVideoDecoderTest {
     private fun burst(async: Boolean, agesMs: List<Int>, availableCount: Int = agesMs.size,
                       order: List<Int> = (1..availableCount).toList(), interactive: Boolean = false,
                       expectedPacked: Int? = null, idleTv: Boolean = false,
-                      action: Boolean = false, releaseCostMs: Long = 0L,
+                      action: Boolean = false, releaseCostMs: Long = 0L, combo: Boolean = false,
                       capture: (Int) -> Long = { it.toLong() }): List<Int> {
         val texture = SurfaceTexture(0)
         val surface = object : Surface(texture) { override fun isValid() = true }
@@ -211,6 +211,7 @@ class DirectSurfaceVideoDecoderTest {
             val queue = ReflectionHelpers.getField<DirectFrameQueue>(decoder, "queue")
             val now = SystemClock.elapsedRealtimeNanos()
             if (interactive || idleTv) target.setTvRefreshRate(60f)
+            if (combo) target.noteInput(true)
             if (interactive) target.noteInput(action)
             if (releaseCostMs > 0) driver.onRelease = {
                 org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(releaseCostMs))
@@ -393,7 +394,9 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(5),run(late,5))
             assertEquals(listOf(1),run(late,1))
             assertEquals(listOf(4,7),run(late,cost=1L))
-            assertEquals(listOf(4,7),burst(async,late,interactive=true) { it*p })
+            assertEquals(listOf(7),burst(async,late,interactive=true) { it*p })
+            assertEquals(listOf(4,7),burst(async,late,interactive=true,releaseCostMs=1) { it*p })
+            assertEquals(listOf(1),burst(async,late,1,interactive=true) { it*p })
             assertEquals(listOf(4,5),burst(async,late,order=listOf(1,2,3,4,5),
                 interactive=true,action=true) { if(it==5) 6*p else it*p })
             assertEquals(listOf(4,6),burst(async,late,order=listOf(1,2,3,4,6),
@@ -401,6 +404,20 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(2), run(listOf(19,6)))
             assertEquals(listOf(1,2),run(listOf(16,3)))
             for (gap in 14..18) assertEquals(listOf(1,2),run(listOf(20,20-gap)))
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun rapidActionsUseOnlyReadyContractedPairsOnTv() {
+        val p = 16_666_667L
+        for (async in listOf(false,true)) {
+            fun pair(gap: Int, ready: Int = 2, cadence: Long = p) =
+                burst(async,listOf(16,16-gap),ready,interactive=true,action=true,combo=true) { it*cadence }
+            assertEquals(listOf(2),pair(13))
+            assertEquals(listOf(1),pair(13,1))
+            assertEquals(listOf(1,2),pair(14))
+            assertEquals(listOf(1,2),pair(13,cadence=2*p))
+            assertEquals(listOf(1,2),pair(13,cadence=p-1_000_000))
         }
     }
 

@@ -12,6 +12,8 @@ import java.util.Locale
 /** M137 checks the live pair and backups. The native ICE controller and peer decide migration. */
 object AutomaticNetworkPolicy {
     fun configure(config: PeerConnection.RTCConfiguration,preference: IpPreference) {
+        // Keep media and SCTP on the default traffic class, including on manual IP profiles.
+        config.enableDscp = false
         config.candidateNetworkPolicy=PeerConnection.CandidateNetworkPolicy.ALL
         config.disableIPv6OnWifi=false
         config.maxIPv6Networks=5

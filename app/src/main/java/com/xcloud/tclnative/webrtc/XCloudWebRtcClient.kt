@@ -427,6 +427,8 @@ class XCloudWebRtcClient(
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            // NetEq can remove accumulated delay after a burst without recreating AudioTrack.
+            audioJitterBufferFastAccelerate = !compatibility && audioMode == AudioPlaybackMode.LOW_LATENCY
             AutomaticNetworkPolicy.configure(this,ipPreference)
         }
         val pc = factory.createPeerConnection(config, object : PeerConnection.Observer {

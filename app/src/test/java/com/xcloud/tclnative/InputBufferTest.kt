@@ -32,6 +32,18 @@ class InputBufferTest {
         assertEquals(1L,waitMs(146))
     }
 
+    @Test fun rapidEdgesUseOnlyTheRemainingRetryWindowWhenDrainSignalsAreMissing() {
+        val retry = InputQueueRetry()
+        fun checkAt(ms: Long, combo: Boolean) = retry.intervalNs(ms*1_000_000, true, 4_000_000L, combo)
+        assertEquals(1_000_000L,checkAt(0,false))
+        assertEquals(2_000_000L,checkAt(8,false))
+        assertEquals(1_000_000L,checkAt(9,true))
+        assertEquals(1_000_000L,checkAt(15,true))
+        assertEquals(4_000_000L,checkAt(16,true))
+        retry.drained(17_000_000L)
+        assertEquals(4_000_000L,checkAt(18,true))
+    }
+
     @Test fun diagnosticSnapshotsAreThrottledWithoutSlowingPacketsAndFinalBytesAreAccurate() {
         val clock = java.util.concurrent.atomic.AtomicLong()
         val snapshots = java.util.IdentityHashMap<InputMetrics, Boolean>()
