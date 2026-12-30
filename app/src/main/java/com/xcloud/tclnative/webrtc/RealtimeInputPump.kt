@@ -184,8 +184,8 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
             val age = nowNs - first.queuedAtNs
             if (age <= MAX_EDGE_AGE_NS) break
             // A completed tap can straddle the expiry boundary during a stall.
-            // Keep only an isolated action and its still-fresh inverse for one
-            // extra refresh. This never waits for a release or extends a backlog.
+            // Keep only an isolated action and its still-fresh inverse up to
+            // the hard limit. Never wait for a release or extend a backlog.
             if (modern && age <= MAX_EDGE_AGE_NS + TAP_GRACE_NS && edges.size == 2 &&
                 completedTap(first, edges.last, nowNs)) break
             edges.removeFirst()
@@ -218,7 +218,9 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
         const val CHORD_NS = 1_000_000L
         const val CHORD_MASK = 0x3f0f0 // ABXY, shoulders, stick clicks and both triggers
         const val MAX_EDGE_AGE_NS = 100_000_000L
-        const val TAP_GRACE_NS = 16_666_667L
+        // A 100 ms cutoff falls inside the sixth frame at 59.94 Hz.
+        // Cover the next refresh and scheduler jitter, capped at 120 ms total.
+        const val TAP_GRACE_NS = 20_000_000L
     }
 }
 

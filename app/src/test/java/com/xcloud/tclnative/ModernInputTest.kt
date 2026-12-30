@@ -13,6 +13,13 @@ import java.util.concurrent.atomic.AtomicLong
 class ModernInputTest {
     private val neutral = GamepadState()
     @Test fun isolatedTapSurvivesOneLateRefreshAtEveryPollingPhase() {
+        // Include nominal 60 Hz rounded both ways, 59.94 Hz and slightly late events.
+        for (period in longArrayOf(16_000_000L, 16_666_666L, 16_666_667L, 16_683_350L, 17_000_000L)) {
+            checkTapPhases(period)
+        }
+    }
+
+    private fun checkTapPhases(period: Long) {
         for (stride in 1..8) for (phase in 0 until stride) for (duration in listOf(2,4,6,8))
             for (trigger in listOf(false,true)) {
                 val queue = GamepadInputBuffer(modern = true)
@@ -21,7 +28,7 @@ class ModernInputTest {
                 repeat(24) { i ->
                     val active = i in 8 until 8 + duration
                     val axis = (i+1)/32f
-                    val time = 1_000_000_000L + i * 16_000_000L
+                    val time = 1_000_000_000L + i * period
                     queue.update(GamepadState(buttons = if (!trigger && active) 16 else 0,
                         rightTrigger = if (trigger && active) 0.8f else 0f, leftX = axis), time, time)
                     if ((i + phase + 1) % stride == 0 || i == 23) {
@@ -34,7 +41,8 @@ class ModernInputTest {
                         }
                     }
                 }
-                assertEquals(listOf(true, false), transitions)
+                assertEquals("period=$period stride=$stride phase=$phase duration=$duration trigger=$trigger",
+                    listOf(true, false), transitions)
             }
     }
 
@@ -46,8 +54,8 @@ class ModernInputTest {
             queue.expireEdges(103_000_000L)
             return queue.next(at*1_000_000L).buttons
         }
-        assertEquals(16, tap(116,16))
-        assertEquals(0, tap(117,16))
+        assertEquals(16, tap(120,16))
+        assertEquals(0, tap(121,16))
         assertEquals(0, tap(112,16,modern=false))
         assertEquals(0, tap(112,4))
         assertEquals(0, tap(112,48))
