@@ -89,7 +89,13 @@ internal class ModernInput(val version: Int, val reliableVersion: Int) {
         val due = if ((acknowledged != frame && repeats < MAX_REPEATS) || settled(state) != physical)
             retryDelay else KEEPALIVE_NS
         // Run health probes while holding a stick. Input changes always wake the worker.
-        val probe = if (physical and 0x3c0000 != 0) 32_000_000L else 100_000_000L
+        val probe = when {
+            physical and 0x3c0000 != 0 -> 32_000_000L
+            // An acknowledged neutral state has no held stick to guard.
+            // New input unparks immediately, even before the keepalive.
+            state == NEUTRAL -> KEEPALIVE_NS
+            else -> 100_000_000L
+        }
         return (due - (now - lastSend)).coerceIn(1_000_000L, probe)
     }
 
@@ -115,6 +121,7 @@ internal class ModernInput(val version: Int, val reliableVersion: Int) {
         "; frames=$frame; acks=$acks; retries=$retries; ack_us=$rttUs; max_ack_us=$maxRttUs"
 
     companion object {
+        private val NEUTRAL = GamepadState()
         private const val RETRY_NS = 16_000_000L
         private const val ANALOG_RETRY_NS = 20_000_000L
         private const val KEEPALIVE_NS = 500_000_000L

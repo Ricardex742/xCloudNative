@@ -303,8 +303,11 @@ class MotionFrameSinkTest {
         private var history = false
         var gpuFrames = 0
         var still = false
-        override fun interpolate(timestampNs: Long): MotionFrameResult =
-            if (still) MotionFrameResult.PreserveOriginal else super.interpolate(timestampNs)
+        var drawNs = 0L
+        override fun interpolate(timestampNs: Long): MotionFrameResult {
+            clock.now += drawNs
+            return if (still) MotionFrameResult.PreserveOriginal else super.interpolate(timestampNs)
+        }
         override fun prepareNativeThirty(frame: VideoFrame): Boolean {
             gpuFrames++
             clock.now += costNs
@@ -953,9 +956,11 @@ class MotionFrameSinkTest {
         // Short and long callbacks cancel at every other source frame.
         repeat(300) { observe(if (it % 2 == 0) 3_000_000L else -3_000_000L) }
         assertFalse(clock.uneven)
+        assertTrue(clock.symmetricPair)
         val jitter = longArrayOf(0, 4_000_000, -4_000_000, 0)
         repeat(120) { observe(jitter[it % 4]) }
         assertTrue(clock.uneven)
+        assertFalse(clock.symmetricPair)
         clock.submitted(6_000_000L, localClock = true)
         assertFalse(clock.uneven)
         repeat(120) { observe(jitter[it % 4]) }
@@ -1000,9 +1005,14 @@ class MotionFrameSinkTest {
         checkPacedDelivery(504510L, 90, 434, arrivalOnly = true)
     }
 
+    @Test fun alternatingDecoderArrivalsShareTheShortGapWithoutDroppingOriginals() {
+        checkPacedDelivery(501503L, 120, 1100, alternating = true)
+        checkPacedDelivery(501503L, 90, 1000, arrivalOnly = true, alternating = true)
+    }
+
     private fun checkPacedDelivery(
         seed: Long, target: Int, maximumOutliers: Int,
-        arrivalOnly: Boolean = false, gaussian: Boolean = false
+        arrivalOnly: Boolean = false, gaussian: Boolean = false, alternating: Boolean = false
     ) {
         val source = if (target == 60) 30 else 60
         val count = 30 * source
@@ -1024,6 +1034,7 @@ class MotionFrameSinkTest {
         repeat(count) { i ->
             val pts = i * 1_000_000_000L / source
             val offset = when {
+                alternating -> (2200 + random.nextInt(2000)) * (if (i % 2 == 0) 1000L else -1000L)
                 gaussian -> (random.nextGaussian() * 2_600_000).toLong().coerceIn(-5_000_000L, 5_000_000L)
                 i % (if (arrivalOnly) 10 else 5) == 0 -> 0L
                 else -> (random.nextInt(11_000) - 5500) * 1000L
@@ -1032,8 +1043,11 @@ class MotionFrameSinkTest {
             val stamp = if (arrivalOnly) 0L else origin + pts / 1_000_000L * 1_000_000L
             arrivals[if (arrivalOnly) clock.now else stamp] = clock.now
             backend.signature = 20 + i % 2 * 16
-            backend.costNs = if (gaussian) (1000 + random.nextInt(1950)) * 1000L
-                else (800 + random.nextInt(2700)) * 1000L
+            backend.costNs = when {
+                alternating -> (1400 + random.nextInt(2000)) * 1000L
+                gaussian -> (1000 + random.nextInt(1950)) * 1000L
+                else -> (800 + random.nextInt(2700)) * 1000L
+            }
             push(sink, stamp)
             clock.flush()
         }
@@ -1051,7 +1065,7 @@ class MotionFrameSinkTest {
             90 -> {
                 assertTrue(p95 <= 13_000_000L)
                 assertTrue(delays.average() < 8_600_000.0)
-                assertEquals(if (arrivalOnly) 867L else 897L, sink.snapshot().generated)
+                assertEquals(if (arrivalOnly && !alternating) 867L else 897L, sink.snapshot().generated)
             }
             120 -> {
                 assertTrue(p95 <= 11_200_000L)
@@ -1107,7 +1121,46 @@ class MotionFrameSinkTest {
         assertFalse(budget.shouldSkip(1_500_000L))
     }
 
+    @Test fun slowNativeCopySkipsAnUnfinishableDrawAndProbesTheVeryNextPair() {
+        val clock = Clock()
+        val backend = NativeBackend(clock)
+        val delivered = mutableMapOf<Long, Long>()
+        val origin = clock.now
+        val sink = MotionFrameSink(VideoSink { delivered[it.timestampNs] = clock.now },
+            { backend }, clock, sourceFps = 30, initialTargetFps = 60)
+        val inputs = mutableListOf<Buffer>()
+        repeat(76) { i ->
+            val stamp = origin + i * 33_333_333L
+            clock.advance(stamp - clock.now)
+            backend.drawNs = if (i < 71) 9_800_000L else 500_000L
+            backend.costNs = if (i in 70..72) 10_100_000L else 1_200_000L
+            val draws = backend.buffers.size
+            inputs += push(sink, stamp)
+            clock.advance(25_000_000L)
+            if (i == 70) {
+                assertEquals(draws, backend.buffers.size)
+                assertTrue(delivered.getValue(stamp) - stamp <= 16_666_667L)
+            }
+            if (i in 71..72) assertEquals(draws + 1, backend.buffers.size)
+        }
+        assertEquals(76L, sink.sample(60f).originals)
+        assertEquals(1L, sink.sample(60f).timingSkips)
+        assertEquals(0L, sink.sample(60f).missed)
+        assertTrue(delivered.keys.zipWithNext().all { (a, b) -> b > a })
+        sink.close()
+        clock.flush()
+        assertTrue((inputs + backend.buffers).all { it.refs == 0 })
+    }
+
     @Test fun lateQueuedOriginalUsesTheExtraSlotWithoutDrawingAnExpiredFrame() {
+        checkShortHighRateSlot(slowCopy = false)
+    }
+
+    @Test fun slowHighRateCopyAlsoReclaimsTheExpiredSlotWithAnEmptyQueue() {
+        checkShortHighRateSlot(slowCopy = true)
+    }
+
+    private fun checkShortHighRateSlot(slowCopy: Boolean) {
         val clock = Clock()
         val backend = object : Backend(clock) {
             var drawNs = 3_600_000L
@@ -1127,7 +1180,8 @@ class MotionFrameSinkTest {
             backend.signature = 20 + i % 2 * 12
             val before = backend.buffers.size
             inputs += push(sink, stamp)
-            if (i in 70..71) clock.now += 6_000_000L
+            val delay = if (i in 70..71) 6_000_000L else 0L
+            if (slowCopy) backend.costNs = delay else clock.now += delay
             if (i == 71) backend.drawNs = 500_000L
             clock.advance(if (i in 70..71) 9_000_000L else 15_000_000L)
             if (i == 70) {

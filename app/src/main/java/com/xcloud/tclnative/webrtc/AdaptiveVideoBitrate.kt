@@ -6,7 +6,8 @@ import org.json.JSONObject
 /** Offer values in kbps. The actual video rate is measured independently from inbound RTP. */
 data class VideoBitrateStats(
     val minKbps: Int, val startKbps: Int, val maxKbps: Int, val nextStartKbps: Int,
-    val availableKbps: Int?, val state: State, val feedback: Feedback
+    val availableKbps: Int?, val state: State, val feedback: Feedback,
+    val liveRequestedKbps: Int? = null, val liveUpdates: Int = 0, val aboveTargetSamples: Int = 0
 ) {
     enum class State { LEARNING, STABLE, WATCH, CONGESTED, RECOVERING }
     enum class Feedback { UNKNOWN, REMB, TRANSPORT_CC, BOTH }
@@ -14,6 +15,8 @@ data class VideoBitrateStats(
     internal fun json() = JSONObject().put("minKbps", minKbps).put("startKbps", startKbps)
         .put("maxKbps", maxKbps).put("nextStartKbps", nextStartKbps).put("availableKbps", availableKbps)
         .put("state", state.name).put("answerFeedback", feedback.name)
+        .put("liveRequestedKbps", liveRequestedKbps).put("liveUpdates", liveUpdates)
+        .put("aboveTargetSamples", aboveTargetSamples)
 
     internal companion object {
         fun read(j: JSONObject?): VideoBitrateStats? {
@@ -25,7 +28,9 @@ data class VideoBitrateStats(
             if (min !in 1000..50000 || max !in min..50000 || start !in min..max || next !in min..max) return null
             return VideoBitrateStats(min, start, max, next, j.optInt("availableKbps").takeIf { it > 0 },
                 State.entries.firstOrNull { it.name == j.optString("state") } ?: return null,
-                Feedback.entries.firstOrNull { it.name == j.optString("answerFeedback") } ?: Feedback.UNKNOWN)
+                Feedback.entries.firstOrNull { it.name == j.optString("answerFeedback") } ?: Feedback.UNKNOWN,
+                j.optInt("liveRequestedKbps").takeIf { it in min..max },
+                j.optInt("liveUpdates").coerceAtLeast(0), j.optInt("aboveTargetSamples").coerceIn(0, 4))
         }
     }
 }
@@ -220,13 +225,15 @@ internal class AdaptiveVideoBitrate(
         // Alternating queues can starve the consecutive detector. Require
         // three independently stressed observations in five intervals at
         // the same throughput. A faster clean sample disproves the bound.
+        // ICE includes transport overhead. A congested receiver can
+        // deliver less media than this estimate, even on a fixed link.
         val narrow = !quality && queued && uneven && when {
             available == null -> loss >= 2.0
-            else -> available in (kbps * 9 / 10)..(kbps * 11 / 10) && (available <= kbps || loss >= 2.0)
+            else -> available in (kbps * 9 / 10)..(kbps * 112 / 100) && (available <= kbps || loss >= 2.0)
         }
         if (limitedSample != 0 && (kbps > limitedSample * 1.1 ||
                 (narrow && kbps < limitedSample * 0.9) ||
-                (clean && (available ?: 0) > limitedSample * 1.1))) limitedWindow = 0
+                (clean && (available ?: 0) > limitedSample * 1.12))) limitedWindow = 0
         limitedWindow = ((limitedWindow shl 1) or (if (narrow) 1 else 0)) and 0x1f
         val repeatedLimit = narrow && limitedWindow.countOneBits() >= 3
         if (narrow) limitedSample = kbps
@@ -236,7 +243,14 @@ internal class AdaptiveVideoBitrate(
             val delivered = maxOf(kbps, if (consecutive) previousRate else stressedRate)
             val prior = if (consecutive) previousCapacity ?: previousRate else stressedCapacity ?: stressedRate
             val capacity = maxOf(available ?: kbps, prior)
-            val target = minOf(delivered, capacity) * (if (quality) 95 else 90) / 100
+            // Never interpret a low VBR scene as a lower capacity. When
+            // two independent estimates agree, keep the transport margin.
+            val aligned = repeatedLimit && available != null &&
+                (if (consecutive) previousCapacity else stressedCapacity) != null &&
+                minOf(available, prior) >= delivered * 0.9 && capacity <= delivered * 1.12 &&
+                minOf(available, prior) >= capacity * 0.9
+            val bound = if (aligned) capacity else minOf(delivered, capacity)
+            val target = bound * (if (quality) 95 else 90) / 100
             // Allow a deeper step only after sustained queue growth with
             // consistent delivery and independent confirmation of pressure.
             val constrained = available != null && previousCapacity != null &&
@@ -244,15 +258,14 @@ internal class AdaptiveVideoBitrate(
             val sustained = repeatedLimit || (!quality && bad >= 3 && queued && uneven &&
                 measured >= delivered * 0.9 && (constrained || loss >= 2.0))
             if (sustained) {
-                limitingRate = minOf(delivered, capacity)
+                limitingRate = bound
                 limitedAt = now
             }
             val step = when {
                 // Only two matching ICE estimates on separate bursts
                 // can remove the half-step floor on a very narrow path.
-                repeatedLimit && !consecutive && available != null && stressedCapacity != null &&
-                    available <= delivered && prior <= delivered && prior >= delivered * 0.9 ->
-                    minOf(next / 2, capacity)
+                aligned && !consecutive -> minOf(next / 2,
+                    if (capacity > delivered) maxOf(delivered, capacity * 95 / 100) else capacity)
                 sustained -> next / 2
                 loss >= 5.0 || (!quality && queued && uneven && loss >= 2.0) -> next * 60 / 100
                 else -> next * 75 / 100
@@ -274,7 +287,8 @@ internal class AdaptiveVideoBitrate(
             val fast = minOf(next + next / 2, (proven * 95L / 100L).toInt())
             // After five clean intervals and repeated capacity above the
             // original start, remove the last artificial ramp step.
-            val recovered = good >= 5 && margin && proven >= base.startKbps
+            val recovered = good >= 5 && proven >= base.startKbps &&
+                (margin || measured >= base.startKbps)
             val candidate = if (recovered) base.startKbps else maxOf(next + maxOf(500, step), fast)
             // After a confirmed bottleneck, losing the ICE estimate alone
             // cannot prove recovery. Let two delivered intervals or two

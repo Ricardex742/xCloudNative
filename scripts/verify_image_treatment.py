@@ -628,6 +628,8 @@ def verify_grade_volume():
             spikes.extend([106+delta,140+delta,126+delta,255])
     steps=texture(spikes,256,64)
     result=framebuffer(texture(None,256,64))
+    probe_target=framebuffer(texture(None,4096,64))
+    probe_pixels=(C.c_ubyte*(4096*64*4))()
     for profile in (1,2,3):
         writer=create_program()
         attach_shader(writer,compile_source(0x91B9,(folder/f"volume-{profile}.comp").read_text()))
@@ -643,6 +645,24 @@ def verify_grade_volume():
             program((folder/f"volume-oes-{profile}.frag").read_text(),vertex=vertex)
         code=(folder/f"volume-rgb-{profile}.frag").read_text()
         volume_read=program(code,vertex=vertex)
+        # Compare every signed correction with the analytical grade before
+        # interpolation or 8-bit rounding can hide errors at cube nodes.
+        probe=code.replace("#define SPATIAL_PRECISION mediump","#define SPATIAL_PRECISION highp")
+        probe=probe.replace("void main()", "void unusedMain()")+"""
+uniform highp sampler2D atlas_probe;
+uniform highp sampler3D volume_probe;
+void main(){
+    highp ivec2 p=ivec2(gl_FragCoord.xy);
+    highp ivec3 node=ivec3(p.x%64,p.y,p.x/64);
+    vec3 c=vec3(node)/63.;
+    vec3 expected=gradeSdr(c,c,c,c,c,c)-c;
+    vec3 a=texelFetch(atlas_probe,p,0).rgb;
+    vec3 b=texelFetch(volume_probe,node,0).rgb;
+    vec3 tolerance=vec3(.125/255.);
+    bool ok=all(lessThan(abs(a-expected),tolerance)) && all(lessThan(abs(b-expected),tolerance));
+    tvOutput=ok?vec4(0.):vec4(1.);
+}"""
+        probe_program=program(probe,vertex=vertex)
         full=code.replace("if(all(lessThanEqual(vec3(span,opposed,abs(fine)),vec3(.057,.034,.027)))){","if(false){")
         verify(full!=code,"Missing volume low-contrast band")
         full_read=program(full,vertex=vertex)
@@ -662,6 +682,11 @@ def verify_grade_volume():
             barrier(8)
             bind_image(0,0,0,0,0,write_only,rgba16f)
             verify(get_error()==0,"Failed to update the 64³ grade volume")
+            draw(probe_program,{"atlas_probe":atlas,"volume_probe":(target,volume.value),"scene_key":key},
+                 4096,64,dict(use_scene=1,night=night),target=probe_target,read=False)
+            read_pixels(0,0,4096,64,0x1908,0x1401,probe_pixels)
+            verify(get_error()==0 and not bytes(probe_pixels).strip(b"\0"),
+                   f"UHD correction exceeds 1/8 of a code at a cube node for profile {profile}")
             for automatic in (0.,.2):
                 params=dict(auto_filter=automatic,lab_residual=.81 if profile==1 else .76)
                 reference=draw(atlas_read,{"tex":image,"grade_table":atlas},256,64,params,target=result)

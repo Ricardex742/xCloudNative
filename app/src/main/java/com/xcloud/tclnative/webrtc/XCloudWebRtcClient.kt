@@ -128,6 +128,7 @@ class XCloudWebRtcClient(
         !nativeTouch && !nativeKeyboardMouse
     private val effectiveCodec=if(compatibility) VideoCodecMode.H264_BASELINE else videoCodec
     private val codecTrace=CodecNegotiationTrace(effectiveCodec)
+    private val liveVideoBitrate = if (remotePlay) null else LiveVideoBitrate(network)
     internal val videoBitrate = AdaptiveVideoBitrate(streamResolution,
         compatibility || effectiveCodec == VideoCodecMode.H264_BASELINE, maxBitrateKbps, network,
         restartVideoKbps, adaptiveBitrate)
@@ -679,10 +680,16 @@ class XCloudWebRtcClient(
                             (measured.totalNs - before.totalNs) / 1e6 / measuredFrames else null
                         val rtc = statsCollector.collect(samples)
                         observePackets(epoch, visibility, started, samples.firstOrNull { it.id == rtc.videoStreamId }, rtc)
+                        val rate = if (canProbe(epoch, visibility) && monotonicMs() - started in 0..350) {
+                            val at = android.os.SystemClock.elapsedRealtime()
+                            val decision = videoBitrate.observe(at, rtc)
+                            if (liveVideoBitrate == null) decision else liveVideoBitrate.observe(at, rtc, decision) { bytes ->
+                                sendVideoRate(epoch, visibility, bytes)
+                            }
+                        } else null
                         val metrics = rtc.copy(mediaCodecDecodeMs = mediaCodecMs, decodeMs = mediaCodecMs ?: rtc.decodeMs,
                             repair = videoRepair.describe(rtc),
-                            videoBitrate = if (canProbe(epoch, visibility) && monotonicMs() - started in 0..350)
-                                videoBitrate.observe(android.os.SystemClock.elapsedRealtime(), rtc) else null)
+                            videoBitrate = rate)
                         audioMetrics = audioStatsCollector.collect(samples)
                         if (!closed.get() && epoch == peerGeneration.get()) {
                             latency?.sample(android.os.SystemClock.elapsedRealtimeNanos(), metrics, audioMetrics.bufferMs)
@@ -717,6 +724,17 @@ class XCloudWebRtcClient(
         videoRepair.observe(monotonicMs(), started, progress, sample, metrics) {
             tryEarlyKeyframe(epoch, visibility, progress)
         }
+    }
+
+    // Best effort only. A busy channel or an unsupported request must never
+    // disrupt controller traffic, keyframe recovery or the session itself.
+    private fun sendVideoRate(epoch: Int, visibility: Int, bytes: ByteArray): Boolean {
+        if (!canProbe(epoch, visibility) || !controlQueueEmpty() ||
+            monotonicMs() - decoderRecovery.lastVideoMs() !in 0..200) return false
+        return try {
+            val channel = channels["control"] ?: return false
+            canProbe(epoch, visibility) && channel.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+        } catch (_: IllegalStateException) { false }
     }
 
     private fun controlQueueEmpty() = try {

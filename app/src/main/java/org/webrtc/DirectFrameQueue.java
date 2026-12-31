@@ -35,8 +35,12 @@ final class DirectFrameQueue {
     boolean contracted(long period, long capture, long queued) {
       if (!consecutive(period, capture, queued)) return false;
       long gap = queued - queuedNs;
+      // When this output has already lost a full cycle and the
+      // successor overlaps by several milliseconds, require less
+      // contraction. Timestamp jitter should not conceal the pair.
+      long minimum = ageNs >= period && ageNs - gap >= period / 5 ? period / 8 : period / 6;
       return gap >= period / 2 && gap < period * 5 / 6 &&
-          ageNs - gap >= 1_000_000L && capture - captureNs - gap >= period / 6;
+          ageNs - gap >= 1_000_000L && capture - captureNs - gap >= minimum;
     }
 
     // A catch-up burst released upstream can have almost zero codec age.

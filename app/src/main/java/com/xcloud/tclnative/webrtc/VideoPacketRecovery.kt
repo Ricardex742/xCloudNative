@@ -77,6 +77,7 @@ internal class VideoPacketRecovery {
     private var sampledReport = 0L
     private var lastControlCheck = 0L
     private var checkAt = 0L
+    private var beforeStats = Long.MAX_VALUE
     private var midpoint = Long.MAX_VALUE
     private var checkpoint = Long.MAX_VALUE
     private var advanceMs = 0L
@@ -89,8 +90,12 @@ internal class VideoPacketRecovery {
         // Keep the original phase and check once at expiry if the last poll
         // fell short. Only split a full half-interval after sustained blockage.
         val due = minOf(minOf(checkAt, checkpoint, midpoint), expiry)
-        return if (lastControlCheck - refusedAt >= 2 * CONTROL_RECHECK_MS &&
-            due - lastControlCheck == CONTROL_RECHECK_MS / 2) due - CONTROL_RECHECK_MS / 4 else due
+        val preempt = if (beforeStats > lastControlCheck && beforeStats > refusedAt)
+            minOf(beforeStats, due) else due
+        val repeated = lastControlCheck - refusedAt >=
+            if (attempts == 1) 2 * CONTROL_RECHECK_MS else CONTROL_RECHECK_MS / 2
+        return if (repeated && due - lastControlCheck == CONTROL_RECHECK_MS / 2)
+            minOf(preempt, due - CONTROL_RECHECK_MS / 4) else preempt
     }
     private var graceUntil = 0L
     private var probes = 0
@@ -185,6 +190,19 @@ internal class VideoPacketRecovery {
     // Called only by the statistics worker. On healthy streams this schedules
     // a clock check, never an extra JNI call. Never poll behind a stuck request.
     fun nextProbeMs(now: Long, lastFrame: Long): Long {
+        beforeStats = Long.MAX_VALUE
+        val probe = nextObservation(now, lastFrame)
+        if (waiting) {
+            // The same worker waits for getStats and for control drains.
+            // A tie starts getStats first. Use the preceding millisecond
+            // for one last queue check while the RTP proof is fresh.
+            val next = if (maxOf(now, probe) >= reportDue - REPORT_GUARD_MS) reportDue else probe
+            if (next > now + 1) beforeStats = next - 1
+        }
+        return probe
+    }
+
+    private fun nextObservation(now: Long, lastFrame: Long): Long {
         // A regular report or a decoder callback may have preempted the wake.
         previewDue = false
         extraDue = false
@@ -388,6 +406,7 @@ internal class VideoPacketRecovery {
     /** A null metrics object denotes an exceptional, video-only observation. */
     fun observe(now: Long, started: Long, lastFrame: Long, sample: RtcSample?,
                 metrics: StreamMetrics?, send: () -> Boolean) {
+        beforeStats = Long.MAX_VALUE
         if (sample == null || sample.type != "inbound-rtp" || sample.values["active"] == false ||
             (sample.values["kind"] ?: sample.values["mediaType"]) != "video" ||
             !sample.timestampUs.isFinite() || now - started !in 0..MAX_REPORT_AGE_MS) {

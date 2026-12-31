@@ -21,7 +21,7 @@ class ModernInputTest {
 
     private fun checkTapPhases(period: Long) {
         for (stride in 1..8) for (phase in 0 until stride) for (duration in listOf(2,4,6,8))
-            for (trigger in listOf(false,true)) {
+            for (kind in 0..2) {
                 val queue = GamepadInputBuffer(modern = true)
                 val transitions = mutableListOf<Boolean>()
                 var down = false
@@ -29,19 +29,20 @@ class ModernInputTest {
                     val active = i in 8 until 8 + duration
                     val axis = (i+1)/32f
                     val time = 1_000_000_000L + i * period
-                    queue.update(GamepadState(buttons = if (!trigger && active) 16 else 0,
-                        rightTrigger = if (trigger && active) 0.8f else 0f, leftX = axis), time, time)
+                    queue.update(GamepadState(buttons = if (kind != 1 && active) 16 else 0,
+                        rightTrigger = if (kind != 0 && active) 0.8f else 0f, leftX = axis), time, time)
                     if ((i + phase + 1) % stride == 0 || i == 23) {
                         while (queue.hasUrgent()) {
                             val state = queue.next(time)
                             assertEquals(axis, state.leftX, 0f)
+                            if (kind == 2) assertEquals(state.buttons != 0, state.rightTrigger > 0f)
                             val pressed = state.buttons != 0 || state.rightTrigger > 0f
                             if (pressed != down) transitions.add(pressed)
                             down = pressed
                         }
                     }
                 }
-                assertEquals("period=$period stride=$stride phase=$phase duration=$duration trigger=$trigger",
+                assertEquals("period=$period stride=$stride phase=$phase duration=$duration kind=$kind",
                     listOf(true, false), transitions)
             }
     }
@@ -60,6 +61,32 @@ class ModernInputTest {
         assertEquals(0, tap(112,4))
         assertEquals(0, tap(112,48))
         assertEquals(32, tap(112,16,32))
+    }
+
+    @Test fun aCombinedActionAndTriggerShareOnlyTheBoundedGracePeriod() {
+        fun replay(ms: Long, releaseAt: Long = 40, after: GamepadState = neutral): GamepadState {
+            val buffer = GamepadInputBuffer(modern = true)
+            buffer.update(GamepadState(buttons = 16, rightTrigger = .8f), 0)
+            buffer.update(after, releaseAt * 1_000_000L)
+            return buffer.next(ms * 1_000_000L)
+        }
+        assertEquals(16, replay(119).buttons)
+        assertEquals(.8f, replay(120).rightTrigger, 0f)
+        assertEquals(neutral, replay(121))
+        assertEquals(neutral, replay(119, 2))
+        assertEquals(32, replay(113, after = GamepadState(buttons = 32)).buttons)
+        assertEquals(neutral, replay(150))
+    }
+
+    @Test fun neutralCanWaitForKeepaliveWhileUnacknowledgedInputAndActiveSticksKeepTheirProbes() {
+        val v2 = ModernInput(10, 10)
+        v2.packet(neutral, 0)
+        assertEquals(16_000_000L, v2.nextInterval(0))
+        assertTrue(v2.consumeAck(ack(1), 1_000_000L))
+        assertEquals(499_000_000L, v2.nextInterval(1_000_000L))
+        assertNotNull(v2.packet(GamepadState(rightX = .8f), 2))
+        assertTrue(v2.consumeAck(ack(2), 3_000_000L))
+        assertEquals(32_000_000L, v2.nextInterval(3_000_000L))
     }
 
     private fun ack(id: Int) = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).apply {

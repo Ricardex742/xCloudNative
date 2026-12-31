@@ -24,8 +24,11 @@
 #ifndef SPATIAL_ANTIALIAS
 #define SPATIAL_ANTIALIAS 1
 #endif
-// Color math may run in mediump (half floats on Adreno/Mali); pixel coordinates stay highp.
+// Keep the highp shader preamble for both cube writers. Round the small
+// signed correction only on store, not while subtracting near-equal colors.
+#ifndef TV_TABLE_WRITE
 precision SPATIAL_PRECISION float;
+#endif
 precision highp sampler2D;
 uniform highp vec2 step_x,step_y;
 #ifdef ADV_FINISH
@@ -130,9 +133,11 @@ uniform mediump sampler2D grade_table;
 #endif
 vec3 lookupSdr(vec3 rgb,float hud){
  rgb=clamp(rgb,0.,1.);
- highp vec3 grid=rgb*63.;
+ // Promote before scaling. Half precision can round a fractional position
+ // to a neighboring grid point before the sampler sees it.
+ highp vec3 grid=rgb;
+ grid*=63.;
  #ifdef TV_VOLUME_READ
- // Preserve grid rounding. Fold the texel-center bias into the scale.
  vec3 offset=texture(grade_table,grid*(1./64.)+.5/64.).rgb;
  #else
  // Interpolate adjacent blue slices. Coordinates stay in the red/green
@@ -220,6 +225,12 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  return adjusted;
  #endif
 }
+#ifdef TV_TABLE_WRITE
+// The 64³ grid is already in gamut. At full strength only the reader
+// needs a neighborhood and the HUD mask, computed from real video taps.
+vec3 tableCorrection(vec3 rgb){
+ float y=lum(rgb);
+#else
 vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  rgb=clamp(rgb,0.,1.);
  float y=lum(rgb);
@@ -238,6 +249,7 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  float thin=max(abs(l+r-2.*mid)-abs(l-r),abs(u+d-2.*mid)-abs(u-d));
  float hud=clamp(3.5*thin-1.12,0.,1.);
  #endif
+#endif
  float envelope=y-y*y;
  #ifdef TV_VERTEX_SCENE
  // A rotated grid uses the same full-precision exposure as the axis-aligned
@@ -371,9 +383,19 @@ vec3 gradeSdr(vec3 rgb,vec3 center,vec3 w,vec3 e,vec3 n,vec3 s){
  // The blue and red pivots are the lower and upper bounds respectively.
  // Use the same scale for all channels to avoid hue shifts at the gamut limit.
  // The divisor must remain a normal number on half-float ALUs.
+ #ifdef TV_TABLE_WRITE
+ // Reuse the same upper bound as the target clamp.
+ vec2 available=vec2(pivot.b-reserve.x,(1.-reserve.y)-pivot.r);
+ vec2 roomGain=available/max(vec2(y-low,high-y),vec2(.0001));
+ #else
  vec2 roomGain=(vec2(pivot.b,1.-pivot.r)-reserve)/max(vec2(y-low,high-y),vec2(.0001));
+ #endif
  float gain=min(boost,min(roomGain.x,roomGain.y));
+ #ifdef TV_TABLE_WRITE
+ return pivot-rgb+(rgb-y)*max(0.,gain);
+ #else
  return rgb+(pivot-rgb+(rgb-y)*max(0.,gain))*(tone_amount*(1.-hud));
+ #endif
 }
 #endif
 #ifdef TV_VOLUME_WRITE
@@ -386,8 +408,7 @@ void main(){
  /* TV_VOLUME_EXPOSURE */
  highp ivec3 index=ivec3(gl_GlobalInvocationID);
  vec3 rgb=vec3(index)/63.;
- vec3 graded=gradeSdr(rgb,rgb,rgb,rgb,rgb,rgb);
- imageStore(grade_volume,index,vec4(graded-rgb,1.));
+ imageStore(grade_volume,index,vec4(tableCorrection(rgb),1.));
 }
 #else
 #ifdef TV_NATIVE
@@ -416,14 +437,9 @@ void labFinish(vec3 enhanced);
 #endif
 void main(){
  #ifdef TV_TABLE_WRITE
- // One RGB cube per metering update. A uniform neighborhood removes only
- // the HUD mask, which still uses all five real samples in TV_TABLE_READ.
- highp vec2 index=floor(tc*vec2(4096.,64.));
- vec3 rgb=vec3(mod(index.x,64.),index.y,floor(index.x/64.))/63.;
- vec3 graded=gradeSdr(rgb,rgb,rgb,rgb,rgb,rgb);
- // Interpolate the signed correction in half-float. Storing it in
- // RGBA8 introduces another rounding step on moving gradients.
- gl_FragColor=vec4(graded-rgb,1.);
+ // 64 adjacent blue slices. The fractional x within a slice selects red.
+ vec3 rgb=floor(vec3(fract(tc.x*64.)*64.,tc.y*64.,tc.x*64.))/63.;
+ gl_FragColor=vec4(tableCorrection(rgb),1.);
  #else
  #ifdef TV_GRADE_ONLY
  // Color before RCAS. Keep the HUD mask and the detail term of the original grade.

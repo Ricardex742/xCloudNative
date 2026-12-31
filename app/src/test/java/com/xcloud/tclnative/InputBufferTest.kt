@@ -54,6 +54,29 @@ class InputBufferTest {
         assertEquals(37L, next(retry, 33, 33, pair))
     }
 
+    @Test fun fastV2ChecksKeepBothTheReleaseAndTheOriginalDeadline() {
+        val retry = InputQueueRetry(modern = true)
+        fun deadline(now: Long, due: Long, kind: PadWork, cost: Long = 3000): Long =
+            retry.deadlineNs(now, due, retry.intervalNs(now, kind, 4_000_000L, cost))
+        val press = PadWork.BUTTON
+        val pair = PadWork.BURST
+        assertEquals(1_000_000L, deadline(0, 0, press))
+        val first = deadline(4_000_000L, 4_000_000L, press)
+        assertEquals(4_500_000L, first)
+        // A release before the midpoint must never reschedule into the past.
+        assertEquals(first, deadline(4_150_000L, first, pair))
+        assertEquals(5_000_000L, deadline(first, first, pair))
+        for (i in 32L..35L) {
+            val now = i * 1_000_000L
+            assertEquals(now + 1_000_000L, deadline(now, now, pair))
+        }
+        assertEquals(66_000_000L, deadline(64_000_000L, 64_000_000L, pair))
+        assertEquals(100_000_000L, deadline(96_000_000L, 96_000_000L, pair))
+        retry.intervalNs(98_000_000L, PadWork.NONE, 4_000_000L)
+        assertEquals(100_000_000L, deadline(99_000_000L, 99_000_000L, press, 12_500L))
+        assertEquals(101_000_000L, deadline(100_000_000L, 100_000_000L, press))
+    }
+
     @Test fun digitalPairsAreDetectedWithoutConsumingAMovementOrARelease() {
         val pad = GamepadInputBuffer(modern = true)
         assertEquals(PadWork.NONE, pad.pendingWork())

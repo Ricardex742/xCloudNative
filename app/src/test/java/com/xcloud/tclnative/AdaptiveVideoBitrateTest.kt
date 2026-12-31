@@ -20,6 +20,42 @@ class AdaptiveVideoBitrateTest {
     private val sdp = audio + "m=video 9 RTP/AVPF 96 97\r\na=rtpmap:96 H264/90000\r\n" +
         "a=fmtp:96 profile-level-id=4d001f;packetization-mode=1\r\na=rtpmap:97 rtx/90000\r\na=fmtp:97 apt=96\r\n"
 
+    @Test fun alternatingPeaksWithOverheadUseCorroboratedCapacityOnly() {
+        fun hint(loss: Double, ceiling: Int): Int {
+            val policy = controller()
+            repeat(5) { policy.observe(it * 1000L, ok.copy(incomingKbps = 30000)) }
+            val peak = stressed.copy(packetLossPercent = loss, bitrateMbps = 7.5, incomingKbps = ceiling)
+            val quiet = ok.copy(bitrateMbps = 5.6)
+            return (5..9).map { policy.observe(it * 1000L, if (it % 2 == 1) peak else quiet)!! }
+                .last().nextStartKbps
+        }
+        assertTrue(hint(2.6, 8100) in 7500..8100)
+        assertTrue(hint(0.0, 8100) > 8100)
+        assertTrue(hint(2.6, 30000) > 8100)
+    }
+
+    @Test fun liveControlUsesTheActualAdaptiveEnvelopeOnlyWhenEnabled() {
+        for (enabled in listOf(false, true)) {
+            val policy = AdaptiveVideoBitrate(hq, false, 22000, StreamNetworkMode.DEFAULT, enabled = enabled)
+            val live = LiveVideoBitrate(StreamNetworkMode.DEFAULT)
+            val sent = mutableListOf<Int>()
+            for (i in 0..48) {
+                val media = (if (i in 6..13) stressed.copy(packetLossPercent = 2.6,
+                    bitrateMbps = 18.0) else ok.copy(incomingKbps = 30000)).copy(decodedFrames = 60)
+                val t = i * 1000L
+                live.observe(t, media, policy.observe(t, media)) { payload ->
+                    sent.add(JSONObject(String(payload, Charsets.UTF_8)).getInt("bitratebps") / 1000)
+                    true
+                }
+            }
+            if (enabled) {
+                assertTrue(sent.first() in policy.offer.minKbps until 18000)
+                assertTrue(sent.zipWithNext().all { (a, b) -> b > a })
+                assertEquals(22000, sent.last())
+            } else assertTrue(sent.isEmpty())
+        }
+    }
+
     @Test fun noUnrequestedChangesToAudioRtxResolutionOrCaps() {
         for (profile in StreamResolution.entries) for (mode in StreamNetworkMode.entries)
             for (cap in listOf(0,1,1000,1500,5000,10000,20000,37000,60000)) {

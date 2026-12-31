@@ -208,8 +208,13 @@ class GamepadInputBuffer(private val modern: Boolean = false) {
             return false
         val before = dispatchedMask()
         val added = press.digital() xor before
-        return added != 0 && added and (added - 1) == 0 && added and CHORD_MASK != 0 &&
-            added and before == 0 && release.digital() == before
+        if (added == 0 || added and CHORD_MASK.inv() != 0 || added and before != 0 ||
+            release.digital() != before) return false
+        // One action and one trigger can come from a single pad sample.
+        // Never resurrect a button roll, both triggers or a system chord.
+        val button = added and 0xffff
+        val trigger = added ushr 16
+        return button and (button - 1) == 0 && trigger and (trigger - 1) == 0
     }
     @Synchronized fun discardBacklog() {
         lastMotionNs = Long.MIN_VALUE
@@ -283,7 +288,7 @@ internal class RealtimeInputPump(
     @Volatile private var amountChanged = false
     private val priority = if (modern != null) ModernInputPriority() else null
 
-    private val retry = InputQueueRetry()
+    private val retry = InputQueueRetry(modern != null)
     @Volatile private var joinedEdges = 0L
     @Volatile private var reusedSlots = 0L
     internal fun priorityDiagnostics() = priority?.let { it.diagnostics() + "; chord_edges=$joinedEdges; slot_reuses=$reusedSlots" }.orEmpty()
@@ -705,7 +710,7 @@ internal enum class PadWork { NONE, MOTION, BUTTON, BURST }
  * to an action. Base the short window on elapsed time, not on wakeup count:
  * new stick updates and spurious callbacks may wake the worker very often.
  * A continuously blocked queue cannot restart the window on each event. */
-internal class InputQueueRetry {
+internal class InputQueueRetry(private val modern: Boolean = false) {
     private companion object {
         const val HALF_MS = 500_000L
     }
@@ -715,6 +720,8 @@ internal class InputQueueRetry {
     private var lastSlowQuery = Long.MIN_VALUE
     private var pendingDeadline = Long.MIN_VALUE
     private var splitWait = false
+    private var fastStep = 0L
+    private var lastCostlyRead = Long.MIN_VALUE
     @Volatile private var lastDrain = Long.MIN_VALUE
 
     fun drained(now: Long) { lastDrain = now }
@@ -728,6 +735,17 @@ internal class InputQueueRetry {
         val original = if (pendingDeadline != Long.MIN_VALUE) pendingDeadline else previous
         pendingDeadline = Long.MIN_VALUE
         val remaining = original - now
+        if (fastStep != 0L && interval > fastStep) {
+            // Subdivide the existing tick without moving either the tick
+            // or its midpoint. No catch-up loop when the worker wakes late.
+            val due = if (remaining <= 0L) now + interval else minOf(original, now + interval)
+            val slots = (due - now - HALF_MS / 2) / fastStep
+            if (slots > 0) {
+                pendingDeadline = due
+                return due - slots * fastStep
+            }
+            return due
+        }
         if (splitWait && interval in 2_000_000L..4_000_000L) {
             val due = if (remaining <= 0L) now + interval else minOf(original, now + interval)
             if (due - now >= interval / 2 + HALF_MS / 2) {
@@ -738,7 +756,7 @@ internal class InputQueueRetry {
         }
         if (remaining <= 0L) return now + interval
         if (interval == HALF_MS && remaining <= 2 * HALF_MS) {
-            return if (remaining >= HALF_MS + HALF_MS / 2) previous - HALF_MS else previous
+            return if (remaining >= HALF_MS + HALF_MS / 2) original - HALF_MS else original
         }
         return minOf(original, now + interval)
     }
@@ -747,6 +765,7 @@ internal class InputQueueRetry {
         if (work == PadWork.NONE) {
             pendingDeadline = Long.MIN_VALUE
             splitWait = false
+            fastStep = 0L
             if (blockedAt != Long.MIN_VALUE) {
                 // Infer reliability once per blockage, never once per callback.
                 // A silent clear restores the short fallback on the next action.
@@ -769,10 +788,25 @@ internal class InputQueueRetry {
         // Back off after JNI contention, including preemption during the read.
         if (queryNs >= 100_000L) lastSlowQuery = now
         val cheap = lastSlowQuery == Long.MIN_VALUE || now - lastSlowQuery >= 100_000_000L
-        // Only a queued pair justifies the extra check. Stop on a
-        // reliable callback history or a slow JNI read, and after 64 ms.
+        // Standard fallback when there are multiple pending transitions.
+        // Reliable drain hints and costly reads both stop extra checks.
         val uncertain = !signaled || consecutiveHints < 8
         splitWait = uncertain && cheap && work == PadWork.BURST && age in 16_000_000L until 64_000_000L
+        // A single V2 pad may use shorter checks while a confirmed wait
+        // is cheap. A costly poll or preemption backs off across actions.
+        if (queryNs >= 12_500L) lastCostlyRead = now
+        val light = lastCostlyRead == Long.MIN_VALUE || now - lastCostlyRead >= 100_000_000L
+        fastStep = when {
+            !modern || period > 4_000_000L || !uncertain || !light || work < PadWork.BUTTON -> 0L
+            // Do not duplicate the normal polls on brief stalls. Most
+            // releases and channel notifications already arrive in one tick.
+            age < 4_000_000L -> 0L
+            age < 16_000_000L -> HALF_MS
+            age < 32_000_000L -> 1_000_000L
+            age < 64_000_000L && work == PadWork.BURST -> 1_000_000L
+            age < 96_000_000L -> 2_000_000L
+            else -> 0L
+        }
         if (uncertain) {
             if (cheap && work == PadWork.BURST && age < 16_000_000L) return HALF_MS
             if (work >= PadWork.BUTTON || cheap) {

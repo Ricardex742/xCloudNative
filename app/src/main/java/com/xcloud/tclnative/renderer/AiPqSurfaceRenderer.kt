@@ -570,6 +570,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             else -> (info.availMem - info.threshold).coerceAtLeast(0) / (1024 * 1024)
         }
         toneCapacity = ToneLabController.Capacity(headroom, declaredGles(manager) >= 0x30000)
+        if (info == null) tvAuto.forgetReserve()
         if (info?.lowMemory == true) onVideoMemoryPressure()
         else if (info != null && tvAuto.memory(info.totalMem, info.availMem, info.threshold, false)) updateOutputBuffer()
         else if (systemMemoryPressure && fixedTv1080 && inlineRecovery.sample(now, headroom))
@@ -1347,7 +1348,7 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
             !manualLab && !economyFinish && tvFilterBudget.shortEdge==null
         // A manual TV grade may also be in economy mode with no automatic extras.
         val retryPending = economyFinish && fixedTv1080 && !finishRetryUsed && !interpolationSession
-        val checkPower = tvAuto.active != null || adaptiveOptions != null || automatic || checkTone || automaticScaling || canResolve ||
+        val checkPower = tvAuto.active != null || tvAuto.canRecover || adaptiveOptions != null || automatic || checkTone || automaticScaling || canResolve ||
             autoFilters != AutomaticImageFilters.OFF || retryPending
         val limited = when {
             !checkPower -> false
@@ -1364,13 +1365,15 @@ class AiPqSurfaceRenderer internal constructor(context: Context, private val pla
         val monitorMemory = !systemMemoryPressure && (aspectDrawer?.hasImagePrograms == true ||
             frameInterpolation?.acceptingGeneration == true ||
             requestedBuffer?.let { it.width.toLong() * it.height > 1920L * 1080 } == true)
-        if ((automatic || canResolve || adaptiveOptions != null || monitorMemory) &&
+        if ((automatic || canResolve || adaptiveOptions != null || monitorMemory || tvAuto.canRecover) &&
             lastVideoMemoryCheck?.let { now - it in 0L until 5_000L } != true) refreshVideoCapacity(now)
         // Prefer lowering presentation resolution to disabling the requested finish.
         // Compare EGL submissions against the actual stream, not a constant 60 fps.
-        tvAuto.active?.let { target ->
+        if (tvAuto.active != null || tvAuto.canRecover) {
+            val target = tvAuto.active
             val frame = renderer?.holder?.surfaceFrame
-            val ready = foreground && fresh && frame?.width() == target.width && frame.height() == target.height
+            val ready = foreground && fresh && !systemMemoryPressure &&
+                frame?.width() == (target?.width ?: 1920) && frame.height() == (target?.height ?: 1080)
             val changed = if (limited) tvAuto.lower("power or thermal limit", true)
                 else tvAuto.observe(sampledAtMs,eglSubmissions.get(),metrics,ready,targetFps)
             if (changed) {

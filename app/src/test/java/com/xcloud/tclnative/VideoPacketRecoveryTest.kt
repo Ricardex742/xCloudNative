@@ -387,6 +387,29 @@ class VideoPacketRecoveryTest {
         assertTrue(p.diagnostics().contains("probes=0"))
     }
 
+    @Test fun lastDrainBeforeStatsCanAvoidAnExtraCollectionWithoutMovingTheRetry() {
+        val last = start + 10
+        for (available in listOf(true, false)) {
+            val p = refused()
+            val initial = last + 320
+            val retry = initial + 310
+            var now = initial
+            while (true) {
+                assertEquals(retry, p.nextProbeMs(now, last))
+                val check = p.nextControlCheckMs
+                assertTrue(check in (now + 1) until retry)
+                if (check == retry - 1) break
+                p.controlReady(check, last, check, false) { error("busy") }
+                now = check
+            }
+            var sent = 0
+            p.controlReady(retry - 1, last, retry - 1, available) { sent++; true }
+            assertEquals(if (available) 1 else 0, sent)
+            assertEquals(if (available) Long.MAX_VALUE else retry, p.nextProbeMs(retry - 1, last))
+            assertTrue(p.diagnostics().contains("probes=0"))
+        }
+    }
+
     @Test fun regularReportCanIntersectTheBackoffWithoutLosingTheNextCheck() {
         val p=refused()
         val last=start+10

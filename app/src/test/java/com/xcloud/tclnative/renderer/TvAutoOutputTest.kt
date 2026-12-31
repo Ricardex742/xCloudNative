@@ -78,6 +78,74 @@ class TvAutoOutputTest {
         assertNull(select())
     }
 
+    private fun dropOneStep() {
+        assertFalse(tick(60))
+        assertTrue(tick(31))
+    }
+
+    @Test fun recoverInStepsOnlyAfterSolidSixtyAndNewMemoryReadings() {
+        memory(220)
+        assertEquals(2160, select())
+        dropOneStep()
+        assertEquals(1440, select())
+        dropOneStep()
+        assertNull(select())
+        repeat(35) { assertFalse(tick(60)) }
+        memory(240)
+        repeat(16) { assertFalse(tick(60)) }
+        assertFalse(tick(60, input.copy(packetLossPercent = .1)))
+        repeat(20) { assertFalse(tick(60)) }
+        assertTrue(tick(60))
+        assertEquals(1440, select())
+        memory(120)
+        repeat(35) { assertFalse(tick(60)) }
+        memory(240)
+        repeat(19) { assertFalse(tick(60)) }
+        tv.forgetReserve()
+        memory(240)
+        repeat(20) { assertFalse(tick(60)) }
+        assertTrue(tick(60))
+        assertEquals(2160, select())
+        assertFalse(tv.canRecover)
+    }
+
+    @Test fun failedPromotionsBackOffThenStopForTheSession() {
+        memory(230)
+        select()
+        for (wait in listOf(20, 60)) {
+            dropOneStep()
+            assertEquals(1440, select())
+            memory(230)
+            repeat(wait + 1) { assertFalse(tick(60)) }
+            assertTrue(tick(60))
+            assertEquals(2160, select())
+        }
+        dropOneStep()
+        assertEquals(1440, select())
+        memory(230)
+        repeat(150) { assertFalse(tick(60)) }
+    }
+
+    @Test fun neitherDriverRefusalNorUnhealthyOrHiddenVideoCanPromote() {
+        memory(220)
+        select()
+        val target = tv.active!!
+        dropOneStep()
+        assertEquals(1440, select())
+        memory(240)
+        repeat(40) { assertFalse(tick(60, ready = false)) }
+        repeat(40) { assertFalse(tick(60, input.copy(decodeMs = 13.0))) }
+        repeat(40) { assertFalse(tick(30, input.copy(receivedFrames = 30, decodedFrames = 30))) }
+        limit.reject(target)
+        assertEquals(1440, select())
+        repeat(40) { assertFalse(tick(60)) }
+        assertTrue(tv.lower("power or thermal limit", true))
+        assertNull(select())
+        memory(240)
+        repeat(100) { assertFalse(tick(60)) }
+        assertNull(select())
+    }
+
     @Test fun followSurfaceCeiling() {
         memory(250)
         select()

@@ -89,8 +89,9 @@ internal class SynthesisBudget(private val handoffNs: Long) {
         probe = false
     }
 
-    fun shouldSkip(availableNs: Long): Boolean {
-        if (probe || count < samples.size || availableNs >= 3_000_000L) return false
+    fun shouldSkip(availableNs: Long, earlyNative: Boolean = false): Boolean {
+        val limitNs = if (earlyNative) 7_000_000L else 3_000_000L
+        if (probe || count < samples.size || availableNs >= limitNs) return false
         // Require at least 25% headroom below the fastest recent observation.
         for (elapsed in samples) {
             if (availableNs >= elapsed * 3 / 4 || availableNs + handoffNs > elapsed) return false
@@ -108,6 +109,8 @@ internal class MotionArrivalClock {
     private var windowStartNs = 0L
     private var previousNs = 0L
     private var priorIntervalNs = 0L
+    private var alternating = 0
+    private var pairErrorNs = 0L
     private var jitterNs = 0L
     private var target = 0
     var predictedNs = 0L
@@ -122,6 +125,8 @@ internal class MotionArrivalClock {
     val uneven get() = jitterNs > 2_400_000L && previousNs - windowStartNs > 3_000_000_000L
 
     fun reset() {
+        alternating = 0
+        pairErrorNs = 0L
         previousNs = 0L
         jitterNs = 0L
         meanWorkNs = 0L
@@ -154,9 +159,28 @@ internal class MotionArrivalClock {
         }
         // A short interval followed by a long one can still be on time
         // at the next 90 Hz midpoint. Measure over both originals there.
-        val error = if (targetFps == 90) abs(interval + priorIntervalNs - 2 * nominal) else deviation
+        val pairDrift = abs(interval + priorIntervalNs - nominal * 2)
+        val error = if (targetFps == 90) pairDrift else deviation
+        // Decode callbacks sometimes alternate early/late at a stable mean.
+        // Require six full pairs. A gap, rate change or loss of phase disarms
+        // immediately, even if the broader jitter window still says "uneven".
+        val opposite = (interval > nominal) != (priorIntervalNs > nominal)
+        if (opposite && deviation >= nominal / 6 && pairDrift <= nominal / 6) {
+            alternating = minOf(12, alternating + 1)
+            pairErrorNs += (deviation - pairErrorNs) / 4
+        } else {
+            alternating = 0
+            pairErrorNs = 0L
+        }
         priorIntervalNs = interval
         jitterNs += (minOf(error, 5_000_000L) - jitterNs) / 32
+    }
+
+    val symmetricPair get() = alternating >= 12
+
+    fun doubleRateAdvance(period: Long): Long {
+        if (!symmetricPair || priorIntervalNs <= 2 * period) return 0L
+        return minOf(pairErrorNs / 2, period * 2 / 5)
     }
 
     fun submitted(workNs: Long, localClock: Boolean) {
@@ -381,6 +405,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
 
     private val arrivalClock = MotionArrivalClock()
     private var followMidpoint = false
+    private val localAlternatingHalfRate get() =
+        halfRate && usingArrivalTime == true && arrivalClock.symmetricPair
 
     private fun resetCredit() {
         arrivalClock.reset()
@@ -450,7 +476,20 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                 val reserve = if (usingArrivalTime == true) minOf(intervalJitterNs / 4, period / 12) else 0L
                 minOf(latest, arrival + period * 3 / 4, lastSubmissionNs + period - reserve)
             } else latest
-            return ideal.coerceIn(minOf(limit, lastSubmissionNs + period * 3 / 4), limit)
+            val due = ideal.coerceIn(minOf(limit, lastSubmissionNs + period * 3 / 4), limit)
+            if (localAlternatingHalfRate && arrival < arrivalClock.predictedNs) {
+                // At 90 Hz, do not pull this lone early original forward by
+                // the entire advance of its predecessor. Keep its residence
+                // below a full period and within the usual high-rate cap.
+                val work = arrivalClock.meanWorkNs
+                // Allow at most a normal pair's residence. Also reserve the
+                // measured cost of the next draw, less a timer tick because
+                // the local scheduler always rounds the delay down.
+                val normalPair = period * 2 / 3 + work - arrivalClock.spreadNs
+                val capNs = minOf(normalPair, period - work + 1_000_000L)
+                return minOf(due + period / 8, arrival + maxOf(period * 3 / 4, capNs))
+            }
+            return due
         }
         lastTimelyNs = lastSubmissionNs
         // Correct a late midpoint over the adjacent gaps instead of propagating
@@ -551,6 +590,20 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
         } else 0L
         val end = arrival + minOf(budget + slack, cap)
         return minOf(end, lastSubmissionNs + period - (phase / 2 + advance).coerceIn(-period / 4, period / 2))
+    }
+
+    // On a long callback the next midpoint is likely early. Share the
+    // compression of that interval instead of bunching both submissions
+    // together. Never delay the paired original or schedule another timer.
+    private fun adjustForAlternatingArrivals(due: Long, arrival: Long): Long {
+        if (!arrivalClock.symmetricPair) return due
+        val period = 1_000_000_000L / targetFps
+        val advance = when {
+            localAlternatingHalfRate && arrival > arrivalClock.predictedNs -> period * 3 / 8
+            targetFps == 2 * activeSourceFps -> arrivalClock.doubleRateAdvance(period)
+            else -> 0L
+        }
+        return if (advance > 0L) minOf(due, lastSubmissionNs + period - advance) else due
     }
 
     private fun nativeDue(arrival: Long): Long {
@@ -920,10 +973,17 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                         val beforeDraw = scheduler.nowNs()
                         val tooLate = beforeDraw > latest
                         val skipForQueue = !tooLate && pending != null
-                        // An unusually old input should not wait for a draw that
-                        // cannot fit even at the fastest recent synthesis cost.
-                        val skipForBudget = !tooLate && !skipForQueue && queueDelayNs >= HANDOFF_MARGIN_NS &&
-                            synthesisBudget.shouldSkip(latest - beforeDraw)
+                        // A slow texture copy can exhaust the slot even with
+                        // an empty queue. At native 30 only extend the check
+                        // while the original can still land within 1.5 slots
+                        // of its predecessor, before the final third of its
+                        // own slot. Keep the usual short window for 90 Hz.
+                        val earlyNative = useGpuCadence && targetFps == 60 &&
+                            beforeDraw - lastSubmissionNs <= NATIVE_GAP_LIMIT_NS &&
+                            beforeDraw - arrival <= presentationInterval / 3
+                        val skipForBudget = !tooLate && !skipForQueue &&
+                            (earlyNative || queueDelayNs >= HANDOFF_MARGIN_NS || (adaptive && targetFps == 120)) &&
+                            synthesisBudget.shouldSkip(latest - beforeDraw, earlyNative)
                         val midpoint = if (tooLate || skipForQueue || skipForBudget || closed) MotionFrameResult.Unavailable
                             else engine.interpolate(middle)
                         if (midpoint is MotionFrameResult.Generated)
@@ -942,7 +1002,12 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                             // Use the missed extra's slot for the original. Sending
                             // both originals back to back causes a second long gap.
                             // Never extend past the earliest measured synthesis cost.
-                            if (adaptive) holdOriginal(frame, deadline, roundDown = true) else deliver(frame, false)
+                            when {
+                                adaptive -> holdOriginal(frame, deadline, roundDown = true)
+                                earlyNative -> holdOriginal(frame,
+                                    minOf(deadline, lastSubmissionNs + NATIVE_GAP_LIMIT_NS), roundDown = true)
+                                else -> deliver(frame, false)
+                            }
                             phase = FrameGenerationPhase.ORIGINAL
                             reason = "short synthesis window; prioritizing original"
                         } else if (midpoint == MotionFrameResult.PreserveOriginal) {
@@ -1010,7 +1075,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                                     useGpuCadence -> nativeDue(arrival)
                                     else -> deadline
                                 }
-                                holdOriginal(frame, due)
+                                holdOriginal(frame, adjustForAlternatingArrivals(due, arrival))
                                 phase=FrameGenerationPhase.ACTIVE;reason="motion-compensated interpolation"
                             }
                         }
@@ -1154,6 +1219,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private companion object {
         const val HANDOFF_MARGIN_NS = 1_000_000L
         const val IDLE_TRIM_NS = 5_000_000_000L
+        const val NATIVE_GAP_LIMIT_NS = 25_000_000L // 1.5 display slots at 60 Hz
         const val THIRTY_HOLD_LIMIT_NS = 21_000_000L
         const val HIGH_HOLD_LIMIT_NS = 14_000_000L
         const val MAX_INPUT_AGE_NS = 50_000_000L

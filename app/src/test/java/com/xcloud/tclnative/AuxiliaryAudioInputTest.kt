@@ -71,6 +71,28 @@ class AuxiliaryAudioInputTest {
         assertEquals(listOf(80, 0), applied)
     }
 
+    @Test fun silentPlayoutCannotDriveTheAmplifierToItsLimit() {
+        val guard = AudioPeakGuard()
+        guard.set(300)
+        val muted = ByteArray(1920)
+        repeat(600) { guard.observe(muted, 2, (it + 1) * 10L) }
+        assertTrue(guard.effective in 1.0..1.04)
+        assertTrue(guard.observe(byteArrayOf(0, 1, 0, -1), 2, 6100))
+        assertEquals(1.08, guard.effective, .0001)
+    }
+
+    @Test fun firstClippedPcmBlockCutsBoostBeforeTheNextGainWindow() {
+        for (delay in listOf(1L, 10L, 50L, 99L)) {
+            val guard = AudioPeakGuard()
+            guard.set(250)
+            repeat(50) { guard.observe(byteArrayOf(0, 1), 2, (it + 1) * 100L) }
+            assertEquals(2.5, guard.effective, .0001)
+            assertTrue(guard.observe(byteArrayOf(0, 1, 0, -128), 2, 5000 + delay))
+            assertEquals(1.0, guard.effective, 0.0)
+            assertFalse(guard.observe(byteArrayOf(-1, 127), 2, 5001 + delay))
+        }
+    }
+
     @Test fun changingPcmFormatDoesNotCarryAPreviousClippingPeak() {
         val guard = AudioPeakGuard()
         guard.set(200)

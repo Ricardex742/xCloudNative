@@ -235,7 +235,35 @@ class DirectMenuGuardTest {
         }
     }
 
-    @Test fun asyncMenuCoversVideoPlaneAndKeepsPanelCentered() {
+    @Test @Config(sdk = [29, 34])
+    fun reopeningTheMenuBeforeTheNextTraversalKeepsOnlyTheCurrentCover() {
+        val owner = Robolectric.buildActivity(Activity::class.java).setup()
+        val video = com.xcloud.tclnative.renderer.AiPqSurfaceRenderer(owner.get())
+        val layer = android.view.SurfaceView(owner.get())
+        ReflectionHelpers.setField(video, "directView", layer)
+        video.addView(layer)
+        video.layout(0, 0, 1280, 720)
+        layer.layout(0, 0, 1280, 720)
+        layer.translationX = 7f
+        val holder = layer.holder
+        try {
+            video.coverDirectVideo().invoke()
+            val close = video.coverDirectVideo()
+            waitMs(64)
+            assertEquals(0f, layer.alpha)
+            assertTrue(layer.translationX >= 1280)
+            close()
+            close()
+            waitMs(64)
+            assertEquals(7f, layer.translationX)
+            assertEquals(1f, layer.alpha)
+            assertSame(holder, layer.holder)
+            assertSame(video, layer.parent)
+        } finally { owner.pause().stop().destroy() }
+    }
+
+    @Test @Config(sdk = [28, 29, 34])
+    fun asyncMenuCoversVideoPlaneAndKeepsPanelCentered() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val dialog = GameMenuPanel.show(controller.get(), emptyList(), {}, directTv = true, coverVideo = true)
         try {

@@ -83,8 +83,9 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     long elapsed = now - started;
     if (skipped >= ACTION_SKIPS) {
       // Recheck the actual output as well as the predicted next PTS.
-      return elapsed < period / 16 && queued - current.queuedNs < period / 2 &&
-          current.packed(period, capture, queued, false);
+      if (queued - current.queuedNs >= period / 2 ||
+          !current.packed(period, capture, queued, false)) return false;
+      return elapsed < period / 16 || cheapRun(current, period, now, elapsed, skipped);
     }
     boolean compact = compressed(current, period, capture, queued, limit);
     if (!compact && (limit == PACKED_SKIPS || !current.delayedRun(period, capture, queued))) return false;
@@ -93,14 +94,36 @@ public final class DirectSurfaceVideoDecoder implements VideoDecoder {
     // Keep enough headroom for BOTH the obsolete slot and its replacement.
     // Use the slower of the last step and the running average so a single
     // slow callback cannot hide behind a batch of cheap earlier releases.
-    if (skipped >= PACKED_SKIPS || elapsed >= period / 2 || now < slowReleaseUntilNs) return false;
+    if (skipped >= PACKED_SKIPS) {
+      return limit == RAPID_SKIPS && compact && queued - current.queuedNs < period / 2 &&
+          cheapRun(current, period, now, elapsed, skipped);
+    }
+    if (elapsed >= period / 2 || now < slowReleaseUntilNs) return false;
     // When nearing the half-cycle boundary, only a long run of
     // consistently cheap discards can justify completing another pair.
     if (elapsed >= period / 3 && (elapsed > skipped * period / 16 || longestReleaseNs > period / 16 ||
         longestReleaseNs - shortestReleaseNs >= period / 32)) return false;
     long step = Math.max(now - (current.queuedNs + current.ageNs), elapsed / skipped);
-    return elapsed + 2 * step < period / 2 &&
-        DirectDisplayClock.recentButton(System.nanoTime(), target.lastRapidInputNs);
+    return fitsRapidBudget(elapsed + 2 * step, period, period / 2);
+  }
+
+  // A compact burst can be much cheaper than the fixed count suggests.
+  // Budget both the obsolete buffer and the replacement at the slowest
+  // observed release cost. Permit only a stable run within 1/3 of a cycle.
+  private boolean cheapRun(DirectFrameQueue.Frame current, long period, long now,
+      long elapsed, int skipped) {
+    if (now < slowReleaseUntilNs || longestReleaseNs - shortestReleaseNs > period / 64) return false;
+    long step = Math.max(longestReleaseNs, Math.max(now - (current.queuedNs + current.ageNs), elapsed / skipped));
+    return fitsRapidBudget(elapsed + 2 * step, period, period / 3);
+  }
+
+  // A stick and a button farther apart can still form a combo. Give those
+  // extra skips a tighter deadline than a sustained burst of rapid input.
+  private boolean fitsRapidBudget(long predicted, long period, long budget) {
+    if (predicted >= budget) return false;
+    long now = System.nanoTime();
+    return DirectDisplayClock.recentButton(now, target.lastRapidInputNs) &&
+        (predicted < period * 3 / 10 || DirectDisplayClock.recentButton(now, target.lastTightNs));
   }
 
   private final String codecName;

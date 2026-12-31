@@ -44,6 +44,26 @@ class AudioStreamStatsTest {
         assertNull(reset.discardedPackets)
         assertNull(collector.collect(listOf(sample(4e6,400,0.0,0))).concealedSamples)
     }
+    @Test fun netEqChangesUseTheSameAudioStreamAndOnlyNewCounters() {
+        val collector = AudioStreamStatsCollector()
+        fun row(i: Int, source: Long, format: String = "opus", emitted: Long = i * 48000L): AudioStreamMetrics {
+            val audio = sample(i * 1e6, 100L * i, 480.0 * i, emitted)
+            val values = audio.values + mapOf("ssrc" to source, "codecId" to format,
+                "removedSamplesForAcceleration" to i * 91L, "insertedSamplesForDeceleration" to i * 41L)
+            return collector.collect(listOf(audio.copy(values = values)))
+        }
+        assertNull(row(1, 1).removedForAcceleration)
+        val normal = row(2, 1)
+        assertEquals(91L, normal.removedForAcceleration)
+        assertEquals(41L, normal.insertedForDeceleration)
+        assertTrue(normal.diagnostics().contains("removed_for_acceleration=91 inserted_for_deceleration=41"))
+        val next = row(3, 2)
+        assertNull(next.bufferMs)
+        assertNull(next.removedForAcceleration)
+        assertNull(row(4, 2, "other").insertedForDeceleration)
+        assertNull(row(5, 2, "other", 500).removedForAcceleration)
+        assertEquals(91L, row(6, 2, "other", 48500).removedForAcceleration)
+    }
     @Test fun absentOrInvalidAudioMetricsRemainUnavailableInsteadOfBeingReportedAsZero() {
         val collector=AudioStreamStatsCollector()
         val invalid=sample(1e6,100,Double.NaN,0).copy(values=mapOf("mediaType" to "audio","jitter" to -.5))

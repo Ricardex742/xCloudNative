@@ -444,6 +444,76 @@ class DirectSurfaceVideoDecoderTest {
         }
     }
 
+    @Test fun buttonWindowCoversBothInputOrdersButDoesNotPromoteSlowStickSamples() {
+        val texture = SurfaceTexture(0)
+        val surface = Surface(texture)
+        try {
+            val target = DirectVideoTarget(surface, false, object : DirectVideoTarget.Listener {
+                override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+                override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
+                                                     width: Int, height: Int) = Unit
+                override fun onFailure(target: DirectVideoTarget, reason: String) = fail(reason)
+            })
+            val p = 16_666_667L
+            fun pair(start: Long, gap: Long, first: Boolean, second: Boolean): Boolean {
+                target.recordInput(first, start, p)
+                target.recordInput(second, start + gap, p)
+                return target.lastRapidInputNs == start + gap
+            }
+            assertTrue(pair(1_000_000_000L, 65_000_000L, false, true))
+            assertTrue(pair(2_000_000_000L, 100_000_000L, true, false))
+            assertFalse(pair(3_000_000_000L, 100_000_001L, false, true))
+            assertFalse(pair(4_000_000_000L, 65_000_000L, false, false))
+            assertEquals(3_100_000_001L, target.lastButtonNs)
+            assertEquals(0L, target.lastTightNs)
+            assertTrue(pair(5_000_000_000L, 2 * p, false, true))
+            assertEquals(5_000_000_000L + 2 * p, target.lastTightNs)
+        } finally {
+            surface.release()
+            texture.release()
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class])
+    fun aMatureContractedPairNeedsAnActualReadyOutputInBothModes() {
+        for (async in listOf(false, true)) {
+            fun run(age: Int, gap: Int, ready: Int = 2, rapid: Boolean = true) =
+                burst(async, listOf(age, age - gap), ready, interactive = true, action = true,
+                    leadingAction = false, repeatedInput = rapid) { it * 15_500_000L }
+            assertEquals(listOf(2), run(17, 13))
+            assertEquals(listOf(1), run(17, 13, 1))
+            assertEquals(listOf(1, 2), run(16, 13))
+            assertEquals(listOf(1, 2), run(18, 14))
+            assertEquals(listOf(1, 2), run(17, 13, rapid = false))
+        }
+    }
+
+    // Robolectric rounds advances to whole milliseconds. Simulate a
+    // sub-millisecond driver on both the caller and the callback thread.
+    @Implements(SystemClock::class)
+    class ReleaseClock : org.robolectric.shadows.ShadowPausedSystemClock() {
+        companion object {
+            @Volatile var now = 1_000_000_000L
+            @Implementation(methodName = "elapsedRealtimeNanos") @JvmStatic fun releaseTime(): Long = now
+        }
+    }
+
+    @Test @Config(shadows = [OutputDriver::class, ReleaseClock::class])
+    fun deepCompactBurstsUseOnlyStableSubMillisecondReleases() {
+        for (async in listOf(false, true)) {
+            fun run(ready: Int, us: Long, spike: Boolean = false) =
+                burst(async, List(21) { 43 - it * 2 }, ready, interactive = true, action = true,
+                    leadingAction = false, repeatedInput = true, releaseCostAt = { index ->
+                        ReleaseClock.now += (if (spike && index == 4) 600 else us) * 1000L
+                        0L
+                    }) { it * 16_666_667L }
+            assertEquals(listOf(21), run(21, 200))
+            assertEquals(listOf(13), run(13, 300))
+            assertEquals(listOf(11, 13), run(13, 500))
+            assertEquals(listOf(11, 13), run(13, 200, spike = true))
+        }
+    }
+
     @Test @Config(shadows = [OutputDriver::class])
     fun completingTheEighthPictureWithinHalfARefreshRequiresSteadyDriverCosts() {
         val packed = List(10) { 16 - it }
