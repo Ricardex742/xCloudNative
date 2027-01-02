@@ -84,10 +84,7 @@ internal class AdaptiveVideoBitrate(
     private var stressedRate = 0
     private var stressedCapacity: Int? = null
     private var recentSupport = 0
-    private var estimate = 0
-    private var estimateAt = 0L
-    private var priorEstimate = 0
-    private var priorAt = 0L
+    private val recoveryCapacity = RecentVideoCapacity()
     private var limitingRate = 0
     private var limitedAt = 0L
     private var toleratedAt: Long? = null
@@ -104,8 +101,7 @@ internal class AdaptiveVideoBitrate(
         stressedRate = 0
         stressedCapacity = null
         recentSupport = 0
-        estimate = 0
-        priorEstimate = 0
+        recoveryCapacity.clear()
     }
     @Volatile private var feedback = VideoBitrateStats.Feedback.UNKNOWN
 
@@ -143,22 +139,6 @@ internal class AdaptiveVideoBitrate(
         lastCut = null
         limitingRate = 0
         lastValid = null
-    }
-
-    // A missing estimate is not evidence that a bottleneck disappeared.
-    // Retain two actual observations briefly, without refreshing their age
-    // on missing samples or treating them as new evidence for a faster ramp.
-    private fun recoveryCeiling(now: Long, available: Int?): Int {
-        if (available != null) {
-            priorEstimate = estimate
-            priorAt = estimateAt
-            estimate = available
-            estimateAt = now
-        }
-        if (estimate == 0 || now - estimateAt !in 0..3500) return base.startKbps
-        val limit = if (priorEstimate > 0 && now - priorAt in 0..3500)
-            minOf(estimate, priorEstimate) else estimate
-        return minOf(base.startKbps, (limit * 95L / 100L).toInt())
     }
 
     /** Full foreground intervals only. Never infer congestion from low VBR or local FPS. */
@@ -219,7 +199,9 @@ internal class AdaptiveVideoBitrate(
         val recurring = corroborated && pressureWindow.countOneBits() >= (if (quality) 4 else 3)
         val consecutive = bad >= (if (quality) 3 else 2)
         val confirmed = consecutive || recurring
-        val ceiling = recoveryCeiling(now, available)
+        val ceiling = recoveryCapacity.observe(now, available)?.let {
+            minOf(base.startKbps, (it * 95L / 100L).toInt())
+        } ?: base.startKbps
         val measured = minOf(kbps, previousRate)
         val supported = maxOf(measured, minOf(available ?: 0, previousCapacity ?: 0))
         // Alternating queues can starve the consecutive detector. Require
@@ -311,5 +293,31 @@ internal class AdaptiveVideoBitrate(
             next < base.startKbps -> VideoBitrateStats.State.RECOVERING
             else -> VideoBitrateStats.State.STABLE
         })
+    }
+}
+
+// Missing ICE estimates neither erase nor refresh a recent limit. Both
+// policies require two newer observations to replace a low estimate.
+internal class RecentVideoCapacity {
+    private var estimate = 0
+    private var estimateAt = 0L
+    private var priorEstimate = 0
+    private var priorAt = 0L
+
+    fun clear() {
+        estimate = 0
+        priorEstimate = 0
+    }
+
+    fun observe(now: Long, available: Int?): Int? {
+        if (available != null) {
+            priorEstimate = estimate
+            priorAt = estimateAt
+            estimate = available
+            estimateAt = now
+        }
+        if (estimate == 0 || now - estimateAt !in 0..3500) return null
+        return if (priorEstimate > 0 && now - priorAt in 0..3500)
+            minOf(estimate, priorEstimate) else estimate
     }
 }

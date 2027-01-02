@@ -34,18 +34,24 @@ public final class DirectVideoTarget {
   /** One-way hint only. Input never acquires the display clock or waits for video. */
   public void noteInput() { noteInput(false); }
 
-  public void noteInput(boolean action) {
+  public void noteInput(boolean action) { noteInput(action, false); }
+
+  public void noteInput(boolean action, boolean combined) {
     long period = refreshPeriodNs;
     if (period == 0) return;
-    recordInput(action, System.nanoTime(), period);
+    recordInput(action, System.nanoTime(), period, combined);
   }
 
   void recordInput(boolean action, long now, long period) {
+    recordInput(action, now, period, false);
+  }
+
+  private void recordInput(boolean action, long now, long period, boolean combined) {
     // A stick and button often straddle two refreshes on a 30 Hz
     // controller. Use the button window in either order. Two unrelated
     // stick samples still require a gap of at most two refreshes.
     long previous = lastInputNs;
-    if ((previous > 0 && now >= previous && now - previous <= 2 * period) ||
+    if ((action && combined) || (previous > 0 && now >= previous && now - previous <= 2 * period) ||
         (action && DirectDisplayClock.recentButton(now, lastButtonNs))) {
       lastTightNs = now;
       lastRapidInputNs = now;

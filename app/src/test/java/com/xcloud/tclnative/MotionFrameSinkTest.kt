@@ -1122,6 +1122,14 @@ class MotionFrameSinkTest {
     }
 
     @Test fun slowNativeCopySkipsAnUnfinishableDrawAndProbesTheVeryNextPair() {
+        checkSlowNativeCopy(10_100_000L)
+    }
+
+    @Test fun nativeCopyBeyondTwoThirdsOfTheSlotCanStillSaveTheDraw() {
+        checkSlowNativeCopy(11_600_000L)
+    }
+
+    private fun checkSlowNativeCopy(copyNs: Long) {
         val clock = Clock()
         val backend = NativeBackend(clock)
         val delivered = mutableMapOf<Long, Long>()
@@ -1133,7 +1141,7 @@ class MotionFrameSinkTest {
             val stamp = origin + i * 33_333_333L
             clock.advance(stamp - clock.now)
             backend.drawNs = if (i < 71) 9_800_000L else 500_000L
-            backend.costNs = if (i in 70..72) 10_100_000L else 1_200_000L
+            backend.costNs = if (i in 70..72) copyNs else 1_200_000L
             val draws = backend.buffers.size
             inputs += push(sink, stamp)
             clock.advance(25_000_000L)
@@ -1160,10 +1168,25 @@ class MotionFrameSinkTest {
         checkShortHighRateSlot(slowCopy = true)
     }
 
-    private fun checkShortHighRateSlot(slowCopy: Boolean) {
+    @Test fun adaptive120SkipsWhenOnlyThreeAndAThirdMillisecondsRemain() {
+        checkShortHighRateSlot(slowCopy = true, stallNs = 4_000_000L, workNs = 4_800_000L)
+    }
+
+    @Test fun theLongerBudgetCheckOnlyAppliesToDoubleRateAfterSustainedSlowDraws() {
+        val budget = SynthesisBudget(1_000_000L)
+        repeat(48) { budget.record(5_000_000L) }
+        assertFalse(budget.shouldSkip(3_400_000L))
+        assertFalse(budget.shouldSkip(3_800_000L, doubleRate = true))
+        assertTrue(budget.shouldSkip(3_400_000L, doubleRate = true))
+        assertFalse(budget.shouldSkip(3_400_000L, doubleRate = true))
+        budget.record(500_000L)
+        assertFalse(budget.shouldSkip(3_400_000L, doubleRate = true))
+    }
+
+    private fun checkShortHighRateSlot(slowCopy: Boolean, stallNs: Long = 6_000_000L, workNs: Long = 3_600_000L) {
         val clock = Clock()
         val backend = object : Backend(clock) {
-            var drawNs = 3_600_000L
+            var drawNs = workNs
             override fun interpolate(timestampNs: Long): MotionFrameResult {
                 clock.now += drawNs
                 return super.interpolate(timestampNs)
@@ -1180,13 +1203,13 @@ class MotionFrameSinkTest {
             backend.signature = 20 + i % 2 * 12
             val before = backend.buffers.size
             inputs += push(sink, stamp)
-            val delay = if (i in 70..71) 6_000_000L else 0L
+            val delay = if (i in 70..71) stallNs else 0L
             if (slowCopy) backend.costNs = delay else clock.now += delay
             if (i == 71) backend.drawNs = 500_000L
             clock.advance(if (i in 70..71) 9_000_000L else 15_000_000L)
             if (i == 70) {
                 assertEquals(before, backend.buffers.size)
-                assertTrue(times.getValue(stamp) - stamp in 6_000_000L..8_333_333L)
+                assertTrue(times.getValue(stamp) - stamp in stallNs..8_333_333L)
             }
             if (i == 71) assertEquals(before + 1, backend.buffers.size)
         }

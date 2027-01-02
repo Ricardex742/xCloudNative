@@ -1,6 +1,8 @@
 package org.webrtc
 
 import android.graphics.SurfaceTexture
+import com.xcloud.tclnative.webrtc.GamepadState
+import com.xcloud.tclnative.webrtc.noteGamepadInput
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -441,6 +443,42 @@ class DirectSurfaceVideoDecoderTest {
             assertEquals(listOf(1, 2), pair(13, 15_000_000L))
             assertEquals(listOf(1, 2), pair(13, 33_333_333L))
             assertEquals(listOf(1, 2), pair(14, 18_000_000L))
+        }
+    }
+
+    @Test fun singleReportRecognizesOnlyFreshCombinationsAtTheTvRefreshRate() {
+        val texture = SurfaceTexture(0)
+        val surface = Surface(texture)
+        try {
+            val idle = GamepadState()
+            val button = GamepadState(buttons = 16)
+            val combined = button.copy(rightTrigger = .7f)
+            fun rapid(next: GamepadState, prior: GamepadState? = idle, hz: Float = 60f): Boolean {
+                val target = DirectVideoTarget(surface, false, object : DirectVideoTarget.Listener {
+                    override fun onSubmission(target: DirectVideoTarget, elapsedNs: Long) = Unit
+                    override fun onFirstSubmissionOrSize(target: DirectVideoTarget, elapsedNs: Long,
+                                                         width: Int, height: Int) = Unit
+                    override fun onFailure(target: DirectVideoTarget, reason: String) = fail(reason)
+                })
+                target.setTvRefreshRate(hz)
+                target.noteGamepadInput(prior, next)
+                assertEquals(target.lastTightNs, target.lastRapidInputNs)
+                return target.lastRapidInputNs != 0L
+            }
+            assertTrue(rapid(combined))
+            assertTrue(rapid(button.copy(buttons = 48)))
+            assertTrue(rapid(button.copy(leftX = -.4f), hz = 59.94f))
+            assertTrue(rapid(GamepadState(leftTrigger = .3f, rightY = .5f)))
+            assertFalse(rapid(button))
+            assertFalse(rapid(button.copy(rightY = .04f)))
+            assertFalse(rapid(combined, button))
+            assertFalse(rapid(idle, combined))
+            assertFalse(rapid(combined, null))
+            assertFalse(rapid(combined, hz = 120f))
+            assertFalse(rapid(GamepadState(buttons = 4, leftX = 1f)))
+        } finally {
+            surface.release()
+            texture.release()
         }
     }
 

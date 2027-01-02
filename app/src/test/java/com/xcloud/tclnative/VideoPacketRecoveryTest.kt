@@ -47,6 +47,36 @@ class VideoPacketRecoveryTest {
         assertTrue(p.diagnostics().contains("last_gap_ms=320"))
     }
 
+    @Test fun nearThresholdPreviewWaitsForItsSafeWindow() {
+        val last = start + 20
+        val p = policy(playing.copy(rttMs = 108.0, jitterMs = 0.0))
+        val first = p.nextProbeMs(last, last)
+        assertEquals(last + 240, first)
+        p.beginProbe()
+        p.observe(first, first, last, video(first, 140), null) { error("preview") }
+        assertEquals(last + 336, p.nextProbeMs(first, last))
+        val short = policy(playing.copy(rttMs = 102.0, jitterMs = 0.0))
+        assertEquals(last + 324, short.nextProbeMs(last, last))
+    }
+
+    @Test fun finalSilentCheckExpiresWithTheGapEvenIfTheQueueIsBusy() {
+        val last = start + 20
+        val path = playing.copy(rttMs = 65.0)
+        val p = policy(path)
+        val full = last + 2020
+        val sample = last + 2160
+        p.observe(full, full, last, video(full, 100), path.copy(fps = 0.0)) { error("quiet") }
+        p.observe(sample, sample, last, video(sample, 100), null) { error("quiet") }
+        val t = p.nextProbeMs(sample, last)
+        assertEquals(last + 2320, t)
+        p.beginProbe()
+        p.observe(t + 35, t, last, video(t, 160, nack = 4), null) { error("queue first") }
+        assertTrue(p.waitingForControl)
+        assertTrue(p.nextControlCheckMs <= last + 2400)
+        p.controlReady(last + 2401, last, last + 2401, true) { error("expired") }
+        assertFalse(p.waitingForControl)
+    }
+
     @Test fun longPathCanConfirmAtTheBudgetWithoutSpendingAnotherRoundTrip() {
         val frame = start+10
         for (case in 0..5) {

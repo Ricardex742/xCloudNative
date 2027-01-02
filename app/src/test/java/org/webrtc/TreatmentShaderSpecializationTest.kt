@@ -143,14 +143,16 @@ class TreatmentShaderSpecializationTest {
         assertFalse(TvGradeVolume.supported("OpenGL ES 3.2",null,null))
     }
 
-    @Test fun uhdTableRequiresFullStrengthAndUnmodifiedColors() {
+    @Test fun uhdTableSharesTheFullSharpnessCurveAtLowAndPeakIntensity() {
         for (tone in 1..3) {
             fun preset(intensity:Int=100, detail:Boolean=false, mode:Int=0) =
                 TreatmentOptions(mode,0,0,0,0,0,0,tone,intensity,detail)
             fun eligible(options:TreatmentOptions=preset(), simple:Int=100, sat:Int=100,
                          bright:Int=0, contrast:Int=100) = TvGradeTable.eligible(options,0,simple,sat,bright,contrast)
             assertTrue(eligible())
-            assertFalse(eligible(preset(99)))
+            for (level in 1..100) assertEquals(level<=25 || level==100,eligible(preset(level)))
+            assertFalse(eligible(preset(0)))
+            assertTrue(eligible(preset(101))) // TreatmentOptions clamps it to 100.
             assertFalse(eligible(preset(detail=true)))
             assertFalse(eligible(preset(mode=1)))
             assertFalse(eligible(simple=99))
@@ -274,6 +276,18 @@ class TreatmentShaderSpecializationTest {
                         val shader=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,key),kind,key)
                         val suffix=if (axisAligned) "axis" else "rotated"
                         File(folder,"slider-${kind.name.lowercase()}-$mode-$level-$suffix.frag").writeText(shader)
+                        for (volume in listOf(false,true)) {
+                            val reader=TreatmentShaderDrawer.tableMask(key,volume)
+                            if (!axisAligned || level!=100) {
+                                assertEquals(key,reader)
+                                continue
+                            }
+                            val format=if (volume) "volume" else "lookup"
+                            val lookup=TreatmentShaderDrawer.nativeFragment(TreatmentShaderDrawer.specialize(source,reader),kind,reader)
+                            assertTrue(lookup.contains("#define TV_TABLE_READ 1"))
+                            assertTrue(lookup.contains("#define TV_SLIDER_PROFILE 1"))
+                            File(folder,"$format-slider-${kind.name.lowercase()}-$mode.frag").writeText(lookup)
+                        }
                     }
                     assertNotEquals(compact,mask)
                     assertEquals(compact,TreatmentShaderDrawer.cleanupMask(compact,0f))

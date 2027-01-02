@@ -855,7 +855,7 @@ def check_tv_window(graded,shader,legacy):
         reference=(C.c_ubyte*len(frame))()
         read_pixels(0,0,3840,2160,0x1908,0x1401,reference)
         assert get_error()==0 and bytes(frame)==bytes(reference), "TV window reload or stale 4K frame"
-        # No attribute pointers, matrix or interpolated coordinates in
+        # No attribute pointers or transform matrix in
         # the GLES3 presenter. Poison the window to catch uncovered pixels.
         clear_color(1.,0.,1.,1.);clear(0x4000)
         use_program(triangle);bind_texture(0x0DE1,target)

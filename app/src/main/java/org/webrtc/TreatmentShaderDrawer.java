@@ -175,8 +175,15 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
     if ((mask & ECONOMY)!=0) mask=(mask & ~ECONOMY)|NO_AUTO;
     return mask|PEAK_PROFILE;
   }
-  // Changing intensity must not force full-precision color math and three
-  // neutral adjustments per pixel. Keep both controls live in the program.
+  static int tableMask(int mask,boolean volume) {
+    // The stored correction is independent of intensity. Below full
+    // sharpness the analytic curve also needs a local detail residual.
+    int required=FULL_SHARPNESS|AXIS_PEAK;
+    if((mask&required)!=required || (mask&(PEAK_PROFILE|SLIDER_PROFILE))==0) return mask;
+    return mask|TABLE_READ|(volume?VOLUME_READ:0);
+  }
+
+  // Keep the controls live without neutral adjustments per pixel.
   static int sliderMask(int mask, float saturation, float brightness, float contrast) {
     int required = NATIVE | SIMPLE | 16;
     if ((mask & (required | 32 | PEAK_PROFILE)) != required ||
@@ -339,12 +346,14 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
             rejectedTable=true;
             // The ordinary grade is still available with the original exposure.
             program=ImageShaderPreparation.compile(nativeVertex(features & ~VOLUME_READ),nativeFragment(code,type,features & ~(TABLE_READ|VOLUME_READ)));
-            route=type+"/peak/axis/analytic";
+            route=type+((features&SLIDER_PROFILE)!=0?"/slider":"/peak")+"/axis/analytic";
             return program;
           }
           route=type+"/"+(nativeGrid?"native":"scaled")+
               ((features&SHARED_CINEMA)!=0?"/cinema":(features&16)!=0?"/grade":"")+
-              ((features&ECONOMY)!=0?"/economy":(features&SLIDER_PROFILE)!=0?"/slider":(features&VOLUME_READ)!=0?"/peak/axis/volume":(features&TABLE_READ)!=0?"/peak/axis/table":(features&AXIS_PEAK)!=0?"/peak/axis":
+              ((features&ECONOMY)!=0?"/economy":(features&SLIDER_PROFILE)!=0?
+              ((features&VOLUME_READ)!=0?"/slider/axis/volume":(features&TABLE_READ)!=0?"/slider/axis/table":"/slider"):
+              (features&VOLUME_READ)!=0?"/peak/axis/volume":(features&TABLE_READ)!=0?"/peak/axis/table":(features&AXIS_PEAK)!=0?"/peak/axis":
                (features&PEAK_PROFILE)!=0?"/peak":"");
           return program;
         } catch (RuntimeException unsupported) {
@@ -380,8 +389,7 @@ public final class TreatmentShaderDrawer implements RendererCommon.GlDrawer {
       if ((lightOes || (desired & (PEAK_PROFILE|SLIDER_PROFILE))!=0) && TvNativeShader.axisAligned(matrix))
         desired|=AXIS_PEAK;
     }
-    if(readTable && (desired & (PEAK_PROFILE|AXIS_PEAK))==(PEAK_PROFILE|AXIS_PEAK))
-      desired|=TABLE_READ|(table.isVolume()?VOLUME_READ:0);
+    if(readTable) desired=tableMask(desired,table.isVolume());
     desired=advancedMask(desired,values.finish,values.sharpeningMode,values.simpleSharpness);
     boolean optimized=desired!=mask;
     desired|=labMask;

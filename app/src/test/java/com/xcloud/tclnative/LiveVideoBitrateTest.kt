@@ -81,4 +81,44 @@ class LiveVideoBitrateTest {
         p.observe(11000, normal, good, ::accept)
         assertEquals(2, sent.size)
     }
+
+    @Test fun missingCapacityKeepsTheRecentLimitUntilTwoNewReadingsOrExpiry() {
+        for (expires in listOf(false, true)) {
+            val p = LiveVideoBitrate(StreamNetworkMode.DEFAULT)
+            sent.clear()
+            p.observe(1000, loss, hot, ::accept)
+            p.observe(2000, loss, hot, ::accept)
+            val steady = normal.copy(bitrateMbps = 13.5)
+            val low = good.copy(availableKbps = 10000)
+            val absent = good.copy(availableKbps = null)
+            for (i in 3..8) p.observe(i * 1000L, steady, if (i % 2 == 0) absent else low, ::accept)
+            p.observe(9000, steady, if (expires) absent else good, ::accept)
+            assertEquals(listOf(13_500_000), sent)
+            if (expires) {
+                p.observe(10000, steady, absent, ::accept)
+                assertEquals(1, sent.size)
+                p.observe(11000, steady, absent, ::accept)
+            } else p.observe(10000, steady, good, ::accept)
+            assertEquals(listOf(13_500_000, 16_875_000), sent)
+        }
+    }
+
+    @Test fun corroboratedTrafficCanRecoverFasterButOnlyOnHealthyReports() {
+        val p = LiveVideoBitrate(StreamNetworkMode.DEFAULT)
+        p.observe(1000, loss, hot, ::accept)
+        p.observe(2000, loss, hot, ::accept)
+        val steady = normal.copy(bitrateMbps = 13.5)
+        val room = good.copy(state = State.STABLE, nextStartKbps = good.startKbps)
+        for (i in 3..6) p.observe(i * 1000L, steady, room, ::accept)
+        p.observe(7000, steady.copy(packetLossPercent = .4), room.copy(state = State.WATCH), ::accept)
+        assertEquals(listOf(13_500_000), sent)
+        p.observe(8000, steady, room, ::accept)
+        assertEquals(listOf(13_500_000, 20_250_000), sent)
+    }
+
+    @Test fun twoSecondSamplesCannotRepeatACutIgnoredByTheSender() {
+        val p = LiveVideoBitrate(StreamNetworkMode.DEFAULT)
+        for (i in 1..12) p.observe(i * 2000L, loss, hot.copy(nextStartKbps = 5000), ::accept)
+        assertEquals(listOf(13_500_000), sent)
+    }
 }

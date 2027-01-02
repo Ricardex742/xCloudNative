@@ -29,6 +29,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 // WebRTC M137's network_constants.h defines separate adapter flags for 2G through 5G at bits 6–9.
 private const val CELLULAR_GENERATION_MASK = 0x3c0
 
+// A single Android report can carry several changes. Recognize a fresh
+// combination without sending a second event or sampling the display clock twice.
+internal fun DirectVideoTarget.noteGamepadInput(previous: GamepadState?, state: GamepadState) {
+    if (previous == null) return noteInput(true)
+    val action = state.buttons != previous.buttons ||
+        (state.leftTrigger > 0) != (previous.leftTrigger > 0) ||
+        (state.rightTrigger > 0) != (previous.rightTrigger > 0)
+    if (!action) return noteInput(false)
+    // ABXY, bumpers and stick clicks. Exclude system keys, a release,
+    // idle analog noise and held inputs from the single-report shortcut.
+    var presses = state.buttons and previous.buttons.inv() and 0xf0f0
+    if (previous.leftTrigger <= 0f && state.leftTrigger >= .125f) presses = presses or 0x10000
+    if (previous.rightTrigger <= 0f && state.rightTrigger >= .125f) presses = presses or 0x20000
+    val combined = presses != 0 && (presses and (presses - 1) != 0 ||
+        kotlin.math.abs(state.leftX - previous.leftX) >= .125f ||
+        kotlin.math.abs(state.leftY - previous.leftY) >= .125f ||
+        kotlin.math.abs(state.rightX - previous.rightX) >= .125f ||
+        kotlin.math.abs(state.rightY - previous.rightY) >= .125f)
+    noteInput(true, combined)
+}
+
 class XCloudWebRtcClient(
     context: Context,
     eglBase: EglBase?,
@@ -864,12 +885,7 @@ class XCloudWebRtcClient(
             val bit = 1 shl index
             officialTouchSlots = if (officialTouch) officialTouchSlots or bit else officialTouchSlots and bit.inv()
             inputPump?.update(state,index,officialTouch,eventNs,androidPrimary)
-            if (directVideoTarget != null && previous != state) {
-                val action = previous == null || state.buttons != previous.buttons ||
-                    (state.leftTrigger > 0) != (previous.leftTrigger > 0) ||
-                    (state.rightTrigger > 0) != (previous.rightTrigger > 0)
-                directVideoTarget.noteInput(action)
-            }
+            if (previous != state) directVideoTarget?.noteGamepadInput(previous, state)
         }
     }
     fun removeGamepad(index: Int) {

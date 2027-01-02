@@ -11,7 +11,9 @@ internal class LiveVideoBitrate(private val mode: StreamNetworkMode) {
     private var stream: String? = null
     private var previousAt: Long? = null
     private var lastAttempt: Long? = null
-    private var previousCapacity: Int? = null
+    private val recoveryCapacity = RecentVideoCapacity()
+    private var heldAt: Long? = null
+    private var proven = 0
     private var previousHot = 0
     private var pressure = 0
     private var clean = 0
@@ -23,7 +25,9 @@ internal class LiveVideoBitrate(private val mode: StreamNetworkMode) {
         clean = 0
         pressure = 0
         previousHot = 0
-        previousCapacity = null
+        heldAt = null
+        proven = 0
+        recoveryCapacity.clear()
         above = 0
     }
 
@@ -44,8 +48,7 @@ internal class LiveVideoBitrate(private val mode: StreamNetworkMode) {
         }
 
         val capacity = stats.availableKbps
-        val priorCapacity = previousCapacity
-        previousCapacity = capacity
+        val limit = recoveryCapacity.observe(now, capacity) ?: stats.maxKbps
         // Require two corroborated reports, even after the offer policy has
         // reacted. A lone low-bitrate scene or decoder pause cannot trigger a cut.
         val hot = stats.state == VideoBitrateStats.State.CONGESTED &&
@@ -53,11 +56,30 @@ internal class LiveVideoBitrate(private val mode: StreamNetworkMode) {
         val healthy = stats.state == VideoBitrateStats.State.STABLE ||
             stats.state == VideoBitrateStats.State.RECOVERING
         pressure = ((pressure shl 1) or if (hot) 1 else 0) and 0x1f
-        clean = if (healthy) clean + 1 else 0
         val flow = minOf(previousHot, kbps)
         if (hot) previousHot = kbps
         val ceiling = stats.maxKbps
         val current = if (requested == 0) ceiling else requested
+        // A minor isolated loss may pause a qualified ramp only when ICE
+        // confirms spare capacity. Never increase during the affected report.
+        val room = capacity != null && limit >= current * 1.5
+        val loss = media.packetLossPercent
+        val pause = clean > 0 && capacity != null && limit >= current * 1.15 &&
+            stats.state == VideoBitrateStats.State.WATCH && loss != null && loss >= 0.35 && loss < 0.5 &&
+            heldAt?.let { now - it < 3500 } != true
+        when {
+            healthy -> clean++
+            pause -> heldAt = now
+            else -> clean = 0
+        }
+        // A faster recovery needs sustained real traffic near the previous
+        // request and independent confirmation from the offer policy.
+        proven = when {
+            !room || kbps < current * .8 || kbps > current * 1.15 -> 0
+            healthy -> minOf(proven + 1, 3)
+            pause -> proven
+            else -> 0
+        }
         val elapsed = lastAttempt?.let { now - it } ?: Long.MAX_VALUE
         // Do not keep lowering a request the sender appears to ignore.
         if (requested in 1 until ceiling && elapsed >= 2000) {
@@ -65,19 +87,22 @@ internal class LiveVideoBitrate(private val mode: StreamNetworkMode) {
         }
         if (elapsed < 4000) return report(stats)
         val desired = when {
-            hot && pressure.countOneBits() >= 2 && above < 3 && flow > stats.nextStartKbps * 1.1 -> {
+            hot && pressure.countOneBits() >= 2 && above == 0 && flow > stats.nextStartKbps * 1.1 -> {
                 // A cap below the negotiated maximum is first anchored to
                 // actual delivered video. Keep each reduction within 25%.
                 val anchor = minOf(flow, current)
                 maxOf(stats.nextStartKbps, anchor * 3 / 4, stats.minKbps)
             }
-            current < ceiling && clean >= 5 -> {
+            current < ceiling && healthy && clean >= 5 -> {
                 // Raise gradually toward the user's ceiling. Do not treat
                 // one optimistic capacity estimate as sustained headroom.
                 val step = maxOf(current / 4, 1000)
-                val limit = if (capacity == null || priorCapacity == null) ceiling
-                    else minOf(capacity, priorCapacity, ceiling)
-                minOf(current + step, limit)
+                // Above the learned start, require enough spare capacity
+                // even for the configured maximum before accelerating.
+                val trusted = if (stats.nextStartKbps >= stats.startKbps && limit >= ceiling * 1.1)
+                    ceiling else stats.nextStartKbps
+                val faster = if (proven >= 3) minOf(current + current / 2, trusted) else current
+                minOf(maxOf(current + step, faster), limit, ceiling)
             }
             else -> return report(stats)
         }

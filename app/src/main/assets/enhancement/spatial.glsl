@@ -24,9 +24,9 @@
 #ifndef SPATIAL_ANTIALIAS
 #define SPATIAL_ANTIALIAS 1
 #endif
-// Keep the highp shader preamble for both cube writers. Round the small
-// signed correction only on store, not while subtracting near-equal colors.
-#ifndef TV_TABLE_WRITE
+// Both table writers and readers use the highp shader preamble. Round
+// only on storage, preserving the cross, signed correction and HUD ramp.
+#if !defined(TV_TABLE_WRITE) && !defined(TV_TABLE_READ)
 precision SPATIAL_PRECISION float;
 #endif
 precision highp sampler2D;
@@ -127,16 +127,13 @@ uniform bool use_scene;
 #endif
 #ifdef TV_TABLE_READ
 #ifdef TV_VOLUME_READ
-uniform mediump sampler3D grade_table;
+uniform highp sampler3D grade_table;
 #else
-uniform mediump sampler2D grade_table;
+uniform highp sampler2D grade_table;
 #endif
 vec3 lookupSdr(vec3 rgb,float hud){
  rgb=clamp(rgb,0.,1.);
- // Promote before scaling. Half precision can round a fractional position
- // to a neighboring grid point before the sampler sees it.
- highp vec3 grid=rgb;
- grid*=63.;
+ highp vec3 grid=rgb*63.;
  #ifdef TV_VOLUME_READ
  vec3 offset=texture(grade_table,grid*(1./64.)+.5/64.).rgb;
  #else
@@ -147,7 +144,7 @@ vec3 lookupSdr(vec3 rgb,float hud){
  vec3 b=texture2D(grade_table,uv+vec2(1./64.,0.)).rgb;
  vec3 offset=mix(a,b,fract(grid.b));
  #endif
- return rgb+offset*(1.-hud);
+ return rgb+offset*(tone_amount*(1.-hud));
 }
 #endif
 // The image presets share one cross for sharpening, weak block boundaries,
@@ -193,7 +190,11 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
   // Gate one-sided steps and narrow strokes separately. Opposite taps
   // cancel on a stroke, which can carry detail below the codec step floor.
   // Keep both ramps in multiply-add form for the packed TV path.
+  #ifdef TV_TABLE_READ
+  float support=clamp(max(18.*span-1.03,27.5*opposed-.94),0.,1.);
+  #else
   float support=clamp(max(18.*span-1.03,27.5*span-27.5*across-.94),0.,1.);
+  #endif
   float gain=(2.03+lab_residual)*support-.52;
   // Protect isolated highlights without promoting small bright codec errors.
   gain=max(gain,min(10.*abs(fine)-1.21,0.));
@@ -217,12 +218,12 @@ vec3 profileFinish(vec3 c,vec3 w,vec3 e,vec3 n,vec3 s){
  #if !defined(TV_ECONOMY) && !defined(TV_NO_AUTO) && !defined(TV_FULL_SHARPNESS)
  chroma=max(chroma,auto_filter*.65*clean);
  #endif
- vec3 adjusted=c+shift-fringe*(quiet*chroma);
  #ifdef TV_TABLE_READ
- // Keep both bilinear lookups outside non-uniform branches.
+ // Combine the small residuals before adding them back to the center.
+ vec3 adjusted=c+(shift-fringe*(quiet*chroma));
  return lookupSdr(adjusted,hud);
  #else
- return adjusted;
+ return c+shift-fringe*(quiet*chroma);
  #endif
 }
 #ifdef TV_TABLE_WRITE

@@ -14,6 +14,8 @@ class FsrCopyShaderTest {
         assertTrue(TvUhdPresenter.VERTEX.startsWith("#version 300 es"))
         assertTrue(TvUhdPresenter.FRAGMENT.startsWith("#version 300 es"))
         assertEquals(1, Regex("texture\\(").findAll(TvUhdPresenter.FRAGMENT).count())
+        assertTrue(TvUhdPresenter.VERTEX.contains("out highp vec2 grid;"))
+        assertTrue(TvUhdPresenter.FRAGMENT.contains("in highp vec2 grid;"))
         File(directory,"fsr1-triangle.vert").writeText(TvUhdPresenter.VERTEX)
         File(directory,"fsr1-triangle.frag").writeText(TvUhdPresenter.FRAGMENT)
         val doubled = Fsr1Drawer.tvDoubleShader()

@@ -89,8 +89,12 @@ internal class SynthesisBudget(private val handoffNs: Long) {
         probe = false
     }
 
-    fun shouldSkip(availableNs: Long, earlyNative: Boolean = false): Boolean {
-        val limitNs = if (earlyNative) 7_000_000L else 3_000_000L
+    fun shouldSkip(availableNs: Long, earlyNative: Boolean = false, doubleRate: Boolean = false): Boolean {
+        val limitNs = when {
+            earlyNative -> 7_000_000L
+            doubleRate -> 4_000_000L
+            else -> 3_000_000L
+        }
         if (probe || count < samples.size || availableNs >= limitNs) return false
         // Require at least 25% headroom below the fastest recent observation.
         for (elapsed in samples) {
@@ -976,14 +980,17 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                         // A slow texture copy can exhaust the slot even with
                         // an empty queue. At native 30 only extend the check
                         // while the original can still land within 1.5 slots
-                        // of its predecessor, before the final third of its
-                        // own slot. Keep the usual short window for 90 Hz.
+                        // of its predecessor. A slow copy on an otherwise
+                        // clear path may consume 4/5 of a midpoint slot.
+                        val nativeCopyLimit = if (queueDelayNs < HANDOFF_MARGIN_NS)
+                            presentationInterval * 2 / 5 else presentationInterval / 3
                         val earlyNative = useGpuCadence && targetFps == 60 &&
                             beforeDraw - lastSubmissionNs <= NATIVE_GAP_LIMIT_NS &&
-                            beforeDraw - arrival <= presentationInterval / 3
+                            beforeDraw - arrival <= nativeCopyLimit
+                        val doubleRate = adaptive && targetFps == 120
                         val skipForBudget = !tooLate && !skipForQueue &&
-                            (earlyNative || queueDelayNs >= HANDOFF_MARGIN_NS || (adaptive && targetFps == 120)) &&
-                            synthesisBudget.shouldSkip(latest - beforeDraw, earlyNative)
+                            (earlyNative || queueDelayNs >= HANDOFF_MARGIN_NS || doubleRate) &&
+                            synthesisBudget.shouldSkip(latest - beforeDraw, earlyNative, doubleRate)
                         val midpoint = if (tooLate || skipForQueue || skipForBudget || closed) MotionFrameResult.Unavailable
                             else engine.interpolate(middle)
                         if (midpoint is MotionFrameResult.Generated)
@@ -1003,6 +1010,8 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
                             // both originals back to back causes a second long gap.
                             // Never extend past the earliest measured synthesis cost.
                             when {
+                                doubleRate -> holdOriginal(frame,
+                                    minOf(deadline, lastSubmissionNs + DOUBLE_RATE_GAP_NS), roundDown = true)
                                 adaptive -> holdOriginal(frame, deadline, roundDown = true)
                                 earlyNative -> holdOriginal(frame,
                                     minOf(deadline, lastSubmissionNs + NATIVE_GAP_LIMIT_NS), roundDown = true)
@@ -1219,6 +1228,7 @@ class MotionFrameSink(private val target: VideoSink,private val backendFactory: 
     private companion object {
         const val HANDOFF_MARGIN_NS = 1_000_000L
         const val IDLE_TRIM_NS = 5_000_000_000L
+        const val DOUBLE_RATE_GAP_NS = 12_500_000L // 1.5 display slots at 120 Hz
         const val NATIVE_GAP_LIMIT_NS = 25_000_000L // 1.5 display slots at 60 Hz
         const val THIRTY_HOLD_LIMIT_NS = 21_000_000L
         const val HIGH_HOLD_LIMIT_NS = 14_000_000L

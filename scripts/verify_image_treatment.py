@@ -668,6 +668,19 @@ void main(){
         full_read=program(full,vertex=vertex)
         atlas_write=program((folder/f"table-{profile}.frag").read_text(),vertex=(folder/f"table-{profile}.vert").read_text())
         atlas_read=program((folder/f"lookup-rgb-{profile}.frag").read_text(),vertex=(folder/f"axis-{profile}.vert").read_text())
+        # The correction is independent of the live intensity. Check both
+        # storage layouts with the same curve throughout the sweep.
+        sliders=[]
+        for layout,vs in (("lookup","axis"),("volume","volume")):
+            vert=(folder/f"{vs}-{profile}.vert").read_text()
+            for kind in ("rgb","oes"):
+                if kind=="oes" and b"GL_OES_EGL_image_external_essl3" not in get_string(0x1F03).split():
+                    continue
+                reader=program((folder/f"{layout}-slider-{kind}-{profile}.frag").read_text(),vertex=vert)
+                verify(uniform_location(reader,b"tone_amount")>=0 and uniform_location(reader,b"grade_table")>=0,
+                       f"Missing UHD intensity or correction in {layout}/{kind}/{profile}")
+                if kind=="rgb":
+                    sliders.append((layout,reader,atlas if layout=="lookup" else (target,volume.value)))
         for key in keys:
             night=float(profile==3)
             draw(atlas_write,{"scene_key":key},4096,64,dict(use_scene=1,night=night),target=dest,read=False)
@@ -694,6 +707,15 @@ void main(){
                 errors=[abs(a-b) for a,b in zip(reference,candidate)]
                 verify(max(candidate[::4])-min(candidate[::4])>220 and max(errors)<=1,
                        f"3D grade differs from the atlas: {profile} / {max(errors)}")
+                for layout,slider,table in sliders:
+                    sources={"tex":image,"grade_table":table}
+                    zero=draw(slider,sources,256,64,params|{"tone_amount":0.},target=result)
+                    end=reference if layout=="lookup" else candidate
+                    verify(bytes(zero)!=bytes(end),f"Missing color transform on {layout}/{profile}")
+                    for amount in (.01,.25,.50,.75,.99,1.):
+                        actual=draw(slider,sources,256,64,params|{"tone_amount":amount},target=result)
+                        error=max(abs(c-((1.-amount)*a+amount*b)) for a,b,c in zip(zero,end,actual))
+                        verify(error<=1.01,f"UHD slider mismatch {layout}/{profile}/{amount} error={error}")
                 inputs={"tex":steps,"grade_table":(target,volume.value)}
                 expected=draw(full_read,inputs,256,64,params,target=result)
                 actual=draw(volume_read,inputs,256,64,params,target=result)

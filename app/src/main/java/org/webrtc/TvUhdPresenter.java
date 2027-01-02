@@ -8,21 +8,24 @@ public final class TvUhdPresenter {
   // attributes. The source FBO already includes the decoder transform.
   static final String VERTEX =
       "#version 300 es\n" +
+      "out highp vec2 grid;\n" +
       "void main(){\n" +
       "  vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);\n" +
+      "  grid=corner*vec2(1920.,1080.);\n" +
       "  gl_Position=vec4(corner*2.-1.,0.,1.);\n" +
       "}";
-  // In ESSL 3.00 gl_FragCoord is highp. For p=2i+{.5,1.5} the source
-  // positions are i+{.3125,.6875}, the same +/-3/16 phases as the quad.
+  // A single highp interpolant carries i+{.25,.75}. Scaling on the
+  // vertices leaves only the phase correction in the fragment. Keep
+  // i+{.3125,.6875} and the single filtered read of the original copy.
   static final String FRAGMENT =
       "#version 300 es\n" +
       "precision highp float;\n" +
       "uniform lowp sampler2D tex;\n" +
+      "in highp vec2 grid;\n" +
       "out highp vec4 color;\n" +
       "void main(){\n" +
       "  const vec2 size=vec2(1920.,1080.);\n" +
-      "  highp vec2 p=gl_FragCoord.xy;\n" +
-      "  highp vec2 uv=(p*(.375/size)+.125/size)+floor(.5*p)*(.25/size);\n" +
+      "  highp vec2 uv=grid*(.75/size)+.125/size+floor(grid)*(.25/size);\n" +
       "  color=texture(tex,uv);\n" +
       "}";
 

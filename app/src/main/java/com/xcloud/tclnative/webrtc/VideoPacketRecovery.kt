@@ -57,6 +57,7 @@ internal class VideoPacketRecovery {
     private var preview: RtcSample? = null
     private var previewAt = 0L
     private var previewUsed = false
+    private var alignedPreview = false
     private var previewDue = false
     private var extraDue = false
     private var extraConfirmation: RtcSample? = null
@@ -85,7 +86,7 @@ internal class VideoPacketRecovery {
     // Some SCTP stacks coalesce notifications. Check the queue only after
     // confirmation, while the RTP evidence is still fresh.
     val nextControlCheckMs: Long get() {
-        val expiry = confirmedAt + MIN_GAP_MS
+        val expiry = minOf(confirmedAt + MIN_GAP_MS, progress + MAX_GAP_MS, armedUntil - 1)
         if (!waiting || lastControlCheck >= expiry) return Long.MAX_VALUE
         // Keep the original phase and check once at expiry if the last poll
         // fell short. Only split a full half-interval after sustained blockage.
@@ -263,14 +264,15 @@ internal class VideoPacketRecovery {
                     extraDue = true
                     return middle
                 }
-                return if (finalProbe) lastChance else Long.MAX_VALUE
+                return if (finalProbe) lastChance else lastSilentCheck(now, lastChance)
             }
             val due = maxOf(progress + budgetMs, sampledAt + CACHE_GUARD_MS, next, graceUntil, retryAt)
             // Split long blind intervals without shifting the normal schedule.
             // Leave one slot for the last observation before expiry.
             val end = minOf(due, reportDue)
-            val spare = normal < MAX_PROBES - 1 ||
-                (sampledAt >= lastChance && normal < MAX_PROBES && remaining > 1) ||
+            val counted = if (previewUsed && alignedPreview) normal - 1 else normal
+            val spare = counted < MAX_PROBES - 1 ||
+                (sampledAt >= lastChance && counted < MAX_PROBES && remaining > 1) ||
                 (end >= lastChance && remaining > 3 && dispatchMargin <= RECHECK_MS)
             if (spare && end - sampledAt >= 2 * RECHECK_MS) {
                 val middle = sampledAt + (end - sampledAt) / 2
@@ -280,12 +282,19 @@ internal class VideoPacketRecovery {
                     return middle
                 }
             }
+            if (due > lastChance + MAX_REPORT_AGE_MS) return lastSilentCheck(now, lastChance)
             return due
         }
         // Once per window, measure the final round trip of a long native
         // recovery. Never move the regular probe or its reference counters.
         val lead = maxOf(roundTripMs, SAMPLE_MS)
-        val early = progress + budgetMs - lead
+        val nominal = progress + budgetMs - lead
+        // A nominal preview a few ms too early can be aligned to the
+        // first safe sample if there is still room for stats dispatch.
+        val earliest = progress + MIN_GAP_MS - SAMPLE_MS
+        val early = if (budgetMs >= MIN_GAP_MS + WAKE_MARGIN_MS && dispatchMargin <= SAMPLE_MS &&
+            reportDue - REPORT_GUARD_MS >= earliest + SAMPLE_MS) maxOf(earliest, nominal) else nominal
+        if (!previewUsed) alignedPreview = early != nominal
         previewDue = !previewUsed && sampledAt <= progress && early - progress >= MIN_GAP_MS - SAMPLE_MS &&
             now <= progress + budgetMs - SAMPLE_MS && early >= graceUntil
         if (previewDue) return maxOf(progress + MIN_GAP_MS - SAMPLE_MS, graceUntil, early - WAKE_MARGIN_MS)
@@ -323,6 +332,19 @@ internal class VideoPacketRecovery {
             }
         }
         return due
+    }
+
+    // Only use the tail of a blackout when no periodic report can arrive
+    // in time. Reserve the measured dispatch latency, never extend expiry.
+    private fun lastSilentCheck(now: Long, lastChance: Long): Long {
+        val expires = minOf(armedUntil - 1, progress + MAX_GAP_MS)
+        val latest = expires - dispatchMargin
+        if (reportDue > expires && extraAt < sampledAt && sampledAt >= lastChance &&
+            maxOf(now, sampledAt + RECHECK_MS) <= latest && latest >= maxOf(progress + budgetMs, graceUntil, retryAt)) {
+            extraDue = true
+            return latest
+        }
+        return Long.MAX_VALUE
     }
 
     // A full report and decoder progress are independent clocks. Preserve an

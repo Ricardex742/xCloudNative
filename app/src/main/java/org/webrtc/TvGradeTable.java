@@ -24,7 +24,11 @@ final class TvGradeTable {
   private long revision;
 
   static boolean eligible(TreatmentOptions options,int sharp,int simple,int saturation,int brightness,int contrast) {
-    return options.tone!=0 && options.toneIntensity==100 && options.sharpening==0 &&
+    // Interpolation error in the correction scales with intensity. Extend
+    // the existing peak preset only to the first quarter of the slider,
+    // where the residual carries at most a quarter of that error.
+    int level=options.toneIntensity;
+    return options.tone!=0 && (level==100 || (level>0 && level<=25)) && options.sharpening==0 &&
         TreatmentShaderDrawer.featureMask(options)==16 && (simple>0?simple:sharp)==100 &&
         saturation==100 && brightness==0 && contrast==100;
   }
